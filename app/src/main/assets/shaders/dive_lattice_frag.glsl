@@ -437,13 +437,13 @@ void main() {
     vec3 fogc = sky * 0.8 + ink(0.08) * 0.10 + ink(0.52) * 0.22 * pow(max(dot(rd, fw), 0.0), 8.0);
     vec3 col = fogc;
     if (tap > 0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = normalize(n - 1.05 * dot(n, rd) * rd);
         float fine = px * t / gScale;
         float h = ltHash(mod(seed, 8.0));
         float shell = length(p) - gRingAt;
         float ring = gRingOn * exp(-0.35 * shell * shell);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float note = sndChroma(floor(h * 11.99));
         note = note * note * here;
         vec3 neon = ink(0.55 + 0.60 * h);

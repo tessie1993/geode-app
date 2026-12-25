@@ -40,6 +40,9 @@ internal class PlaybackFades(
     /** What the fade-out in flight will do when it lands; [release] does it early. */
     private var pending: (() -> Unit)? = null
 
+    /** [pending] while it is a pause and nothing else: play pressed again takes that back. */
+    private var pause: (() -> Unit)? = null
+
     /** Fades to silence, then runs [then] once the faded audio has reached the speaker. */
     private fun fadeOutThen(then: () -> Unit) {
         val durationMs = host.fadeMs
@@ -72,18 +75,34 @@ internal class PlaybackFades(
     @OptIn(UnstableApi::class)
     fun togglePlayPauseFaded() {
         val player = host.player
-        if (player.isPlaying && host.fadeMs > 0) {
+        val earlier = pending
+        if (earlier != null && earlier === pause) {
+            // Another app can have paused it during the fade, so this plays it and not only fades it in.
+            resume(player)
+        } else if (earlier != null) {
+            // Skips are on their way: what they lead to is what is paused, or played.
+            pending = {
+                earlier()
+                if (Util.shouldShowPlayButton(player)) resume(player) else player.pause()
+            }
+        } else if (player.isPlaying && host.fadeMs > 0) {
             fadeOutThen { player.pause() }
+            pause = pending
         } else if (player.isPlaying) {
             player.pause()
         } else {
-            // Only a pause of ours left silence to fade in from. One from elsewhere (the notification, a
-            // headset) left full-level audio in the sink buffer, which plays first on resume, so dipping
-            // to silence after it would be a dropout, not a fade.
-            if (silenced) fadeIn()
-            // play() alone is a no-op once the track has ENDED (repeat off); this rewinds first.
-            Util.handlePlayButtonAction(player)
+            resume(player)
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun resume(player: Player) {
+        // Only a pause of ours left silence to fade in from. One from elsewhere (the notification, a
+        // headset) left full-level audio in the sink buffer, which plays first on resume, so dipping
+        // to silence after it would be a dropout, not a fade.
+        if (silenced) fadeIn()
+        // play() alone is a no-op once the track has ENDED (repeat off); this rewinds first.
+        Util.handlePlayButtonAction(player)
     }
 
     fun skipFaded(action: () -> Unit) {

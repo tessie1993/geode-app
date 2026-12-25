@@ -358,7 +358,7 @@ void main() {
         if (dot(n, rd) > 0.0) n = -n;
         vec3 l = normalize(lampAt - hp);
         float key = max(dot(n, l), 0.0);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float spec = pow(max(dot(reflect(rd, n), l), 0.0), 40.0);
         float note = sndChroma(mod(path * 5.0, 12.0));
         float hue = 0.11 * round_ + 0.21 * boHash(path);
@@ -388,7 +388,7 @@ void main() {
         } else if (mat > 0.5) {
             vec3 metal = mat > 2.5 ? boInk(0.12 + hue) : mix(boInk(0.10), vec3(1.0, 0.60, 0.20), 0.7);
             col = metal * (0.16 + 0.8 * key) + metal * spec * 2.0 + metal * pow(1.0 - ndv, 3.0) * 0.6;
-            col += boInk(0.4 + hue) * (mat > 2.5 ? 0.25 + 1.2 * hat : 0.8 * exp(-30.0 * pow(abs(loc.x) - 1.1 * (1.0 - kick), 2.0)) * kick * pulse);
+            col += boInk(0.4 + hue) * (mat > 2.5 ? 0.25 + 1.2 * hat : 0.8 * exp(-30.0 * sqr(abs(loc.x) - 1.1 * (1.0 - kick))) * kick * pulse);
             mirror = 0.55;
         } else {
             col = boInk(0.15) * (0.4 + 0.8 * hat);

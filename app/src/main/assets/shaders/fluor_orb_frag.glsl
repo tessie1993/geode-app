@@ -276,7 +276,7 @@ void main() {
         v = normalize(v);
         float flow = 0.5 + 0.5 * sin(2.6 * v.x + 2.0 * sin(2.1 * v.y + 0.15 * mt) + 1.7 * v.z);
         float mid = acos(clamp(dot(rd, normalize(-ro)), -1.0, 1.0));
-        float ring = gRingOn * exp(-14.0 * pow(mid - 0.35 * gRing, 2.0));
+        float ring = gRingOn * exp(-14.0 * sqr(mid - 0.35 * gRing));
         sky = ink(tone + 0.70 + 0.10 * flow) * (0.020 + 0.075 * flow * flow);
         float amp = 1.0, w = px;
         for (int j = 0; j < 4; j++) {

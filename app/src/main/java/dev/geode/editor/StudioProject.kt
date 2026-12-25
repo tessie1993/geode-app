@@ -69,6 +69,10 @@ data class StudioProject(
     fun withoutRender(uri: String): StudioProject = copy(renders = renders.filterNot { it.uri == uri })
 }
 
+/** The projects that list a video at one of [uris], each without it. */
+fun List<StudioProject>.withoutVideos(uris: Set<String>): List<StudioProject> =
+    filter { project -> project.renders.any { it.uri in uris } }.map { uris.fold(it, StudioProject::withoutRender) }
+
 /**
  * A template: a project minus its audio (no audio lanes, markers or renders), as a template
  * folder's `template.json` holds it. [lengthMs] is the length of the song it was made over.

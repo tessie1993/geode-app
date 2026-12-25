@@ -23,15 +23,15 @@ data class TrackTags(
     val albumPeak: Float?,
 )
 
+/** What to write into a file's tags; null leaves a field as the file has it, blank or 0 clears it. */
 data class TrackTagEdit(
-    val title: String,
-    val artist: String,
-    val album: String,
-    val albumArtist: String,
-    val genre: String,
-    val comment: String,
-    val year: Int,
-    val track: Int,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val genre: String? = null,
+    val comment: String? = null,
+    val year: Int? = null,
+    val track: Int? = null,
 )
 
 /** Result of [NativeTags.write], distinguishing a deniable consent gap from a hard failure. */
@@ -56,6 +56,7 @@ sealed class TagWriteOutcome {
 object NativeTags {
     private const val TAG = "NativeTags"
     private const val TEXT_FIELDS = 6
+    private const val UNCHANGED = -1
     private const val TRACK_GAIN = 1
     private const val TRACK_PEAK = 2
     private const val ALBUM_GAIN = 4
@@ -116,10 +117,11 @@ object NativeTags {
                 is FdFailed -> return opened.outcome
             }
         val texts =
-            arrayOf(edit.title, edit.artist, edit.album, edit.albumArtist, edit.genre, edit.comment)
-                .map { it.toByteArray(Charsets.UTF_8) }
+            // The fourth is the album artist, which nothing here edits.
+            arrayOf(edit.title, edit.artist, edit.album, null, edit.genre, edit.comment)
+                .map { it?.toByteArray(Charsets.UTF_8) }
                 .toTypedArray()
-        return if (TagsNative.tagsWrite(fd, texts, edit.year, edit.track)) {
+        return if (TagsNative.tagsWrite(fd, texts, edit.year ?: UNCHANGED, edit.track ?: UNCHANGED)) {
             TagWriteOutcome.Written
         } else {
             TagWriteOutcome.Unsupported

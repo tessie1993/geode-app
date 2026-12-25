@@ -363,7 +363,7 @@ void main() {
                 vec3 c = coSkin(w, at.y, side, pw, ph, c1, 1.0, line, g);
                 vec3 dh = slopeW * g.x + slopeH * g.y;
                 n = normalize(n - (dh - n * dot(n, dh)) / (1.0 + 0.25 * length(dh)));
-                c1 = max(-dot(n, way), 0.0);
+                c1 = clamp(-dot(n, way), 0.0, 1.0);
                 float lit = max(dot(n, lamp), 0.0), fr = pow(1.0 - c1, 3.0);
                 float note = sndChroma(mod(floor(w), 12.0)) * live;
                 vec3 sheen = coFilm(side, gFilm + 0.9 * c1 + 0.2);

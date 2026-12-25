@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -52,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.Take
-import dev.geode.editor.ProjectId
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +76,7 @@ internal fun MyVideosTab(
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+    val accessibility = LocalAccessibilityManager.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     // Items waiting out their Undo snackbar; hidden from the grid until then.
@@ -86,13 +87,19 @@ internal fun MyVideosTab(
     val shown =
         editor.projects
             .flatMap { project ->
-                project.renders.map { MyVideo(project.id, it.uri, it.label.ifBlank { project.name }, it.createdAtMs, it.durationMs) }
+                project.renders.map { MyVideo(it.uri, it.label.ifBlank { project.name }, it.createdAtMs, it.durationMs) }
             }.filterNot { it.key in pendingDelete }
             .sortedByDescending { it.createdAtMs }
+            // Projects saved before a render took its file off older ones can list one file twice.
+            .distinctBy { it.key }
 
     val delete: (MyVideo) -> Unit = { item ->
-        viewModel.deleteVideoLater(VideoDelete(item.projectId, item.uri))
+        // As long as the snackbar stays, which Android's "Time to take action" can stretch, and a moment more.
+        val shownMs = accessibility?.calculateRecommendedTimeoutMillis(PendingDeletes.UNDO_WINDOW_MS, true, true, true)
+        viewModel.deleteVideoLater(VideoDelete(item.uri), (shownMs ?: PendingDeletes.UNDO_WINDOW_MS) + UNDO_GRACE_MS)
         val deletedText = resources.getString(R.string.my_videos_deleted, item.title)
+        // Snackbars queue: one waiting behind another would come up when its own delete is already done.
+        snackbar.currentSnackbarData?.dismiss()
         // The snackbar only offers Undo; the delete itself waits in the ViewModel and happens even
         // if this tab leaves the screen first (#322).
         scope.launch {
@@ -143,9 +150,8 @@ internal fun MyVideosTab(
     }
 }
 
-/** One grid item: a finished file and the project that lists it. */
+/** One grid item: a finished file. */
 private data class MyVideo(
-    val projectId: ProjectId,
     val uri: String,
     val title: String,
     val createdAtMs: Long,
@@ -252,6 +258,8 @@ private fun VideoThumbnail(uri: String) {
     }
 }
 
+/** The snackbar comes up a frame after the delete starts to wait, and leaves with an animation. */
+private const val UNDO_GRACE_MS = 500L
 private const val THUMB_RETRY_MS = 2_000L
 private const val THUMB_WIDTH = 320
 private const val THUMB_HEIGHT = 180

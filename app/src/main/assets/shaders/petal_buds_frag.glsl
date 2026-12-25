@@ -419,7 +419,7 @@ void main() {
     vec3 N = normalize(N0 - slope.x * T1 - slope.y * T2);
     float px = px1 * t / rs;
 
-    float ndv = max(dot(N, -rd), 0.0);
+    float ndv = clamp(dot(N, -rd), 0.0, 1.0);
 
     // Two lights: one high that goes round with the tune, and the one that comes up out of the well.
     vec3 L = normalize(vec3(cos(0.21 * gT), 0.35 + high, sin(0.21 * gT)));

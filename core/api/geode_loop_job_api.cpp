@@ -82,7 +82,7 @@ geode_loop_job* geode_loop_job_create(void) {
 void geode_loop_job_destroy(geode_loop_job* h) { delete h; }
 
 void geode_loop_job_set_output(geode_loop_job* h, const char* cache_dir, int width, int height, int bit_rate,
-                               int64_t loop_ms, int64_t crossfade_ms, int fps, int64_t long_form_ms) {
+                               int64_t loop_ms, int64_t crossfade_ms, int fps) {
     if (!h) return;
     try {
         h->setup.cacheDir = cache_dir ? cache_dir : "";
@@ -94,7 +94,6 @@ void geode_loop_job_set_output(geode_loop_job* h, const char* cache_dir, int wid
         h->request.loopMs = loop_ms;
         h->request.crossfadeMs = crossfade_ms;
         h->request.fps = fps;
-        h->request.longFormMs = long_form_ms;
     } catch (...) {
     }
 }

@@ -456,7 +456,7 @@ void main() {
         if (q.y < 0.0) key.y = -key.y;
         float dif = max(dot(n, key), 0.0);
         float back = max(dot(n, vec3(0.1, 0.25, 0.96)), 0.0);
-        float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
         vec3 lit = mix(mix(vec3(1.25, 0.92, 0.66), vec3(0.55, 1.15, 1.10), gUnder), vec3(1.0, 0.75, 1.25), gFly);
         vec3 fill = mix(mix(vec3(0.42, 0.20, 0.36), vec3(0.05, 0.28, 0.36), gUnder), vec3(0.22, 0.10, 0.42), gFly);
         col = alb * (lit * dif * 1.05 + fill + 0.5 * back * lit) * nook;
@@ -483,7 +483,7 @@ void main() {
             float s = terraSphere(ro, look, c, 0.7 * growBirthScale(uBirths[2 * b], uBirths[2 * b + 1]));
             if (s <= 0.0 || s > at) continue;
             vec3 n = normalize(ro + look * s - c);
-            float rim = pow(1.0 - max(dot(n, -look), 0.0), 2.5);
+            float rim = pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 2.5);
             col = mix(col, tint(gHue + 1.5 * rim + 0.4 * n.y), 0.12 + 0.75 * rim);
         }
     }

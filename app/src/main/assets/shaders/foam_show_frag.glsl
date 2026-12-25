@@ -381,7 +381,7 @@ void main() {
     vec3 col = fogc;
     if (hit) {
         n = normalize(n + 1e-7);
-        float ndv = max(-n.x, 0.0);
+        float ndv = clamp(-n.x, 0.0, 1.0);
         // Two lamps carried with the eye, one warm above and one cold below.
         float key = max(dot(n, normalize(vec3(-0.55, 0.65, 0.5))), 0.0);
         float cold = max(dot(n, normalize(vec3(-0.25, -0.7, -0.6))), 0.0);

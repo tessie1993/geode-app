@@ -108,7 +108,7 @@ float map(vec3 p, float foot) {
     float R = gOuter, best = 1e3;
     // What comes close to the eye goes thin, so nothing is ever cut open.
     float slim = smoothstep(0.12, 0.75, length(p - gEye));
-    float ringAt = gRingOn * exp(-9.0 * pow(log(rp + 1e-3) - gRing, 2.0));
+    float ringAt = gRingOn * exp(-9.0 * sqr(log(rp + 1e-3) - gRing));
     for (int i = 0; i < GY_RINGS; i++) {
         float j = gFirst + float(i);
         q = hang(q, gTilt[i], j);
@@ -328,7 +328,7 @@ void main() {
         float hl = dot(nrm, toHub);
         float key = max(dot(nrm, normalize(vec3(0.5, 0.7, -0.6))), 0.0);
         float who = sndChroma(mod(ringJ * 5.0, 12.0)); who = who * who * live;
-        float ringAt = gRingOn * exp(-9.0 * pow(log(rp + 1e-3) - gRing, 2.0));
+        float ringAt = gRingOn * exp(-9.0 * sqr(log(rp + 1e-3) - gRing));
         float hue = 0.01 + 0.035 * mod(ringJ, 4.0);
         float wide = px * hitT / rp / max(dot(nrm, -rd), 0.2);
         vec3 metal = part > 1.5 ? ink(0.50 + 0.5 * hue + (0.02 - 0.49) * open_) : (part > 0.5 ? 0.7 * ink(0.86 + 0.12 * held) : ink(hue));
@@ -357,7 +357,7 @@ void main() {
         }
         // The build is the calmest in colour: dark metal, one cool family of links, gold only on the rails.
         metal *= mix(vec3(1.0), part > 1.5 ? vec3(0.60) : vec3(0.70), held);
-        float fres = pow(1.0 - max(dot(nrm, -rd), 0.0), 4.0) * smoothstep(0.30, 0.05, blur);
+        float fres = pow(1.0 - clamp(dot(nrm, -rd), 0.0, 1.0), 4.0) * smoothstep(0.30, 0.05, blur);
         float ao = 0.25 + 0.75 * air;
         col = metal * metal * (0.04 + 0.42 * key + 0.42 * max(hl, 0.0)) * ao;
         col += sky * (0.9 + 1.6 * k3) * mix(metal, vec3(1.0), 0.05 + 0.6 * fres) * 1.1;

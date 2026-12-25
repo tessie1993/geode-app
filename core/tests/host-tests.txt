@@ -415,6 +415,8 @@ shader_overrides_test | mt | core/tests/shader_overrides_test.cpp core/viz/glsl/
 library_search_test | stub | core/tests/library_search_test.cpp core/library/Search.cpp core/api/geode_library_api.cpp |
 # The lyrics parse and the line sung at a position (Player's Lyrics panel).
 lyrics_test | stub | core/tests/lyrics_test.cpp core/library/Lyrics.cpp core/api/geode_lyrics_api.cpp |
+# The charset of an unlabelled text file (core/library/CodePage): PC code pages, byte order marks, damaged UTF-8.
+code_page_test | stub | core/tests/code_page_test.cpp core/library/CodePage.cpp core/api/geode_code_page_api.cpp |
 # A picked playlist file (core/library/Playlist): M3U, PLS and XSPF, names, durations, the DOCTYPE refusal.
 playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
 # The budget a tag read runs under (core/library/Tags.hpp): TagLib is not built for the host, the budget is.
@@ -663,7 +665,7 @@ track_bookmark_test | stub | core/tests/track_bookmark_test.cpp core/audio/dsp/T
 # --- Native export planning tests
 # Export planning and PCM maths ported from Kotlin (core/output): frame clock,
 # loops, encoder budget, chapters, PCM conversion and timing, each through its C ABI too; and a recorded
-# take's limits (core/output/RecordPlan: the offered maximum lengths, the stop, the file size estimate).
+# take's limits (core/output/RecordPlan: the offered maximum lengths).
 output_test | stub | core/tests/output_test.cpp $EXPORT_SRCS |
 loop_extend_test | stub | core/tests/loop_extend_test.cpp $EXPORT_SRCS |
 record_plan_test | stub | core/tests/record_plan_test.cpp $EXPORT_SRCS |
@@ -682,7 +684,7 @@ recorder_test | stub-mt | core/tests/recorder_test.cpp core/api/geode_record_api
 # --- Encode sink host test
 # The encode sink (core/output/EncodeSink) and Record's session on it (core/output/RecordSession), on a fake
 # codec and muxer: the encoder ladder, samples held until the muxer starts, codec-config, the end of stream,
-# errors, no sample written twice or dropped, and the stop through the stage's tee.
+# errors, no sample written twice or dropped, the stop through the stage's tee and at a nearly full storage.
 encode_sink_test | stub-mt | core/tests/encode_sink_test.cpp core/output/EncodeSink.cpp core/output/RecordSession.cpp \
     core/output/Recorder.cpp core/output/EncodePlan.cpp core/audio/dsp/PcmResampler.cpp |
 

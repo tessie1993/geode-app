@@ -6,7 +6,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.SaveTarget
 import dev.geode.di.PlayerSessionProvider
-import dev.geode.editor.ProjectId
 import dev.geode.editor.TrackRef
 import dev.geode.export.StudioClips
 import dev.geode.geodeContainer
@@ -82,7 +81,10 @@ class StudioViewModel
         val pendingVideoDeletes: StateFlow<Set<String>> get() = videoDeletes.pending
 
         /** Hides the item now and deletes it once the Undo window passes, on screen or not. */
-        fun deleteVideoLater(item: VideoDelete) = videoDeletes.delete(item)
+        fun deleteVideoLater(
+            item: VideoDelete,
+            undoMs: Long,
+        ) = videoDeletes.delete(item, undoMs)
 
         /** Undo on the snackbar: the item comes back and is never deleted. */
         fun undoVideoDelete(key: String) = videoDeletes.undo(key)
@@ -151,9 +153,8 @@ class StudioViewModel
         }
     }
 
-/** A My videos item to delete: a video's file and the project that lists it. [key] matches the grid's item key. */
+/** A My videos item to delete: a video's file. [key] matches the grid's item key. */
 data class VideoDelete(
-    val projectId: ProjectId,
     val uri: String,
 ) {
     val key: String get() = keyOf(uri)

@@ -88,6 +88,12 @@ set(BUILD_WITH_WARNINGS OFF CACHE BOOL "" FORCE)
 set(LIBSRTP_TEST_APPS OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/libdatachannel EXCLUDE_FROM_ALL)
 
+# Built for size, where the NDK's Release is -O3: they read tags, set up a cast and pack a few hundred packets a second.
+# What every packet's bytes go through, mbedcrypto and srtp2, stays as it is.
+foreach(GEODE_SMALL tag datachannel-static usrsctp juice-static mbedtls mbedx509)
+    target_compile_options(${GEODE_SMALL} PRIVATE $<$<CONFIG:Release>:-Os>)
+endforeach()
+
 add_subdirectory(core)
 
 add_library(geode SHARED
@@ -124,4 +130,12 @@ target_compile_options(geode PRIVATE ${GEODE_COMPILE_OPTIONS})
 # Retain GameActivity's JNI bridge from the static archive. The separate glue object defines its own
 # GameActivity_onCreate and must stay unextracted; geode_game_activity.cpp supplies the direct callback.
 target_link_options(geode PRIVATE ${GEODE_LINK_OPTIONS} "-Wl,-u,Java_com_google_androidgamesdk_GameActivity_initializeNativeCode")
+# Only what Java looks up leaves the library: every other name the core and the static libraries export is dropped, and
+# with the names the code only they kept.
+set(GEODE_EXPORTS "${CMAKE_CURRENT_SOURCE_DIR}/app/src/main/cpp/exports.map")
+target_link_options(geode PRIVATE "-Wl,--version-script=${GEODE_EXPORTS}")
+# Packed relocations (Android 11 and up read them) take 4 KB where the plain table took 460, and functions that came out
+# the same are kept once, unless something compares their addresses.
+target_link_options(geode PRIVATE -Wl,--pack-dyn-relocs=relr -Wl,--icf=safe)
+set_target_properties(geode PROPERTIES LINK_DEPENDS "${GEODE_EXPORTS}")
 target_link_libraries(geode PRIVATE geode_core game-activity::game-activity_static log android)

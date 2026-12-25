@@ -447,7 +447,7 @@ void main() {
         vec3 p = ro + rd * t;
         float dif = max(dot(n, gSun), 0.0);
         float up = 0.5 + 0.5 * n.y;
-        float fre = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        float fre = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
         vec3 r = reflect(rd, n);
         vec3 base;
         float gloss = 0.0;
@@ -595,7 +595,7 @@ void main() {
     float puff = nebFbm2(uv * 2.6 + vec2(0.05 * gT, -0.12 * gT) - uv * 1.5 * slam, 3.0);
     vec3 dust = duPowder(0.90 + 0.5 * puff + 0.2 * rs, 0.70);
     float amount = clamp(mist * (0.05 + 0.40 * gLoose + 0.14 * gKick), 0.0, 0.7) * smoothstep(0.30, 0.70, puff);
-    float blast = slam * exp(-pow((rs - 1.8 * (1.0 - slam)) * 1.8, 2.0)) * smoothstep(0.38, 0.72, puff);
+    float blast = slam * exp(-sqr((rs - 1.8 * (1.0 - slam)) * 1.8)) * smoothstep(0.38, 0.72, puff);
     col = mix(col, dust, clamp(amount + 0.75 * blast, 0.0, 0.85));
     // Loose grains drifting across the eye.
     vec2 mp = uv * (6.0 - 3.0 * uFrontLayer) + vec2(-0.35 * gT, 0.10 * gT);

@@ -107,7 +107,7 @@ object IngestNative {
     ): Long
 
     /** The most [aiffReadBytes] hands the player's extractor at once. */
-    const val AIFF_MAX_SAMPLE_BYTES = 32 * 1024
+    const val AIFF_MAX_SAMPLE_BYTES = 8 * 1024
 
     /** The bytes to pass over at [position] to reach the first sample at [dataStart]; 0 on or past it. */
     external fun aiffGapBytes(

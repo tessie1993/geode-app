@@ -184,10 +184,10 @@ void main() {
                 float a = atan(l.y, l.x), b = atan(length(q - c) * sign(dot(cross(gU[who], gV[who]), q)), l.z);
                 float lay = 0.5 + 0.5 * sin(60.0 * a + 2.0 * b);
                 lay = mix(0.6, lay, smoothstep(0.30, 0.08, px * t * 60.0 / R / SP_TAU));
-                float nv = max(-dot(n, rd), 0.0);
+                float nv = clamp(-dot(n, rd), 0.0, 1.0);
                 float key = 0.5 + 0.5 * dot(n, normalize(vec3(0.3, 0.5, 0.8)));
                 vec3 own = ink(tone + 0.02 + 0.09 * id);
-                float ring = ringOn * exp(-6.0 * pow(log(R / 1.2) - ringAt, 2.0));
+                float ring = ringOn * exp(-6.0 * sqr(log(R / 1.2) - ringAt));
                 col = own * (0.10 + 0.9 * key * key) * (0.25 + 0.75 * lay) + mix(own, vec3(1.0), 0.5) * pow(nv, 12.0) * 0.5 * lay;
                 col += own * (0.8 * ring + 0.35 * hats * lay * lay * lay);
                 col += ink(tone + 0.4 + 0.09 * id) * pow(1.0 - nv, 3.0) * 0.6;
@@ -220,7 +220,7 @@ void main() {
         arrive *= 1.0 - 0.7 * gone;
         // The multiplier: rests on whole numbers, and glides from one to the next.
         float x = 0.5 * bars + 1.37 * mod(id, 8.0) + 1.1;
-        float k = 2.0 + 2.0 * k2 * (pingpong(floor(x) + smoothstep(0.15, 0.95, fract(x)), 2.0) - 1.0) + 0.30 * min(climb, 5.0) + 3.0 * (k4 - 0.5) + 3.0 * pow(max(k4 - 0.5, 0.0), 2.0);
+        float k = 2.0 + 2.0 * k2 * (pingpong(floor(x) + smoothstep(0.15, 0.95, fract(x)), 2.0) - 1.0) + 0.30 * min(climb, 5.0) + 3.0 * (k4 - 0.5) + 3.0 * sqr(max(k4 - 0.5, 0.0));
         // In the hall by turns a plain hyperboloid, wrung to a waist, and a web across the way.
         k = mix(k, 1.0 + mod(id, 2.0) + 6.0 * (k4 - 0.5) * max(k4, 0.35), hall);
         k = mix(k, -k, uFormula);
@@ -251,7 +251,7 @@ void main() {
                 float blur = swing > r1 ? smoothstep(swing + r1, swing - r1, d) * min(1.4 * r1 / sqrt(max(swing * swing - d * d, r1 * r1)), 1.0) : 0.0;
                 float a = mix(body, blur, smoothstep(r1, 2.5 * r1, swing));
                 if (a > 0.004) {
-                    float ring = ringOn * exp(-7.0 * pow(log(R / 1.2) - ringAt, 2.0));
+                    float ring = ringOn * exp(-7.0 * sqr(log(R / 1.2) - ringAt));
                     float edge = clamp(d / r1, 0.0, 1.0);
                     vec3 own = ink(hue0 + (0.10 + 0.24 * uEscapeColor) * fn / float(SP_THREADS));
                     float bead = pow(0.5 + 0.5 * cos(SP_TAU * (2.0 * u - 0.25 * mt + 0.31 * fn)), 24.0);
@@ -270,7 +270,7 @@ void main() {
                 if (uu > 0.0 && uu < 1.0 && tt > 0.25 && abs(last.z - u) < 0.7) {
                     float R = mix(gR[i], gR[i + 1], uu), sep = abs(sd) + abs(last.x);
                     vec3 nor = normalize(cross(E, P - lastP + 1.0e-6));
-                    float face = abs(nor.z);
+                    float face = min(abs(nor.z), 1.0);
                     float eye = smoothstep(0.25, 1.4, tt);
                     // Finer threads in the pane, and finer between those, while there is room for them.
                     float lines = 0.0, room = sep / (px * tt);
@@ -281,7 +281,7 @@ void main() {
                     }
                     float film = 0.5 + 0.5 * cos(SP_TAU * (1.4 * face + 2.0 * uu + 0.10 * mt + 2.0 * (fn + at_) / float(SP_THREADS)));
                     film *= film;
-                    float ring = ringOn * exp(-7.0 * pow(log(R / 1.2) - ringAt, 2.0));
+                    float ring = ringOn * exp(-7.0 * sqr(log(R / 1.2) - ringAt));
                     vec3 own = ink(hue0 + 0.36 + 0.24 * film + 0.35 * hall * (uu - 0.5));
                     float graze = pow(1.0 - face, 3.0);
                     // Where neighbours cross they lean on the caustic: there the glass burns.
@@ -335,7 +335,7 @@ void main() {
             }
             float inside = smoothstep(1.0 + w, 1.0 - w, rad);
             float rim = smoothstep(2.5 * w + 0.006, 0.0, abs(rad - 1.0));
-            float ring = ringOn * exp(-10.0 * pow(rad - 0.55 - 0.42 * ringAt * -1.0, 2.0));
+            float ring = ringOn * exp(-10.0 * sqr(rad - 0.55 - 0.42 * ringAt * -1.0));
             vec3 own = ink(tone + 0.44 + 0.13 * fj);
             sky += own * inside * (min(sum, 3.0) * (0.30 + 0.55 * ring) + 0.006 * tick * tick) + own * rim * 0.35;
         }

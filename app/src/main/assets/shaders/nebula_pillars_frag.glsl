@@ -523,7 +523,7 @@ void main() {
         if (mat < 2.5) {
             float other = mat > 1.5 ? 0.0 : mix(trap.w, 1.0 - trap.w, step(0.5, mat));
             // Bark: colour runs with the strand's number and slides up it; lines wind along each strand.
-            float lane = atan(loc.y, loc.x);
+            float lane = angleOf(loc);
             float wind = sin(3.0 * lane + 24.0 * p.y);
             float scale1 = sin(46.0 * p.y + 9.0 * trap.z);
             vec3 bark = mix(plCol(0.40 + 0.22 * trap.z) * 0.55, plCol(0.10 + 0.25 * trap.z), 0.5 + 0.5 * sin(1.7 * p.y + 5.0 * trap.z - 0.3 * gT));

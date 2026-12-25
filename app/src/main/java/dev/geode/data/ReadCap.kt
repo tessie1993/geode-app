@@ -1,9 +1,12 @@
 package dev.geode.data
 
+import androidx.annotation.VisibleForTesting
+import dev.geode.engine.bridge.TagsNative
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.charset.Charset
 
 /**
  * How much of a picked document is read, by what it claims to be. Its size is whatever the user (or the
@@ -38,7 +41,17 @@ enum class ReadCap(
 
     fun read(input: InputStream): ByteArray = ByteArrayOutputStream().also { copy(input, it) }.toByteArray()
 
-    fun text(input: InputStream): String = read(input).toString(Charsets.UTF_8)
+    /** The file as text, in the charset the core finds in it. No byte order mark stays. */
+    fun text(input: InputStream): String {
+        val bytes = read(input)
+        return bytes.toString(Charset.forName(codePage(bytes))).removePrefix("\uFEFF")
+    }
+
+    companion object {
+        /** Native's charset rule (`geode_text_code_page`); a seam for JVM tests, which have no libgeode. */
+        @VisibleForTesting
+        internal var codePage: (ByteArray) -> String = { TagsNative.textCodePage(it) }
+    }
 }
 
 private const val MIB = 1024L * 1024L

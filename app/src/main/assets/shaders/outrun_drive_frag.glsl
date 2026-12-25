@@ -731,7 +731,7 @@ void main() {
             vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += k * map(p + k * e);
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         p.y -= table(p.z);
         float lit = max(dot(n, light), 0.0);
         float shade = 0.52 + 0.62 * lit + 0.10 * n.y;
@@ -816,7 +816,7 @@ void main() {
             // Foil: bands of the whole rainbow that slide as the sheet or the eye turns.
             vec3 rr = reflect(rd, n);
             float b = 1.6 * rr.y + 0.9 * rr.x + 0.03 * p.z;
-            c = mix(c, c * 0.55 + (0.5 + 0.5 * cos(PD_TAU * (b + vec3(0.0, 0.33, 0.67)))) * pow(0.5 + 0.5 * sin(9.0 * b), 2.0) * 0.8, 0.75 * gFoil);
+            c = mix(c, c * 0.55 + (0.5 + 0.5 * cos(PD_TAU * (b + vec3(0.0, 0.33, 0.67)))) * sqr(0.5 + 0.5 * sin(9.0 * b)) * 0.8, 0.75 * gFoil);
         }
         vec3 lamp = mix(vec3(1.04, 1.0, 0.95), vec3(0.80, 0.84, 1.10), gNight);
         c *= shade * lamp;

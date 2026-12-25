@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
@@ -21,6 +22,7 @@ import dev.geode.data.RenderListing
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.exportQualityLabel
 import dev.geode.engine.bridge.ExportNative
+import dev.geode.engine.bridge.RecorderNative
 import dev.geode.export.ExportQuality
 import dev.geode.geodeContainer
 import dev.geode.pro.FeatureGate
@@ -40,8 +42,8 @@ private const val SECONDS_PER_MINUTE = 60
  * A choice the entitlement does not cover (4K, above 30 fps) is marked Pro and opens the paywall
  * instead of being kept, through the same [FeatureGate.blockingExportFeature] every export asks.
  *
- * The page only stores and draws: the offered lengths, the size a length means and whether the
- * render lowers its bit rate to fit the muxer come from native (`core/output/RecordPlan`).
+ * The page only stores and draws: the offered lengths and the size a length means come from native
+ * (`core/output/RecordPlan`, `Recorder` and `EncodePlan`).
  */
 @Composable
 internal fun RecordSection() {
@@ -107,23 +109,18 @@ private fun proMarked(
 ): String = if (locked) stringResource(R.string.customize_a11y_part_of_pro, label) else label
 
 /**
- * The file size the chosen resolution and length mean: the most a recording can weigh at a maximum
- * length, the size of each minute with no limit, and a word when the quality is lowered to keep a
- * long 4K recording inside what an MP4 can hold. The frame rate does not change it: the bit rate
- * is the resolution's.
+ * The file size the choices mean on this screen, whose shape a recording takes: the most one weighs at a maximum
+ * length, or the size of each minute with no limit.
  */
 @Composable
 private fun recordSizeHint(prefs: RecordPrefs): String {
     val context = LocalContext.current
-    val bps = prefs.quality.bitRate
+    val screen = LocalWindowInfo.current.containerSize
+    val bps = RecorderNative.recordVideoBps(screen.width, screen.height, prefs.quality.shortSide, prefs.fps)
     val limited = prefs.maxLengthSec > 0
     val seconds = if (limited) prefs.maxLengthSec else SECONDS_PER_MINUTE
-    val size = Formatter.formatShortFileSize(context, ExportNative.recordEstimateBytes(bps, seconds))
-    return when {
-        !limited -> stringResource(R.string.record_size_per_minute, size)
-        ExportNative.recordRateLowered(bps, seconds) -> stringResource(R.string.record_size_lowered, size)
-        else -> stringResource(R.string.record_size_at_most, size)
-    }
+    val size = Formatter.formatShortFileSize(context, ExportNative.exportFileBytes(bps, seconds * 1_000_000L))
+    return stringResource(if (limited) R.string.record_size_at_most else R.string.record_size_per_minute, size)
 }
 
 /** A maximum length as the row shows it: "No limit", "30 s", "5 min". */

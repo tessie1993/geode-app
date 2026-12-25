@@ -415,9 +415,9 @@ void main() {
             // Where the four samples disagree the metal bends faster than we can see: mirror softly there.
             float even = clamp(length(n) / (1.3333 * wide), 0.0, 1.0);
             rough = 0.008 + (part > 0.5 && part < 1.5 ? 0.45 : 0.30) * (1.0 - even) + 1.5 * px * (run + t);
-            n = normalize(n);
+            n = unitOr(n, -rd);
             if (part < 1.5) n = normalize(mix(normalize(at) * (part > 0.5 ? -1.0 : 1.0), n, part > 0.5 ? smoothstep(0.2, 0.9, even) : smoothstep(0.0, 0.35, even)));
-            float c = max(-dot(n, d), 0.0);
+            float c = clamp(-dot(n, d), 0.0, 1.0);
             float fr = pow(1.0 - c, 4.0);
             float ao = exp(-0.012 * float(used));
             if (part > 1.5 && part < 2.5) {

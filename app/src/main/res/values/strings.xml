@@ -109,7 +109,7 @@
     <string name="about_licenses_loading">Loading…</string>
 
     <!-- A device with the system file picker disabled (some TVs, managed phones). -->
-    <string name="picker_unavailable">This device has no file picker, so a folder can\'t be chosen here.</string>
+    <string name="picker_unavailable">This device has no file picker, so nothing can be chosen here.</string>
     <!-- Settings › Backup. One zip, saved and opened through the system file picker. -->
     <string name="backup_body">Save your settings, presets and playlists to one file, then restore them on this phone or a new one. Your music files are not included.</string>
     <string name="backup_export">Export backup…</string>
@@ -552,6 +552,7 @@
     <string name="export_segment_hint">Drag to pick at least %1$d second of the track. Anything shorter renders the whole thing instead.</string>
     <string name="export_segment_summary">Renders %1$s–%2$s (%3$s). The clip starts at 0:00 in the file, and the visuals are the ones from that part of the track.</string>
     <string name="export_4k_fallback">4K depends on your device\'s encoder; it falls back automatically if unsupported.</string>
+    <string name="export_other_running">Another video is being made. This one can start when it is done.</string>
     <string name="export_render_to_folder">Render to chosen folder…</string>
     <string name="export_cancel">Cancel export</string>
     <string name="export_loop_title">Loop / long-form export</string>
@@ -628,6 +629,7 @@
     <string name="export_error_library_open">The new file in your Videos library could not be opened for writing.</string>
     <string name="export_error_library_publish">The render finished but could not be added to your Videos library, so it was removed. Try again.</string>
     <string name="export_error_destination_write">The folder you chose would not let the file be written. Some cloud providers refuse this; try your Videos library or a folder on the device.</string>
+    <string name="export_error_kept">The video is finished, but there was no room to save it. BeatRealms kept it: free some space, then open the app again to choose where it goes.</string>
     <string name="export_error_encoder">This phone could not make the video. Pick a smaller size, then render again.</string>
     <string name="export_error_loop_encoder_rejected">This device\'s video encoder would not accept %1$d×%2$d. Try a smaller size or a different aspect ratio.</string>
     <string name="export_error_loop_low_gpu_memory">There is not enough graphics memory to hold even one crossfade frame at %1$d×%2$d — render the loop at a smaller size.</string>
@@ -637,6 +639,7 @@
     <string name="export_error_loop_encoder_failed">This device\'s video encoder failed while rendering the loop: %1$s</string>
     <string name="export_error_loop_no_output">The video encoder produced no output for this loop.</string>
     <string name="export_error_loop_stalled">The video encoder stalled while finishing the loop.</string>
+    <string name="export_error_no_room">This video needs about %1$s of free space, and there is %2$s. Free up some space, make it shorter or pick a lower quality.</string>
     <string name="export_error_no_message">Something went wrong. Render again, or pick a smaller size.</string>
     <string name="export_stopped_time_limit">Android stopped the render at its time limit for work in the background. Open BeatRealms and render again.</string>
 
@@ -649,7 +652,6 @@
     <string name="export_error_extend_track_no_audio">One of the tracks in this mix has no audio BeatRealms can read: %1$s</string>
     <string name="export_error_extend_track_unreadable">One of the tracks in this mix could not be read — it may have moved or been deleted.</string>
     <string name="export_error_extend_soundtrack">The soundtrack could not be prepared.</string>
-    <string name="export_error_extend_too_big">%1$.1f h at this quality would come to about %2$.1f GB, past the %3$.0f GB an MP4 written on Android can address. Render the loop at about %4$.1f Mbps (a smaller size or lower quality) or make the video shorter.</string>
 
     <!-- Settings: Look tab. -->
     <string name="look_theme">Theme</string>
@@ -945,7 +947,6 @@
     <string name="record_length_minutes">%1$d min</string>
     <string name="record_size_per_minute">About %1$s for each minute recorded.</string>
     <string name="record_size_at_most">Recording stops there. A recording is about %1$s at most.</string>
-    <string name="record_size_lowered">Recording stops there. A recording is about %1$s at most; the quality is lowered to keep one this long under 4 GB.</string>
     <string name="record_free_cap">In the trial a recording stops after a minute, with the watermark.</string>
     <string name="record_stopped_at_max">Recording stopped at the maximum length (%1$s) and was saved</string>
     <string name="settings_group_preferences">Watermark &amp; buttons</string>

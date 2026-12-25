@@ -37,6 +37,32 @@ void readBudget() {
     check(many.spent && many.left == 0, "small blocks run it out as one large one does");
 }
 
+// TagLib rewrites every field it is handed, so an edit may hold only what differs from the file.
+void edits() {
+    TrackTags held;
+    held.title = "Song";
+    held.comment = "My own notes";
+    held.year = 2004;
+    held.track = 3;
+    TrackTagEdit edit;
+    edit.title = "New name";
+    edit.artist = "";
+    edit.comment = "My own notes";
+    edit.year = 2004;
+    edit.track = 4;
+    const TrackTagEdit left = changesOnly(edit, held);
+    check(left.title == "New name" && left.track == 4, "what differs is written");
+    check(!left.comment && !left.year, "what the file already says is not: its date stays whole");
+    check(!left.artist, "clearing a field the file does not have writes nothing");
+    check(!left.album && !left.genre && !left.albumArtist, "a field nobody asked about stays");
+    check(!changesNothing(left) && changesNothing(changesOnly(TrackTagEdit{}, held)), "an edit of nothing is known as one");
+    TrackTagEdit clear;
+    clear.comment = "";
+    clear.year = 0;
+    const TrackTagEdit cleared = changesOnly(clear, held);
+    check(cleared.comment == "" && cleared.year == 0, "an emptied field is cleared");
+}
+
 void sizes() {
     check(tagFileSizeAllowed(0) && tagFileSizeAllowed(kMaxTagFileBytes), "a file up to the limit is read");
     check(!tagFileSizeAllowed(kMaxTagFileBytes + 1) && !tagFileSizeAllowed(-1), "a larger one, or no size, is not");
@@ -75,6 +101,7 @@ void lyrics() {
 
 int main() {
     readBudget();
+    edits();
     sizes();
     text();
     lyrics();

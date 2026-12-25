@@ -382,6 +382,8 @@ class GeodeGameActivity : GameActivity() {
      */
     private fun receiveSharedLink(intent: Intent?) {
         val uri = intent?.data ?: return
+        // Reopened from Recents: Android hands the old link over again, already answered once.
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val data = uri.toString()
         val app = applicationContext
         val deliver: (SharedLinkRoute) -> Unit = { route ->

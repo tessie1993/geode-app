@@ -30,7 +30,8 @@ class RecordEndTextTest {
     fun `one that is not kept never says saved, whatever stopped it`() {
         for (why in RecorderNative.RECORD_STOP_USER..RecorderNative.RECORD_STOP_FAILED) {
             assertEquals(R.string.record_failed, text(finished = false, longEnough = false, kept = false, why = why))
-            assertEquals(R.string.record_too_short, text(longEnough = false, kept = false, why = why))
+            val short = if (why == RecorderNative.RECORD_STOP_FILE_FULL) R.string.record_failed else R.string.record_too_short
+            assertEquals(short, text(longEnough = false, kept = false, why = why))
             assertEquals(R.string.record_failed, text(kept = false, why = why))
         }
     }

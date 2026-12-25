@@ -4,6 +4,7 @@ import android.content.ContextWrapper
 import dev.geode.model.LibraryTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -107,5 +108,14 @@ class TrackLibraryTest {
         file.writeText("ok")
         library.applyFreshTitles(listOf(TrackLibrary.Fresh("content://a", "B", "")))
         assertEquals("{new}", file.readText())
+    }
+
+    @Test
+    fun anEditThatCannotBeWrittenIsNotShown() {
+        val library = library(stand(changed = true, written = "{new}"))
+        file.writeText("ok")
+        File(tmp.root, "library.json" + AtomicWrite.TEMP_SUFFIX).mkdirs()
+        assertNull(library.applyFreshTitles(listOf(TrackLibrary.Fresh("content://a", "B", ""))))
+        assertEquals("ok", file.readText())
     }
 }

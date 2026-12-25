@@ -20,7 +20,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,9 +36,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
-import dev.geode.data.ExportPrefsStore
+import dev.geode.data.ExportDefaults
 import dev.geode.export.ExportAspect
+import dev.geode.export.ExportRun
 import dev.geode.export.LoopSpec
 import dev.geode.export.TimeOfDayDrift
 import dev.geode.geodeContainer
@@ -55,6 +59,9 @@ import kotlin.math.roundToInt
 @Composable
 fun LoopRenderSheet(
     state: LoopUiState,
+    options: ExportDefaults,
+    /** There is a song to render over; without one neither button starts anything. */
+    hasSong: Boolean,
     onStart: (LoopRenderRequest) -> Unit,
     onStartToDestination: (LoopRenderRequest) -> Unit,
     onCancel: () -> Unit,
@@ -62,13 +69,14 @@ fun LoopRenderSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val defaults = remember { ExportPrefsStore(context.geodeContainer.prefsFiles.general).load() }
+    val run = ExportRun.state.collectAsStateWithLifecycle()
+    val otherRunning by remember { derivedStateOf { run.value.running } }
 
-    var loopSeconds by rememberSaveable { mutableStateOf(LoopSpec.minLoopMs / 1000f) }
-    var crossfadeSeconds by rememberSaveable { mutableStateOf(LoopSpec.defaultCrossfadeMs / 1000f) }
+    var loopSeconds by rememberSaveable { mutableFloatStateOf(LoopSpec.minLoopMs / 1000f) }
+    var crossfadeSeconds by rememberSaveable { mutableFloatStateOf(LoopSpec.defaultCrossfadeMs / 1000f) }
     var driftEnabled by rememberSaveable { mutableStateOf(false) }
-    var driftHueTurns by rememberSaveable { mutableStateOf(0.15f) }
-    var driftStops by rememberSaveable { mutableStateOf(4f) }
+    var driftHueTurns by rememberSaveable { mutableFloatStateOf(0.15f) }
+    var driftStops by rememberSaveable { mutableFloatStateOf(4f) }
     var audioClips by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     val clipPicker =
@@ -85,9 +93,9 @@ fun LoopRenderSheet(
 
     fun buildRequest(): LoopRenderRequest =
         LoopRenderRequest(
-            aspect = ExportAspect.of(defaults.quality, defaults.ratio),
-            codec = defaults.codec,
-            fps = defaults.fps,
+            aspect = ExportAspect.of(options.quality, options.ratio),
+            codec = options.codec,
+            fps = options.fps,
             loopMs = (loopSeconds * 1000).toLong(),
             crossfadeMs = (crossfadeSeconds * 1000).toLong(),
             drift =
@@ -126,8 +134,10 @@ fun LoopRenderSheet(
                             driftStops = driftStops,
                             onDriftStopsChange = { driftStops = it },
                             audioClips = audioClips,
-                            onAddClips = { clipPicker.launch(arrayOf("audio/*")) },
+                            onAddClips = { clipPicker.launchPicker(context, arrayOf("audio/*")) },
                             onRemoveClip = { clip -> audioClips = audioClips - clip },
+                            canStart = hasSong && !otherRunning,
+                            otherRunning = otherRunning,
                             onStart = { onStart(buildRequest()) },
                             onStartToDestination = { onStartToDestination(buildRequest()) },
                         )
@@ -203,6 +213,8 @@ private fun LoopRenderControls(
     audioClips: List<String>,
     onAddClips: () -> Unit,
     onRemoveClip: (String) -> Unit,
+    canStart: Boolean,
+    otherRunning: Boolean,
     onStart: () -> Unit,
     onStartToDestination: () -> Unit,
 ) {
@@ -270,10 +282,18 @@ private fun LoopRenderControls(
         }
     }
     PanelButton(stringResource(R.string.export_loop_soundtrack_add), onClick = onAddClips, modifier = Modifier.fillMaxWidth())
-    LitButton(stringResource(R.string.export_loop_start), onClick = onStart, modifier = Modifier.fillMaxWidth())
+    if (otherRunning) {
+        Text(
+            stringResource(R.string.export_other_running),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    LitButton(stringResource(R.string.export_loop_start), onClick = onStart, modifier = Modifier.fillMaxWidth(), enabled = canStart)
     PanelButton(
         stringResource(R.string.export_render_to_folder),
         onClick = onStartToDestination,
         modifier = Modifier.fillMaxWidth(),
+        enabled = canStart,
     )
 }

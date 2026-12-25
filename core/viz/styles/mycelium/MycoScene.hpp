@@ -24,6 +24,7 @@ public:
     const std::string& id() const override { return id_; }
     SceneFamily family() const override { return SceneFamily::Fluid; }
     void init() override;
+    bool buildFailed() const override { return !programOk_; }
     void setParams(const SceneParams& params) override { params_ = params; }
     void resize(int width, int height) override;
     void update(const GeodeSoundFrame& features, float dt) override;

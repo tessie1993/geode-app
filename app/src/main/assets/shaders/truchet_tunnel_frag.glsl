@@ -433,7 +433,7 @@ void main() {
         Tile w;
         if (on > 0.5) w = crown(place, pipe);
         else w = tile(vec2(place.x, place.y + gTwist * sin(place.x * TU_TAU / TU_STEP)), pipe);
-        float ndv = max(-dot(n, rd), 0.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.25 - float(used) / 75.0, 0.2, 1.0);
         float s = w.size, f = px * t / (big * max(ndv, 0.25));

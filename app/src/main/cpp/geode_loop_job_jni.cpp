@@ -32,10 +32,9 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobDestroy
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetOutput(JNIEnv* env, jobject, jlong job,
                                                                                  jstring cacheDir, jint width,
                                                                                  jint height, jint bitRate, jlong loopMs,
-                                                                                 jlong crossfadeMs, jint fps,
-                                                                                 jlong longFormMs) {
+                                                                                 jlong crossfadeMs, jint fps) {
     Utf8Chars dir(env, cacheDir);
-    geode_loop_job_set_output(jobOf(job), dir.get(), width, height, bitRate, loopMs, crossfadeMs, fps, longFormMs);
+    geode_loop_job_set_output(jobOf(job), dir.get(), width, height, bitRate, loopMs, crossfadeMs, fps);
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetDrift(JNIEnv*, jobject, jlong job,

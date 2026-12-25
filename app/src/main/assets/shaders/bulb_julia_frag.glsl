@@ -342,7 +342,7 @@ void main() {
         vec4 tr = hit.trap;
         vec4 at = place(p);
         float r = length(at.xyz);
-        float ndv = max(dot(nor, -rd), 0.0);
+        float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
         float ao = clamp(1.15 - used / max(uSteps, 1.0), 0.15, 1.0) * mix(0.45, 1.0, smoothstep(0.1, 0.7, tr.x));
         vec3 key = normalize(-rd + 0.9 * frame[0] + 0.8 * frame[1]);
         float dif = 0.5 + 0.5 * dot(nor, key);
@@ -359,7 +359,7 @@ void main() {
             float zr = max(length(z), 1.0e-5);
             vec3 u = z / zr;
             // How much of that ball one pixel covers here, and how wide a wire is on it.
-            float px = eps / at.w * dr / zr;
+            float px = min(eps / at.w * dr / zr, 1.0e3);
             float w = max((i == 0 ? 0.026 : 0.06), 0.8 * px);
             float seen = 1.0 - smoothstep(0.12, 0.5, px);
             float cuts = min(min(abs(u.x), abs(u.z)), min(0.7071 * abs(abs(u.x) - abs(u.z)), abs(abs(u.y) - 0.45)));

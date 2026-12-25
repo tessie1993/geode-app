@@ -273,7 +273,7 @@ void main() {
         float la = hit < 4 ? dot(a0_, is0) : (hit < 8 ? dot(a1_, is1) : dot(a2_.xy, is2)), lm = hit < 4 ? dot(m0, is0) : (hit < 8 ? dot(m1, is1) : dot(m2.xy, is2));
         mat3 f = k == 0 ? f0 : (k == 1 ? f1 : f2);
         vec3 n = f * nh * -sign(la);
-        float ndv = max(abs(la), 0.02);
+        float ndv = clamp(abs(la), 0.02, 1.0);
         float wide = px * far / s;
         near1 /= s;
         near2 /= s;

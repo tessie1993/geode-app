@@ -321,7 +321,7 @@ void main() {
             float far = exp(-0.10 * r);
             float ring = exp(-6.0 * (r - gRing) * (r - gRing)) * gRingK;
             vec3 g = bhGlass(f.xz * 0.36, px * tf * 0.36 / max(-d.y, 0.05), 1.0);
-            float fr = 0.25 + 0.6 * pow(1.0 + d.y, 3.0);
+            float fr = 0.25 + 0.6 * pow(max(1.0 + d.y, 0.0), 3.0);
             col += thr * g * far * (0.7 + 1.5 * ring);
             thr *= fr;
             run += tf;
@@ -334,12 +334,12 @@ void main() {
         if (t > 9.0) break;
     }
     if (part >= 0.0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         vec3 key = normalize(mix(normalize(rt * 0.7 + vec3(0.0, 0.9, 0.0) - fw * 0.5), -at / max(length(at), 0.05), drop));
         float r = length(at);
         float ao = exp(-0.024 * float(used));
         float sun = max(dot(n, key), 0.0);
-        float rim = pow(1.0 - max(-dot(n, d), 0.0), 3.0);
+        float rim = pow(1.0 - clamp(-dot(n, d), 0.0, 1.0), 3.0);
         vec3 c;
         float ring = exp(-9.0 * (r - gRing) * (r - gRing)) * gRingK;
         float cool = 0.5 - 0.5 * dot(n, key);

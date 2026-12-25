@@ -81,15 +81,21 @@ public:
         return Failure::None;
     }
 
-    // A refused rung's codec is released here, before the next is made.
+    // A refused rung's codec is released here, before the next is made. Some drivers take a format and then refuse its
+    // surface or its start, so a rung counts as open only once it runs.
     bool openEncoder(const sink::VideoFormat& format) {
         std::unique_ptr<sink::Encoder> codec = codecs_->createEncoder(format.mime);
         if (!codec || !codec->configure(format)) return false;
+        if (!codec->useSurfaceInput() || !codec->start()) {
+            wouldNotStart_ = true;
+            return false;
+        }
         encoder_ = std::move(codec);
         return true;
     }
 
-    bool start() { return encoder_->useSurfaceInput() && encoder_->start(); }
+    // An encoder took a rung's format and would not run it.
+    bool wouldNotStart() const { return wouldNotStart_; }
     void* window() const { return encoder_ ? encoder_->inputWindow() : nullptr; }
     bool endInput() { return encoder_->endSurfaceInput(); }
     bool muxing() const { return muxing_; }
@@ -207,6 +213,7 @@ private:
     bool stopped_ = false;
     bool wroteSample_ = false;
     bool sawEndOfStream_ = false;
+    bool wouldNotStart_ = false;
     size_t next_ = 0;
     std::vector<uint8_t> scratch_;
 };
@@ -250,12 +257,9 @@ Job::End Job::render(Writer& writer) {
     const char* why = nullptr;
     if (const Failure failure = writer.openMuxer(&why); failure != Failure::None) return fail(failure, why);
 
-    // The audio says how long the file runs, and so how far the bit rate must come down for a long render to
-    // stay under the muxer's limit.
-    const int capped = encode::cappedVideoBps(request_.bitRate, durationUs_, request_.audioBytes);
     EncoderAttempt attempts[kAttemptMaxCount];
     const int codecs = std::clamp(request_.codecCount, 0, kAttemptMaxCodecs);
-    const int count = encoderAttempts(encode::clampFps(request_.fps), capped, request_.topFps, codecs, attempts);
+    const int count = encoderAttempts(encode::clampFps(request_.fps), request_.bitRate, request_.topFps, codecs, attempts);
     bool opened = false;
     for (int i = 0; i < count && !opened; ++i) {
         const std::string& mime = request_.mimes[attempts[i].codec];
@@ -265,8 +269,8 @@ Job::End Job::render(Writer& writer) {
             bitRate_ = attempts[i].rung.bitRate;
         }
     }
+    if (!opened && writer.wouldNotStart()) return fail(Failure::EncoderFailed, "the video encoder would not start");
     if (!opened) return fail(Failure::EncoderRejected);
-    if (!writer.start()) return fail(Failure::EncoderFailed, "the video encoder would not start");
     if ((why = host_.openSurface(writer.window()))) return fail(Failure::Stopped, why);
 
     const FrameClock clock(fps_, 0);

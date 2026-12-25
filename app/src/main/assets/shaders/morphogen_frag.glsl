@@ -280,10 +280,10 @@ void main() {
     float u = met.y;
     float lamp = sndSpectrum(clamp(0.05 + 0.75 * u, 0.02, 0.9)) * live;
     vec3 toMid = -vec3(p.x, 0.0, p.z) / max(rho, 1e-3);
-    float ndv = max(-dot(nor, rd), 0.0);
+    float ndv = clamp(-dot(nor, rd), 0.0, 1.0);
     float fr = pow(1.0 - ndv, 3.0);
     float key = max(dot(nor, normalize(up * 0.8 + rt * 0.5 - 0.5 * fw)), 0.0);
-    float back = pow(max(dot(rd, -toMid), 0.0), 2.0) * 0.5 + 0.5 * abs(dot(nor, toMid));
+    float back = sqr(max(dot(rd, -toMid), 0.0)) * 0.5 + 0.5 * abs(dot(nor, toMid));
     float hue = met.x * 0.12 + (0.06 + 0.07 * drop) * met2.y;
     // Zones of colour are laid down at the root and wander out to the rim, bent by every wave.
     float zone = 1.6 * u + 0.16 * met.w - 0.22 * gTime * 0.5;

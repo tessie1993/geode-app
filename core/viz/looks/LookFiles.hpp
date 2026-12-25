@@ -22,12 +22,11 @@ bool blank(std::string_view text);
 // The byte length of the code point at `i` when it is Char.isWhitespace, else 0.
 size_t whitespaceAt(std::string_view text, size_t i);
 
-// Every code point but A-Z a-z 0-9 '-' '_' ' ' as '_': a preset folder's name.
-std::string safeChars(std::string_view name);
-
 // A name as a file stem: every code point but A-Z a-z 0-9 '-' '_' ' ' becomes '_'. A name that changed, or a blank
 // one, also gets '-' and the first four bytes of the SHA-256 of its UTF-8 in hex, so two names that sanitize alike
-// stay two files and a blank name never resolves to the folder itself (deleting it once removed every project).
+// stay two files and a blank name never resolves to the folder itself (deleting it once removed every project). A stem
+// over kMaxStemBytes is cut and gets the hash too: longer than that, with its ".json.tmp", no file takes it.
+inline constexpr size_t kMaxStemBytes = 246;
 std::string safeFileName(std::string_view name);
 
 // The indices of `names` in list order: by name, caseless (ASCII letters folded) or by code point, ties in their
@@ -130,7 +129,8 @@ inline constexpr size_t kMaxPresetNameBytes = 100;
 // A name as the store keeps it: the separator as " - ", trimmed, held to kMaxPresetNameBytes; `fallback` when
 // nothing is left.
 std::string cleanPresetName(std::string_view raw, std::string_view fallback = {});
-// A folder's name as the store keeps it: trimmed.
+// A folder's name as the store keeps it, on disk too: what no file system or backup takes in a name (/ \ : * ? " < > |
+// and controls) as '_', trimmed, held to kMaxStemBytes; "." and ".." as "_" and "__".
 std::string cleanFolderName(std::string_view raw);
 
 // Why a name cannot be used; the shell says it in its own words.

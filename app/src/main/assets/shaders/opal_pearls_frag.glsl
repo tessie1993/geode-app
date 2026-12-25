@@ -313,7 +313,7 @@ void main() {
     vec3 col = peSky(look, hit ? 1.0 : 0.0);
     if (hit) {
         vec3 p = ro + rd * t;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float rim = 1.0 - c1;
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.35 - float(used) / 52.0, 0.14, 1.0);

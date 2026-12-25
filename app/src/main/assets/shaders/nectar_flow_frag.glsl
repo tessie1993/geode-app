@@ -452,7 +452,7 @@ void main() {
         body = mix(honey * (0.25 + 1.2 * through), dark * dark * 0.30, deep) * (1.0 + 0.3 * uFrontLayer);
         body += mix(dark, honey, wrap) * (0.04 + 0.55 * wrap * wrap * lit);
         body += ink(hue + 0.98) * caught * caught * (0.35 + 1.3 * lit) * (1.0 - 0.5 * deep);
-        body += honey * (0.35 + 0.65 * honey) * lit * pow(1.0 - facing, 2.0) * 0.6;
+        body += honey * (0.35 + 0.65 * honey) * lit * sqr(1.0 - facing) * 0.6;
         body += ink(hue + 0.45) * pow(1.0 - facing, 2.5) * 0.55 * gFree;
         float note = sndChroma(mod(floor(m), 12.0)), rr = length(p.xz) - gWave;
         note *= note * live * pump;

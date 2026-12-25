@@ -102,11 +102,6 @@ void Recorder::restarted() {
     resampler_.reset();
 }
 
-void Recorder::wrote(int64_t bytes, int64_t nowNs) {
-    if (bytes <= 0) return;
-    if (bytes_.fetch_add(bytes, std::memory_order_relaxed) + bytes >= kFileLimitBytes) stop(Stop::FileFull, nowNs);
-}
-
 void Recorder::stop(Stop why, int64_t nowNs) {
     std::lock_guard<std::mutex> lock(audioLock_);
     stopLocked(why, nowNs);
@@ -264,21 +259,17 @@ encode::FrameSize frameSize(int stageWidth, int stageHeight, int shortSide) {
     return encode::frameSize(std::min(shortSide, std::min(stageWidth, stageHeight)), stageWidth, stageHeight);
 }
 
-int videoBps(int width, int height, int fps, int64_t limitMs) {
+int videoBps(int width, int height, int fps) {
     if (width <= 0 || height <= 0) return 0;
     constexpr int64_t kReferenceBps = 12'000'000;
     constexpr int64_t kReferencePixels = 1920LL * 1080;
     constexpr int64_t kCeilingBps = 40'000'000;
     int64_t bps = kReferenceBps * width * height / kReferencePixels;
     if (fps > 30) bps += bps / 2;
-    const int asked = static_cast<int>(std::clamp<int64_t>(bps, encode::kFloorBps, kCeilingBps));
-    if (limitMs <= 0) return asked;
-    const int64_t durationUs = limitMs * kMsPerSec;
-    return encode::cappedVideoBps(asked, durationUs, encode::audioBytes(durationUs));
+    return static_cast<int>(std::clamp<int64_t>(bps, encode::kFloorBps, kCeilingBps));
 }
 
-bool encoderAttempt(int stageWidth, int stageHeight, int shortSide, int fps, int64_t limitMs, int attempt,
-                    EncoderAsk* out) {
+bool encoderAttempt(int stageWidth, int stageHeight, int shortSide, int fps, int attempt, EncoderAsk* out) {
     constexpr int kRungs[] = {1080, 720};
     const int first = std::min(shortSide, std::min(stageWidth, stageHeight));
     if (first <= 0 || attempt < 0 || !out) return false;
@@ -296,7 +287,7 @@ bool encoderAttempt(int stageWidth, int stageHeight, int shortSide, int fps, int
     }
     const encode::FrameSize size = frameSize(stageWidth, stageHeight, side);
     if (size.width <= 0 || size.height <= 0) return false;
-    *out = {size.width, size.height, videoBps(size.width, size.height, fps, limitMs)};
+    *out = {size.width, size.height, videoBps(size.width, size.height, fps)};
     return true;
 }
 

@@ -15,6 +15,6 @@
     <string name="record_too_short">Too short, not saved</string>
     <string name="record_failed">Recording not saved. Free some space, then try again.</string>
     <string name="record_stopped_resized">Recording stopped when the screen turned, and was saved</string>
-    <string name="record_stopped_full">Recording stopped at the largest file a video can hold, and was saved</string>
+    <string name="record_stopped_full">Recording stopped because the storage is almost full, and was saved</string>
     <string name="record_folder_refused">Can\'t save to that folder. Pick another.</string>
 </resources>

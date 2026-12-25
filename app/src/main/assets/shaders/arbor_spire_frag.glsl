@@ -336,7 +336,7 @@ void main() {
         float key = max(dot(N, lk), 0.0);
         float glow = (1.0 - star) * max(dot(N, toStar / ds), 0.0) / (0.5 + 0.10 * ds * ds);
         float core = mix(1.0, smoothstep(0.6, 3.2, ds / gStarR), star);     // the star is dark at its heart, bright at its points
-        float fr = pow(1.0 - max(dot(N, -rd), 0.0), 3.0);
+        float fr = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 3.0);
         float r = length(P.xz - ro.xz) - gRing;
         float wave = gRingOn * exp(-0.30 * r * r);
         float note = sndChroma(floor(mod(star > 0.5 ? 5.0 * seamLev + 3.0 * sides : 12.0 * cell, 12.0)));
@@ -347,7 +347,7 @@ void main() {
         vec3 mir = air(reflect(rd, N));
         col = body * body * (0.03 + 0.38 * key * key + 0.9 * glow) + mir * mix(body, vec3(1.0), 0.35) * (0.45 + 1.3 * fr);
         // A second lamp of another colour, from below, for the star alone.
-        col += star * body * (0.15 + 0.85 * core) * (0.65 * key * key * key + 0.02) + star * ink(hue + 0.33) * pow(max(dot(N, normalize(vec3(0.7, -0.6, -0.3))), 0.0), 2.0) * 0.55 * core;
+        col += star * body * (0.15 + 0.85 * core) * (0.65 * key * key * key + 0.02) + star * ink(hue + 0.33) * sqr(max(dot(N, normalize(vec3(0.7, -0.6, -0.3))), 0.0)) * 0.55 * core;
         col *= mix(1.0, 0.35 + 0.65 * core, star);
         // It is dark down between the spires.
         if (star < 0.5) {

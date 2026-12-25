@@ -5,6 +5,7 @@ updates:
     directories:
       - "/"
       - "/.github/actions/android-build-setup"
+      - "/.github/actions/android-emulator"
     schedule:
       interval: "weekly"
 
@@ -18,6 +19,20 @@ updates:
     groups:
       gradle-minor-and-patch:
         update-types: ["minor", "patch"]
+
+  # The backend's packages (backend/functions/package.json), grouped the same way.
+  - package-ecosystem: "npm"
+    directory: "/backend/functions"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      backend-minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # typescript-eslint takes TypeScript below 6.1 only.
+      - dependency-name: "typescript"
+        versions: [">=6.1"]
 
   # The native submodules under third_party/.
   - package-ecosystem: "gitsubmodule"

@@ -286,7 +286,7 @@ void main() {
         }
         // The fourth touch: the slope is known, so light it.
         n = normalize(n + e * d + 1e-6);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float key = max(dot(n, sun), 0.0);
         float back = max(dot(n, vec3(-sun.x, -0.2, -sun.z)), 0.0);
         float fr = pow(1.0 - ndv, 3.0);

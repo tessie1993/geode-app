@@ -16,7 +16,10 @@ class PlaybackFadesReleaseTest {
     private val player =
         Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
             when (method.name) {
-                "isPlaying" -> true
+                "isPlaying", "getPlayWhenReady" -> true
+                "getPlaybackState" -> Player.STATE_READY
+                "getPlaybackSuppressionReason" -> Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                "isCommandAvailable" -> true
                 "pause" -> calls.add("pause").let { }
                 else -> null
             }
@@ -59,6 +62,30 @@ class PlaybackFadesReleaseTest {
         fades.release()
         scope.cancel()
         assertEquals(listOf("ramp(false,200)", "first", "ramp(true,200)", "second"), calls)
+    }
+
+    @Test
+    fun `a pause during a skip's fade-out keeps the skip`() {
+        val scope = CoroutineScope(Job() + StandardTestDispatcher())
+        val fades = PlaybackFades(scope, host)
+
+        fades.skipFaded { calls += "next" }
+        fades.togglePlayPauseFaded()
+        fades.release()
+        scope.cancel()
+        assertEquals(listOf("ramp(false,200)", "next", "ramp(true,200)", "pause"), calls)
+    }
+
+    @Test
+    fun `play pressed during a pause's fade-out brings the sound back`() {
+        val scope = CoroutineScope(Job() + StandardTestDispatcher())
+        val fades = PlaybackFades(scope, host)
+
+        fades.togglePlayPauseFaded()
+        fades.togglePlayPauseFaded()
+        fades.release()
+        scope.cancel()
+        assertEquals(listOf("ramp(false,200)", "ramp(true,200)"), calls)
     }
 
     @Test

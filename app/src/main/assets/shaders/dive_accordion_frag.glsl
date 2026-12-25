@@ -278,7 +278,7 @@ void main() {
         vec3 wp = ro + rd * tw;
         float wr = length(wp.xz - ro.xz);
         vec2 q = marble(wp.xz * 0.9, mt);
-        wn = normalize(vec3(0.10 * sin(3.0 * q.x) + 0.12 * gRingOn * sin(5.0 * (wr - gRing)) * exp(-0.4 * pow(wr - gRing, 2.0)), 1.0, 0.10 * sin(3.0 * q.y)));
+        wn = normalize(vec3(0.10 * sin(3.0 * q.x) + 0.12 * gRingOn * sin(5.0 * (wr - gRing)) * exp(-0.4 * sqr(wr - gRing)), 1.0, 0.10 * sin(3.0 * q.y)));
         look = reflect(rd, wn);
         fogT = tw;
     }
@@ -317,7 +317,7 @@ void main() {
         // Light through the thin sheet from the sky behind.
         col += ink(0.10 + 0.05 * m.y) * pow(max(dot(rd, fw), 0.0), 6.0) * 0.18 * ao;
         vec3 rf = reflect(rd, nrm);
-        float fres = pow(1.0 - max(dot(nrm, -rd), 0.0), 4.0);
+        float fres = pow(1.0 - clamp(dot(nrm, -rd), 0.0, 1.0), 4.0);
         col += ink(0.30 + 0.25 * rf.y) * (0.10 + 0.8 * fres) * (0.25 + 1.0 * k3) * ao;
         // The creases carry light.
         vec4 cr = smoothstep(vec4(0.035, 0.018, 0.010, 0.006) + wide, vec4(0.0), line) * min(vec4(1.0), vec4(0.05, 0.03, 0.02, 0.012) / wide);
@@ -330,7 +330,7 @@ void main() {
         float fog = exp(-(0.0035 - 0.0018 * open_) * hitT * hitT - 0.012 * hitT);
         col = mix(sky * 0.9, col, fog);
     } else if (wet) {
-        float f = 0.25 + 0.75 * pow(1.0 - max(dot(-rd, wn), 0.0), 3.0);
+        float f = 0.25 + 0.75 * pow(1.0 - clamp(dot(-rd, wn), 0.0, 1.0), 3.0);
         vec2 q = marble((ro + rd * tw).xz * 1.1, 0.7 * mt);
         float b = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(4.0 * q.x + 2.5 * q.y));
         col = sky * 1.8 * f + mix(ink(0.50), ink(0.64), b) * 0.34 + ink(0.10) * b * (1.0 - b) * 1.6 * (0.6 + hat);

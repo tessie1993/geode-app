@@ -397,7 +397,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.9 * px * t + 0.0005));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         dir = reflect(rd, n);
     } else if (onDrum) {
         p = ro + rd * tF;
@@ -408,7 +408,7 @@ void main() {
     float other = hit && what < 1.5 ? wave(normalize(vec3(0.8 * on.x - 0.6 * on.z, on.y, 0.6 * on.x + 0.8 * on.z).zxy + 0.35 * sin(on.yzx * 4.0 + 0.3 * gTime))) : 0.0;
     vec3 seen = sky(dir, px * (hit ? 4.0 : 1.0));
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 4.0);
         float dif = max(dot(n, L), 0.0);
         float hot = pow(max(dot(dir, L), 0.0), 40.0);

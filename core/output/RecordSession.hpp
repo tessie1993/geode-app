@@ -15,10 +15,11 @@ namespace geode::output::record {
 // One recording's encoder side (Visuals › Record): the H.264 and AAC encoders and the MP4 muxer on an
 // EncodeSink, driven by its own thread, on the recorder's clock. The stage's GL thread draws into the video
 // encoder's surface (inputWindow, through geode_viz_record_start) and feeds the recorder the sound; this
-// thread takes the audio back out, drains both encoders into the file and tells the clock what came out and
-// how much was written. The recorder decides every frame, every PTS and the end.
+// thread takes the audio back out, drains both encoders into the file and tells the clock what came out. The
+// recorder decides every frame, every PTS and the end, but for one: this thread watches the storage the file is
+// on, which anything on the phone may be filling, and stops the recording while its index still fits.
 //
-// The end, whoever asked for it (the user, a limit, a resize, a full file, a failure): the clock says
+// The end, whoever asked for it (the user, a limit, a resize, a full storage, a failure): the clock says
 // stopped; the thread asks for the stage's copy to close (teeWanted(), which the shell polls; it answers
 // with teeClosed() on the GL thread, once the surface is no longer drawn into) and waits up to kTeeWaitMs
 // for it (the GL thread may be gone with its surface), then ends the video stream, takes the rest of the
@@ -37,14 +38,17 @@ public:
 
     static constexpr int64_t kTeeWaitMs = 1'000;
     static constexpr int kIdleMs = 5;
+    static constexpr int64_t kRoomEveryNs = 1'000'000'000;
 
     // Opens the encoders for a stage of stageWidth x stageHeight at the first size the device takes of the
     // ones encoderAttempt offers for shortSide, the muxer, and starts the thread. Null when no encoder or
     // muxer would start; nothing runs then. now is the recorder's clock (geode_record_now_ns). `saved` runs on the
     // thread once the file is whole, before the state says so (its descriptor is still open).
+    // `room` says, on the thread, how many bytes the recording may still take; without it nothing watches.
     static std::unique_ptr<Session> open(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codecs> codecs,
                                          int stageWidth, int stageHeight, int shortSide, int fps,
-                                         std::function<int64_t()> now, std::function<void(const Session&)> saved = {});
+                                         std::function<int64_t()> now, std::function<void(const Session&)> saved = {},
+                                         std::function<int64_t()> room = {});
 
     // Stops a recording still running (as a failure) and joins the thread.
     ~Session();
@@ -70,10 +74,13 @@ private:
     Session(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codecs> codecs, std::function<int64_t()> now);
     void run();
     void waitForTee();
+    void watchRoom();
 
     std::shared_ptr<Recorder> recorder_;
     std::function<int64_t()> now_;
     std::function<void(const Session&)> saved_;
+    std::function<int64_t()> room_;
+    int64_t roomDueNs_ = 0;
     std::unique_ptr<sink::Codecs> codecs_;
     std::unique_ptr<sink::Muxer> muxer_;
     std::unique_ptr<Host> host_;

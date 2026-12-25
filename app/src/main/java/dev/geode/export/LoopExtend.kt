@@ -72,12 +72,6 @@ class LoopExtendPlan private constructor(
         soundtrackBytes: Long,
     ): Long = ExportNative.loopEstimatedBytes(loopDurationUs, totalDurationUs, loopBytes, soundtrackBytes)
 
-    /** The video bit rate a render would need to keep a file of this length under [limitBytes]. */
-    fun fittingBitRate(
-        limitBytes: Long,
-        soundtrackBytes: Long,
-    ): Int = ExportNative.loopFittingBitRate(totalDurationUs, limitBytes, soundtrackBytes)
-
     companion object {
         fun of(
             loopDurationUs: Long,
@@ -133,7 +127,6 @@ class LoopExtend(
         audio: LongFormAudio,
         fileName: String,
         destination: Uri? = null,
-        sizeLimitBytes: Long = MUXER_SAFE_BYTES,
         onProgress: (Float) -> Unit,
         isCancelled: () -> Boolean,
     ): Result =
@@ -148,7 +141,7 @@ class LoopExtend(
                         is AudioBuild.Failed -> return@withContext Result.Failed(built.message)
                     }
                 try {
-                    write(mux, reel, soundtrack, fileName, destination, sizeLimitBytes, onProgress, isCancelled)
+                    write(mux, reel, soundtrack, fileName, destination, onProgress, isCancelled)
                 } finally {
                     soundtrack.release()
                 }
@@ -187,7 +180,6 @@ class LoopExtend(
         soundtrack: Soundtrack,
         fileName: String,
         destination: Uri?,
-        sizeLimitBytes: Long,
         onProgress: (Float) -> Unit,
         isCancelled: () -> Boolean,
     ): Result {
@@ -195,7 +187,7 @@ class LoopExtend(
         if (totalUs <= 0L) return Result.Failed(context.getString(R.string.export_error_extend_empty_soundtrack))
         val plan = LoopExtendPlan.of(reel.loopDurationUs, totalUs, reel.loops.size)
         val estimate = plan.estimatedBytes(reel.bytes / reel.loops.size, soundtrack.bytes)
-        if (estimate > sizeLimitBytes) return Result.Failed(oversizeMessage(plan, estimate, sizeLimitBytes, soundtrack.bytes))
+        ExportRoom(context).refusal(estimate, destination)?.let { return Result.Failed(it) }
         val target =
             when (val opened = openTarget(fileName, destination)) {
                 is Target.Opened -> opened
@@ -213,6 +205,8 @@ class LoopExtend(
         } catch (e: CancellationException) {
             discard(target)
             throw e
+        } catch (e: RenderKeptException) {
+            Result.Failed(e.message.orEmpty())
         } catch (e: Exception) {
             discard(target)
             Result.Failed(context.getString(R.string.export_error_extend_write, e.message))
@@ -326,23 +320,6 @@ class LoopExtend(
             else -> failure.message ?: context.getString(R.string.export_error_extend_soundtrack)
         }
 
-    private fun oversizeMessage(
-        plan: LoopExtendPlan,
-        estimate: Long,
-        limit: Long,
-        soundtrackBytes: Long,
-    ): String {
-        val hours = plan.totalDurationUs / 3_600_000_000.0
-        val fitting = plan.fittingBitRate(limit, soundtrackBytes) / 1_000_000.0
-        return context.getString(
-            R.string.export_error_extend_too_big,
-            hours,
-            estimate / 1_000_000_000.0,
-            limit / 1_000_000_000.0,
-            fitting,
-        )
-    }
-
     @Suppress("ReturnCount")
     private fun openTarget(
         fileName: String,
@@ -370,7 +347,7 @@ class LoopExtend(
                 ?: return Target.Failed(
                     context.getString(R.string.export_error_library_insert),
                 )
-        val descriptor = resolver.openFileDescriptor(uri, "w")
+        val descriptor = runCatching { resolver.openFileDescriptor(uri, "w") }.getOrNull()
         if (descriptor == null) {
             bestEffort(TAG, "resolver.delete(uri, null, null)") { resolver.delete(uri, null, null) }
             return Target.Failed(context.getString(R.string.export_error_library_open))
@@ -410,17 +387,6 @@ class LoopExtend(
         fun release() {
             clips.forEach { it.audio.release() }
         }
-    }
-
-    companion object {
-        /**
-         * The ceiling an MP4 written by the muxer can address: it records 32-bit chunk
-         * offsets, so past four gigabytes the index points at the wrong bytes and the file will
-         * not play. A three-hour render therefore has to be rendered at a bit rate that fits,
-         * which is what the failure message says. Native (`core/output/EncodePlan`), beside the
-         * lower target [MuxerBudget] aims renders at.
-         */
-        val MUXER_SAFE_BYTES: Long get() = ExportNative.exportMuxerHardLimitBytes()
     }
 }
 

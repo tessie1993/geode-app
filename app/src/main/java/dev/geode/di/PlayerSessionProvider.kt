@@ -74,7 +74,11 @@ class PlayerSessionProvider
             // and every gate emission (a price arriving, the billing client connecting) would
             // otherwise throw the preview away mid-look. A chosen style that is locked still goes,
             // and choosing the fallback ends any preview with it.
-            if (!gate.allowsStyle(session.chosenSceneId)) session.selectScene(FreeTier.FALLBACK_STYLE_ID)
+            val chosen = session.chosenSceneId
+            if (gate.allowsStyle(chosen)) return
+            session.selectScene(FreeTier.FALLBACK_STYLE_ID)
+            // On a new phone the cache knows no purchase until Play answers: a buyer's style comes back with it.
+            session.pendingUnlockSceneId = chosen
         }
 
         /**

@@ -160,7 +160,7 @@ void cbHero(vec3 ro, vec3 rd, float lv, float px, inout vec3 col, inout vec3 thr
         vec2 uv = st * gh.yx / (abs(den) < 1e-5 ? 1e-5 : den);
         if (min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) > 1.0) continue;
         n /= ln;
-        float c = abs(dn) / ln;
+        float c = min(abs(dn) / ln, 1.0);
         float fr = 0.06 + 0.94 * pow(1.0 - c, 3.0);
         vec3 own = cbWarm(0.16 * float(f) + 0.11 * lv + 0.10 * (uv.x + uv.y) + 0.03 * gSwim);
         // Squares in squares, a third the size each time.
@@ -286,7 +286,7 @@ void cbCity(vec3 ro, vec3 rd, float px, inout vec3 col, inout vec3 thr) {
         }
         vec3 n = -sg[a] * gA[a] / max(length(gA[a]), 1e-3);
         vec3 p = ro + rd * t;
-        float c = max(-dot(n, rd), 0.0);
+        float c = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = 0.05 + 0.95 * pow(1.0 - c, 4.0);
         float hue = 0.17 * float(a) + 0.5 * h.y;
         // One block in ten is lit like the hero.

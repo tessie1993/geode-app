@@ -220,7 +220,7 @@ vec3 veil(vec2 z, float px) {
         float a = (L.y + 0.35 * L.x) / BL_TAU * n + 0.5 * row;
         c.y = fract(a) - 0.5;
         // A petal in its cell: pointed outward, broad below.
-        float edge = 0.46 * sqrt(max(1.0 - pow(abs(c.x * 2.0), 2.0), 0.0)) - abs(c.y);
+        float edge = 0.46 * sqrt(max(1.0 - sqr(abs(c.x * 2.0)), 0.0)) - abs(c.y);
         float ln = smoothstep(0.05 + fine * 2.0, 0.0, abs(edge)) * (1.0 - smoothstep(0.1, 0.5, fine));
         float in_ = smoothstep(0.0, 0.25, edge);
         vec3 k = ink(0.55 + 0.05 * float(i) + 0.03 * sin(1.3 * row) + 0.09 * c.x + hue);
@@ -366,13 +366,13 @@ void main() {
     vec2 heart = hv.xy / max(hv.z, 0.1) * uCamFocal;
     vec2 bend = vec2(0.0);
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         bend = 0.8 * (transpose(uCamBasis) * reflect(rd, n)).xy;
     }
     vec3 flow = veil(uv - heart + bend, 2.0 / uResolution.y * (hit ? 4.0 : 1.0));
     vec3 col = flow;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         vec3 key = normalize(vec3(-0.5, 0.75, -0.6));
         float dif = max(dot(n, key), 0.0);

@@ -108,6 +108,40 @@ void sortByTitle(std::vector<LibraryTrack>& tracks) {
     tracks = std::move(sorted);
 }
 
+// One row per uri: libraries written before a rescan matched by uri hold a song once for each size its file has had.
+// The row the user edited stands, else the last one, which is the one the app shows.
+std::vector<LibraryTrack> oneRowPerUri(const std::vector<LibraryTrack>& tracks) {
+    std::vector<LibraryTrack> out;
+    out.reserve(tracks.size());
+    std::unordered_map<std::string, size_t> at;
+    for (const auto& t : tracks) {
+        const auto [place, fresh] = at.emplace(t.uri, out.size());
+        if (fresh) {
+            out.push_back(t);
+        } else if (t.userEdited || !out[place->second].userEdited) {
+            out[place->second] = t;
+        }
+    }
+    return out;
+}
+
+// The tags a rescan read, for a held track nobody edited by hand. A file it could not open has its name for a title and
+// nothing else: that is no reason to drop what is held.
+void takeTags(LibraryTrack& held, const LibraryTrack& read) {
+    const bool opened = read.title != read.fileName.substr(0, read.fileName.rfind('.')) || !read.artist.empty() ||
+                        !read.album.empty() || !read.genre.empty() || read.year > 0 || read.trackNo > 0;
+    if (!opened) return;
+    held.title = read.title;
+    held.artist = read.artist;
+    held.album = read.album;
+    held.genre = read.genre;
+    held.year = read.year;
+    held.trackNo = read.trackNo;
+}
+
+// A held track takes the file name and size a rescan found at its uri, and the tags too once the size has changed: a
+// file retagged in another app is still that song. One under another uri is a copy when its name and size are a held
+// track's.
 std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, const std::vector<LibraryTrack>& incoming) {
     std::unordered_map<std::string, const LibraryTrack*> identityByUri;  // associateBy: the last one wins
     for (const auto& t : incoming) {
@@ -115,17 +149,16 @@ std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, c
     }
     std::vector<LibraryTrack> merged;
     std::unordered_set<std::string> seen;
+    std::unordered_set<std::string> uris;
     auto keep = [&](LibraryTrack t) {
-        if (seen.insert(identityKey(t)).second) merged.push_back(std::move(t));
+        if (uris.insert(t.uri).second && seen.insert(identityKey(t)).second) merged.push_back(std::move(t));
     };
-    for (const auto& t : existing) {
-        LibraryTrack held = t;
-        if (isBlank(t.fileName)) {
-            const auto id = identityByUri.find(t.uri);
-            if (id != identityByUri.end()) {
-                held.fileName = id->second->fileName;
-                held.sizeBytes = id->second->sizeBytes;
-            }
+    for (LibraryTrack& held : oneRowPerUri(existing)) {
+        const auto id = identityByUri.find(held.uri);
+        if (id != identityByUri.end()) {
+            if (held.sizeBytes > 0 && held.sizeBytes != id->second->sizeBytes && !held.userEdited) takeTags(held, *id->second);
+            held.fileName = id->second->fileName;
+            held.sizeBytes = id->second->sizeBytes;
         }
         keep(std::move(held));
     }

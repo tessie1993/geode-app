@@ -15,6 +15,7 @@
 namespace {
 
 using geode::jni::guarded;
+using geode::jni::utf8String;
 using TagsHandle = std::unique_ptr<geode_tags, decltype(&geode_tags_destroy)>;
 
 jbyteArray utf8Bytes(JNIEnv* env, const char* text) {
@@ -282,6 +283,15 @@ Java_dev_geode_engine_bridge_TagsNative_lyricsIndexAt(JNIEnv* env, jobject, jlon
         const jsize count = env->GetArrayLength(timesMs);
         const std::vector<long long> times = longsOf(env, timesMs, count);
         return geode_lyrics_index_at(times.data(), static_cast<int>(count), positionMs);
+    });
+}
+
+// The charset of an unlabelled text file (core/library/CodePage).
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_TagsNative_textCodePage(JNIEnv* env, jobject, jbyteArray text) {
+    return guarded(env, jstring{}, [&]() -> jstring {
+        const std::string source = textOf(env, text);
+        return utf8String(env, geode_text_code_page(source.data(), static_cast<int>(source.size())));
     });
 }
 

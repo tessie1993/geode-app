@@ -405,7 +405,7 @@ void main() {
             id = mod(id, gMany[bk]);
             float half_ = min(0.36 * gLong[bk] * pow(max(sin(3.14159265 * pow(v, 0.80)), 0.0), 0.75), 0.49 * wedge * s);
             vec3 n = normalize(vec3(0.0, 1.0, 0.0) - c * p);
-            float ndv = abs(dot(n, rd));
+            float ndv = min(abs(dot(n, rd)), 1.0);
             gPx = px * (far + best) / max(ndv, 0.25);
             float lit = sndChroma(mod(id * 5.0 + 3.0 * float(bk), 12.0));
             vec4 f = petal(s, a * s, v, half_, bk, id, 0.55 * lit * lit * live, 1.0 + bass);
@@ -424,7 +424,7 @@ void main() {
         float swell = 0.10 * gRingOn * wv * exp(-wv * wv);
         vec2 dir = p.xz / max(r, 1e-3);
         vec2 rip = 0.035 * sin(p.zx * 2.3 + vec2(gTide, 1.7 * gTide)) + 0.02 * sin(p.xz * 5.1 - gTide * 1.6) + dir * (swell + 0.02 * sin(9.0 * r - 3.0 * gTide) * exp(-0.5 * r));
-        float fr = pow(1.0 - max(-rd.y, 0.0), 3.0);
+        float fr = pow(1.0 - clamp(-rd.y, 0.0, 1.0), 3.0);
         vec3 deep = tide(p.xz * 0.55 + rip * 2.0, 0.85) * exp(-0.03 * tW);
         deep += ink(0.55) * gRingOn * exp(-wv * wv * 2.0) * 0.6 * exp(-0.25 * r);
         deep += vec3(1.0, 0.55, 0.35) * 0.22 * exp(-1.6 * r) * (1.0 + bass);

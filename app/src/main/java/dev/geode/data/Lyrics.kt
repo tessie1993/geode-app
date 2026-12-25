@@ -51,10 +51,7 @@ object LyricsLoader {
     ): Boolean =
         runCatching {
             val text = context.contentResolver.openInputStream(source)?.use(ReadCap.LYRICS::text) ?: return false
-            val file = attachedFile(context, trackUri)
-            file.parentFile?.mkdirs()
-            file.writeText(text)
-            true
+            AtomicWrite.text(attachedFile(context, trackUri), text)
         }.getOrDefault(false)
 
     /** Removes the .lrc [attach] kept for [trackUri]; false when there was none. The sidecar shows again. */

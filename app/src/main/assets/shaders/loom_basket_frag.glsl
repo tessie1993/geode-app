@@ -331,7 +331,7 @@ void main() {
         float dk = max(dot(N, Lk), 0.0);
         vec3 H1 = normalize(L - rd), H2 = normalize(Lk - rd);
         float sp = pow(max(dot(N, H1), 0.0), 40.0) * heart + 0.7 * pow(max(dot(N, H2), 0.0), 60.0);
-        float fres = pow(1.0 - max(dot(N, -rd), 0.0), 3.0);
+        float fres = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 3.0);
         float hue = 0.04 + 0.050 * c.hue + 0.055 * c.id + 0.23 * fn + 0.12 * uEscapeColor * c.h;
         vec3 body = ink(hue);
         // Ruled along, and nicked across.
@@ -340,7 +340,7 @@ void main() {
         float pat = mix(1.0, (0.35 + 0.65 * smoothstep(0.15, 0.4, nick)) * (0.7 + 0.3 * rule), fine * min(2.0 * k1, 1.0) * (1.0 - 0.6 * gPly));
         float shade = mix(0.75, smoothstep(-0.5, 0.9, c.h) * smoothstep(0.0, 0.16, c.edge) * (0.25 + 0.75 * c.crease), fine * (0.8 + 0.2 * uShadow));
         float who = sndChroma(mod(c.id * 5.0 + 2.0 * fn, 12.0)); who = who * who * live;
-        float ring = gRingOn * exp(-3.0 * pow(log(rw + 1e-4) * 0.8 - gRingAt, 2.0));
+        float ring = gRingOn * exp(-3.0 * sqr(log(rw + 1e-4) * 0.8 - gRingAt));
         vec3 lit = body * pat * (0.08 + 0.9 * dl1 + 0.45 * dk) * (0.25 + 0.75 * shade);
         lit += ink(hue + 0.45) * fres * 0.30 * shade + mix(body, vec3(1.0, 0.95, 0.85), 0.6) * sp * 0.8 * fine;
         lit += body * (0.45 * who * pump + 0.9 * ring) * (0.4 + 0.6 * shade);

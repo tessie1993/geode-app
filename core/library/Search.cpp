@@ -48,6 +48,36 @@ std::u32string decode(std::string_view s) {
     return out;
 }
 
+// The kana that voice mark `mark` (U+3099, or U+309A for the half one) makes of `kana`, or 0.
+char32_t voiced(char32_t kana, char32_t mark) {
+    const char32_t k = kana >= 0x30A1 && kana <= 0x30FA ? kana - 0x60 : kana;  // katakana lies as hiragana does
+    const bool ha = k >= 0x306F && k <= 0x307B && (k - 0x306F) % 3 == 0;
+    if (mark == 0x309A) return ha ? kana + 2 : 0;
+    const bool kaToTi = k >= 0x304B && k <= 0x3061 && k % 2 == 1;
+    const bool tuToTo = k >= 0x3064 && k <= 0x3068 && k % 2 == 0;
+    if (k == 0x3046) return kana + 0x4E;
+    return ha || kaToTi || tuToTo ? kana + 1 : 0;
+}
+
+// Joins what a Mac writes apart in a file's name and a keyboard types whole: a Korean syllable's letters (Unicode
+// 3.12) and a kana and its voice mark. Latin, Greek and Cyrillic marks need none: the fold drops them.
+void compose(std::u32string& text) {
+    size_t kept = 0;
+    for (const char32_t c : text) {
+        char32_t* last = kept > 0 ? &text[kept - 1] : nullptr;
+        if (last && *last >= 0x1100 && *last < 0x1113 && c >= 0x1161 && c < 0x1176) {
+            *last = 0xAC00 + ((*last - 0x1100) * 21 + (c - 0x1161)) * 28;
+        } else if (last && *last >= 0xAC00 && *last < 0xD7A4 && (*last - 0xAC00) % 28 == 0 && c > 0x11A7 && c < 0x11C3) {
+            *last += c - 0x11A7;
+        } else if (const char32_t kana = last && (c == 0x3099 || c == 0x309A) ? voiced(*last, c) : 0) {
+            *last = kana;
+        } else {
+            text[kept++] = c;
+        }
+    }
+    text.resize(kept);
+}
+
 using Field = SearchIndex::Field;
 using Entry = SearchIndex::Entry;
 
@@ -117,7 +147,9 @@ Field foldField(std::string_view text) {
         if (run.size() > 1) field.words.push_back(std::move(joined));
         run.clear();
     };
-    for (char32_t c : decode(text)) {
+    std::u32string letters = decode(text);
+    compose(letters);
+    for (char32_t c : letters) {
         switch (foldInto(c, piece)) {
             case Glyph::Letter:
             case Glyph::Drop: break;

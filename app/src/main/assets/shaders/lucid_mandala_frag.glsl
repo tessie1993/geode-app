@@ -400,7 +400,7 @@ void main() {
         col *= 1.0 - 0.75 * exp(-0.9 * dot(s.xy, s.xy) / (spread * spread)) * smoothstep(0.3, -0.5, s.z / gBall);
         col *= mix(1.0, 0.55, smoothstep(2.0, 12.0, go));
     } else {
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.2 - float(used) / 80.0, 0.25, 1.0) * (0.22 + 0.78 * air);

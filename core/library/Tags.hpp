@@ -29,7 +29,7 @@ struct TrackTags {
     int durationMs = 0;
 };
 
-// A field left as std::nullopt is left unchanged by writeTags; an engaged empty string clears it.
+// A field left as std::nullopt is left unchanged by writeTags; an engaged empty string (or 0) clears it.
 struct TrackTagEdit {
     std::optional<std::string> title;
     std::optional<std::string> artist;
@@ -37,9 +37,26 @@ struct TrackTagEdit {
     std::optional<std::string> albumArtist;
     std::optional<std::string> genre;
     std::optional<std::string> comment;
-    int year = 0;
-    int track = 0;
+    std::optional<int> year;  // 0 clears it
+    std::optional<int> track;
 };
+
+// `edit` without the fields the file already holds. TagLib rewrites a whole frame for each field it is handed: setting
+// the year again turns "2004-05-12" into "2004", and the track number again turns "3/12" into "3".
+inline TrackTagEdit changesOnly(TrackTagEdit edit, const TrackTags& held) {
+    if (edit.title == held.title) edit.title.reset();
+    if (edit.artist == held.artist) edit.artist.reset();
+    if (edit.album == held.album) edit.album.reset();
+    if (edit.albumArtist == held.albumArtist) edit.albumArtist.reset();
+    if (edit.genre == held.genre) edit.genre.reset();
+    if (edit.comment == held.comment) edit.comment.reset();
+    if (edit.year == held.year) edit.year.reset();
+    if (edit.track == held.track) edit.track.reset();
+    return edit;
+}
+inline bool changesNothing(const TrackTagEdit& e) {
+    return !e.title && !e.artist && !e.album && !e.albumArtist && !e.genre && !e.comment && !e.year && !e.track;
+}
 
 // What one read may cost. The file is whatever the user's storage holds, and TagLib takes a tag's length from the
 // file: without these a few header bytes ask it for hundreds of megabytes. A file past any of them reads as one
@@ -90,7 +107,7 @@ inline bool tagFileSizeAllowed(long long bytes) { return bytes >= 0 && bytes <= 
 inline bool tagArtAllowed(size_t pictures, size_t bytes) { return pictures <= kMaxTagPictures && bytes <= kMaxTagArtBytes; }
 
 // Both take a file descriptor they own; it is closed before they return. readTags is false for a file TagLib cannot
-// parse and for one past the limits above.
+// parse and for one past the limits above. writeTags touches only the fields that differ from the file's.
 bool readTags(int fd, TrackTags& out);
 bool writeTags(int fd, const TrackTagEdit& edit);
 

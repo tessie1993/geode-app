@@ -34,6 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.geode.ui.theme.GeodeGlass
 import dev.geode.ui.theme.GeodeSpacing
@@ -122,9 +129,10 @@ fun CrystalButton(
  * the drawn line stays silent so the name is not read twice. A bare Material slider announces
  * only a percentage of its track (#996).
  *
- * [accessibilityStep] is one TalkBack swipe or volume key press, in the value's units, for a
- * slider whose caller snaps to a grid but has no ticks (0.05x for speed): the default step is a
- * twentieth of the track, which a coarser snap can round back to where it was.
+ * [accessibilityStep] is one TalkBack swipe, volume key or arrow key press, in the value's units,
+ * for a slider whose caller snaps to a grid but has no ticks (0.05x for speed): the default step is
+ * a twentieth of the track for TalkBack and a hundredth for an arrow, which a coarser snap can round
+ * back to where it was.
  */
 @Composable
 fun CrystalSlider(
@@ -147,13 +155,21 @@ fun CrystalSlider(
         } else {
             steps
         }
+    val arrows =
+        if (a11ySteps == steps) {
+            Modifier
+        } else {
+            Modifier.arrowSteps(enabled, LocalLayoutDirection.current == LayoutDirection.Rtl, onValueChangeFinished) { way ->
+                onValueChange((value + way * accessibilityStep).coerceIn(valueRange))
+            }
+        }
     val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         LineSlider(
             value = value,
             onValueChange = onValueChange,
             // A thumb at 0 sits in the back-gesture strip; without this a drag from it leaves the screen.
             modifier =
-                sliderModifier.systemGestureExclusion().semantics {
+                sliderModifier.then(arrows).systemGestureExclusion().semantics {
                     if (valueDescription != null) stateDescription = valueDescription
                     if (a11ySteps != steps) {
                         progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange, a11ySteps)
@@ -174,6 +190,28 @@ fun CrystalSlider(
         }
     }
 }
+
+/** A remote's or a keyboard's left and right as one [onStep] each, -1 or 1, before Material's own step sees them. */
+private fun Modifier.arrowSteps(
+    enabled: Boolean,
+    mirrored: Boolean,
+    onFinished: (() -> Unit)?,
+    onStep: (Int) -> Unit,
+): Modifier =
+    onPreviewKeyEvent { event ->
+        val way =
+            when (event.key) {
+                Key.DirectionRight -> 1
+                Key.DirectionLeft -> -1
+                else -> return@onPreviewKeyEvent false
+            }
+        if (!enabled) return@onPreviewKeyEvent false
+        when (event.type) {
+            KeyEventType.KeyDown -> onStep(if (mirrored) -way else way)
+            KeyEventType.KeyUp -> onFinished?.invoke()
+        }
+        true
+    }
 
 /**
  * A [CrystalSlider] for a setting that redraws the whole app when it changes (the theme's colour or

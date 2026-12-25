@@ -309,7 +309,7 @@ void main() {
     vec3 back = fans(look, hit ? 0.4 : 0.0);
     vec3 col = back;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float b = burning(way, local.w, local.z, ahead);
         float ring = frontOf(t);
         float hue = (way < 0.5 ? gHue.x : (way < 1.5 ? gHue.y : (way < 2.5 ? gHue.z : gHue.w))) + 0.045 * (strand - 1.0);

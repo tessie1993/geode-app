@@ -10,11 +10,13 @@ import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportPrefsStore
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookSource
+import dev.geode.engine.bridge.ExportNative
 import dev.geode.engine.bridge.RenderPlanNative
 import dev.geode.engine.bridge.StudioNative
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.ExportRange
+import dev.geode.export.ExportRoom
 import dev.geode.export.ExportRun
 import dev.geode.export.ExportService
 import dev.geode.export.LongFormAudio
@@ -22,6 +24,7 @@ import dev.geode.export.LoopExtend
 import dev.geode.export.LoopRender
 import dev.geode.export.LoopSpec
 import dev.geode.export.MixClip
+import dev.geode.export.PickedOutput
 import dev.geode.export.SceneFactory
 import dev.geode.export.TimeOfDayDrift
 import dev.geode.export.VideoExporter
@@ -300,7 +303,7 @@ internal class ExportController(
                 look = look,
                 requestedFps = fps,
                 codec = codec,
-                loudnessTarget = defaultLoudnessTarget(),
+                loudnessTarget = null,
                 background = defaultBackground(),
                 onProgress = { p, _ -> publish(p) },
                 isCancelled = { exportCancelled || ExportRun.cancelRequested },
@@ -432,16 +435,8 @@ internal class ExportController(
     private suspend fun loadExportDefaults(): ExportDefaults =
         withContext(Dispatchers.IO) { ExportPrefsStore(application.geodeContainer.prefsFiles.general).load() }
 
-    // The main export's UI (Studio › Render) has no path to this controller's public API for
-    // per-render options that aren't already threaded through startExport's callers, so the
-    // loudness target rides along as a persisted default instead.
-    private fun defaultLoudnessTarget(): LoudnessTarget =
-        LoudnessTarget.byId(
-            ExportPrefsStore(application.geodeContainer.prefsFiles.general).load().loudnessTargetId,
-        )
-
-    // Same "no per-render option wired through startExport's callers" situation as
-    // defaultLoudnessTarget() above: the background image rides along as the persisted default.
+    // No per-render option is wired through startExport's callers, so the background image rides
+    // along as the persisted default.
     private fun defaultBackground(): BackgroundExportSpec? {
         val p = BackgroundPrefsStore(application.geodeContainer.prefsFiles.background).load()
         val uri = p.uri ?: return null
@@ -487,11 +482,15 @@ internal class ExportController(
         ExportService.start(application)
         loopJob =
             ExportRun.launch {
+                // Asked first: a file that was already there is never the render's to delete.
+                val created = destination?.takeIf { PickedOutput.isNew(application.contentResolver, it) }
                 try {
                     val look = host.look.pin()
                     val spec = LoopSpec.of(loopMs, crossfadeMs, fps = fps)
-                    // Plus one loop: the extend rounds the repeats up to a whole loop.
-                    val longFormMs = loopRenderer.soundtrackMs(audioClips.ifEmpty { listOf(uri) }) + loopMs
+                    noRoomForLoop(aspect, spec, drift, audioClips.ifEmpty { listOf(uri) }, destination)?.let {
+                        _loopState.value = LoopUiState(phase = ExportPhase.Failed(it))
+                        return@launch
+                    }
                     val renderResult =
                         loopRenderer.render(
                             sceneFactory = sceneFactory,
@@ -501,7 +500,6 @@ internal class ExportController(
                             drift = drift,
                             codec = codec,
                             audioUri = uri,
-                            longFormMs = longFormMs,
                             onProgress = { p -> publishLoopProgress(p * RENDER_SPAN) },
                             isCancelled = { loopCancelled || ExportRun.cancelRequested },
                             watermark = watermark,
@@ -517,9 +515,29 @@ internal class ExportController(
                         _loopState.value = LoopUiState(phase = ExportPhase.Failed(told(t)))
                     }
                 } finally {
+                    if (_loopState.value.phase !is ExportPhase.Done) {
+                        created?.let { PickedOutput.dropUnused(application.contentResolver, it) }
+                    }
                     ExportRun.finish()
                 }
             }
+    }
+
+    /** Why the long video has no room, asked before its loops are rendered; null when it fits. */
+    private fun noRoomForLoop(
+        aspect: ExportAspect,
+        spec: LoopSpec,
+        drift: TimeOfDayDrift,
+        soundtrack: List<Uri>,
+        destination: Uri?,
+    ): String? {
+        // Plus one loop: the extend rounds the repeats up to a whole loop.
+        val videoUs = loopRenderer.soundtrackMs(soundtrack) * US_PER_MS + spec.loopDurationUs
+        return ExportRoom(application).refusal(
+            bytes = ExportNative.exportFileBytes(aspect.bitRate, videoUs),
+            destination = destination,
+            scratch = ExportNative.exportFileBytes(aspect.bitRate, spec.loopDurationUs * drift.stops),
+        )
     }
 
     /** Extends a rendered reel into the long-form file, or passes through a render failure. */
@@ -585,6 +603,8 @@ internal class ExportController(
         // GPU render does.
         const val RENDER_SPAN = 0.7f
         const val EXTEND_SPAN = 1f - RENDER_SPAN
+
+        const val US_PER_MS = 1_000L
     }
 }
 

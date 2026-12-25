@@ -37,11 +37,6 @@ const char* geode_file_safe_name(const char* name) {
     return hold(out, files::safeFileName(textOf(name)));
 }
 
-const char* geode_file_safe_chars(const char* name) {
-    thread_local std::string out;
-    return hold(out, files::safeChars(textOf(name)));
-}
-
 int geode_looks_order(const char* const* names, int count, int caseless, int* out) {
     if (!names || !out || count <= 0) return 0;
     std::vector<std::string> list;

@@ -559,7 +559,7 @@ void main() {
         } else if (hit > 0.5) {
             float ao = pass_ > 0 ? 0.8 : 0.30 + 0.70 * clamp(open_ / 0.062, 0.0, 1.0);
             float dif = 0.5 + 0.5 * dot(nn, L);
-            float seen = max(dot(nn, -rd), 0.0);
+            float seen = clamp(dot(nn, -rd), 0.0, 1.0);
             float fre = pow(1.0 - seen, 4.0);
             vec3 r = reflect(rd, nn);
             float spec = pow(max(dot(r, L), 0.0), 50.0);
@@ -572,7 +572,7 @@ void main() {
             float shine = 0.3;
             vec3 gold = mix(vec3(0.98, 0.74, 0.36), riInk(0.88), 0.25);
             if (what < 0.5) {
-                float fall = sqrt(at.x);
+                float fall = sqrt(max(at.x, 0.0));
                 float hue = 0.40 - 0.10 * fall + 0.05 * at.z;
                 base = mix(riInk(hue) * 0.62, riInk(hue + 0.16) * 0.85 + 0.10, smoothstep(0.35, 0.95, fall) * (0.80 - 0.35 * gNight));
                 base = mix(base, riInk(0.07 + 0.1 * at.z) * 0.9, smoothstep(0.42, 0.22, fall));
@@ -647,7 +647,7 @@ void main() {
             float wave = (1.0 - tun) * gKick * exp(-ring * ring * 7.0) * exp(-r * 0.25);
             slope += 0.16 * wave * cos(ring * 9.0) * q / max(r, 0.1);
             vec3 nn = normalize(vec3(-slope.x, 1.0, -slope.y));
-            float fre = 0.22 + 0.78 * pow(1.0 - max(dot(nn, -rd), 0.0), 3.0);
+            float fre = 0.22 + 0.78 * pow(1.0 - clamp(dot(nn, -rd), 0.0, 1.0), 3.0);
             vec3 o = riOil(q * 0.75, tSea * px * 14.0);
             float bands = mix(0.35, o.y * o.y, fine);
             vec3 body = mix(riPearl(gInks[2], 0.16), riPearl(0.24 + 0.9 * (o.x - 0.5) * fine, 0.85), bands);

@@ -308,7 +308,7 @@ void main() {
         vec3 own = gaInk(hue, ring);
         vec3 c = own * (0.05 + 0.75 * day) * mix(0.5, mix(0.45, 0.12, uShadow * 1.6) + 0.88 * leaf.y * leaf.y, dim);
         // light comes through toward the tips
-        c += gaInk(hue + 0.25, ring) * 0.30 * pow(leaf.y, 3.0) * dim;
+        c += gaInk(hue + 0.25, ring) * 0.30 * pow(max(leaf.y, 0.0), 3.0) * dim;
         float places = fine * gPetals / PETAL_TAU;
         float hem = smoothstep(0.035 + 1.5 * places, 0.015 + 0.5 * places, leaf.w) * dim;
         float inner = abs(fract(leaf.w * 9.0) - 0.5) / 9.0;

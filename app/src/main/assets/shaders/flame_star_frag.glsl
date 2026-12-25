@@ -231,7 +231,7 @@ vec4 web(vec3 p, int k, float wide) {
     float ph = atan(gM[k] * p.y, a);
     float n = gN[k];
     vec2 s = n / FS_TAU * vec2(th + ph, th - ph) + vec2(1.0, -1.0) * gWind;
-    float g = n / FS_TAU * sqrt(1.0 / (r * r) + pow(gM[k] * a / (r * r), 2.0));
+    float g = n / FS_TAU * sqrt(1.0 / (r * r) + sqr(gM[k] * a / (r * r)));
     vec2 id = floor(s + 0.5);
     float half_ = 0.042;
     vec2 x = abs(s - id) / g / half_;
@@ -506,7 +506,7 @@ void main() {
         if (tW > 1e4 || see < 0.04) break;
         // The water.
         vec3 p = ro + rd * tW;
-        float fr = pow(1.0 - max(-rd.y, 0.0), 3.0);
+        float fr = pow(1.0 - clamp(-rd.y, 0.0, 1.0), 3.0);
         col += see * (0.75 - 0.4 * fr) * (tide(p.xz, 0.25 + 0.75 * exp(-0.05 * tW)) + ink(0.12) * 0.16 * (1.0 - exp(-0.0025 * tW * tW)));
         see *= mix(0.30, 0.62, fr);
         gone = tW;

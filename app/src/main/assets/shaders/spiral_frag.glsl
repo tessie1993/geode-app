@@ -248,7 +248,7 @@ void main() {
         vec2 g3 = normalize(g1 * 6.0 + g2);
         vec3 n = vec3(x * 0.95, 0.0, sqrt(max(1.0 - 0.9 * x * x, 0.02)));
         n.xy += 0.75 * u1 * see1 * g1 + 0.55 * u2 * see2 * g2 + 0.45 * u3 * see3 * g3 + 0.40 * u4 * see4 * g2;
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float grooves = mix(1.0, sqrt(max(1.0 - u1 * u1, 0.0)), 0.75 * see1) * mix(1.0, 0.35 + 0.65 * sqrt(max(1.0 - u2 * u2, 0.0)), see2) * mix(1.0, 0.4 + 0.6 * sqrt(max(1.0 - u3 * u3, 0.0)), see3) * mix(1.0, 0.6 + 0.4 * sqrt(max(1.0 - u4 * u4, 0.0)), see4);
         vec3 nn = normalize(T * n.x + B * n.y + N * n.z);
         float key = 0.5 + 0.5 * dot(nn, lamp), rim = pow(1.0 - clamp(-dot(nn, rd), 0.0, 1.0), 3.0);

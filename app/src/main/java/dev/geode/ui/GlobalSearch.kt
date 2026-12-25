@@ -189,6 +189,9 @@ private fun IntArray.sheetRows(list: Int): List<Int> {
 
 private const val SHEET_LISTS = 4
 
+/** The artist among [SearchTrackRow.fields]; the subtitle joins the album to it. */
+private const val ARTIST = 1
+
 /**
  * One search over songs, playlists, styles and presets. A style is found here because the Styles page has 333 of them
  * and no search of its own; [onStyle] puts the chosen one on and shows it there. [stylesFirst] is for a search opened
@@ -241,7 +244,7 @@ internal fun SearchScreen(
     val picks =
         SearchPicks(
             onTrack = { t ->
-                viewModel.playFrom(hits.tracks.map { r -> QueueTrack(r.uri, r.title, r.subtitle) }, t.uri)
+                viewModel.playFrom(hits.tracks.map { r -> QueueTrack(r.uri, r.title, r.fields[ARTIST]) }, t.uri)
                 onClose()
             },
             onQueue = { t -> viewModel.enqueue(t.uri) },

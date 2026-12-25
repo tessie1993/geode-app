@@ -574,7 +574,7 @@ void main() {
     }
     if (wetFloor) {
         // The floor: dark glass with the tide inlaid.
-        float fre = pow(1.0 - abs(rd.y), 4.0);
+        float fre = pow(1.0 - min(abs(rd.y), 1.0), 4.0);
         vec3 p = ro + rd * tf;
         vec4 w = tide(1.1 * p.xz, 1.5 * pix * tf / max(abs(rd.y), 0.08), 0.42);
         float ring = length(p.xz) - 1.3 * gWave;

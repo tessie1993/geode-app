@@ -286,6 +286,18 @@ class PlayerViewModel
             session.exportController.startBatch(tracks, aspect, fps, sceneFactory, sceneParams, codec, pinnedWatermark())
         }
 
+        /** Whether the entitlement lets a loop render start; when it does not, the paywall opens. */
+        fun loopRenderAllowed(
+            aspect: ExportAspect,
+            fps: Int,
+        ): Boolean {
+            if (openPaywallIfLocked(aspect, fps)) return false
+            // A loop render is a long-form video by construction, so it is the full-length tier.
+            if (gate.value.allows(ProFeature.FULL_LENGTH_EXPORT)) return true
+            paywall.open(PaywallTrigger.Feature(ProFeature.FULL_LENGTH_EXPORT))
+            return false
+        }
+
         fun startLoopRender(
             aspect: ExportAspect,
             codec: ExportCodec,
@@ -297,12 +309,7 @@ class PlayerViewModel
             audioClips: List<Uri>,
             destination: Uri? = null,
         ) {
-            if (openPaywallIfLocked(aspect, fps)) return
-            // A loop render is a long-form video by construction, so it is the full-length tier.
-            if (!gate.value.allows(ProFeature.FULL_LENGTH_EXPORT)) {
-                paywall.open(PaywallTrigger.Feature(ProFeature.FULL_LENGTH_EXPORT))
-                return
-            }
+            if (!loopRenderAllowed(aspect, fps)) return
             val idle = !ExportRun.running
             session.exportController.startLoopRender(
                 aspect,

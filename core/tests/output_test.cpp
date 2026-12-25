@@ -1,7 +1,7 @@
 // Host-side checks for the offline render's planning (core/output: FrameClock, LoopPlan, EncodePlan,
 // Chapters) and its C ABI. Built and run by CI (.github/workflows/native-host-tests.yml, "Native export
 // planning tests") with the system compiler; no device. Where a value pins the Kotlin it replaces (VideoExporter,
-// LoopSpec, LoopExtendPlan, MuxerBudget, ExportAspect, ChapterMarkers), the comment says
+// LoopSpec, LoopExtendPlan, EncodePlan, ExportAspect, ChapterMarkers), the comment says
 // so; the deliberate changes (exact pts, the seam budget's lost frame, the 0:00 lead-in) say why.
 #include <cmath>
 #include <cstdint>
@@ -187,7 +187,6 @@ void loopExtend() {
     }
     check(LoopExtendPlan::of(30'000'000, 30'000'000, 5).segments().size() == 1, "a stop with no repeat is dropped");
     check(p.estimatedBytes(1000, 500) == 4590, "4 repeats + soundtrack + 2 % for the sample tables");
-    check(p.fittingBitRate(4'000'000, 1'000'000) == 240'000, "the bit rate that fits 3 MB in 100 s");
     check(p.seamPreviewStartMs(1'000) == 0 && p.seamPreviewStartMs(50'000) == 48'000, "seam preview inside the file");
 
     std::vector<int64_t> offsets(8);
@@ -197,7 +196,6 @@ void loopExtend() {
               offsets[3] == 90'000'000 && loops[2] == 1,
           "ABI plan");
     check(geode_loop_estimated_bytes(30'000'000, 100'000'000, 1000, 500) == 4590, "ABI estimated bytes");
-    check(geode_loop_fitting_bit_rate(100'000'000, 4'000'000, 1'000'000) == 240'000, "ABI fitting bit rate");
     int64_t limits[6] = {};
     check(geode_loop_limits(limits, 6) == 6 && limits[0] == 30'000 && limits[1] == 300'000 && limits[2] == 200 &&
               limits[3] == 5'000 && limits[4] == 1'000 && limits[5] == kMaxDriftStops,
@@ -221,13 +219,13 @@ void encodePlan() {
     using namespace encode;
     const int64_t hourUs = 3'600'000'000LL;
     check(audioBytes(1'000'000) == 24'000, "a second of 192 kbit/s AAC");
-    check(cappedVideoBps(40'000'000, hourUs, audioBytes(hourUs)) == 8'252'444, "an hour of 4K is capped to fit");
-    check(cappedVideoBps(10'000'000, 60'000'000, 0) == 10'000'000, "a short render keeps its rate");
-    check(cappedVideoBps(40'000'000, 100 * hourUs, 0) == kFloorBps, "never below the floor");
-    check(cappedVideoBps(1'000'000, 100 * hourUs, 0) == 1'000'000, "a request under the floor is kept");
-    check(cappedVideoBps(40'000'000, 0, 0) == 40'000'000, "an unknown duration leaves the request alone");
-    check(geode_export_capped_video_bps(40'000'000, hourUs, audioBytes(hourUs), 0) == 8'252'444, "ABI default limit");
-    check(geode_export_muxer_hard_limit_bytes() == 4LL * 1024 * 1024 * 1024 - 64LL * 1024 * 1024, "the hard stop");
+    // 1080p's 12 Mbit/s plus the AAC: 1.524 MB a second.
+    check(fileBytes(12'000'000, 60'000'000) == 91'440'000, "a minute of 1080p");
+    check(fileBytes(40'000'000, hourUs) == 18'086'400'000, "an hour of 4K is not kept under 4 GB");
+    check(fileBytes(40'000'000, 100 * hourUs) == 1'808'640'000'000, "nor do a hundred overflow");
+    check(fileBytes(12'000'000, 0) == 0 && fileBytes(0, hourUs) == 0, "no length or no rate weighs nothing");
+    check(geode_export_file_bytes(12'000'000, 60'000'000) == 91'440'000, "ABI file size");
+    check(geode_export_room_bytes(1'000) == kRoomLeftBytes + 1'100, "ABI room: the file and something to spare");
 
     const FrameSize hd = frameSize(1080, 16, 9);
     check(hd.width == 1920 && hd.height == 1080, "16:9 1080p");

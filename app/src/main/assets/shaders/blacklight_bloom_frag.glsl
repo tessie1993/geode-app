@@ -195,7 +195,7 @@ void main() {
         h = mix(3.8, h, sqrt(calm));
         // The relief of it, in the light of the lamp.
         vec3 bump = normalize(nrm - vec3(g * turn(spin), 0.0) * 1.9 * calm);
-        float lit = mix(0.45, max(dot(bump, lamp), 0.0), 0.3 + 0.7 * calm), facing = abs(dot(bump, rd));
+        float lit = mix(0.45, max(dot(bump, lamp), 0.0), 0.3 + 0.7 * calm), facing = min(abs(dot(bump, rd)), 1.0);
         float glance = pow(max(dot(reflect(rd, bump), lamp), 0.0), 18.0);
         // Inked rings: lines of equal mean, and finer ones between.
         float lines = mix(3.5, 1.7, drop) * exp2(3.0 * (k1 - 0.5) + 0.8 * uFractal), many = mix(9.0, 6.0, drop) * exp2(2.4 * (k1 - 0.5)), x1 = h * lines, w1 = rough * lines;

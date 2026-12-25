@@ -366,6 +366,21 @@ void thePhysicsLayersNeverHoldAFrameUp() {
     check(fake::gl.alive() == 0, "the layers take every name with them");
 }
 
+// Kills a style that draws nothing taken for one that built: the renderer keeps the picture it had only when the style
+// says that its programs or buffers were refused (Scene::buildFailed).
+template <class Make>
+void aStyleTheDriverRefusesSaysSo(const std::string& name, const std::string& uniform, const Make& make) {
+    for (const bool refuse : {false, true}) {
+        fake::gl = {};
+        if (refuse) fake::gl.refused = uniform;
+        const std::unique_ptr<Scene> scene = make();
+        scene->init();
+        scene->resize(kWidth, kHeight);
+        scene->prepare();
+        check(scene->buildFailed() == refuse, name + (refuse ? ": a refused program is a failed build" : ": a whole build is none"));
+    }
+}
+
 // Kills a fluid style building its particles again, four programs, on the first frame it is seen, and on the frame its
 // quality is changed.
 template <class Make>
@@ -483,6 +498,10 @@ int main() {
     host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    host.onShaderError = [](const std::string&) {};
+    aStyleTheDriverRefusesSaysSo("the fluid", "uCurlStrength",
+                                 [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
+    aStyleTheDriverRefusesSaysSo("Curl Flow", "uPeriod", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

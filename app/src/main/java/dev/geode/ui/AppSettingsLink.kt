@@ -31,14 +31,16 @@ private fun Context.start(intent: Intent): Boolean =
 /**
  * Opens a system document picker. A device without one (DocumentsUI disabled by the owner or an MDM,
  * some TVs and car units) throws ActivityNotFoundException from launch(); that gets a toast, not a crash.
+ * False then: no result will come.
  */
 fun <I> ActivityResultLauncher<I>.launchPicker(
     context: Context,
     input: I,
-) {
+): Boolean =
     try {
         launch(input)
+        true
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.picker_unavailable, Toast.LENGTH_SHORT).show()
+        false
     }
-}

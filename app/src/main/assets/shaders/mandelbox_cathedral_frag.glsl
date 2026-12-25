@@ -269,7 +269,7 @@ void main() {
         if (gone == 0.0 && t + 0.9 * d > down && gDome < 0.5) {
             vec3 f = ro + rd * down;
             vec4 stone = mcPavement(f.xz, gPx * down * 1.5);
-            float shine = 0.42 + 0.45 * pow(1.0 + rd.y, 3.0);
+            float shine = 0.42 + 0.45 * pow(max(1.0 + rd.y, 0.0), 3.0);
             col += stone.rgb;
             share = shine * stone.a;
             gone = down;
@@ -287,7 +287,7 @@ void main() {
     if (hit) {
         n = normalize(n + 1e-6);
         vec3 p = ro + rd * t;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float ao = pow(clamp(1.15 - float(used) / 100.0, 0.05, 1.0), 1.6);
         vec3 key = normalize(mix(vec3(0.4, 0.5 + high, -0.5), 0.6 * rt - fw + (high - 0.3) * up, gDome));
         float lit = max(dot(n, key), 0.0);

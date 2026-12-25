@@ -2,10 +2,10 @@ package dev.geode.ui
 
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.ExportDestination
-import dev.geode.editor.ProjectId
 import dev.geode.editor.ProjectRender
 import dev.geode.editor.StudioProject
 import dev.geode.editor.TrackRef
+import dev.geode.editor.withoutVideos
 import dev.geode.engine.bridge.StudioNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -104,9 +104,16 @@ internal class EditorController(
         }
     }
 
+    /**
+     * A video rendered over an older one is listed once: the older project held the file that is gone. That one gives
+     * it up last, so a write that fails here does not take the video out of My videos.
+     */
     private fun saveNew(project: StudioProject) {
-        project.renders.forEach { onRenderListed(it.uri) }
-        store.save(project)
+        val uris = project.renders.mapTo(HashSet()) { it.uri }
+        val older = store.list().withoutVideos(uris)
+        uris.forEach(onRenderListed)
+        if (!store.save(project)) return
+        older.forEach { if (it.renders.isEmpty()) store.delete(it.id) else store.save(it) }
     }
 
     /** A new project listing [render], its edit made by native; null only when native could not make one. */
@@ -131,18 +138,13 @@ internal class EditorController(
         ).withRender(render)
     }
 
-    /** Takes a video off project [id]'s list (My videos' delete); the file itself is the caller's. */
-    fun removeRender(
-        id: ProjectId,
-        uri: String,
-    ) = changeProject(id) { it.withoutRender(uri) }
-
-    private fun changeProject(
-        id: ProjectId,
-        change: (StudioProject) -> StudioProject,
-    ) {
+    /**
+     * Takes a video off every project that lists it (My videos' delete); the file itself is the caller's. Two can: a
+     * render over an older file used to leave that file's project as it was.
+     */
+    fun removeRender(uri: String) {
         storeScope.launch {
-            store.load(id)?.let { store.save(store.touch(change(it))) }
+            store.list().withoutVideos(setOf(uri)).forEach { store.save(store.touch(it)) }
             refreshLists()
         }
     }

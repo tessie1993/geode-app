@@ -312,7 +312,7 @@ void main() {
         col += obInk(0.10) * pow(max(dot(rd, sun), 0.0), 9.0) * 0.6;
         col += obInk(0.30) * ringOn * 0.35;
     } else {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float key = max(dot(n, sun), 0.0);
         float ao = 1.0 - 0.75 * smoothstep(0.25, 1.0, float(used) / float(most));

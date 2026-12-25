@@ -1,7 +1,8 @@
 // Shader and Life styles that read no bass, mid or treble envelope of the sound frame. Bass, Mid and Treble gain
 // show only where the style reads that band (catalogue::shows BassBand, MidBand, TrebleBand). They once reached
-// every one of these through the motion field's zoom and turbulence terms, which are gone. style_reads_test holds every style not listed here to reading the
-// band; a style that gains a read of one is deleted from its list, and a listed one does not show them.
+// every one of these through the motion field's zoom and turbulence terms, which are gone. style_reads_test holds
+// every style not listed here to reading the band; a style that gains a read of one is deleted from its list, and a
+// listed one does not show them.
 // Included by Catalogue.cpp with an X(id) macro per list.
 #define GEODE_NO_BASS_STYLES(X) \
     X("grid") X("nebula_cluster") X("nebula_spiral") X("nebula_veil") X("ring") X("scope") X("terra_terraces") \

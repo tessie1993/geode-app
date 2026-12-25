@@ -22,7 +22,7 @@ import dev.geode.ui.theme.performStoneHaptic
  * carries the sensor's samples across and acts on the answer.
  *
  * Shake to screenshot: the accelerometer is listened to only while Visuals is composed in a resumed
- * host ([enabled] off in PiP) and let go on pause, like the gyro look. A shake saves the visual alone
+ * host ([enabled] off in PiP) and let go on pause. A shake saves the visual alone
  * (`geode_viz_still_request`: the frame before the UI blur, no app chrome) to Pictures, with a light
  * haptic and a toast. It touches nothing the renderer draws.
  */

@@ -56,15 +56,6 @@ object ParamsNative {
     external fun paramsPaletteStops(frame: FloatArray): IntArray
 
     /**
-     * The look frame [look] as it replaces the live frame [current]: the input preferences (Tilt phone to look, Drag
-     * to look) stay [current]'s, every other slot is [look]'s, as a new frame (`geode_params_keep_inputs`). Pure.
-     */
-    external fun paramsKeepInputs(
-        current: FloatArray,
-        look: FloatArray,
-    ): FloatArray
-
-    /**
      * The scene params object of a preset, link, template look or saved live look (core/viz/ParamsJson): every live
      * row of the wire [frame] under its name as org.json wrote it, as compact JSON (`geode_params_write_json`). Null for
      * a short frame. Pure.
@@ -117,11 +108,8 @@ object ParamsNative {
         discrete: Boolean,
     ): Int
 
-    /** The look to put back on [style], its frame into [output] (entries from another style are dropped); false for none. */
-    external fun paramHistoryStep(
-        style: String,
-        output: FloatArray,
-    ): Boolean
+    /** The look to put back: its frame into [output], and the style it was made on; null for none. */
+    external fun paramHistoryStep(output: FloatArray): String?
 
     /** [paramHistoryRecord]'s answer as it is now. */
     external fun paramHistoryState(): Int

@@ -366,7 +366,7 @@ std::string build() {
     range("Standing waves", 1.0f, static_cast<float>(cymatics::kMaxRenderedModes));
     range("Zoom", kTouchZoom.min, kTouchZoom.max);
     range("Rotation", kTouchRotation.min, kTouchRotation.max);
-    // The Fluid tab's quality chips are labelled by the shell; this says how many tiers they index.
+    // How many tiers the Fluid quality indexes.
     out += "value|fluidTiers|" + std::to_string(fluid::quality::kTierCount) + "\n";
     out += "value|touchRotationPerDegree|" + number(kTouchRotationPerDegree) + "\n";
     // The fingers the touch field takes (geode_viz_set_touch); the shell collects no more than this.

@@ -327,11 +327,6 @@ const char* const* geode_backup_finish_unpack(const char* const* request, int re
     a.add(static_cast<int64_t>(r.appVersionCode));
     a.add(r.sections.size());
     for (const auto& id : r.sections) a.add(id);
-    a.add(r.writes.size());
-    for (const auto& w : r.writes) {
-        a.add(w.path);
-        a.add(w.bytes);
-    }
     return a.finish(out_count);
 } catch (...) {
     return failed(Problem::IoFailed, "finish_unpack", out_count);

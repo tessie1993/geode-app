@@ -74,10 +74,6 @@ GEODE_API void     geode_stage_set_view(geode_stage*, unsigned view_flags);
 /* The host's pause and resume (the view's onPause and onResume). */
 GEODE_API void     geode_stage_pause(geode_stage*);
 GEODE_API void     geode_stage_resume(geode_stage*);
-/* Whether the shell's tilt sensor should run now: `wanted` (the user's setting) on a view somebody can see in
-   a host that is not paused. Asked after every set_view, pause, resume and change of the setting. When the
-   answer changes, the renderer's tilt session ends here, so the next reading starts a new one. */
-GEODE_API int      geode_stage_gyro_listens(geode_stage*, int wanted);
 /* surfaceRedrawNeededAsync: one frame now, even while the vsync is stopped. Returns at once with the request's number;
    GEODE_FRAME_REDRAWN among the events says geode_stage_redrawn_sequence has moved, and a request is answered once that
    has reached its number: its frame is on screen, or the stage can draw none. 0 when the stage is gone. */

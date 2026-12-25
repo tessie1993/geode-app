@@ -9,11 +9,11 @@
 
 // One live frame, start to end, as one call (geode_viz_frame). Pure, with no GL and no Android: the stages
 // come in through LiveStages, so core/tests/live_frame_test.cpp pins the order and every event bit, and
-// geode_viz_api.cpp only binds the real renderer, sensors and clocks to them.
+// geode_viz_api.cpp only binds the real renderer and clocks to them.
 //
 // The shell no longer offers the look every frame. It pushes each part when the UI changes it, from whatever
 // thread that is, through the handle's any-thread setters; what has to reach the GL thread on a frame (the
-// scene, Settings › Performance, the gyro) waits in the latches here, and the frame applies it. What comes
+// scene, Settings › Performance) waits in the latches here, and the frame applies it. What comes
 // back is one word of events the shell acts on only when a bit is set: no JNI call per frame for a label, a
 // path or a count that did not change.
 //
@@ -29,51 +29,6 @@ inline constexpr uint32_t kEventStillReady = 1u << 6;
 // The frame drew nothing because it would have repeated the one on screen: do not swap. Only the stage reads it (the
 // legacy geode_viz_frame never allows a repeat, so never sees it), and it never reaches the shell.
 inline constexpr uint32_t kEventNothingNew = 1u << 7;
-
-// One game rotation vector reading (quaternion x, y, z, w) and the display rotation it was read on.
-struct GyroReading {
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-    float w = 0.0f;
-    int rotation = 0;
-};
-
-// The phone's tilt as the sensor last reported it. Any thread pushes; the GL thread takes once a frame. A
-// push after an off starts a new session, so the frame recaptures the baseline even when no frame saw the
-// gyro off between the two.
-class GyroLatch {
-public:
-    static constexpr int64_t kOff = -1;
-
-    void push(const GyroReading& r) {
-        std::lock_guard<std::mutex> lock(lock_);
-        if (!on_) {
-            on_ = true;
-            ++session_;
-        }
-        reading_ = r;
-    }
-
-    void off() {
-        std::lock_guard<std::mutex> lock(lock_);
-        on_ = false;
-    }
-
-    // kOff while off; else the session the latest reading belongs to, with the reading in `out`.
-    int64_t take(GyroReading& out) const {
-        std::lock_guard<std::mutex> lock(lock_);
-        if (!on_) return kOff;
-        out = reading_;
-        return session_;
-    }
-
-private:
-    mutable std::mutex lock_;
-    bool on_ = false;
-    int64_t session_ = 0;
-    GyroReading reading_{};
-};
 
 // The latest of a value any thread sets and the GL thread reads, with a generation the frame compares
 // without the lock: a frame that finds nothing new costs one atomic load.
@@ -110,8 +65,6 @@ public:
     virtual void setPacedFps(float pacedFps, float capFps) = 0;
     // Settings › Performance, only when it changed (or on a new surface).
     virtual void applyQuality(const UserQuality& q) = 0;
-    virtual void gyroReset() = 0;
-    virtual void gyroSample(const GyroReading& r) = 0;
     // False when the renderer cannot draw `id` (yet): the next frame asks again.
     virtual bool setScene(const std::string& id) = 0;
     virtual void feedRing() = 0;
@@ -130,8 +83,6 @@ class LiveFrame {
 public:
     void requestScene(std::string id) { scene_.set(std::move(id)); }
     void setQuality(const UserQuality& q) { quality_.set(q); }
-    void gyroPush(const GyroReading& r) { gyro_.push(r); }
-    void gyroOff() { gyro_.off(); }
 
     // A new surface: the quality is applied again.
     void surfaceCreated() {
@@ -146,14 +97,6 @@ public:
             qualitySeen_ = quality_.copy(q);
             if (cadence_.offerQuality(q)) s.applyQuality(q);
         }
-        GyroReading reading;
-        const int64_t session = gyro_.take(reading);
-        // Off is a session too: one reset when the gyro goes off, not one a frame.
-        if (session != gyroApplied_) {
-            s.gyroReset();
-            gyroApplied_ = session;
-        }
-        if (session != GyroLatch::kOff) s.gyroSample(reading);
         if (const uint64_t g = scene_.generation(); g != sceneApplied_) {
             if (g != sceneCopied_) sceneCopied_ = scene_.copy(sceneId_);
             if (s.setScene(sceneId_)) sceneApplied_ = sceneCopied_;
@@ -177,8 +120,6 @@ private:
     uint64_t sceneApplied_ = 0;
     uint64_t sceneCopied_ = 0;
     std::string sceneId_;
-    GyroLatch gyro_;
-    int64_t gyroApplied_ = GyroLatch::kOff;
 };
 
 }  // namespace geode::viz::frame

@@ -440,7 +440,8 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
                                            "fluidAutoQuality", "motionBreath", "motionHue", "noteColor",
                                            "notePitch", "noteIntervals", "noteTension", "noteChords", "noteDrums", "pixelate",
                                            "paletteAmount0", "paletteAmount1", "paletteAmount2", "paletteAmount3",
-                                           "paletteAmount4", "paletteAmount5", "paletteAmount6", "paletteAmount7", "layerMix"};
+                                           "paletteAmount4", "paletteAmount5", "paletteAmount6", "paletteAmount7", "layerMix",
+                                           "camTouch", "camGyro"};
     std::set<std::string> retiredNow;
     const auto legacyWire = wire(legacy);
     for (ParamSlot r : viz::kRetiredParams) {
@@ -449,7 +450,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
         check(legacyWire[slot] == defaults[slot], std::string("legacy.json: retired ") + SceneParams::schema()[slot].name);
     }
     check(retiredNow == retired, "the retired rows are the twenty PresetGoldenTest named, the old Kaleidoscope pair, Palette 2's four, "
-                                 "the colour cycle's two, Colour map, the auto quality switch, Pixelate, the palette amounts and Layer mix");
+                                 "the colour cycle's two, Colour map, the auto quality switch, Pixelate, the palette amounts, Layer mix and the camera's two input switches");
     const auto legacyWritten = entries(viz::writeParamsJson(legacy));
     for (const auto& name : retired) check(legacyWritten.count(name) == 0, "legacy.json: " + name + " not written again");
     check(legacyWritten.count("beatFlash") == 0 && legacyWritten.count("customPaletteId") == 0, "legacy.json: an unknown key is not written");

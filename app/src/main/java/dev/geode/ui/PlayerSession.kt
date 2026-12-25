@@ -233,7 +233,11 @@ class PlayerSession internal constructor(
     /** Whether Looks' Undo has a change to take back; see [undoLook]. */
     val canUndoLook: StateFlow<Boolean> get() = LookHistory.process.canUndo
 
-    fun undoLook() = visual.undoLook()
+    fun undoLook() {
+        val before = chosenSceneId
+        visual.undoLook(allowsStyle)
+        if (chosenSceneId != before) autoVisuals.noteHandPick(chosenSceneId)
+    }
 
     private var currentUri: Uri? = null
 
@@ -624,8 +628,7 @@ class PlayerSession internal constructor(
      * opens) and a saved or bundled preset made for it. This only lists what the shell knows and applies the pick
      * through [applyPreset] or [selectScene].
      *
-     * The app then names the new style and offers Undo, which puts the whole look back. Looks' own Undo cannot: it steps
-     * within one style, and this changes the style.
+     * The app then names the new style and offers Undo, which puts the whole look back.
      */
     fun randomizeEverything() {
         val viz = _vizState.value

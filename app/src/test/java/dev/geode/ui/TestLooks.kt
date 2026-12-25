@@ -18,8 +18,19 @@ internal class TestLooks {
     val prefs = MemoryPrefs()
     val texts = MemoryLooks()
 
-    /** The style of every change Undo was handed, in order. */
-    val undoable = mutableListOf<String>()
+    /** The styles Undo has a look of, the last change last. */
+    val undoable get() = undone.map { it.first }
+
+    private val undone = mutableListOf<Pair<String, FloatArray>>()
+
+    /** Undo over a list in place of native's: every change is its own entry, and the frame is put back as it was. */
+    val history =
+        LookHistory(
+            { before, style, _, _ -> undone.add(style to before).let { 1 } },
+            { into -> undone.removeLastOrNull()?.let { (style, frame) -> frame.copyInto(into).let { style } } },
+            { if (undone.isEmpty()) 0 else 1 },
+            { 0L },
+        )
 
     private var store = open()
     var visual = controller()
@@ -42,15 +53,7 @@ internal class TestLooks {
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds = 0f
             },
-            keepInputs = { look, _ -> look },
-            history =
-                LookHistory(
-                    { _, style, _, _ ->
-                        undoable += style
-                        0
-                    },
-                    { 0L },
-                ),
+            history,
         )
 
     /** Saves what is pending and starts over from the prefs, as a new process does. */

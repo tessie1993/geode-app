@@ -238,15 +238,9 @@ UnpackPlan planUnpack(const UnpackRequest& request, const Limits& limits = {});
 // the budget.
 Failure checkExtracted(const ExtractItem& item, int64_t size, const std::string& digest, bool overBudget);
 
-struct FileWrite {
-    std::string path;  // staged, relative
-    std::string bytes;
-};
-
 struct FinishResult {
     Failure failure;
     Manifest manifest;                     // migrated to the current version
-    std::vector<FileWrite> writes;         // files a migration rewrote, for the shell to write into staging (version 1's step: none)
     std::vector<std::string> sections;     // what the preview offers (the manifest's ids this app knows), in layout order
     int64_t createdAtMs = 0;
     int appVersionCode = 0;

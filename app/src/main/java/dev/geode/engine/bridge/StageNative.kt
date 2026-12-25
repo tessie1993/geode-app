@@ -159,21 +159,6 @@ object StageNative {
     /** The renderer's error text as of the last [FRAME_ERROR_CHANGED]; "" when it is clean. */
     external fun stageError(stage: Long): String?
 
-    external fun stageGyroPush(
-        stage: Long,
-        x: Float,
-        y: Float,
-        z: Float,
-        w: Float,
-        displayRotation: Int,
-    )
-
-    /** Whether the tilt sensor should run now ([wanted] is the user's setting); asked after every view, pause or setting change. */
-    external fun stageGyroListens(
-        stage: Long,
-        wanted: Boolean,
-    ): Boolean
-
     external fun stageSetUiBlurRegion(
         stage: Long,
         left: Float,

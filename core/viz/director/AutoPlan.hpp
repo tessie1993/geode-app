@@ -28,7 +28,7 @@ inline int clampInterval(int seconds) { return std::clamp(seconds, kIntervalMinS
 // What a director moment brings.
 inline constexpr int kMomentNone = 0;
 inline constexpr int kMomentPlaylist = 1;  // the playlist's next entry
-inline constexpr int kMomentRandom = 2;    // a draw that keeps the look (styles only)
+inline constexpr int kMomentRandom = 2;    // a draw of a style, without a preset
 
 // A draw's sources, and the kinds of entry it names.
 inline constexpr int kDrawStyles = 1;

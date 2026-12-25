@@ -133,7 +133,6 @@ namespace geode::viz {
     X(uAmp) \
     X(uAspect) \
     X(uAudio) \
-    X(uBass) \
     X(uBrightness) \
     X(uBuoyancy) \
     X(uCatchCount) \
@@ -152,7 +151,6 @@ namespace geode::viz {
     X(uDx) \
     X(uDye) \
     X(uE) \
-    X(uEnergy) \
     X(uFlowScale) \
     X(uForward) \
     X(uFreq) \
@@ -167,15 +165,12 @@ namespace geode::viz {
     X(uMaxHeat) \
     X(uMaxStretch) \
     X(uMeta) \
-    X(uMid) \
     X(uMode) \
     X(uOmega) \
     X(uP) \
     X(uPeriod) \
     X(uPointScale) \
     X(uPressure) \
-    X(uPrev) \
-    X(uRadius) \
     X(uRdx) \
     X(uRhs) \
     X(uSeg) \
@@ -194,7 +189,6 @@ namespace geode::viz {
     X(uTexelSize) \
     X(uTexture) \
     X(uThreshold) \
-    X(uTreble) \
     X(uVal) \
     X(uValue) \
     X(uVelInvRes) \

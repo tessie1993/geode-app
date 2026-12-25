@@ -575,7 +575,7 @@ void cameraTravelsAndStaysOrthonormal() {
     CameraRig rig;
     SceneParams p;
     p.camFly = 1.0f;
-    for (int i = 0; i < 600; ++i) rig.step(p, {}, 1.0f / 60.0f, false);
+    for (int i = 0; i < 600; ++i) rig.step(p, 1.0f / 60.0f, false);
     const CameraPose& c = rig.pose();
     check(c.travel > 10.0f, "glide path advances");
     auto dot = [](const std::array<float, 3>& a, const std::array<float, 3>& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
@@ -587,11 +587,11 @@ void cameraTravelsAndStaysOrthonormal() {
 void cameraSpringsInsteadOfSnapping() {
     CameraRig rig;
     SceneParams p;
-    rig.step(p, {}, 1.0f / 60.0f, false);
+    rig.step(p, 1.0f / 60.0f, false);
     p.camPush = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false);
+    rig.step(p, 1.0f / 60.0f, false);
     check(rig.pose().dolly > 0.0f && rig.pose().dolly < 0.3f, "dolly eases toward a pushed target");
-    for (int i = 0; i < 300; ++i) rig.step(p, {}, 1.0f / 60.0f, false);
+    for (int i = 0; i < 300; ++i) rig.step(p, 1.0f / 60.0f, false);
     check(std::fabs(rig.pose().dolly - 1.0f) < 0.01f, "dolly settles on the target");
 }
 
@@ -619,7 +619,7 @@ void backwardTravelUnwindsAndTheTurnIsContinuous() {
         SceneParams p;
         p.camPath = path;
         p.camFly = 1.0f;
-        for (int i = 0; i < 2400; ++i) rig.step(p, {}, 1.0f / 60.0f, false);
+        for (int i = 0; i < 2400; ++i) rig.step(p, 1.0f / 60.0f, false);
         const float start = rig.pose().travel;
         // Flip the direction. No frame may jump: the position stays within one step of speed and the
         // view turns round over many frames instead of flipping.
@@ -629,7 +629,7 @@ void backwardTravelUnwindsAndTheTurnIsContinuous() {
         float maxTurn = 0.0f;
         bool sawBackFacing = false;
         for (int i = 0; i < 600; ++i) {
-            rig.step(p, {}, 1.0f / 60.0f, false);
+            rig.step(p, 1.0f / 60.0f, false);
             const CameraPose& c = rig.pose();
             maxStep = std::fmax(maxStep, std::sqrt((c.pos[0] - prev.pos[0]) * (c.pos[0] - prev.pos[0]) +
                                                    (c.pos[1] - prev.pos[1]) * (c.pos[1] - prev.pos[1]) +
@@ -645,7 +645,7 @@ void backwardTravelUnwindsAndTheTurnIsContinuous() {
         // And steady backward travel only ever decreases the distance (mod the wrap).
         float last = rig.pose().travel;
         for (int i = 0; i < 300; ++i) {
-            rig.step(p, {}, 1.0f / 60.0f, false);
+            rig.step(p, 1.0f / 60.0f, false);
             const float now = rig.pose().travel;
             check(now < last || now - last > CameraRig::kTravelWrap * 0.5f, "backward travel decreases monotonically");
             last = now;
@@ -660,14 +660,14 @@ void strafeLooksInAndCranesRoundOnReverse() {
     SceneParams p;
     p.camPath = 10;
     p.camFly = 1.0f;
-    for (int i = 0; i < 600; ++i) rig.step(p, {}, 1.0f / 60.0f, false);
+    for (int i = 0; i < 600; ++i) rig.step(p, 1.0f / 60.0f, false);
     check(rig.pose().fwd[0] > 0.8f && rig.pose().pos[0] < -1.5f, "strafe stands off to one side and looks in");
     p.camFly = -1.0f;
     CameraPose prev = rig.pose();
     float maxStep = 0.0f;
     float maxTurn = 0.0f;
     for (int i = 0; i < 600; ++i) {
-        rig.step(p, {}, 1.0f / 60.0f, false);
+        rig.step(p, 1.0f / 60.0f, false);
         const CameraPose& c = rig.pose();
         maxStep = std::fmax(maxStep, std::sqrt((c.pos[0] - prev.pos[0]) * (c.pos[0] - prev.pos[0]) +
                                                (c.pos[1] - prev.pos[1]) * (c.pos[1] - prev.pos[1]) +
@@ -688,14 +688,14 @@ void everyPathCrossesTheTravelWrapSmoothly() {
         SceneParams p;
         p.camPath = path;
         p.camFly = 2.5f;
-        rig.step(p, {}, 0.1f, false);
+        rig.step(p, 0.1f, false);
         CameraPose prev = rig.pose();
         float maxStep = 0.0f;
         float maxUpTurn = 0.0f;
         bool wrapped = false;
         bool unit = true;
         for (int i = 0; i < 21000; ++i) {
-            rig.step(p, {}, 0.1f, false);
+            rig.step(p, 0.1f, false);
             const CameraPose& c = rig.pose();
             wrapped = wrapped || c.travel < prev.travel;
             // z is the travel and wraps with it, onto a world that tiles along z, so z is compared modulo the wrap.
@@ -726,7 +726,7 @@ void corkscrewRollsAndReducedMotionLeans() {
         p.camPath = 8;
         p.camFly = 1.0f;
         for (int i = 0; i < 1200; ++i) {
-            rig.step(safety::apply(p, reduced), {}, 1.0f / 60.0f, reduced);
+            rig.step(safety::apply(p, reduced), 1.0f / 60.0f, reduced);
             float& m = reduced ? reducedMax : fullMax;
             m = std::fmax(m, std::fabs(rig.pose().roll));
         }
@@ -739,7 +739,7 @@ void reverseDoesNotChangeForwardLooks() {
     // The turn-round is 1 while moving forward, so the default look is bit-for-bit what it was.
     CameraRig rig;
     SceneParams p;
-    for (int i = 0; i < 300; ++i) rig.step(p, {}, 1.0f / 60.0f, false);
+    for (int i = 0; i < 300; ++i) rig.step(p, 1.0f / 60.0f, false);
     check(rig.pose().fwd[2] > 0.8f, "forward glide still looks down the travel axis");
 }
 
@@ -789,8 +789,8 @@ void reducedMotionSlowsTravel() {
     const SceneParams full = safety::apply(p, false);
     const SceneParams reduced = safety::apply(p, true);
     for (int i = 0; i < 300; ++i) {
-        fast.step(full, {}, 1.0f / 60.0f, false);
-        slow.step(reduced, {}, 1.0f / 60.0f, true);
+        fast.step(full, 1.0f / 60.0f, false);
+        slow.step(reduced, 1.0f / 60.0f, true);
     }
     const float ratio = slow.pose().travel / fast.pose().travel;
     check(std::fabs(ratio - safety::kReducedMotionScale) < 0.05f, "reduced motion scales the fly-through exactly once");
@@ -824,7 +824,7 @@ void oddFrameTimesStayFiniteAndBounded() {
             e.tick(busyFrame(i), dt);
             SceneParams q = p;
             e.apply(q);
-            rig.step(q, {0.5f, -0.5f}, dt, false);
+            rig.step(q, dt, false);
             for (int r = 0; r < 3; ++r) check(std::isfinite(e.output(r)) && std::fabs(e.output(r)) <= 1.0001f, "route output finite and bounded for odd dt");
         }
         const CameraPose& c = rig.pose();
@@ -840,15 +840,15 @@ void zeroDtFreezesTheCameraAndHugeDtIsOneClampedStep() {
     CameraRig a;
     CameraRig b;
     for (int i = 0; i < 30; ++i) {
-        a.step(p, {}, 1.0f / 60.0f, false);
-        b.step(p, {}, 1.0f / 60.0f, false);
+        a.step(p, 1.0f / 60.0f, false);
+        b.step(p, 1.0f / 60.0f, false);
     }
     const float before = a.pose().travel;
-    a.step(p, {}, 0.0f, false);
+    a.step(p, 0.0f, false);
     check(a.pose().travel == before, "dt = 0 does not move the camera");
-    a.step(p, {}, 1e6f, false);
-    b.step(p, {}, 0.0f, false);
-    b.step(p, {}, 0.1f, false);
+    a.step(p, 1e6f, false);
+    b.step(p, 0.0f, false);
+    b.step(p, 0.1f, false);
     check(std::fabs(a.pose().travel - b.pose().travel) < 1e-5f, "a huge dt is treated as the 0.1 s cap");
 }
 
@@ -862,8 +862,8 @@ void stillStylesKeepTheBankOutOfTheFlatRoll() {
     float maxStill = 0.0f;
     float maxTurning = 0.0f;
     for (int i = 0; i < 1200; ++i) {
-        still.step(p, {}, 1.0f / 60.0f, false, false);
-        turning.step(p, {}, 1.0f / 60.0f, false, true);
+        still.step(p, 1.0f / 60.0f, false, false);
+        turning.step(p, 1.0f / 60.0f, false, true);
         maxStill = std::fmax(maxStill, std::fabs(still.pose().flat[3]));
         maxTurning = std::fmax(maxTurning, std::fabs(turning.pose().flat[3]));
     }
@@ -884,31 +884,29 @@ std::array<float, 24> poseFloats(const CameraPose& c) {
     return out;
 }
 
-// One frame with a NaN or an infinity in a camera param, the look input or the director's moves must not
+// One frame with a NaN or an infinity in a camera param or the director's moves must not
 // latch: std::clamp passed a NaN on into the springs, which kept it, and the pose stayed NaN for good.
 // The rig steps beside one that never saw the bad frame and must be back beside it a few seconds later.
 void nonFiniteCameraInputsDoNotLatch() {
-    using Poison = void (*)(SceneParams&, CameraRig::LookInput&, CameraRig::Moves&, float);
+    using Poison = void (*)(SceneParams&, CameraRig::Moves&, float);
     struct Case {
         const char* name;
         Poison poison;
     };
     const Case cases[] = {
-        {"camSmooth", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camSmooth = v; }},
-        {"camYaw", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camYaw = v; }},
-        {"camPitch", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camPitch = v; }},
-        {"camRoll", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camRoll = v; }},
-        {"camFov", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camFov = v; }},
-        {"camFly", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camFly = v; }},
-        {"camPush", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camPush = v; }},
-        {"camOrbit", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camOrbit = v; }},
-        {"camShake", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.camShake = v; }},
-        {"motionAmount", [](SceneParams& p, CameraRig::LookInput&, CameraRig::Moves&, float v) { p.motionAmount = v; }},
-        {"look yaw", [](SceneParams&, CameraRig::LookInput& l, CameraRig::Moves&, float v) { l.yaw = v; }},
-        {"look pitch", [](SceneParams&, CameraRig::LookInput& l, CameraRig::Moves&, float v) { l.pitch = v; }},
+        {"camSmooth", [](SceneParams& p, CameraRig::Moves&, float v) { p.camSmooth = v; }},
+        {"camYaw", [](SceneParams& p, CameraRig::Moves&, float v) { p.camYaw = v; }},
+        {"camPitch", [](SceneParams& p, CameraRig::Moves&, float v) { p.camPitch = v; }},
+        {"camRoll", [](SceneParams& p, CameraRig::Moves&, float v) { p.camRoll = v; }},
+        {"camFov", [](SceneParams& p, CameraRig::Moves&, float v) { p.camFov = v; }},
+        {"camFly", [](SceneParams& p, CameraRig::Moves&, float v) { p.camFly = v; }},
+        {"camPush", [](SceneParams& p, CameraRig::Moves&, float v) { p.camPush = v; }},
+        {"camOrbit", [](SceneParams& p, CameraRig::Moves&, float v) { p.camOrbit = v; }},
+        {"camShake", [](SceneParams& p, CameraRig::Moves&, float v) { p.camShake = v; }},
+        {"motionAmount", [](SceneParams& p, CameraRig::Moves&, float v) { p.motionAmount = v; }},
         // Not sanitised by the rig: only the springs' own refusal stands between these and the pose.
-        {"moves dolly", [](SceneParams&, CameraRig::LookInput&, CameraRig::Moves& m, float v) { m.dolly = v; }},
-        {"moves breath", [](SceneParams&, CameraRig::LookInput&, CameraRig::Moves& m, float v) { m.breath = v; }},
+        {"moves dolly", [](SceneParams&, CameraRig::Moves& m, float v) { m.dolly = v; }},
+        {"moves breath", [](SceneParams&, CameraRig::Moves& m, float v) { m.breath = v; }},
     };
     SceneParams normal;
     normal.camFly = 1.0f;
@@ -921,8 +919,6 @@ void nonFiniteCameraInputsDoNotLatch() {
     normal.camOrbit = 0.6f;
     normal.camShake = 0.3f;
     normal.motionAmount = 0.8f;
-    normal.camTouch = true;
-    const CameraRig::LookInput look{0.4f, -0.3f};
     GeodeSoundFrame sound = silence();
     sound.presence = 0.6f;
     sound.bassAtt = 1.4f;
@@ -936,12 +932,11 @@ void nonFiniteCameraInputsDoNotLatch() {
             bool finite = true;
             for (int i = 0; i < 300; ++i) {
                 SceneParams p = normal;
-                CameraRig::LookInput l = look;
                 CameraRig::Moves m;
-                if (i == 60) c.poison(p, l, m, bad);
+                if (i == 60) c.poison(p, m, bad);
                 rig.setMoves(m);
-                rig.step(p, l, dt, false, true, &sound);
-                reference.step(normal, look, dt, false, true, &sound);
+                rig.step(p, dt, false, true, &sound);
+                reference.step(normal, dt, false, true, &sound);
                 for (float f : poseFloats(rig.pose())) finite = finite && std::isfinite(f);
             }
             check(finite, ("the camera pose stays finite on every frame around one " + what).c_str());
@@ -967,7 +962,7 @@ void playBeats(ReactionEngine& e, int beats, int& count) {
 }
 
 void jumpHoldsANewSeededValuePerHit() {
-    static_assert(kReactModeCount == 6, "Follow, Step, Add up, Jump, Toggle and Jump settled: the shell lists them from ModCatalog");
+    static_assert(kReactModeCount == 6, "Follow, Step, Add up, Jump, Toggle and Jump settled");
     ReactionEngine a;
     ReactionEngine b;
     a.reset();
@@ -1564,22 +1559,22 @@ void hardCutsJumpWithoutATweenAndKeepTheirGap() {
     p.camFly = 1.0f;
     CameraRig rig;
     GeodeSoundFrame f = playing();
-    for (int i = 0; i < 60; ++i) rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    for (int i = 0; i < 60; ++i) rig.step(p, 1.0f / 60.0f, false, true, &f);
     const float before = rig.pose().travel;
     f.hardCut = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 1, "a hard cut cuts");
     check(std::fabs(rig.pose().travel - before) > 30.0f, "a cut lands somewhere else on the path");
     // Another cut five seconds later is ignored: cuts keep their gap.
     f.hardCut = 0.0f;
-    for (int i = 0; i < 300; ++i) rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    for (int i = 0; i < 300; ++i) rig.step(p, 1.0f / 60.0f, false, true, &f);
     f.hardCut = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 1, "cuts closer than the gap are ignored");
     f.hardCut = 0.0f;
-    for (int i = 0; i < 60 * 15; ++i) rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    for (int i = 0; i < 60 * 15; ++i) rig.step(p, 1.0f / 60.0f, false, true, &f);
     f.hardCut = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 2, "a cut after the gap cuts again");
 }
 
@@ -1597,9 +1592,9 @@ void silenceAndTheMotionDialStillTheMusicMoves() {
         f.midTime = loud.midTime = 0.01f * static_cast<float>(i);
         f.kick = loud.kick = (i % 30 == 0) ? 1.0f : 0.0f;
         f.hardCut = loud.hardCut = (i == 300) ? 1.0f : 0.0f;
-        quiet.step(p, {}, 1.0f / 60.0f, false, true, &f);
-        none.step(p, {}, 1.0f / 60.0f, false, true, nullptr);
-        still.step(noMotion, {}, 1.0f / 60.0f, false, true, &loud);
+        quiet.step(p, 1.0f / 60.0f, false, true, &f);
+        none.step(p, 1.0f / 60.0f, false, true, nullptr);
+        still.step(noMotion, 1.0f / 60.0f, false, true, &loud);
     }
     check(std::fabs(quiet.pose().yaw - none.pose().yaw) < 1e-5f && quiet.cuts() == 0, "with no music the camera moves as if it had no sound");
     check(std::fabs(still.pose().yaw - none.pose().yaw) < 1e-5f && still.cuts() == 0, "Motion at 0 turns the music's moves off");
@@ -1615,7 +1610,7 @@ void traumaShakeIsBoundedAndFinite() {
         f.snare = 1.0f;
         f.flux = 4.0f;
         f.midTime = 1e7f;
-        rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+        rig.step(p, 1.0f / 60.0f, false, true, &f);
         maxYaw = std::fmax(maxYaw, std::fabs(rig.pose().yaw));
         check(std::isfinite(rig.pose().yaw) && std::isfinite(rig.pose().pitch), "shake stays finite");
     }
@@ -1623,7 +1618,7 @@ void traumaShakeIsBoundedAndFinite() {
     f = playing();
     f.kick = NAN;
     f.presence = INFINITY;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(std::isfinite(rig.pose().yaw) && std::isfinite(rig.pose().focal), "a wild frame leaves the camera finite");
 }
 
@@ -1783,7 +1778,7 @@ void shakeIsContinuousAcrossItsClockWrap() {
     float last = 0.0f;
     float worst = 0.0f;
     for (int i = 0; i < 60 * 1030; ++i) {
-        hand.step(p, {}, dt, false, true, nullptr);
+        hand.step(p, dt, false, true, nullptr);
         if (i > 60) worst = std::fmax(worst, std::fabs(hand.pose().yaw - last));
         last = hand.pose().yaw;
     }
@@ -1794,7 +1789,7 @@ void shakeIsContinuousAcrossItsClockWrap() {
     f.kick = 1.0f;
     worst = 0.0f;
     for (int i = 0; i < 60 * 600; ++i) {
-        hit.step(q, {}, dt, false, true, &f);
+        hit.step(q, dt, false, true, &f);
         if (i > 60) worst = std::fmax(worst, std::fabs(hit.pose().yaw - last));
         last = hit.pose().yaw;
     }
@@ -2210,9 +2205,9 @@ void driveScalesTheMagnitudeOfMotion() {
     CameraRig quietRig;
     CameraRig deafRig;
     for (int k = 0; k < 600; ++k) {
-        loudRig.step(p, {}, 1.0f / 60.0f, false, true, &fat);
-        quietRig.step(p, {}, 1.0f / 60.0f, false, true, &pad);
-        deafRig.step(p, {}, 1.0f / 60.0f, false, true, nullptr);
+        loudRig.step(p, 1.0f / 60.0f, false, true, &fat);
+        quietRig.step(p, 1.0f / 60.0f, false, true, &pad);
+        deafRig.step(p, 1.0f / 60.0f, false, true, nullptr);
     }
     const float loudBreath = loudRig.pose().focal - deafRig.pose().focal;
     const float quietBreath = quietRig.pose().focal - deafRig.pose().focal;
@@ -2233,8 +2228,8 @@ void endlessZoomLeavesTheRigAlone() {
     q.endlessZoomSpeed = 1.2f;
     const GeodeSoundFrame f = playing();
     for (int i = 0; i < 600; ++i) {
-        still.step(p, {}, 1.0f / 60.0f, false, true, &f);
-        diving.step(q, {}, 1.0f / 60.0f, false, true, &f);
+        still.step(p, 1.0f / 60.0f, false, true, &f);
+        diving.step(q, 1.0f / 60.0f, false, true, &f);
     }
     check(diving.pose().travel == still.pose().travel && diving.pose().yaw == still.pose().yaw, "Endless zoom does not fly the camera");
 }

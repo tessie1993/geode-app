@@ -4,7 +4,6 @@ import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.TouchNative
-import dev.geode.model.SceneParams
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.update
@@ -12,8 +11,6 @@ import kotlinx.coroutines.flow.update
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
-    /** A look with the live params' input preferences kept ([SceneParams.keepingInputsOf] in the app). */
-    private val keepInputs: (look: SceneParams, current: SceneParams) -> SceneParams = SceneParams::keepingInputsOf,
     private val history: LookHistory = LookHistory.process,
 ) {
     interface Host {
@@ -26,9 +23,15 @@ internal class VisualSettingsController(
     private val _morphFade = MutableSharedFlow<Float>(extraBufferCapacity = 4)
     val morphFade: SharedFlow<Float> = _morphFade
 
-    fun selectScene(sceneId: String) {
+    /** Chooses style [sceneId], as it is built. For the style that is up, that is the way back from a changed look. */
+    fun selectScene(sceneId: String) = putUp { it.onStyle(sceneId) }
+
+    /** Puts another look up as the user's choice, which ends a preview. Undo goes back to the look they had. */
+    private fun putUp(look: (VizUiState) -> VizUiState) {
+        val left = chosenLook
         vizStateStore.committed = null
-        state.update { it.onStyle(sceneId) }
+        state.update(look)
+        if (!state.value.showsLookOf(left)) history.record(left.params, left.sceneId, discrete = true)
         vizStateStore.persist()
     }
 
@@ -37,7 +40,7 @@ internal class VisualSettingsController(
      * remembers the chosen look; later ones just swap what is shown.
      */
     fun previewScene(sceneId: String) {
-        val chosen = vizStateStore.committed ?: state.value.also { vizStateStore.committed = it }
+        val chosen = chosenLook.also { vizStateStore.committed = it }
         state.update { if (sceneId == chosen.sceneId) it.withLookOf(chosen) else it.onStyle(sceneId) }
     }
 
@@ -46,7 +49,9 @@ internal class VisualSettingsController(
      * the preview will fall back to. Entitlement checks read this, not the stage: a Pro style is
      * allowed on the stage as a preview, and must not be mistaken for a choice the user may not keep.
      */
-    val chosenSceneId: String get() = (vizStateStore.committed ?: state.value).sceneId
+    val chosenSceneId: String get() = chosenLook.sceneId
+
+    private val chosenLook: VizUiState get() = vizStateStore.committed ?: state.value
 
     /**
      * The grid was left (Presets, another tab) with a preview up. A tapped card is what
@@ -55,9 +60,8 @@ internal class VisualSettingsController(
      */
     fun leavePreview(mayKeep: (String) -> Boolean) {
         val chosen = vizStateStore.committed ?: return
-        vizStateStore.committed = null
-        if (!mayKeep(state.value.sceneId)) state.update { it.withLookOf(chosen) }
-        vizStateStore.persist()
+        val shown = state.value
+        putUp { if (mayKeep(shown.sceneId)) it else it.withLookOf(chosen) }
     }
 
     /**
@@ -75,26 +79,25 @@ internal class VisualSettingsController(
                 .with("zoom", TouchNative.touchZoom(p["zoom"], zoomFactor))
                 .with("rotation", TouchNative.touchRotation(p["rotation"], degrees))
         if (next == p) return
-        history.record(p, state.value.sceneId, discrete = false)
-        setParams(next)
+        // A pinch on a preview goes with the preview.
+        if (vizStateStore.committed == null) history.record(p, state.value.sceneId, discrete = false)
+        state.update { it.copy(params = next) }
+        vizStateStore.persist()
     }
 
-    /** Puts back the look before the last change Undo covers, if there is one. */
-    fun undoLook() {
-        setParams(history.undo(state.value.sceneId) ?: return)
-    }
-
-    private fun setParams(params: SceneParams) {
-        state.update { it.copy(params = params) }
+    /**
+     * Puts back the look before the last change, on the style it was made on; one whose style [mayKeep] refuses is
+     * passed over. While a preview is up, that look is the chosen one.
+     */
+    fun undoLook(mayKeep: (String) -> Boolean) {
+        if (vizStateStore.committed != null) return leavePreview { false }
+        val back = generateSequence(history::undo).firstOrNull { mayKeep(it.style) } ?: return
+        state.update { it.onStyle(back.style).copy(params = back.params) }
         vizStateStore.persist()
     }
 
     /** Puts the look of [before] back: its style and everything set on it ([PlayerSession.randomizeEverything]'s Undo). */
-    fun restoreLook(before: VizUiState) {
-        vizStateStore.committed = null
-        state.update { it.withLookOf(before) }
-        vizStateStore.persist()
-    }
+    fun restoreLook(before: VizUiState) = putUp { it.withLookOf(before) }
 
     fun reportShaderError(error: String?) {
         state.update { it.copy(shaderError = error) }
@@ -102,17 +105,11 @@ internal class VisualSettingsController(
 
     /** Puts [preset]'s look up whole: its style, its params, and its attack and decay. */
     fun applyPreset(preset: Preset) {
-        // A preset is a choice: it ends any style preview rather than being saved under it.
-        vizStateStore.committed = null
-        val before = state.value
         // Right before the look: the engine starts the glide on the next frame, whether or not the look is there.
         emitPresetMorph()
-        state.update { shown ->
-            val now = shown.onStyle(preset.sceneId)
-            now.copy(params = keepInputs(preset.params, now.params), attack = preset.attack, decay = preset.decay)
+        putUp {
+            it.onStyle(preset.sceneId).copy(params = preset.params, attack = preset.attack, decay = preset.decay)
         }
-        if (state.value.params != before.params) history.record(before.params, before.sceneId, discrete = true)
-        vizStateStore.persist()
     }
 
     /**

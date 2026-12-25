@@ -262,8 +262,8 @@ void Renderer::setUnderlayMix(int blend, float amount) {
 }
 
 // GL thread, called once per frame from beginFrame(). Shares (not swaps: the buffer is retained
-// state that must survive a surface recreation, not a one-shot request) the latched bytes out from under stateLock_, then uploads them unlocked, a
-// slice a live frame (UnderlayLayer). The buffer is immutable, so sharing it is safe.
+// state that must survive a surface recreation, not a one-shot request) the latched bytes out from under stateLock_,
+// then uploads them unlocked, a slice a live frame (UnderlayLayer). The buffer is immutable, so sharing it is safe.
 void Renderer::applyUnderlayUpload() {
     bool underlayDirty = false;
     bool mixDirty = false;

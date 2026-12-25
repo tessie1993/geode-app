@@ -100,12 +100,6 @@ fun VisualizerEngineBindings(
         withContext(stageFeed) { looks.collect { stage.look = it } }
     }
     LaunchedEffect(Unit) {
-        viewModel.vizState
-            .map { it.params.flag("camGyro") }
-            .distinctUntilChanged()
-            .collect { visualizerView.gyroWanted = it }
-    }
-    LaunchedEffect(Unit) {
         // Settings › Gestures & controls › Touch › Smear: handed over as set; native bends the picture (core/viz/TouchSmear).
         settingsViewModel.visuals
             .map { it.touchSmear to it.touchSmearStrength }

@@ -28,7 +28,7 @@ To do its job BeatRealms reads data that never leaves your device:
 | Your presets, playlists, projects, track edits and settings | To remember your setup | The app's private storage |
 | Your listening history (which tracks you played, when, how often and for how long) | To show what you played recently and how often | The app's private storage |
 | Whether you own BeatRealms Pro, and when your free trial started | To unlock Pro features, including offline | The app's private storage, left out of Android's backup (see *Backups*). The purchase itself is also checked with our server (see *Buying BeatRealms Pro*) |
-| Motion sensors (accelerometer, gyroscope) — no permission needed | A shake on the visual saves a screenshot, and tilting the phone can turn the camera | Read while that screen shows; nothing is stored or transmitted |
+| Motion sensor (accelerometer) — no permission needed | A shake on the visual saves a screenshot | Read while that screen shows; nothing is stored or transmitted |
 | Crash details | The in-app "last crash" report you can read and copy yourself | A file in the app's private storage; nothing is sent |
 
 ## Buying BeatRealms Pro (Google Play)

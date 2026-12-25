@@ -648,38 +648,38 @@ void testAxesScaleTheCamera() {
     f.presence = 1.0f;
     f.intensity = 1.0f;
     f.bassAtt = 1.0f;
-    for (int i = 0; i < 60; ++i) rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    for (int i = 0; i < 60; ++i) rig.step(p, 1.0f / 60.0f, false, true, &f);
     f.hardCut = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "with Chaos all the way down a big moment does not cut");
     rig.cutOnDrop();
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "nor does a drop's change");
 
     // A drop's style change cuts the camera on the next step, once; never under Reduced Motion, nor right after another.
     f.hardCut = 0.0f;
     const auto stepped = [&](CameraRig& r, bool reduced) {
-        for (int i = 0; i < 90; ++i) r.step(p, {}, 1.0f / 60.0f, reduced, true, &f);
+        for (int i = 0; i < 90; ++i) r.step(p, 1.0f / 60.0f, reduced, true, &f);
     };
     CameraRig drop;
     stepped(drop, false);
     drop.cutOnDrop();
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 1, "a drop's change cuts the camera");
     stepped(drop, false);
     check(drop.cuts() == 1, "once");
     drop.cutOnDrop();
     f.hardCut = 1.0f;
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 2, "the next drop's, a second and more later, cuts again (one cut, with the music's on that frame)");
     f.hardCut = 0.0f;
     drop.cutOnDrop();
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 2, "not again within a second of a cut");
     CameraRig calm;
     stepped(calm, true);
     calm.cutOnDrop();
-    calm.step(p, {}, 1.0f / 60.0f, true, true, &f);
+    calm.step(p, 1.0f / 60.0f, true, true, &f);
     stepped(calm, true);
     check(calm.cuts() == 0, "Reduced Motion: no cut");
 }

@@ -138,7 +138,10 @@ private fun Modifier.stageRemote(
         }.onFocusChanged { focused = it.isFocused }
         .onKeyEvent { event ->
             val key = event.nativeKeyEvent
-            val gesture = stageKeyGesture(key.keyCode, remote.optionsShown)
+            // A key whose gesture is off is left to move the focus.
+            val gesture =
+                stageKeyGesture(key.keyCode, remote.optionsShown)
+                    ?.takeIf { behaviour.actionFor(it.first) != GestureAction.OFF }
             when {
                 gesture == null -> false
                 event.type != KeyEventType.KeyDown -> true

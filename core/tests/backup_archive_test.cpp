@@ -312,7 +312,7 @@ void allowlist() {
     const Files older = {{"prefs/geode-mod.json", "not json"}, {"prefs/creative/geode-prefs.json", "not json"}, {"palettes/p.json", "x"}};
     for (const int version : {1, 2}) {
         const Outcome o = unpack(encodeManifest(manifestOf(older, version)), older);
-        check(o.failure.ok() && o.finish.writes.empty(), "a backup with retired files opens, version " + std::to_string(version));
+        check(o.failure.ok(), "a backup with retired files opens, version " + std::to_string(version));
     }
     Files changed = older;
     changed[2].second = "y";

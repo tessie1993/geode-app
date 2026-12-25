@@ -135,8 +135,7 @@ internal object TemplateCodec {
         name: String,
         look: TemplateLook,
         atMs: Long,
-    ): VideoTemplate =
-        written(LooksNative.templateCreate(name, atMs, look.sceneId, look.attack, look.decay, look.params.frame()))
+    ): VideoTemplate = written(LooksNative.templateCreate(name, atMs, look.sceneId, look.attack, look.decay, look.params.frame()))
 
     fun renamed(
         template: VideoTemplate,

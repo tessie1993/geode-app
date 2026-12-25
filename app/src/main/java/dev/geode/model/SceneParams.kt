@@ -49,12 +49,6 @@ class SceneParams private constructor(
 
     val paletteRange: Float get() = ParamsNative.paramsPaletteRange(int("palette"), get("paletteRangeOverride"))
 
-    /**
-     * These params (a look) as they replace the live [current]: the input preferences stay [current]'s (native's
-     * kInput rows), the rest is this look's.
-     */
-    fun keepingInputsOf(current: SceneParams): SceneParams = SceneParams(ParamsNative.paramsKeepInputs(current.frame, frame))
-
     override fun equals(other: Any?): Boolean = other is SceneParams && other.frame.contentEquals(frame)
 
     override fun hashCode(): Int = frame.contentHashCode()

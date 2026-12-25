@@ -29,7 +29,6 @@
 #include "viz/director/DirectorReach.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/director/StyleBag.hpp"
-#include "viz/input/GyroLook.hpp"
 #include "viz/looks/LookSnapshot.hpp"
 #include "viz/modulation/ReactionResolve.hpp"
 #include "viz/Renderer.hpp"
@@ -185,10 +184,9 @@ struct geode_viz {
     }
 
     geode::viz::Renderer renderer;
-    geode::viz::GyroLook gyro;  // GL thread only (geode_viz_gyro_*)
     // Set by geode_viz_prepare_offscreen: every set_params then carries the export's pinned params.
     std::atomic<bool> offline{false};
-    // The live frame (geode_viz_frame): its order, and the scene, quality and gyro latched for it from any
+    // The live frame (geode_viz_frame): its order, and the scene and quality latched for it from any
     // thread. Everything else of the look is latched by the renderer itself, and a new surface keeps it all
     // (Renderer::onSurfaceCreated forgets GL objects and the stages' motion, never what the shell set), so the
     // shell never sends the look again for a new surface.
@@ -534,14 +532,6 @@ public:
     void applyQuality(const frame::UserQuality& q) override {
         v_.renderer.setUserQuality(q.marchScale, q.postFx);
     }
-    void gyroReset() override {
-        const GyroLook::Look look = v_.gyro.reset();
-        v_.renderer.setLook(look.yaw, look.pitch);
-    }
-    void gyroSample(const frame::GyroReading& r) override {
-        const GyroLook::Look look = v_.gyro.sampleScreen(r.x, r.y, r.z, r.w, r.rotation);
-        v_.renderer.setLook(look.yaw, look.pitch);
-    }
     bool setScene(const std::string& id) override { return geode_viz_set_scene(&v_, id.c_str()) != 0; }
     void feedRing() override { geode_viz_feed_ring(&v_, ring_); }
     void render() override { geode_viz_render(&v_, frameSeconds(), 0); }
@@ -735,14 +725,6 @@ const char* geode_auto_draw(const char* locked_styles, const char* current_style
     for (int i = 0; i < pick; ++i) at = ids.find('\n', at) + 1;
     picked = std::string(ids.substr(at, ids.find('\n', at) - at));
     return picked.c_str();
-}
-
-void geode_viz_gyro_push(geode_viz* v, float x, float y, float z, float w, int display_rotation) {
-    if (v) v->live.gyroPush(frame::GyroReading{x, y, z, w, display_rotation});
-}
-
-void geode_viz_gyro_off(geode_viz* v) {
-    if (v) v->live.gyroOff();
 }
 
 void geode_viz_request_scene(geode_viz* v, const char* scene_id) {

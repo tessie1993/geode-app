@@ -25,16 +25,12 @@ data class VizUiState(
      * set belongs to the look it was set on, so it does not follow to the next style.
      */
     fun onStyle(id: String): VizUiState =
-        if (id == sceneId) {
-            this
-        } else {
-            copy(
-                sceneId = id,
-                params = SceneParams.DEFAULT,
-                attack = NativeLookDefaults.attack,
-                decay = NativeLookDefaults.decay,
-            )
-        }
+        copy(
+            sceneId = id,
+            params = SceneParams.DEFAULT,
+            attack = NativeLookDefaults.attack,
+            decay = NativeLookDefaults.decay,
+        )
 
     /** This state with the look of [other] up: its style and everything set on it. */
     fun withLookOf(other: VizUiState): VizUiState =
@@ -44,4 +40,7 @@ data class VizUiState(
             attack = other.attack,
             decay = other.decay,
         )
+
+    /** Whether the picture is the one [other] draws. */
+    fun showsLookOf(other: VizUiState): Boolean = sceneId == other.sceneId && params == other.params
 }

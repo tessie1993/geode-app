@@ -198,17 +198,6 @@ Java_dev_geode_engine_bridge_StageNative_stageError(JNIEnv* env, jobject, jlong 
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageGyroPush(JNIEnv*, jobject, jlong stage, jfloat x, jfloat y, jfloat z, jfloat w,
-                                                       jint displayRotation) {
-    geode_viz_gyro_push(StageViz(stage), x, y, z, w, displayRotation);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_StageNative_stageGyroListens(JNIEnv*, jobject, jlong stage, jboolean wanted) {
-    return geode_stage_gyro_listens(stageOf(stage), wanted == JNI_TRUE ? 1 : 0) ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetUiBlurRegion(JNIEnv*, jobject, jlong stage, jfloat left, jfloat top,
                                                               jfloat right, jfloat bottom, jfloat strength, jfloat cornerPx) {
     geode_viz_set_ui_blur_region(StageViz(stage), left, top, right, bottom, strength, cornerPx);

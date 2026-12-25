@@ -365,7 +365,7 @@ void main() {
                 float d = map(q);
                 n += o * (what < 0.5 ? gPast : d);
             }
-            n = normalize(n);
+            n = unitOr(n, -rd);
         }
         if (what < 0.5) n *= side;
         float ndv = max(-dot(n, rd), 0.0);

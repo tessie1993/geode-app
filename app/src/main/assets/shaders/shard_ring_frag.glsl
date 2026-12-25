@@ -349,7 +349,7 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = reflect(rd, n);
     }
     // The wall is hung square to our way, whichever way that is.

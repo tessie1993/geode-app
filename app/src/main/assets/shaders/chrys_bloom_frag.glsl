@@ -366,7 +366,7 @@ void main() {
     vec2 heart = hv.xy / max(hv.z, 0.1) * uCamFocal;
     vec2 bend = vec2(0.0);
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         bend = 0.8 * (transpose(uCamBasis) * reflect(rd, n)).xy;
     }
     vec3 flow = veil(uv - heart + bend, 2.0 / uResolution.y * (hit ? 4.0 : 1.0));

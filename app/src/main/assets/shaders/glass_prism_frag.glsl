@@ -360,7 +360,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.5 * px * t + 0.0006));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         d1 = glassRefract(rd, n, 1.0 / glassIor(1.45));
         d2 = reflect(rd, n);
     }

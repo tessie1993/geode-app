@@ -342,7 +342,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.7 * px * t + 0.0015));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         dir = reflect(rd, n);
         look = glassRefract(rd, n, 1.0 / glassIor(1.28));
         here = normalize(gSpin * p);

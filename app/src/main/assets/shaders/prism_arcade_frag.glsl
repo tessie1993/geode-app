@@ -293,7 +293,7 @@ void main() {
         if (mode == 1) {
             n += e * d;
             if (++tap < 4) continue;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float ndv = clamp(-dot(n, rd), 0.0, 1.0);
             float fog = exp(-0.105 * gone);
             float run = gKickAt - seen.x;

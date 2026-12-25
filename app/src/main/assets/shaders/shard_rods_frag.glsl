@@ -304,7 +304,7 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = normalize(kind > 2.5 ? mix(refract(rd, n, 0.72), reflect(rd, n), 0.45) : reflect(rd, n));
         // Far off the look straightens, or small things would sparkle.
         look = normalize(mix(look, rd, smoothstep(3.5, 9.0, t)));

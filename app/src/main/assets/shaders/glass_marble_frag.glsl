@@ -523,7 +523,7 @@ void main() {
         float shell = length(q) - gR * 1.3 * (1.0 - gKick);
         float wave = exp(-26.0 * shell * shell / (gR * gR)) * smoothstep(0.02, 0.35, gKick) * min(gPulse, 1.6);
         if (hit) {
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float ndv = clamp(-dot(n, dir), 0.0, 1.0);
             vec3 key = normalize(vec3(-0.5, 0.75, -0.45));
             key.xy = mr * key.xy; key.yz = mt * key.yz; key.xz = my * key.xz;
@@ -535,7 +535,7 @@ void main() {
             if (what < 0.5) {
                 float k = f.z;
                 // Round the slice stand the twelve notes; the hue goes round with them, so no two holes are a pair.
-                float hand = atan(local.z, local.x) / (2.0 * MB_PI);
+                float hand = angleOf(local.xz) / (2.0 * MB_PI);
                 float at = fract(hand + 0.13 * k) * 12.0;
                 float note = mix(sndChroma(floor(at)), sndChroma(floor(at) + 1.0), smoothstep(0.2, 0.8, fract(at)));
                 float round_ = 0.17 * sin(2.0 * MB_PI * hand + k) + 0.09 * sin(4.0 * MB_PI * hand - 1.7 * k);

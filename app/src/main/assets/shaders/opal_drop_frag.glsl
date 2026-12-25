@@ -243,7 +243,7 @@ void main() {
         } else {
             n += o * d;
             if (++tap < 4) continue;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             tap = -1;
             float fr = pow(1.0 - clamp(-dot(n, rd), 0.0, 1.0), 4.0);
             way += t;

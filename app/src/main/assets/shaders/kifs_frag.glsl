@@ -272,7 +272,7 @@ void main() {
     vec3 col = vec3(0.0);
     float through = 1.0;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 lamp = normalize(up + 0.6 * rt - 0.6 * fw);
         float key = max(dot(n, lamp), 0.0);

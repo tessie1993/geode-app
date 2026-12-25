@@ -359,7 +359,7 @@ void main() {
             float zr = max(length(z), 1.0e-5);
             vec3 u = z / zr;
             // How much of that ball one pixel covers here, and how wide a wire is on it.
-            float px = eps / at.w * dr / zr;
+            float px = min(eps / at.w * dr / zr, 1.0e3);
             float w = max((i == 0 ? 0.026 : 0.06), 0.8 * px);
             float seen = 1.0 - smoothstep(0.12, 0.5, px);
             float cuts = min(min(abs(u.x), abs(u.z)), min(0.7071 * abs(abs(u.x) - abs(u.z)), abs(abs(u.y) - 0.45)));

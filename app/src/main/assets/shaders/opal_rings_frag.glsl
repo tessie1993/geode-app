@@ -281,11 +281,9 @@ void main() {
         }
     }
     if (tap >= 4) {
-        n = n == vec3(0.0) ? -rd : normalize(n);
+        n = unitOr(n, -rd);
         float fat = kept.w;
-        vec3 e1 = cross(hoop.xyz, vec3(0.31, 0.77, 0.55));
-        e1 /= max(length(e1), 1e-6);
-        vec3 e2 = cross(hoop.xyz, e1);
+        vec3 e1 = unitOr(cross(hoop.xyz, vec3(0.31, 0.77, 0.55)), vec3(1.0, 0.0, 0.0)), e2 = cross(hoop.xyz, e1);
         float h = dot(lo, hoop.xyz);
         float R = sqrt(max(1.0 - hoop.w * hoop.w, 1e-4));
         // Villarceau's angles: along them the slanted circles of the ring are straight lines.

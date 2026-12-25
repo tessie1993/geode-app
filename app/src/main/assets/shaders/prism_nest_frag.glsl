@@ -425,7 +425,7 @@ void main() {
             n += o * d;
             if (++tap <= 3) continue;
             tap = -1;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float ndv = clamp(-dot(n, rd), 0.0, 1.0);
             float rim = 1.0 - ndv;
             float r = length(p);

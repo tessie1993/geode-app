@@ -336,7 +336,7 @@ void main() {
         float path = pow(max(dot(reflect(rd, gn), L), 0.0), 24.0);
         col += mix(cvInk(0.08), vec3(1.0), 0.4) * path * 0.8;
     } else if (met) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float dif = max(dot(n, L), 0.0);
         float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float rim = pow(1.0 - ndv, 3.0);

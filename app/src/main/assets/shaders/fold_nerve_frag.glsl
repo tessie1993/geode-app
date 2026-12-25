@@ -349,7 +349,7 @@ void main() {
         if (t > end - 0.004) break;
     }
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float key = max(dot(n, normalize(up + 0.6 * rt - 0.5 * fw)), 0.0);
         vec3 a = ink(gTone - 0.04 + 0.18 * uEscapeColor * lv);

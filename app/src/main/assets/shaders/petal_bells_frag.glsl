@@ -684,7 +684,7 @@ void main() {
         } else {
             float rr = clamp(cup.x, 0.05, 1.0);
             bool within = cupAt.z < log((1.0 + sqrt(1.0 - rr * rr)) / rr) - sqrt(1.0 - rr * rr) + 0.2 * rr * rr * rr * rr * rr * rr * (0.3 + 0.5 + 0.5 * cos(5.0 * cup.y));
-            float w = 1.2 * px * tm / cupSize;
+            float w = min(1.2 * px * tm / cupSize, 10.0);
             float ln = smoothstep(0.03 + w, 0.3 * w, g.x) * smoothstep(0.5, 0.1, w) * min(2.0 * k1, 1.0);
             float hue = 0.10 * g.y + 0.55 * rr + 0.12 * cup.z + 0.3 * cup.w + 0.10 * g.z * k1;
             // inside, one generation is gold and the next blue

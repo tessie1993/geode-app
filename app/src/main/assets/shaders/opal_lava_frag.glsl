@@ -284,7 +284,7 @@ void main() {
     float base = 0.33 * side;
     vec3 agate = lvInk(0.05 * id + base) * (0.12 + 0.8 * f * f);
     if (tap == 4) {
-        n = n == vec3(0.0) ? -rd : normalize(n);
+        n = unitOr(n, -rd);
         float sun = clamp(0.5 + 0.5 * dot(n, vec3(0.4, 0.65, -0.65)), 0.0, 1.0);
         float fr = pow(1.0 - min(abs(dot(n, rd)), 1.0), 3.0);
         float up = smoothstep(-0.1, 0.9, lift);

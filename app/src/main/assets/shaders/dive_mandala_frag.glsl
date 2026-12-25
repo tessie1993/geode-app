@@ -329,7 +329,7 @@ void main() {
         if (++tap < 4) continue;
         tap = -1;
 
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = -n;
         float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float r = length(p.xy);

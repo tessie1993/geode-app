@@ -539,7 +539,7 @@ void main() {
         if (!onLake || bounce == 1) break;
         vec3 n = vec3(0.0, 1.0, 0.0);
         n.xz += 0.030 * (vec2(terraNoise(p.xz * 5.0 + 20.0), terraNoise(p.zx * 5.0 + 60.0)) - 0.5);
-        n = normalize(n);
+        n = unitOr(n, -rd);
         left *= (0.30 + 0.68 * pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0)) * vec3(0.85, 0.95, 1.0);
         rd = reflect(rd, n);
         ro = p + n * 0.01;

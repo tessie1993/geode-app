@@ -338,7 +338,7 @@ void main() {
             n += o * d;
             if (++tap < 4) continue;
             tap = -1;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float ndv = min(abs(dot(n, rd)), 1.0);
             float fr = pow(1.0 - ndv, 3.0);
             float hue = 0.10 * kept.x + 0.08 * sin(flat_.y) + 0.3 * kept.z;

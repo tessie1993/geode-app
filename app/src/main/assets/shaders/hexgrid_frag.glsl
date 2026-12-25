@@ -271,7 +271,7 @@ void main() {
             vec2 tip = neonForm() * 0.30 * vec2(cos(HX_TAU * tile.z), sin(HX_TAU * tile.z));
             vec3 n = vec3(0.0, 1.0, 0.0);
             n.xz += (lean + tip) * lay;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float lit = max(dot(n, lamp), 0.0);
             // Shade at the foot of a taller neighbour.
             float over = pass == 0 ? max(tileAt(e + n1).x - tile.x, 0.0) : 0.0;

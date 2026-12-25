@@ -475,7 +475,7 @@ void main() {
         if (tap < 4) continue;
         tap = -1;
         hits++;
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float nd = max(-dot(n, rd), 0.0);
         float edge = 1.0 - nd;
         float fr = 0.03 + 0.97 * edge * edge * edge * edge * edge;

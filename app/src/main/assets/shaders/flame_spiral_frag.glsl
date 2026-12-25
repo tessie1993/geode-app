@@ -462,7 +462,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.9 * px * t + 0.0004));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         gWhat = what; gId = id; gSize = size; gLog = lr; gEdge = edge; gOn = on;
         vec3 bent = transpose(uCamBasis) * reflect(rd, n);
         bend = 0.9 * bent.xy;

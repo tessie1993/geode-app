@@ -303,7 +303,7 @@ void main() {
     vec3 far = hxFar(ro, rd, 7.5 * (1.0 + 0.4 * uBackLayer));
     vec3 col = far;
     if (tap > 0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float fine = px * t;
         float note = sndChroma(mod((id.x * 4.0 + id.y) * 7.0, 12.0));
         note = note * note * here;
@@ -315,7 +315,7 @@ void main() {
             col = mix(glow, vec3(1.0, 0.92, 0.78), 0.35 * ndv) * (0.40 + 1.7 * note + 0.8 * ring) * (0.4 + 0.6 * ndv);
         } else {
             // A cord, and the thread wound on it.
-            float a = atan(c3.y, c3.x);
+            float a = angleOf(c3.xy);
             float turns = 5.0 + 4.0 * uFractal;
             float w = turns * a + 34.0 * c3.z * mix(0.5, 1.0, k1);
             float seen = smoothstep(0.35, 0.08, fine * 34.0 / HX_TAU) * smoothstep(0.1, 0.7, k1);

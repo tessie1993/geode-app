@@ -297,7 +297,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * max(px * t, 0.004 * r));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         vec3 dir = reflect(rd, n);
         float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 4.0);

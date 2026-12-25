@@ -446,7 +446,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.8 * px * t + 0.0008));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         dir = normalize(rd - 0.55 * n);
         bend = 0.40 * vec2(dot(n, rt), dot(n, up));
     } else if (tG < 1e4) dir = normalize(vec3(rd.x, rd.y * (2.0 * eaten - 1.0), rd.z));

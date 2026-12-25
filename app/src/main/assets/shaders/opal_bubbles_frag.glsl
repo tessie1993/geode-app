@@ -478,7 +478,7 @@ void main() {
     vec3 look = rd;
     vec3 metal = vec3(1.0);
     if (hit) {
-        n = n == vec3(0.0) ? -rd : normalize(n);
+        n = unitOr(n, -rd);
         look = reflect(rd, n);
     }
     vec3 env = obSky(look, hit ? 1.0 : 0.0);

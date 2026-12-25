@@ -334,7 +334,7 @@ void main() {
         if (t > 9.0) break;
     }
     if (part >= 0.0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         vec3 key = normalize(mix(normalize(rt * 0.7 + vec3(0.0, 0.9, 0.0) - fw * 0.5), -at / max(length(at), 0.05), drop));
         float r = length(at);
         float ao = exp(-0.024 * float(used));

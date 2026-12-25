@@ -323,7 +323,7 @@ void main() {
             // The fifth look is for the open air over the place.
             if (tap == 4) { air = clamp(d / (0.10 * oSize), 0.0, 1.0); break; }
             nrm += kx * d;
-            if (++tap > 3) { nrm = normalize(nrm); oSize = wide; }
+            if (++tap > 3) { nrm = unitOr(nrm, -rd); oSize = wide; }
             continue;
         }
         used += 1.0;

@@ -316,7 +316,7 @@ void main() {
         tap = -1;
 
         // ---- what was hit
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = -n;
         float fine = px * t / gRoom;
         float wave = gWaveOn * exp(-0.10 * (t - gWaveAt) * (t - gWaveAt));

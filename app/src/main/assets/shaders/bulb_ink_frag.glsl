@@ -271,7 +271,7 @@ void main() {
             n += o * h.d;
             mode++;
             if (mode == 5) {
-                n = normalize(n);
+                n = unitOr(n, -rd);
                 if (shade == 0) break;
                 o = n * 0.02 + L * tl;
                 continue;

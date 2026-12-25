@@ -253,7 +253,7 @@ void main() {
     haze = haze * haze * 0.10 * (1.0 + 1.2 * uBackLayer) + beyond(rd) * 0.35;
     vec3 col = haze;
     if (stage > 0.0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         in_ = normalize(in_ + 1.0e-5);
         bool ours = f1 > 0.0;
         in_ = ours ? in_ : -in_;                                      // toward the river of this half

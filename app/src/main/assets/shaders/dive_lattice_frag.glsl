@@ -437,7 +437,7 @@ void main() {
     vec3 fogc = sky * 0.8 + ink(0.08) * 0.10 + ink(0.52) * 0.22 * pow(max(dot(rd, fw), 0.0), 8.0);
     vec3 col = fogc;
     if (tap > 0) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = normalize(n - 1.05 * dot(n, rd) * rd);
         float fine = px * t / gScale;
         float h = ltHash(mod(seed, 8.0));

@@ -639,7 +639,7 @@ void main() {
             n.xz -= to * (x.y - dy);
             count++;
             if (count == 4) {
-                n = normalize(n);
+                n = unitOr(n, -rd);
                 what = 3;
                 count = 0;
             }

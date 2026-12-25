@@ -406,7 +406,7 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = normalize(mix(reflect(rd, n), refract(rd, n, 0.75), 0.35));
     }
     vec3 back = wall(look, hit ? 0.10 : 0.02);

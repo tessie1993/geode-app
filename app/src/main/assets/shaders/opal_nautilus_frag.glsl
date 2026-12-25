@@ -353,7 +353,7 @@ void main() {
     float floorRing = 0.0;
     if (hit) {
         vec3 p = ro + rd * t;
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = -n;
         float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 3.0);

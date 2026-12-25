@@ -349,7 +349,7 @@ void main() {
         }
         if (b == 0) t0 = hit < 0.5 ? CN_FAR : min(t, CN_FAR);
         if (hit < 0.5 || k < 4) break;
-        n = normalize(n);
+        n = unitOr(n, -rd);
         sofar += t;
         vec3 p = ro + rd * t;
         float seen = clamp(-dot(n, rd), 0.0, 1.0), fre = pow(1.0 - seen, 4.0);

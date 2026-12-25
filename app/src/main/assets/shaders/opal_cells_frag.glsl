@@ -234,7 +234,7 @@ void main() {
             n += o * x;
             if (++tap < 4) continue;
             tap = -1;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             float ndv = abs(dot(n, rd));
             float rim = 1.0 - ndv;
             float lv = kept.x - gFlow;      // how deep a skin, as it lies now

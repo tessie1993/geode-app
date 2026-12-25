@@ -283,7 +283,7 @@ void main() {
     float let_ = bhLet(way, hit ? got.trap.z + 1.0 : 2.0, 0.012);
     float l2 = bhLet(way, hit ? got.trap.z + 2.0 : 3.0, 0.03);
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float pos = got.trap.z;
         float r = length(p) * 0.6;
         vec3 w = normalize(p);

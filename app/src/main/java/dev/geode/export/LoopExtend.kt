@@ -213,6 +213,8 @@ class LoopExtend(
         } catch (e: CancellationException) {
             discard(target)
             throw e
+        } catch (e: RenderKeptException) {
+            Result.Failed(e.message.orEmpty())
         } catch (e: Exception) {
             discard(target)
             Result.Failed(context.getString(R.string.export_error_extend_write, e.message))
@@ -370,7 +372,7 @@ class LoopExtend(
                 ?: return Target.Failed(
                     context.getString(R.string.export_error_library_insert),
                 )
-        val descriptor = resolver.openFileDescriptor(uri, "w")
+        val descriptor = runCatching { resolver.openFileDescriptor(uri, "w") }.getOrNull()
         if (descriptor == null) {
             bestEffort(TAG, "resolver.delete(uri, null, null)") { resolver.delete(uri, null, null) }
             return Target.Failed(context.getString(R.string.export_error_library_open))

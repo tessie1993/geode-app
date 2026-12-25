@@ -104,8 +104,14 @@ internal class EditorController(
         }
     }
 
+    /** A video rendered over an older one is listed once: the older project held the file that is gone. */
     private fun saveNew(project: StudioProject) {
-        project.renders.forEach { onRenderListed(it.uri) }
+        val uris = project.renders.mapTo(HashSet()) { it.uri }
+        store.list().filter { old -> old.renders.any { it.uri in uris } }.forEach { old ->
+            val left = uris.fold(old, StudioProject::withoutRender)
+            if (left.renders.isEmpty()) store.delete(old.id) else store.save(left)
+        }
+        uris.forEach(onRenderListed)
         store.save(project)
     }
 

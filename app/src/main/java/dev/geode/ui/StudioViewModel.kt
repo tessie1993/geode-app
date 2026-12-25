@@ -82,7 +82,10 @@ class StudioViewModel
         val pendingVideoDeletes: StateFlow<Set<String>> get() = videoDeletes.pending
 
         /** Hides the item now and deletes it once the Undo window passes, on screen or not. */
-        fun deleteVideoLater(item: VideoDelete) = videoDeletes.delete(item)
+        fun deleteVideoLater(
+            item: VideoDelete,
+            undoMs: Long,
+        ) = videoDeletes.delete(item, undoMs)
 
         /** Undo on the snackbar: the item comes back and is never deleted. */
         fun undoVideoDelete(key: String) = videoDeletes.undo(key)

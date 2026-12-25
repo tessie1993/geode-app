@@ -50,6 +50,7 @@ struct World {
     // Script.
     std::string refusedMime;      // an encoder for this mime refuses to configure
     int refuseAboveFps = 0;       // > 0: configure refuses a higher frame rate
+    int startFailsAboveFps = 0;   // > 0: an encoder configured faster will not start
     bool refuseAll = false;
     bool noMuxer = false;
     bool neverAnnounce = false;   // the encoder never reports its format
@@ -96,6 +97,7 @@ public:
     bool configure(const sink::VideoFormat& f) override {
         if (w_.refuseAll || mime_ == w_.refusedMime) return false;
         if (w_.refuseAboveFps > 0 && f.frameRate > w_.refuseAboveFps) return false;
+        starts_ = w_.startFailsAboveFps == 0 || f.frameRate <= w_.startFailsAboveFps;
         w_.configured.push_back(f);
         w_.configuredMimes.push_back(mime_);
         return true;
@@ -103,7 +105,7 @@ public:
     bool configure(const sink::AudioFormat&) override { return false; }
     bool useSurfaceInput() override { return true; }
     void* inputWindow() const override { return &w_; }
-    bool start() override { return true; }
+    bool start() override { return starts_; }
     void stop() override {}
     bool endSurfaceInput() override {
         if (!w_.neverEnd) w_.ready.push_back({sink::Out::Sample, {0, 0, sink::kFlagEndOfStream}});
@@ -129,6 +131,7 @@ public:
 
 private:
     World& w_;
+    bool starts_ = true;
     std::string mime_;
     uint8_t bytes_[16] = {};
 };
@@ -361,6 +364,16 @@ void ladderAndFallback() {
     check(job.crossfadeMs() == 1'000, "30 seam frames at 30 fps report 1000 ms");
 }
 
+// A driver that takes the format and then will not run it is found out before any stop renders.
+void aRungThatWouldNotStart() {
+    World w;
+    w.startFailsAboveFps = 30;
+    FakeHost host(w);
+    lr::Job job(request(1280, 720, 6'000'000, 60), host);
+    job.run();
+    check(job.state() == lr::State::Rendered && job.fps() == 30, "the rung that starts is the one every stop uses");
+}
+
 void nothingAccepts() {
     World w;
     w.refuseAll = true;
@@ -563,6 +576,7 @@ int main() {
     oneStop();
     formatChangeMidStream();
     ladderAndFallback();
+    aRungThatWouldNotStart();
     nothingAccepts();
     seamBudget();
     longFormCap();

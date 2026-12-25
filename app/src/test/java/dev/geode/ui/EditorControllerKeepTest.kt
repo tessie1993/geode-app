@@ -83,6 +83,28 @@ class EditorControllerKeepTest {
             storeScope.cancel()
         }
 
+    @Test
+    fun `a video rendered over an older one is listed once`() =
+        runTest {
+            val projects = File(tmp.root, EditorProjectStore.PROJECTS_DIR)
+            val store = EditorProjectStore(projects, File(tmp.root, EditorProjectStore.TEMPLATES_DIR), { ExportDefaults() })
+            val storeScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val editor = EditorController(store, storeScope, edits)
+            val track = TrackRef("content://song/1", "Song", 60_000L)
+
+            editor.createWithLook(track, "scene", ProjectRender(URI, "First", 1L, 5_000L))
+            testScheduler.advanceUntilIdle()
+            editor.createWithLook(track, "scene", ProjectRender(URI, "Second", 2L, 5_000L))
+            editor.createWithLook(track, "scene", ProjectRender("$URI-other", "Other", 3L, 5_000L))
+            testScheduler.advanceUntilIdle()
+
+            val listed = store.list().flatMap { it.renders }
+            assertEquals(setOf("Second", "Other"), listed.map { it.label }.toSet())
+            assertEquals(2, listed.size)
+
+            storeScope.cancel()
+        }
+
     private companion object {
         const val URI = "content://media/video/1"
     }

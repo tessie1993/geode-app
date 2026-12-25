@@ -300,7 +300,7 @@ internal class ExportController(
                 look = look,
                 requestedFps = fps,
                 codec = codec,
-                loudnessTarget = defaultLoudnessTarget(),
+                loudnessTarget = null,
                 background = defaultBackground(),
                 onProgress = { p, _ -> publish(p) },
                 isCancelled = { exportCancelled || ExportRun.cancelRequested },

@@ -37,14 +37,17 @@ class PendingDeletes<T>(
     /** Keys waiting out their window: hidden from the list as if already gone. */
     val pending: StateFlow<Set<String>> = _pending.asStateFlow()
 
-    /** Hides [item] now and deletes it after the window unless [undo] comes first. */
-    fun delete(item: T) {
+    /** Hides [item] now and deletes it after [window] unless [undo] comes first. */
+    fun delete(
+        item: T,
+        window: Long = windowMs,
+    ) {
         val key = keyOf(item)
         if (key in waiting) return
         _pending.update { it + key }
         val job =
             scope.launch {
-                delay(windowMs)
+                delay(window)
                 waiting.remove(key)
                 _pending.update { it - key }
                 commit(item)
@@ -68,7 +71,7 @@ class PendingDeletes<T>(
     }
 
     companion object {
-        /** Matches the snackbar's Short duration (4 s), so Undo is offered for the whole window. */
+        /** The snackbar's Short duration (4 s), before Android stretches it for someone who asked for more time. */
         const val UNDO_WINDOW_MS = 4_000L
     }
 }

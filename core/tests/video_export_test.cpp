@@ -42,6 +42,7 @@ struct Write {
 struct World {
     // Script.
     int refuseAboveFps = 0;
+    int startFailsAboveFps = -1;  // >= 0: an encoder configured faster than this will not start
     bool refuseAll = false;
     bool noMuxer = false;
     bool noAudioFormat = false;
@@ -91,6 +92,7 @@ public:
     bool configure(const sink::VideoFormat& f) override {
         if (w_.refuseAll) return false;
         if (w_.refuseAboveFps > 0 && f.frameRate > w_.refuseAboveFps) return false;
+        starts_ = w_.startFailsAboveFps < 0 || f.frameRate <= w_.startFailsAboveFps;
         w_.configured.push_back(f);
         w_.mimes.push_back(mime_);
         return true;
@@ -98,7 +100,7 @@ public:
     bool configure(const sink::AudioFormat&) override { return false; }
     bool useSurfaceInput() override { return true; }
     void* inputWindow() const override { return &w_; }
-    bool start() override { return true; }
+    bool start() override { return starts_; }
     void stop() override {}
     bool endSurfaceInput() override {
         if (!w_.neverEnd) w_.ready.push_back({sink::Out::Sample, {0, 0, sink::kFlagEndOfStream}});
@@ -129,6 +131,7 @@ public:
 
 private:
     World& w_;
+    bool starts_ = true;
     std::string mime_;
     uint8_t bytes_[16] = {};
     int32_t size_ = 0;  // the size of the sample last dequeued
@@ -365,6 +368,20 @@ void testLadder() {
           "frames on the rung's grid");
 }
 
+// A driver that takes the format and then will not run it: the ladder goes on, and says so when nothing ran.
+void testWouldNotStart() {
+    Run run(request(1, 60));
+    run.world.startFailsAboveFps = 30;
+    run.go();
+    check(run.job->state() == ve::State::Rendered && run.job->fps() == 30, "a rung that would not start gives way to the next");
+
+    Run none(request(1));
+    none.world.startFailsAboveFps = 0;
+    none.go();
+    check(none.job->state() == ve::State::Failed && none.job->failure() == ve::Failure::EncoderFailed, "none that starts fails");
+    check(none.world.presentedNs.empty(), "with nothing drawn");
+}
+
 void testRejected() {
     Run run(request(1));
     run.world.refuseAll = true;
@@ -461,6 +478,7 @@ int main() {
     testFullRender();
     testBitRateCap();
     testLadder();
+    testWouldNotStart();
     testRejected();
     testCancel();
     testFailures();

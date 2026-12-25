@@ -40,6 +40,23 @@ class PendingDeletesTest {
     private fun TestScope.uiScope(): CoroutineScope = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
 
     @Test
+    fun undoLastsAsLongAsTheSnackbarWasGiven() =
+        runTest {
+            val store = FakeStore("a")
+            val deletes = pendingOver(store)
+
+            deletes.delete("a", window = 10_000L)
+            advanceTimeBy(9_999L)
+            runCurrent()
+            assertEquals(listOf("a"), store.items)
+            deletes.undo("a")
+            advanceUntilIdle()
+
+            assertEquals(listOf("a"), store.items)
+            assertTrue(deletes.pending.value.isEmpty())
+        }
+
+    @Test
     fun deleteCompletesAfterTheWindowEvenWhenTheUiLeaves() =
         runTest {
             val store = FakeStore("a", "b")

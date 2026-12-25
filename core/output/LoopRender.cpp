@@ -148,7 +148,7 @@ void Job::finish(State state) { state_.store(state, std::memory_order_release); 
 // The reel is short, but the extend step copies its samples into the long-form file once per repeat, so that
 // file's size is this rate times the long form's length. This is the only point the rate can still change:
 // past the muxer's limit the extend would fail after the whole reel had rendered. The first attempt an encoder
-// configures with is the one every stop uses.
+// runs is the one every stop uses.
 bool Job::negotiate() {
     const int64_t longFormUs = request_.longFormMs * 1000;
     const int capped = encode::cappedVideoBps(request_.bitRate, longFormUs, encode::audioBytes(longFormUs));
@@ -160,7 +160,9 @@ bool Job::negotiate() {
     for (int i = 0; i < count; ++i) {
         const std::string& mime = request_.mimes[attempts[i].codec];
         const std::unique_ptr<sink::Encoder> encoder = probe->createEncoder(mime.c_str());
-        if (!encoder || !encoder->configure(videoFormat(mime, request_.width, request_.height, attempts[i].rung))) {
+        // Run, not only configured: some drivers take a format and then refuse its surface or its start.
+        if (!encoder || !encoder->configure(videoFormat(mime, request_.width, request_.height, attempts[i].rung)) ||
+            !encoder->useSurfaceInput() || !encoder->start()) {
             continue;
         }
         mime_ = mime;

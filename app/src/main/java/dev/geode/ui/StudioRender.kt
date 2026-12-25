@@ -240,7 +240,9 @@ internal fun StudioRenderTab(
     val studioPrefs = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
     var destinationName by rememberSaveable { mutableStateOf<String?>(null) }
     val destination = destinationName?.let { ExportDestination.byName(it) }
-    var options by remember { mutableStateOf(store.load()) }
+    // Read for the destination that is lit: it outlives the page, and Custom's options under TikTok's name would be
+    // rendered and then saved as TikTok's own.
+    var options by remember { mutableStateOf(destination?.let(store::loadFor) ?: store.load()) }
     val update: (ExportDefaults) -> Unit = {
         options = it
         if (destination == null) store.save(it) else store.saveFor(destination, it)
@@ -451,7 +453,7 @@ internal fun StudioRenderTab(
             onDismiss = { choosing = false },
         )
     }
-    if (loopOpen) ExportHost(viewModel, visualizerView) { loopOpen = false }
+    if (loopOpen) ExportHost(viewModel, visualizerView, options) { loopOpen = false }
     keepAsk?.let { chosen ->
         RenderKeepProjectDialog(
             onAnswer = { keep, dontAskAgain ->

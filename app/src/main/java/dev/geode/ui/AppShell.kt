@@ -31,7 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -324,7 +324,7 @@ private fun AppContent(
     val chrome = rememberShellChrome(general.miniPlayerFadeSeconds, inPip, tour.step != null, shellCovered, appState.fullScreen, miniTitle)
     JankState("Tab", appState.dest.name)
     JankState("Playing", if (playing) "playing" else null)
-    val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val sizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     // Two panes only where both get a usable width and the Player pane can show more than
     // its controls: from 840dp, and not on a short landscape phone. A foldable or a phone on
     // its side (600-839dp) gets the rail with one pane.

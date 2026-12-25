@@ -423,7 +423,7 @@ dependencies {
     debugImplementation(libs.compose.runtime.tracing)
     implementation(libs.compose.material3.adaptive)
     implementation(libs.hilt.android)
-    implementation(libs.hilt.navigation.compose)
+    implementation(libs.hilt.lifecycle.viewmodel.compose)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     ksp(libs.hilt.compiler)

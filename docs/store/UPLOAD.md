@@ -10,7 +10,9 @@ declarations), [permissions.md](permissions.md) (foreground services),
 ## 1. Before you start
 
 - [x] The privacy policy is live at `https://beatrealms3d.pages.dev/privacy-policy` (Cloudflare
-      Pages; checked 2026-12-22). Its text is [privacy-policy-draft.md](privacy-policy-draft.md); change both together.
+      Pages; read 2026-12-25).
+- [ ] That page still has the text of 15 December. [privacy-policy-draft.md](privacy-policy-draft.md) is newer
+      (25 December): publish it at the same address, and from then on change both together.
 - [ ] Set the `PRIVACY_POLICY_URL` repository variable to that address: the release build links it from
       About and refuses to build without it.
 - [x] A Google Play developer account (play.google.com/console, one-time fee, identity
@@ -51,7 +53,8 @@ environment allows.
 - [ ] Settings › Environments › New environment › `play-release`. Deployment branches and
       tags › Selected branches and tags › add `main` and `release`. Required reviewers: yourself
       (each run then waits for your approval twice: before the key is checked, and before the
-      built bundle is signed).
+      built bundle is signed; a run that sends the bundle to Play waits a third time, since
+      `play-upload.yml` names the same environment. That includes the run after every merge to `main`).
 
 ```bash
 # Piped, so no readable copy of the key is left in a file. macOS: base64 -i beatrealms-upload.jks | gh secret ...
@@ -93,14 +96,16 @@ already exist as repository secrets, delete them there once the environment has 
       and production are never touched: promote a release there yourself.
 
       Actions › **Play upload** does one step by hand: `check` lists what Play has, `upload` sends the bundle of
-      an earlier release run (`release_run` = its run id). Not yet run against Play.
+      an earlier release run (`release_run` = its run id). Tried on 2026-12-24 (the run after a merge, 51671342219):
+      Google accepted the login, then Play refused the first request with HTTP 403, "The caller does not have
+      permission". Nothing has reached Play yet. The invitation above and the first upload by hand (step 5) are both needed first.
 
 ## 5. Internal testing (first upload)
 
 - [ ] Test and release › Testing › Internal testing › Create new release. Accept **Play App
       Signing** (Google holds the app signing key; your key is the upload key). Upload the AAB,
       paste the notes from `fastlane/metadata/android/en-US/changelogs/default.txt`, and upload
-      `mapping.txt` under the bundle's App bundle explorer › Downloads, so crash traces read.
+      `mapping-<version>.txt` under the bundle's App bundle explorer › Downloads, so crash traces read.
 - [ ] Add testers (an email list), roll out, install from the opt-in link.
 - [ ] Monetize with Play › Products › One-time products (needs a bundle with the billing
       permission uploaded, which this is): create product ID **`beatrealms3d_pro`**, name

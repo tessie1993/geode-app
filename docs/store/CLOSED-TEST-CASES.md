@@ -61,7 +61,7 @@ If it shows a real one, stop. The test cards are Google's
 | D2 | Watch 20 minutes at the default quality on the modest phone | No crash; note heat and stutter | yes |
 | D3 | Rotate, split screen, picture-in-picture, lock and unlock while a visual runs | The picture returns each time | yes |
 | D4 | Render a video, leave the app while it works | A notification shows progress; the file plays in the gallery with sound | yes |
-| D5 | Render the same song twice in the "new every time" mode | Two different videos | |
+| D5 | Render the same song twice with Visuals set to "New each time" | Two different videos | |
 | D6 | Start a 4K render with little storage left; cancel another halfway | A clear message; no broken file is left | |
 | D7 | Record live for a minute | The video has picture and sound in step | yes |
 | D8 | Cast to a TV; share to a computer on the same Wi-Fi | Picture and sound arrive; both stop when told to | |

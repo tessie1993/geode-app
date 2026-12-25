@@ -1,15 +1,15 @@
 # Play Console › App content: the answers
 
-One page for Policy and programs › App content, matched to `main` on 2026-12-23. Paste, then read the live form:
+One page for Policy and programs › App content, matched to `main` on 2026-12-25. Paste, then read the live form:
 where a question differs, the "Why" column is the fact to answer from. If sign-in, analytics
 or any new SDK is added, **Data safety, the privacy policy and the listing's "No account" line must change
 before that build is uploaded.**
 
 | Declaration | Answer | Why |
 |---|---|---|
-| Privacy policy | `https://beatrealms3d.pages.dev/privacy-policy` | Live, with the text of 15 December. [privacy-policy-draft.md](privacy-policy-draft.md) is the 23 December text, which also covers the optional sign-in; publish it at the same address |
+| Privacy policy | `https://beatrealms3d.pages.dev/privacy-policy` | Live, with the text of 15 December (read 2026-12-25). That text names libprojectM and MilkDrop presets, which the app does not have. [privacy-policy-draft.md](privacy-policy-draft.md) is the 25 December text, which corrects that and also covers the optional sign-in; publish it at the same address |
 | Ads | No | No ads SDK |
-| App access | All functionality is available without special access. Instructions: "No login. Pro features: open any style or control marked PRO, then tap Try everything free for 1 hour." | No accounts in the app |
+| App access | All functionality is available without special access. Instructions: "No login. Pro features: open any style or control marked with a crown or PRO, then tap Try everything free for 1 hour." | No accounts in the app |
 | Content rating | Category: utility, productivity, communication or other. No to violence, sexual content, profanity, drugs, gambling, fear, user interaction and location sharing. **Yes** to digital purchases | Abstract visuals; one in-app product. One style family is called "Acid"; it shows no drug use |
 | Target audience | **13-15, 16-17, 18 and over**. Not appealing to children | Owner's decision, 2026-11-11. Nothing under 13, so the Families policy stays out |
 | Advertising ID | No | No `AD_ID` permission; `tools/check-manifest.sh` fails if one appears |
@@ -39,8 +39,8 @@ Everything else is not collected: music, microphone sound, listening history and
 
 **Check these two against what is already saved in the Console:**
 
-1. `backend/README.md` lists only the first two rows and says no app activity or diagnostics are
-   collected. That leaves out the Cast SDK, whose
+1. `backend/README.md` covers only the purchase check, so it lists only the first two rows. The
+   other two are for the Cast SDK, whose
    [own disclosure](https://developers.google.com/cast/docs/android_sender/data_disclosure) says it logs usage.
    Play counts what an SDK sends as the app's own, so all four rows are the safer answer.
 2. The purchase check only runs in a build given a `VERIFY_URL`, and that server is not deployed yet. Declaring the first two rows
@@ -58,9 +58,9 @@ The code is in `main` (#1614) and off unless the build gets all five Firebase se
       already declared; add "account management" to its purposes.
 - [ ] Account creation: change "none" to the Google sign-in option, and give
       `https://beatrealms3d.pages.dev/delete-account`. **The page is written ([delete-account.md](delete-account.md)) but not
-      live yet**; Play requires a working page that names the app, beside the deletion inside the app.
-- [ ] Publish the 23 December privacy policy, and rewrite "No account" in the full description (twice) and
-      "No account" in the app's About text.
+      live yet** (the address answered 404 on 2026-12-25); Play requires a working page that names the app, beside the deletion inside the app.
+- [ ] Publish the 25 December privacy policy, and rewrite "No account" in the full description (twice). The
+      app's About text needs no change: a build with sign-in shows its other wording by itself (`about_blurb_account`).
 - [ ] App access stays "without special access", because sign-in unlocks nothing.
 - [ ] Add a sign in, sign out and delete account journey to [TESTER-GUIDE.md](TESTER-GUIDE.md).
 

@@ -53,7 +53,7 @@ parts you like.
 
 ### 3. Visuals (days 3 to 5)
 
-1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a **PRO** badge.
+1. In **Looks**, swipe sideways on the visual to change style. Under **Styles**, pick a few without a crown. The crown marks Pro.
 2. Double tap the visual for full screen, and again to leave it. Turn the phone sideways and back.
 3. Try quiet music, loud music, and something with drums.
 4. On the **Player**, make sure **Auto Director** is on, then play the same song twice. Once the song is analysed,
@@ -81,7 +81,7 @@ anything hard to read in it?
 
 The trial runs **once, for one hour**, so start it when you have time.
 
-1. Tap a style with a PRO badge. On the page that opens, tap **Try everything free for 1 hour**.
+1. Tap a style with a crown. On the page that opens, tap **Try everything free for 1 hour**.
 2. Try some Pro styles and Pro controls in Customize.
 3. In **Studio**, pick a song and tap **Render**. Leave the app while it works. The video
    should be in **My videos** afterwards. Trial videos are one minute long and carry a watermark.
@@ -99,7 +99,7 @@ We can only do this with testers on our licence list, who are not charged.
 
 1. Tap **Unlock Pro**. Google Play's window must show a **test** payment method. **If it shows your real
    card, stop and tell us. Do not pay.**
-2. Finish the test purchase. Everything marked PRO should unlock at once.
+2. Finish the test purchase. Everything marked with a crown or a PRO badge should unlock at once.
 3. Uninstall the app and install it again **from the same Play page, without leaving the test**.
    Pro should come back by itself, or after **Restore purchase**.
 
@@ -127,5 +127,5 @@ page. Please include:
 - what you did, what you expected and what happened;
 - a screenshot or screen recording if you can.
 
-If the app crashed, it shows **Previous crash captured** the next time you open it. Copy that report and
+If the app crashed, it shows **Previous crash captured** or **BeatRealms crashed** the next time you open it. Copy that report and
 send it to us. The app never sends it by itself.

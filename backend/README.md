@@ -6,13 +6,20 @@ a purchase under a signed-in user and deletes accounts (see "Sign-in"). **Nothin
 yet**, and the app has no server address built in: a build without `muzviz.verifyUrl` / `VERIFY_URL`
 sends nothing to this backend.
 
-## Status (15 December 2026)
+## Status (15 December 2026, checked against the repository again on 25 December)
 
 - Play Console: the app exists (package `com.beatrealms3d.app`, created 15 December 2026 under the
   developer account Bear2Bear Creations). The one-time product `beatrealms3d_pro` is **not created
   yet**; until it exists, Play has no purchase to check and the endpoint can only answer `unknown`.
-- Firebase / Google Cloud project, Firestore, the functions, the Pub/Sub topic and the RTDN setting:
-  not done.
+- Firebase, Firestore, the functions, the Pub/Sub topic and the RTDN setting: not done, as far as
+  this repository shows. A Google Cloud project, `beatrealms-3d`, exists since 24 December, but only
+  for the Play login of `.github/workflows/play-upload.yml`; nothing here says Firebase was added to it.
+- The Play bundle takes `VERIFY_URL` and the five sign-in settings from GitHub repository variables
+  (`.github/workflows/release.yml`). Unset, the bundle has no purchase check and no sign-in.
+- Before step 7: Firebase lists `FUNCTION_REGION` among the keys that must not be used in `.env` files
+  (https://firebase.google.com/docs/functions/config-env, read 25 December 2026). The region
+  parameter (`functions/src/config.ts`) and `functions/.env.example` use that name, so expect the
+  deploy to refuse it until it is renamed; draft #1653 does that.
 - The app side is finished on `main`: `app/.../billing/HttpServerVerifier.kt`. Its build property is
   still named `muzviz.verifyUrl` (the code reads exactly that name; `app/build.gradle.kts`), with the
   environment variable `VERIFY_URL` as the alternative. Do not rename it in documentation.
@@ -205,8 +212,10 @@ refund that was recorded there; a later void notification writes a new one.
 
 ## Play Data safety form
 
-Answers that follow from the code and the privacy policy (15 December 2026), for a build that has a
-`VERIFY_URL`. The in-app Cast SDK is covered separately by Google's Cast SDK data disclosure.
+Answers that follow from the code and the privacy policy (15 December 2026), for the purchase check
+alone, in a build that has a `VERIFY_URL`. The page to paste from is `docs/store/APP-CONTENT.md`: it
+has these answers and also declares App interactions and Diagnostics for the in-app Cast SDK
+(Google's Cast SDK data disclosure).
 
 - **Does the app collect or share required data types?** Yes, it collects.
 - **Financial info > Purchase history**: collected, **not shared**. Purpose: **App functionality**
@@ -223,7 +232,7 @@ Answers that follow from the code and the privacy policy (15 December 2026), for
   mention it in the form's description, and see the policy's Cast section.
 - **Can users request that data be deleted?** Yes: by email to tt.i.bogers@gmail.com, quoting the
   Google Play order id. Provide the same address and the policy URL in the form.
-- **Not collected** (in a build without sign-in; see "Sign-in" for one with it): personal info (name, email, address), location, contacts, photos and videos,
+- **Not collected by the purchase check** (in a build without sign-in; see "Sign-in" for one with it): personal info (name, email, address), location, contacts, photos and videos,
   audio files, microphone audio (analysed on the device only; not sent), app activity, web browsing,
   health, messages, calendar, files and docs, crash logs and diagnostics (the crash report stays on
   the device).

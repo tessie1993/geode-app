@@ -47,13 +47,13 @@ GeodeGameActivity : GameActivity
 │              └─ AppRoot(stageSurfaceController)
 ├─ native GameActivityHost (one per Activity generation)
 │  ├─ GameActivityCallbacks
-│  ├─ pending/current ANativeWindow + generation
+│  ├─ current ANativeWindow + size (kept as pending until a Stage binds)
 │  ├─ retained live Stage binding
 │  └─ process-wide SwappyHost attach/detach
 ├─ StageSurfaceController (non-View)
 │  ├─ layout/alpha/display/buffer sizing
 │  ├─ tilt/blur/performance/keep-screen-on
-│  └─ weak retained Stage attachment
+│  └─ retained Stage attachment (the Stage refers back to it weakly)
 ├─ retained Stage
 │  └─ StageThread
 │     ├─ the one native game/render loop
@@ -68,50 +68,51 @@ There is never a second live renderer surface, second StageThread, or second pac
 
 ## Native GameActivity host contract
 
-`app/src/main/cpp/geode_game_activity.cpp` becomes a real direct-callback host, not an empty entry-point stub. A per-Activity host is stored in `GameActivity::instance` and owns:
+`app/src/main/cpp/geode_game_activity.cpp` is the direct-callback host. A per-Activity `GameActivityHost` is stored in `GameActivity::instance` and owns:
 
 - The active retained live Stage handle, if one has been created.
-- The current `ANativeWindow*` identity and generation.
+- The current `ANativeWindow*` identity and size. There is no generation counter: a callback for a window that is not the current one is ignored.
 - Pending window/dimensions received before the retained Stage exists.
 - Swappy attach/detach for the Activity.
 - Callback-table installation and teardown.
 
 `GameActivity_onCreate`:
 
-1. Allocate the host and assign `activity->instance`.
-2. Fill the framework-owned `activity->callbacks` function fields.
-3. Attach the process-wide SwappyHost with `activity->env` and `activity->javaGameActivity`.
-4. Replay any pending state when the retained Stage binds.
+1. Allocates the host. Its constructor attaches the process-wide SwappyHost with `activity->env` and `activity->javaGameActivity` (`geode_stage_pacing_attach`).
+2. Assigns `activity->instance`.
+3. Clears and fills the framework-owned `activity->callbacks` function fields.
+
+The saved-state arguments are not read. A pending window is replayed when the retained Stage binds: `StageSurfaceController.attach` calls `Stage.bindGameActivityHost`, which reaches `geode_game_activity_bind_stage` (`geode_game_activity_host.h`) for the app's view Stage (`STAGE_KIND_VIEW`). `geode_game_activity_unbind_stage` detaches the window with a bounded wait and drops the binding.
 
 The retained Stage is still created from the application Context by Compose. Native host creation and Stage creation are independent; pending window state bridges their ordering.
 
 ### Callback routing
 
-| Callback | Required action |
+| Callback | Action |
 |---|---|
-| `onNativeWindowCreated` | Record the window/generation and dimensions; acquire it through `StageThread::setWindow` when a Stage is bound, otherwise retain it as pending. |
-| `onNativeWindowResized` | Send the new dimensions to the bound Stage. |
+| `onNativeWindowCreated` | Record the window and its dimensions. If another window was current, detach it first with the bounded wait. Hand the new one to `StageThread::setWindow` (`geode_stage_set_window`) when a Stage is bound, otherwise retain it as pending. |
+| `onNativeWindowResized` | For the current window only: record the new dimensions and send them to the bound Stage (`geode_stage_set_size`). |
 | `onNativeWindowRedrawNeeded` | Nothing: it returns at once. `StageSurfaceController` hears the same request as `surfaceRedrawNeededAsync`, asks the Stage for a frame and answers when it is drawn. |
-| `onNativeWindowDestroyed` | Verify window identity/generation, detach the EGL window, and bounded-wait until StageThread acknowledges detachment before returning. Never touch the window afterward. |
-| `onDestroy` | Ensure the window is detached, unbind the retained Stage, detach Swappy, and delete the host. |
-| `onStart` / `onResume` / `onPause` / `onStop` | Record Activity lifecycle if needed, but do not bypass `StageRunEffect`; PiP, second-display, and multi-window policy remains explicit. |
-| `onTouchEvent` / `onKeyDown` / `onKeyUp` | Return `false`; Compose owns shell input. Any future native visual-input route must be explicit and must not duplicate Compose gestures. |
+| `onNativeWindowDestroyed` | Verify window identity, detach the EGL window, and bounded-wait until StageThread acknowledges detachment before returning (`geode_stage_set_window_sync`). Never touch the window afterward. |
+| `onDestroy` | Clear `activity->instance`, then delete the host: its destructor ensures the window is detached, drops the retained Stage binding, and detaches Swappy. |
+| `onStart` / `onResume` / `onPause` / `onStop` | No-op in native. They must not bypass `StageRunEffect`, which decides when the Stage draws. |
+| `onTouchEvent` / `onKeyDown` / `onKeyUp` / `onEditorAction` | Return `false`; Compose owns shell input. Any future native visual-input route must be explicit and must not duplicate Compose gestures. |
 | `onTextInputEvent` | No-op; Compose owns IME. |
-| `onTrimMemory` | Forward to the existing Stage memory-trim path. |
-| `onWindowFocusChanged` | Do not change render policy directly; Kotlin returns focus to Compose when appropriate. |
-| `onConfigurationChanged` | Let the Activity/controller update layout, display, and buffer sizing; do not create another renderer. |
-| `onWindowInsetsChanged` | Compose remains authoritative for insets and IME layout. |
+| `onTrimMemory` | Forward the level to `geode_memory_trim`. |
+| `onWindowFocusChanged` | No-op in native: it does not change render policy; Kotlin returns focus to Compose when appropriate. |
+| `onConfigurationChanged` | No-op in native. `GeodeGameActivity.onConfigurationChanged` tells the controller, which updates display and buffer sizing; no other renderer is created. |
+| `onWindowInsetsChanged` / `onContentRectChanged` / `onSoftwareKeyboardVisibilityChanged` | No-op; Compose remains authoritative for insets and IME layout. |
 
 ### Required synchronous native contracts
 
-The existing asynchronous window command is not sufficient for `onNativeWindowDestroyed`. Add a narrow bounded-wait operation that reuses StageThread's sequence acknowledgement:
+The asynchronous window command (`StageThread::setWindow`) is not sufficient for `onNativeWindowDestroyed`. A narrow bounded-wait operation reuses StageThread's sequence acknowledgement:
 
-- `setWindowAndWait(window, width, height)` — used for destruction and any callback that must guarantee EGL detachment.
-- A C API wrapper for the direct host, `geode_stage_set_window_sync`.
+- `StageThread::setWindowAndWait(window, width, height)` — used for destruction and any callback that must guarantee EGL detachment. It waits at most one second (`StageThread::kAckWait`).
+- Its C API wrapper for the direct host, `geode_stage_set_window_sync`, returns 1 when the hand-over was acknowledged and 0 when the Stage is gone or the wait expired.
 
 A redraw has no waiting form. `geode_stage_redraw` returns a number, and the frame event `GEODE_FRAME_REDRAWN` tells the main looper that `geode_stage_redrawn_sequence` has moved.
 
-A timeout is logged and handled as a failed handover; the main thread must not wait indefinitely. These operations change synchronization only, not frame-rate policy.
+A timeout is logged as a warning and handled as a failed handover: the host forgets the window either way; the main thread must not wait indefinitely. These operations change synchronization only, not frame-rate policy.
 
 ### JNI safety
 
@@ -124,7 +125,7 @@ A timeout is logged and handled as a failed handover; the main thread must not w
 
 ## StageSurfaceController contract
 
-`StageSurfaceController` is a non-View owner/adaptor. `StageView.kt` may retain a compatibility alias:
+`StageSurfaceController` is a non-View owner/adaptor. `StageView.kt` keeps a compatibility alias that Compose call sites such as `StageRunEffect` still use:
 
 ```kotlin
 typealias StageView = StageSurfaceController
@@ -148,20 +149,23 @@ fun release()
 fun layoutHost(rect: Rect, alpha: Float)
 fun moveToPresentation(presentation: Presentation)
 fun restoreToActivity()
-fun onConfigurationChanged(config: Configuration)
+fun onConfigurationChanged()
+fun onPause()                       // called by StageRunEffect, not by the Activity's onPause
+fun onResume()
 fun applyPerformance(settings: PerformanceSettings)
 fun setUiBlurRegion(...)
+fun setUiBlurWindowRect(...)        // no caller at present
 ```
 
-`StageSurfaceController.kt` implements this contract without a competing `SurfaceHolder.Callback2`; the direct GameActivity host is the only native window lifecycle owner.
+`StageSurfaceController.kt` implements this contract. Its own `SurfaceHolder.Callback2` never hands a window to native; the direct GameActivity host is the only native window lifecycle owner.
 
 The controller:
 
 - Does **not** call `stageSetWindow` or `stageSetSize`; the direct GameActivity host owns the window itself.
-- Registers a `SurfaceHolder.Callback2` that answers `surfaceRedrawNeededAsync` exactly once per request (`RedrawAnswers`): on the frame, when none will come, when the surface goes, or after one second.
+- Registers a `SurfaceHolder.Callback2` that answers `surfaceRedrawNeededAsync` exactly once per request (`RedrawAnswers`): on the frame, when none will come, when the surface goes, or after one second (`Stage.REDRAW_LIMIT_MS`). The same callback tells the Kotlin `Stage` the surface's size and its end (`surfaceSized`, `surfaceGone`); neither reaches native.
 - May use the holder for buffer sizing (`setFixedSize` / `setSizeFromLayout`).
-- Owns View layout, alpha, display observation, buffer dimensions, sensors, blur, performance, and weak Stage attachment.
-- Clears its weak Stage ownership on release without closing the retained Stage.
+- Owns View layout, alpha, display observation, buffer dimensions, sensors, blur, performance, and Stage attachment. The Stage refers back to its controller through a `WeakReference` (`Stage.view`).
+- Clears that reference on release without closing the retained Stage.
 
 ## Compose host
 
@@ -174,13 +178,13 @@ The controller:
 5. Creates a `ComposeView`, assigns an ID, uses `DisposeOnDetachedFromWindowOrReleasedFromPool`, and adds it at index 1 with `MATCH_PARENT`.
 6. Calls `AppRoot(stageSurfaceController)`; it never calls Activity `setContent`.
 7. Keeps GameActivity 4.4.2's verified default `onSetUpWindow()` behavior (RGBA_8888 and `SOFT_INPUT_ADJUST_RESIZE`) unless the app has a documented reason to override it; there is no RGB_565 problem to work around.
-8. Removes any duplicate Kotlin `pacingAttach` / `pacingDetach` ownership once the native direct host owns Swappy attach/detach.
+8. Has no Kotlin pacing attach/detach: the native direct host alone attaches and detaches Swappy.
 
 `AppRoot` / `AppContent` synchronously attach the retained Stage before any composable reads `controller.stage`.
 
 The Compose root must be transparent wherever the visual is visible. The old opaque AppShell root background must not cover the SurfaceView. Individual non-visual screens may remain opaque.
 
-`VisualizerCanvasHost` is layout-only: it computes the Visuals bounds/alpha and calls `controller.layoutHost(rect, alpha)`. It does not use `AndroidView`, remove parents, or place the surface itself.
+`VisualizerCanvasHost` is layout-only: it asks native for the Visuals rect and alpha (`SoundNative.stageHost`) and calls `controller.layoutHost(rect, alpha)`. It does not use `AndroidView`, remove parents, or place the surface itself.
 
 ## Presentation and external displays
 
@@ -213,15 +217,15 @@ No path creates a second Stage, StageThread, EGL context, or renderer.
 
 ## PiP and multi-window
 
-- Preserve `STARTED && (RESUMED || PIP || SECOND_SCREEN || MULTI_WINDOW)` draw policy.
-- A visible paused Activity in split-screen/free-form mode keeps drawing through `MULTI_WINDOW`.
+- The draw policy is `STARTED` alone (`core/viz/StageRun.hpp`, `draws()`): the Stage draws from the Activity's start to its stop. `StageRunEffect` still reports `RESUMED`, `PIP`, `SECOND_SCREEN` and `MULTI_WINDOW`, but the rule no longer reads them.
+- A visible paused Activity keeps drawing: in split-screen/free-form mode, in a PiP window, on a second screen, and behind a permission dialog or another translucent window.
 - Hidden or alpha-zero surfaces still stop through existing `STAGE_VIEW_*` policy.
 - API 35+ PiP transition state hides chrome/sheets at animation start.
 - Keep surface alpha 1 through PiP transition and clear native UI blur.
 - PiP source rect/aspect follow the real surface bounds.
 - Disable PiP auto-enter while a Presentation is active; prevent new Presentations during PiP/transition.
 
-Direct GameActivity lifecycle callbacks record state but do not override this Compose/native draw policy.
+Direct GameActivity lifecycle callbacks are no-ops in native; they do not override this Compose/native draw policy.
 
 ## Lifecycle and teardown
 
@@ -236,12 +240,14 @@ Direct GameActivity lifecycle callbacks record state but do not override this Co
 
 ## CI and symbol contract
 
-- Link `game-activity::game-activity_static`.
-- Keep the `Java_com_google_androidgamesdk_GameActivity_initializeNativeCode` anchor and require that symbol in the packaging gate.
-- Export exactly one app `GameActivity_onCreate` and one `JNI_OnLoad`.
-- Keep `android_native_app_glue.c.o` unextracted; reject accidental `android_main` linkage for this direct-only contract.
-- Verify the direct callback host survives release/R8/minification.
-- Verify 16 KB alignment and the native-library allowlist.
+The gate is `tools/native-packaging-gate.sh`. `build-lint.yml` runs it on the minified sideload APK (step "Verify packaged GameActivity/JNI symbols and 16 KB alignment").
+
+- Link `game-activity::game-activity_static` (root `CMakeLists.txt`).
+- Keep the `Java_com_google_androidgamesdk_GameActivity_initializeNativeCode` anchor (`-Wl,-u,...` in `CMakeLists.txt`); the gate requires that symbol.
+- Export exactly one `GameActivity_onCreate` (the app's) and one `JNI_OnLoad` (GameActivity's own, which the gate accepts as a weak symbol; the app defines none). The gate checks both in `libgeode.so` for each ABI.
+- Keep `android_native_app_glue.c.o` unextracted: it defines its own `GameActivity_onCreate`. The gate does not look for an `android_main` symbol; the one-`GameActivity_onCreate` check is what guards this.
+- The direct callback host must survive release/R8/minification: the gate reads the minified APK.
+- The gate verifies 16 KB alignment (ELF LOAD segments and `zipalign -c -P 16`) and the native-library allowlist (`libgeode.so`, `liboboe.so`, `libc++_shared.so`, `libandroidx.graphics.path.so`; `arm64-v8a` and `x86_64` only).
 
 ## Verification
 
@@ -258,6 +264,8 @@ Direct GameActivity lifecycle callbacks record state but do not override this Co
 - Visible multi-window keeps drawing; hidden/alpha-zero does not.
 - Compose touch, D-pad, IME, semantics, and predictive Back work without duplicate native input.
 - Second-display refresh/buffer/tilt state follows `surfaceView.display`.
+
+Checked automatically today: one surface with Compose as sibling index 1, before and after recreation (`GeodeGameActivityHostTest`, instrumented); redraw answers running exactly once (`RedrawAnswersTest`, `core/tests/stage_core_test.cpp`); the retention contract the live Stage uses, shown with a stand-in value (`LiveStageRetainTest`); symbols, alignment and the library allowlist (`tools/native-packaging-gate.sh`). The other items have no automated test; `docs/e2e-migration.md` lists the tests still to write.
 
 ## Additional references
 

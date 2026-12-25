@@ -1,6 +1,6 @@
 # BeatRealms 3D — Privacy Policy
 
-Last updated: 23 December 2026
+Last updated: 25 December 2026
 
 BeatRealms 3D ("BeatRealms", "the app") is a music player, music visualizer and music video studio for Android, made by Bear2Bear Creations ("we", "the developer"). This policy describes what the app does with your information. The short version: **the app works without an account, has no ads and no analytics of its own, and never sells your data. It sends something to our server in two cases only: to check a BeatRealms Pro purchase, if you have bought Pro, and to look after your account, if you choose to sign in with Google in a version that offers it.** The purchase check sends Google Play's purchase token for your purchase and a few technical details, described under *Buying BeatRealms Pro* below; signing in is described under *Signing in with Google*. Nothing else goes to us: not your music, your listening history, your microphone or your settings. Two other things involve Google: Google Play, which handles the payment, and Google's Cast component, which sends Google anonymous usage logs (see *Cast to TV* below). The optional *Cast to TV* and *Show on a computer* stream only on your own network.
 
@@ -93,12 +93,12 @@ The stream is plain HTTP on your local network, with a random secret in its addr
 - **`READ_MEDIA_AUDIO`**: to find and play the music on your device.
 - **`RECORD_AUDIO`**: only for the optional *Live input* and *Visualize other apps* features (Android requires it for its playback-capture and audio-visualizer APIs). Requested when you turn one of them on, never at launch.
 - **`POST_NOTIFICATIONS`** (Android 13+): playback controls, and the ongoing notifications Android requires while *Visualize other apps* or a video render runs.
-- **`FOREGROUND_SERVICE`** with the media-playback, media-projection, media-processing and data-sync types: lets playback, casting, capture and video rendering continue while the app is not on screen, always with a visible notification. With the microphone type, only while you cast to a TV with *Live input* on: the microphone keeps driving the TV's visuals with the app in the background, analysed in memory as above.
+- **`FOREGROUND_SERVICE`** with the media-playback, media-projection, media-processing and data-sync types: lets playback, casting, capture and video rendering continue while the app is not on screen, always with a visible notification. With the microphone type, only while you cast to a TV or show on a computer with *Live input* on: the microphone keeps driving those visuals with the app in the background, analysed in memory as above.
 - **`com.android.vending.BILLING`**: lets the app talk to the Google Play Store app to sell and restore BeatRealms Pro.
 - **`INTERNET`** and **`ACCESS_NETWORK_STATE`**: for *Cast to TV* and *Show on a computer*: to find the TV, talk to Google Cast and stream to the TV or the computer on your Wi-Fi; for the Pro purchase check with our server (see *Buying BeatRealms Pro*); and for signing in, if you choose to. The app uses the internet for nothing else.
 - **`MODIFY_AUDIO_SETTINGS`**: for bit-perfect USB audio output to an external DAC.
 - **`VIBRATE`**: haptic feedback for the app's controls.
-- **`WAKE_LOCK`**: keeps the music playing while the screen is off.
+- **`WAKE_LOCK`**: keeps the music playing while the screen is off, and keeps a video render, a cast or *Show on a computer* running then.
 - **`RECEIVE_BOOT_COMPLETED`**: comes with the Android component that updates the home-screen widget, so pending updates continue after a restart. BeatRealms does not start by itself.
 - **`READ_GSERVICES`**: comes with Google's sign-in component, to read the settings of Google Play services on the phone. BeatRealms' own code does not use it.
 
@@ -114,7 +114,7 @@ Optionally, you can give BeatRealms *notification access* so it can show which a
 
 ## Lyrics search
 
-*Search the web* in Settings › Library & lyrics opens your browser or search app with the playing track's title and artist followed by "lyrics". BeatRealms does not make that search itself; what you search for goes to the browser and search engine you use, under their policies, and only when you tap the button.
+*Search the web* in Settings › Library › Lyrics opens your browser or search app with the playing track's title and artist followed by "lyrics". BeatRealms does not make that search itself; what you search for goes to the browser and search engine you use, under their policies, and only when you tap the button.
 
 ## Video export
 
@@ -132,7 +132,7 @@ Recordings and screenshots stay on your device unless *you* share them.
 
 If Android backup is on, your BeatRealms settings, presets, playlists and listening history may be included in your Google account backup, handled by Google. **The Pro purchase record, your free-trial start time and the paywall's counters are excluded**, both from the cloud backup and from a phone-to-phone transfer, because a backup can be restored under another Google account; Google Play hands your purchase back to you when you start the app. The crash file is excluded too; recordings are saved as videos, like exports, outside the backup. The key used in the purchase check (see above) stays in the Android Keystore and is never part of a backup, so a restored or reinstalled app makes a new one. You can turn backup off in your device settings.
 
-Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, palettes, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
+Settings › Backup, help & about can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, palettes, templates, editor projects, playlists, favourites, library list and listening history. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
 
 ## Children
 
@@ -148,7 +148,7 @@ BeatRealms is not directed at children under 13. It contains no ads, no chat and
 
 ## Third-party components
 
-BeatRealms bundles open-source libraries (including libprojectM, AndroidX/Jetpack and Media3), the Google Play Billing Library, the Google Cast SDK and, for the optional sign-in, Firebase Authentication and Android's Credential Manager. None of them collects or transmits data in this app to anyone but Google, and only for the purchase exchange with Google Play, the Cast logging and the sign-in described above. The purchase check with our server is made by the app's own code, not by a library, and our server uses the Google Play Developer API to validate the purchase, under Google's terms. The open-source notices are in the app under Settings.
+BeatRealms bundles open-source libraries (including Oboe, TagLib, PFFFT, libdatachannel, Mbed TLS, AndroidX/Jetpack and Media3), the Google Play Billing Library, the Google Cast SDK and, for the optional sign-in, Firebase Authentication and Android's Credential Manager. None of them collects or transmits data in this app to anyone but Google, and only for the purchase exchange with Google Play, the Cast logging and the sign-in described above. The purchase check with our server is made by the app's own code, not by a library, and our server uses the Google Play Developer API to validate the purchase, under Google's terms. The open-source notices are in the app under Settings.
 
 ## Changes to this policy
 

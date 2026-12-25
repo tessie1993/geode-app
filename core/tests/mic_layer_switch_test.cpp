@@ -151,8 +151,10 @@ void testStagesSwitchWhileTheyHoldTheRing() {
     FakeStreams streams;
     MicInput input(streams);
     std::atomic<bool> stop{false};
+    // The song is there before the first frame: a stage that asks an empty ring what it holds is told nothing.
+    geode_pcm_ring_write_f32(player, kicks(0, kBlock).data(), kBlock, 2, kRate, nullptr);
     std::thread song([&] {
-        for (int64_t at = 0; !stop.load(); at += kBlock) {
+        for (int64_t at = kBlock; !stop.load(); at += kBlock) {
             const std::vector<float> block = kicks(at, kBlock);
             geode_pcm_ring_write_f32(player, block.data(), kBlock, 2, kRate, nullptr);
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

@@ -73,6 +73,7 @@ public:
 class LiveClient final : public StageClient {
 public:
     explicit LiveClient(std::unique_ptr<LiveViz> viz);
+    ~LiveClient() override { recordsOpen_->store(0); }  // gone, it holds nothing
 
     // Stage thread.
     void surfaceCreated() override;
@@ -97,7 +98,7 @@ public:
     bool recordStart(RecordAsk ask);
     bool recordStop();
     // No tee is open or waiting to open: the recorder and its session may be freed.
-    bool recordClosed() const { return recordsOpen_.load() == 0; }
+    bool recordClosed() const { return recordsOpen_->load() == 0; }
 
     std::string error() const;
     int takeDirectorMoments() { return moments_.exchange(0); }
@@ -110,6 +111,7 @@ public:
     void unlockViz();
 
 private:
+    friend class RetiredClients;
     enum class JobKind : uint8_t { Warm, RecordStart, RecordStop };
     struct Job {
         JobKind kind;
@@ -134,7 +136,8 @@ private:
     std::vector<Job> jobs_;
     bool released_ = false;           // under jobsLock_
     std::optional<RecordAsk> record_;  // stage thread: the tee asked for, opened or failed, until its stop
-    std::atomic<int> recordsOpen_{0};
+    // Shared with RetiredClients, whose answer must order the owner's free after this stage's last word to the session.
+    const std::shared_ptr<std::atomic<int>> recordsOpen_ = std::make_shared<std::atomic<int>>(0);
 
     mutable std::mutex stateLock_;
     std::string error_;
@@ -153,7 +156,7 @@ public:
     bool recordClosed() const;
 
 private:
-    std::vector<std::weak_ptr<LiveClient>> clients_;  // a client whose stage thread ended is gone, and holds nothing
+    std::vector<std::shared_ptr<const std::atomic<int>>> open_;  // each retired client's open records, while it has any
 };
 
 }  // namespace geode::stage

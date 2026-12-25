@@ -432,16 +432,8 @@ internal class ExportController(
     private suspend fun loadExportDefaults(): ExportDefaults =
         withContext(Dispatchers.IO) { ExportPrefsStore(application.geodeContainer.prefsFiles.general).load() }
 
-    // The main export's UI (Studio › Render) has no path to this controller's public API for
-    // per-render options that aren't already threaded through startExport's callers, so the
-    // loudness target rides along as a persisted default instead.
-    private fun defaultLoudnessTarget(): LoudnessTarget =
-        LoudnessTarget.byId(
-            ExportPrefsStore(application.geodeContainer.prefsFiles.general).load().loudnessTargetId,
-        )
-
-    // Same "no per-render option wired through startExport's callers" situation as
-    // defaultLoudnessTarget() above: the background image rides along as the persisted default.
+    // No per-render option is wired through startExport's callers, so the background image rides
+    // along as the persisted default.
     private fun defaultBackground(): BackgroundExportSpec? {
         val p = BackgroundPrefsStore(application.geodeContainer.prefsFiles.background).load()
         val uri = p.uri ?: return null

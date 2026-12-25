@@ -202,7 +202,7 @@ private fun LibraryContent(
     // restarted. The grant flips `granted`, and the effect below then re-queries the library.
     val access = rememberPermissionRequest(permission)
     val granted = access.granted
-    var reloadKey by remember { mutableStateOf(0) }
+    var reloadKey by remember { mutableIntStateOf(0) }
     val state by libraryViewModel.uiState.collectAsStateWithLifecycle()
     // The field shows every keystroke; the list follows the debounced query in [state].
     val query by libraryViewModel.query.collectAsStateWithLifecycle()

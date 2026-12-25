@@ -18,6 +18,7 @@ class PlaybackFadesReleaseTest {
             when (method.name) {
                 "isPlaying", "getPlayWhenReady" -> true
                 "getPlaybackState" -> Player.STATE_READY
+                "getPlaybackSuppressionReason" -> Player.PLAYBACK_SUPPRESSION_REASON_NONE
                 "isCommandAvailable" -> true
                 "pause" -> calls.add("pause").let { }
                 else -> null

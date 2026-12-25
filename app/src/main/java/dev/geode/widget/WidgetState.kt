@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import dev.geode.data.GeodePrefsFiles
+import dev.geode.data.prefs.BackupClass
 import dev.geode.data.prefs.PrefType
 import dev.geode.data.prefs.prefKeys
 import dev.geode.geodeContainer
@@ -60,7 +61,7 @@ data class WidgetState(
                 cache(PrefType.LONG, KEY_POSITION, KEY_DURATION)
                 cache(PrefType.FLOAT, KEY_ART_HUE, KEY_ART_SPAN)
                 cache(PrefType.INT, KEY_TICK)
-                retired(PrefType.BOOLEAN, "playing")
+                retired(PrefType.BOOLEAN, "playing", backup = BackupClass.CACHE)
             }
 
         // The live copy for a widget session that is already composed. Glance keeps a session's

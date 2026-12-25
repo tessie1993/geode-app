@@ -449,8 +449,7 @@ private val ACKNOWLEDGE_RETRIABLE =
         BillingResponseCode.ERROR,
     )
 
-private fun isPro(purchase: Purchase): Boolean =
-    purchase.productsList.any { it.productId == BillingRepository.PRO_PRODUCT_ID }
+private fun isPro(purchase: Purchase): Boolean = purchase.productsList.any { it.productId == BillingRepository.PRO_PRODUCT_ID }
 
 /** The paywall's wording for a failed purchase, its sub-response code first (PBL 8+). */
 internal fun billingErrorFor(result: BillingResult): BillingError =

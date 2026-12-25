@@ -193,8 +193,7 @@ private fun FaderThumb(
                 .onFocusChanged {
                     focused = it.isFocused
                     if (!it.isFocused) turning = false
-                }
-                .focusable(enabled)
+                }.focusable(enabled)
                 .sliderSemantics(fader.name, fader.spoken, fader.fraction, enabled, move),
             contentAlignment = Alignment.Center,
         ) {

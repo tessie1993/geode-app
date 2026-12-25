@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,11 +72,11 @@ fun LoopRenderSheet(
     val run = ExportRun.state.collectAsStateWithLifecycle()
     val otherRunning by remember { derivedStateOf { run.value.running } }
 
-    var loopSeconds by rememberSaveable { mutableStateOf(LoopSpec.minLoopMs / 1000f) }
-    var crossfadeSeconds by rememberSaveable { mutableStateOf(LoopSpec.defaultCrossfadeMs / 1000f) }
+    var loopSeconds by rememberSaveable { mutableFloatStateOf(LoopSpec.minLoopMs / 1000f) }
+    var crossfadeSeconds by rememberSaveable { mutableFloatStateOf(LoopSpec.defaultCrossfadeMs / 1000f) }
     var driftEnabled by rememberSaveable { mutableStateOf(false) }
-    var driftHueTurns by rememberSaveable { mutableStateOf(0.15f) }
-    var driftStops by rememberSaveable { mutableStateOf(4f) }
+    var driftHueTurns by rememberSaveable { mutableFloatStateOf(0.15f) }
+    var driftStops by rememberSaveable { mutableFloatStateOf(4f) }
     var audioClips by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     val clipPicker =

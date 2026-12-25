@@ -6,6 +6,7 @@ import dev.geode.editor.ProjectId
 import dev.geode.editor.ProjectRender
 import dev.geode.editor.StudioProject
 import dev.geode.editor.TrackRef
+import dev.geode.editor.withoutVideos
 import dev.geode.engine.bridge.StudioNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -107,10 +108,7 @@ internal class EditorController(
     /** A video rendered over an older one is listed once: the older project held the file that is gone. */
     private fun saveNew(project: StudioProject) {
         val uris = project.renders.mapTo(HashSet()) { it.uri }
-        store.list().filter { old -> old.renders.any { it.uri in uris } }.forEach { old ->
-            val left = uris.fold(old, StudioProject::withoutRender)
-            if (left.renders.isEmpty()) store.delete(old.id) else store.save(left)
-        }
+        store.list().withoutVideos(uris).forEach { if (it.renders.isEmpty()) store.delete(it.id) else store.save(it) }
         uris.forEach(onRenderListed)
         store.save(project)
     }

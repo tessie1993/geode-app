@@ -4,8 +4,11 @@ import dev.geode.data.EditorProjectJson
 import dev.geode.data.EditorProjectStore
 import dev.geode.data.ExportDefaults
 import dev.geode.data.PresetStore
+import dev.geode.editor.ProjectId
 import dev.geode.editor.ProjectRender
+import dev.geode.editor.StudioProject
 import dev.geode.editor.TrackRef
+import dev.geode.editor.withoutVideos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -83,27 +86,18 @@ class EditorControllerKeepTest {
             storeScope.cancel()
         }
 
+    // Native reads a saved project, so no JVM test can go through the store's list.
     @Test
-    fun `a video rendered over an older one is listed once`() =
-        runTest {
-            val projects = File(tmp.root, EditorProjectStore.PROJECTS_DIR)
-            val store = EditorProjectStore(projects, File(tmp.root, EditorProjectStore.TEMPLATES_DIR), { ExportDefaults() })
-            val storeScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-            val editor = EditorController(store, storeScope, edits)
-            val track = TrackRef("content://song/1", "Song", 60_000L)
+    fun `a video rendered over an older one is taken off the older project`() {
+        val other = ProjectRender("$URI-other", "Other", 3L, 5_000L)
+        val alone = StudioProject(ProjectId("alone"), "Song", "{}", "{}").withRender(ProjectRender(URI, "First", 1L, 5_000L))
+        val both = alone.copy(id = ProjectId("both")).withRender(other)
+        val apart = StudioProject(ProjectId("apart"), "Song", "{}", "{}").withRender(other)
 
-            editor.createWithLook(track, "scene", ProjectRender(URI, "First", 1L, 5_000L))
-            testScheduler.advanceUntilIdle()
-            editor.createWithLook(track, "scene", ProjectRender(URI, "Second", 2L, 5_000L))
-            editor.createWithLook(track, "scene", ProjectRender("$URI-other", "Other", 3L, 5_000L))
-            testScheduler.advanceUntilIdle()
+        val changed = listOf(alone, both, apart).withoutVideos(setOf(URI))
 
-            val listed = store.list().flatMap { it.renders }
-            assertEquals(setOf("Second", "Other"), listed.map { it.label }.toSet())
-            assertEquals(2, listed.size)
-
-            storeScope.cancel()
-        }
+        assertEquals(listOf(alone.id to emptyList(), both.id to listOf(other)), changed.map { it.id to it.renders })
+    }
 
     private companion object {
         const val URI = "content://media/video/1"

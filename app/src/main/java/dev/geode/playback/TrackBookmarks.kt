@@ -1,7 +1,9 @@
 package dev.geode.playback
 
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import dev.geode.data.BookmarkStore
 import dev.geode.engine.bridge.GeodeNative
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +51,7 @@ internal class TrackBookmarks(
 
     // Before onEvents, with the place the old track was left at. A track that ran to its end has no place to come
     // back to: the last tick was up to twenty seconds short of it, and its bookmark would start the next play there.
+    @OptIn(UnstableApi::class)
     override fun onPositionDiscontinuity(
         oldPosition: Player.PositionInfo,
         newPosition: Player.PositionInfo,

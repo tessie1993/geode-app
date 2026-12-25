@@ -16,8 +16,7 @@ object LoopJobNative {
     external fun loopJobDestroy(job: Long)
 
     /**
-     * The frame, the bit rate asked for, the loop and its crossfade, how long the extended file will run
-     * ([longFormMs] 0: unknown) and the directory the scratch files go in.
+     * The frame, the bit rate asked for, the loop and its crossfade and the directory the scratch files go in.
      */
     external fun loopJobSetOutput(
         job: Long,
@@ -28,7 +27,6 @@ object LoopJobNative {
         loopMs: Long,
         crossfadeMs: Long,
         fps: Int,
-        longFormMs: Long,
     )
 
     /** The palette drift across the reel: [stops] loops, the last one [hueTurns] and [warmth] from the first. */

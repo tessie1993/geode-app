@@ -5,7 +5,6 @@
 #include "api/geode_video_export_api.h"
 
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -208,8 +207,6 @@ int geode_video_export_set_audio(geode_video_export* h, const geode_aac_job* job
         if (h->setup.audioFd >= 0) ::close(h->setup.audioFd);
         h->setup.audioFd = ::open(scratch_path, O_RDONLY | O_CLOEXEC);
         if (h->setup.audioFd < 0) return 0;
-        struct stat info {};
-        h->request.audioBytes = ::fstat(h->setup.audioFd, &info) == 0 ? static_cast<int64_t>(info.st_size) : 0;
         h->request.audio = std::move(track.samples);
         h->request.audioFormat = std::move(track.format);
         return 1;

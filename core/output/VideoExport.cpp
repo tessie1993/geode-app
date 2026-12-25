@@ -257,12 +257,9 @@ Job::End Job::render(Writer& writer) {
     const char* why = nullptr;
     if (const Failure failure = writer.openMuxer(&why); failure != Failure::None) return fail(failure, why);
 
-    // The audio says how long the file runs, and so how far the bit rate must come down for a long render to
-    // stay under the muxer's limit.
-    const int capped = encode::cappedVideoBps(request_.bitRate, durationUs_, request_.audioBytes);
     EncoderAttempt attempts[kAttemptMaxCount];
     const int codecs = std::clamp(request_.codecCount, 0, kAttemptMaxCodecs);
-    const int count = encoderAttempts(encode::clampFps(request_.fps), capped, request_.topFps, codecs, attempts);
+    const int count = encoderAttempts(encode::clampFps(request_.fps), request_.bitRate, request_.topFps, codecs, attempts);
     bool opened = false;
     for (int i = 0; i < count && !opened; ++i) {
         const std::string& mime = request_.mimes[attempts[i].codec];

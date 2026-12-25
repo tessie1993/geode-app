@@ -145,9 +145,8 @@ class LoopRender(
     }
 
     /**
-     * The summed length of [uris] as their containers report it, for [render]'s `longFormMs`. A
-     * clip that cannot be read counts as zero: the cap is then looser, never wrong in the other
-     * direction, and LoopExtend still refuses a file that would not fit. Blocking; call off Main.
+     * The summed length of [uris] as their containers report it, for the room the long video needs. A clip that
+     * cannot be read counts as zero: [LoopExtend] asks again once it knows the exact size. Blocking; call off Main.
      */
     fun soundtrackMs(uris: List<Uri>): Long =
         uris.sumOf { uri ->
@@ -187,8 +186,6 @@ class LoopRender(
         watermark: WatermarkChoice = WatermarkChoice.NONE,
         // The track the loop is cut from: the export's sound engine hears it.
         audioUri: Uri,
-        // How long the long-form file LoopExtend will repeat this reel into, or 0 when unknown.
-        longFormMs: Long = 0L,
     ): Result {
         var reel: LoopReel? = null // A cancel landing once the job rendered drops the result: its reel is deleted, not leaked.
         try {
@@ -196,7 +193,7 @@ class LoopRender(
                 val job = LoopJobNative.loopJobCreate()
                 if (job == 0L) return@withContext failed(R.string.export_error_loop_stopped)
                 try {
-                    setOutput(job, aspect, spec, drift, codec, longFormMs)
+                    setOutput(job, aspect, spec, drift, codec)
                     setScene(job, sceneFactory, look)
                     if (!setTrack(job, audioUri)) return@withContext Result.Failed("the track cannot be opened")
                     if (!setMark(job, watermark, aspect)) return@withContext Result.Failed("watermark pass failed: out of memory")
@@ -224,7 +221,6 @@ class LoopRender(
         spec: LoopSpec,
         drift: TimeOfDayDrift,
         codec: ExportCodec,
-        longFormMs: Long,
     ) {
         LoopJobNative.loopJobSetOutput(
             job,
@@ -235,7 +231,6 @@ class LoopRender(
             spec.loopMs,
             spec.crossfadeMs,
             spec.fps,
-            longFormMs,
         )
         LoopJobNative.loopJobSetDrift(job, drift.hueTurns, drift.warmth, drift.stops)
         codec.candidates().forEach { LoopJobNative.loopJobAddCodec(job, it.mimeType, it.topFps(aspect)) }

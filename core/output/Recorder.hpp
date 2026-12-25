@@ -37,11 +37,11 @@ namespace geode::output::record {
 // kSyncToleranceMs from the picture it drove, and a pause records the still picture and silence.
 //
 // The end: the user, the maximum length (Settings › Export › Record) or the entitlement's cap, whichever is
-// shorter, a stage that changed size (a rotation; the encoder's frame is fixed), a file near the muxer's
-// 4 GB line, or a failure. The audio then runs exactly to the stop time, the lookback included.
+// shorter, a stage that changed size (a rotation; the encoder's frame is fixed), a storage that is nearly
+// full (Session), or a failure. The audio then runs exactly to the stop time, the lookback included.
 //
-// Threads: frame() and hear() on the stage's GL thread; takeAudio(), videoEncoded() and wrote() on the
-// encoder thread; stop() and the readers anywhere. One short mutex guards the audio hold.
+// Threads: frame() and hear() on the stage's GL thread; takeAudio() and videoEncoded() on the encoder
+// thread; stop() and the readers anywhere. One short mutex guards the audio hold.
 enum class Stop : int {
     None = 0,
     User = 1,
@@ -73,8 +73,6 @@ public:
     static constexpr int kStageSmoothing = 8;
     // The most audio kept waiting for the encoder thread; a block past it loses its oldest frames.
     static constexpr int64_t kHoldMaxMs = 2'000;
-    // Where the file stops itself: under what a render's bit rate aims for, with the index still to write.
-    static constexpr int64_t kFileLimitBytes = encode::kTargetBytes;
     // A stage that drew nothing for this long has left the screen: the recording ends where its sound stands.
     static constexpr int64_t kStallNs = 2'000'000'000;
 
@@ -94,9 +92,6 @@ public:
 
     // The encoder put one video frame out.
     void videoEncoded() { encoded_.fetch_add(1, std::memory_order_relaxed); }
-
-    // The muxer wrote this many bytes more; ends the recording once the file is full.
-    void wrote(int64_t bytes, int64_t nowNs);
 
     // Up to capacityFrames of 48 kHz stereo for the AAC encoder, stamped *ptsUs: everything due kLookbackMs
     // behind nowNs, or, once stopped, everything to the end. 0 when nothing is due; after the end, 0 means
@@ -137,7 +132,6 @@ private:
     std::atomic<int64_t> encoded_{0};
     std::atomic<int64_t> taken_{0};
     std::atomic<int64_t> dropped_{0};
-    std::atomic<int64_t> bytes_{0};
 
     // GL thread only.
     int64_t lastSlot_ = -1;
@@ -165,8 +159,8 @@ private:
 encode::FrameSize frameSize(int stageWidth, int stageHeight, int shortSide);
 
 // The video bit rate for that frame at fps: 12 Mbit/s for 1080p30, by area, half as much again above
-// 30 fps, inside 2 to 40 Mbit/s, and lowered when a maximum length would pass the muxer's target.
-int videoBps(int width, int height, int fps, int64_t limitMs);
+// 30 fps, inside 2 to 40 Mbit/s.
+int videoBps(int width, int height, int fps);
 
 // What the video encoder is asked for, attempt after attempt until it accepts one: the chosen short side
 // first, then each smaller rung of 1080 and 720 the stage still fills (a phone that will not encode its own
@@ -176,8 +170,7 @@ struct EncoderAsk {
     int height = 0;
     int videoBps = 0;
 };
-bool encoderAttempt(int stageWidth, int stageHeight, int shortSide, int fps, int64_t limitMs, int attempt,
-                    EncoderAsk* out);
+bool encoderAttempt(int stageWidth, int stageHeight, int shortSide, int fps, int attempt, EncoderAsk* out);
 
 // A recording shorter than this is a mis-tap, not a video.
 constexpr int64_t kMinKeepMs = 1'000;

@@ -183,7 +183,8 @@ class VideoExporter(
             // Decoded once, at the export's own pixel size, and reused for whichever destination
             // path below runs - see BackgroundImage for why this never touches Main.
             val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
-            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark)
+            val pinned = look.copy(underlay = decoded)
+            val render = Render(audioUri, sceneFactory, aspect, pinned, requestedFps, range, codec, watermark, destination)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -232,6 +233,7 @@ class VideoExporter(
         val range: ExportRange?,
         val codec: ExportCodec,
         val watermark: WatermarkChoice,
+        val destination: Uri?,
     )
 
     private suspend fun exportToDestination(
@@ -334,6 +336,9 @@ class VideoExporter(
                     },
                 ) { onProgress(VideoExportNative.videoExportLeadIn(it), false) }
             val aspect = render.aspect
+            // The first moment the length is known, and before the long part.
+            val bytes = ExportNative.exportFileBytes(aspect.bitRate, aac.durationUs)
+            ExportRoom(context).refusal(bytes, render.destination)?.let { error(it) }
             VideoExportNative.videoExportSetOutput(
                 job,
                 pfd.fd,

@@ -3,22 +3,19 @@
 
 namespace geode::output {
 
-// What an export asks the encoder for (core/output): the frame size and the bit rate that keeps
-// the file inside what MediaMuxer can write (the frame-rate retry is output/EncoderLadder). Ported from the
-// Kotlin MuxerBudget and ExportAspect.of; MediaCodec configuration stays Kotlin and calls this.
+// What an export asks the encoder for (core/output): the frame size and rate, what the file will weigh and
+// whether that fits (the frame-rate retry is output/EncoderLadder). MediaCodec configuration stays Kotlin and
+// calls this.
 namespace encode {
 
-// MediaMuxer writes 32-bit chunk offsets: past 4 GiB a file is indexed wrong and does not play. Two numbers
-// guard that, for two jobs, kept side by side here so they cannot drift apart:
-//   kMuxerHardLimitBytes: where a long-form loop copy stops writing (LoopExtend), 64 MiB under the line for
-//     the moov index and headers written after the last sample.
-//   kTargetBytes: what a render's bit rate aims under (MuxerBudget), 11 % lower again, because a hardware
-//     encoder's rate is a target, not a promise, and VBR overshoots on busy frames.
-constexpr int64_t kMuxerHardLimitBytes = 4LL * 1024 * 1024 * 1024 - 64LL * 1024 * 1024;
-constexpr int64_t kTargetBytes = 3'800'000'000LL;
-static_assert(kTargetBytes < kMuxerHardLimitBytes, "the bit-rate target must sit under the hard stop");
+// No file is kept under a size: MediaMuxer has written 64-bit offsets since Android 11 (MPEG4Writer: co64, a 64-bit
+// mdat), so only the storage ends a video.
 
-// The least the cap goes to; below it a 4K frame is mush.
+// What stays free beside a video: its index, written last, and room for the phone, which clears caches and
+// refuses writes when it runs out.
+constexpr int64_t kRoomLeftBytes = 200'000'000;
+
+// The least a recording's rate goes to; below it a large frame is mush.
 constexpr int kFloorBps = 2'000'000;
 // The AAC rate the export transcodes at.
 constexpr int kAacBps = 192'000;
@@ -27,13 +24,15 @@ constexpr int kMaxAvcDim = 4096;
 constexpr int kMinFps = 24;
 constexpr int kMaxFps = 60;
 
-// requestedBps, or less when durationUs of video at that rate plus audioBytes would pass limitBytes. Never
-// above the request, never below kFloorBps (unless the request is lower). An unknown duration (<= 0) or a
-// non-positive request is returned unchanged.
-int cappedVideoBps(int requestedBps, int64_t durationUs, int64_t audioBytes, int64_t limitBytes = kTargetBytes);
-
-// The bytes durationUs of audio at bps takes, for estimating before the audio exists.
+// The bytes durationUs of audio at bps takes.
 int64_t audioBytes(int64_t durationUs, int bps = kAacBps);
+
+// What durationUs of video at videoBps weighs with its AAC soundtrack; 0 for no length or no rate.
+int64_t fileBytes(int videoBps, int64_t durationUs);
+
+// What must be free for a file of fileBytes: a tenth more, because an encoder's rate is a target and busy frames
+// go over it, and kRoomLeftBytes.
+constexpr int64_t roomBytes(int64_t fileBytes) { return fileBytes + fileBytes / 10 + kRoomLeftBytes; }
 
 struct FrameSize {
     int width = 0;

@@ -3,9 +3,9 @@
 
 namespace geode::output {
 
-// A recorded take's limits (Settings › Export › Record): how long a take may run, and what its MP4 will
-// weigh. Kotlin stores the user's three choices (resolution, frame rate, maximum length) and draws the rows;
-// which lengths are offered, when a take has reached its limit and the size a length means are decided here.
+// A recorded take's limits (Settings › Export › Record): how long a take may run. Kotlin stores the user's
+// three choices (resolution, frame rate, maximum length) and draws the rows; which lengths are offered is decided
+// here, and what a length weighs in output/EncodePlan.
 namespace record {
 
 // "No limit": the take runs until the user stops it (or its event store is full).
@@ -22,15 +22,6 @@ int maxLengthAt(int index);
 // A stored maximum length made one of the offered ones: the nearest (the shorter on a tie), and
 // kNoLimitSec for zero or less, so a value from an older build or a hand-edited backup is never trusted.
 int snapMaxLength(int requestedSec);
-
-struct Estimate {
-    int64_t bytes = 0;      // video plus AAC
-    bool lowered = false;   // the video bit rate is lowered so the file stays under the muxer's target
-};
-
-// What lengthSec of video at videoBps weighs with its AAC soundtrack. Past the muxer's target the render
-// lowers the bit rate instead of failing (encode::cappedVideoBps), and so does this. Zero for no length.
-Estimate estimate(int videoBps, int lengthSec);
 
 }  // namespace record
 }  // namespace geode::output

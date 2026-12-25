@@ -1690,11 +1690,9 @@ GEODE_API float   geode_loop_seam_weight(int tail, int seam_frames);
  * loop indices (either may be NULL for a count) and returns the repeat count. */
 GEODE_API int     geode_loop_extend_plan(int64_t loop_us, int64_t total_us, int loops,
                                          int64_t* out_offsets_us, int32_t* out_loop_index, int capacity);
-/* What the long file will weigh (every repeat copies the loop again, plus 2 % for the sample tables), and
- * the video bit rate that keeps a file total_us long under limit_bytes. */
+/* What the long file will weigh: every repeat copies the loop again, plus 2 % for the sample tables. */
 GEODE_API int64_t geode_loop_estimated_bytes(int64_t loop_us, int64_t total_us, int64_t loop_bytes,
                                              int64_t soundtrack_bytes);
-GEODE_API int     geode_loop_fitting_bit_rate(int64_t total_us, int64_t limit_bytes, int64_t soundtrack_bytes);
 
 /* What a loop extend decides while it copies encoded samples (output/LoopExtend); the copy itself is output/LoopMux,
  * which calls these in C++, so none has a JNI caller. geode_loop_repeat_samples: the leading samples of one repeat, times shifted by offset_us, that
@@ -1725,10 +1723,10 @@ GEODE_API int     geode_loop_sample_buffer_bytes(int declared_bytes, int width, 
 GEODE_API int     geode_loudness_window(int target, double* out4);
 GEODE_API int     geode_loudness_advise(int target, int gated, double lufs, double true_peak_dbtp, double* out);
 
-/* Encoder requests (output/EncodePlan). limit_bytes <= 0 means the render target, 3.8 GB. */
-GEODE_API int     geode_export_capped_video_bps(int requested_bps, int64_t duration_us, int64_t audio_bytes,
-                                                int64_t limit_bytes);
-GEODE_API int64_t geode_export_muxer_hard_limit_bytes(void);
+/* Encoder requests (output/EncodePlan). file_bytes is what duration_us of video at video_bps weighs with its AAC;
+ * room_bytes is what must be free for a file about that large. */
+GEODE_API int64_t geode_export_file_bytes(int video_bps, int64_t duration_us);
+GEODE_API int64_t geode_export_room_bytes(int64_t file_bytes);
 GEODE_API void    geode_export_frame_size(int short_side, int w_ratio, int h_ratio, int* out_w, int* out_h);
 GEODE_API int     geode_export_clamp_fps(int requested_fps);     /* 24..60 */
 
@@ -1757,21 +1755,18 @@ GEODE_API int     geode_render_eta_phrase_count(int64_t seconds_remaining);
 GEODE_API int     geode_record_max_length_count(void);
 GEODE_API int     geode_record_max_length_at(int index);
 GEODE_API int     geode_record_snap_max_length(int requested_sec);
-/* The bytes length_sec of video at video_bps takes with its AAC; out_lowered (may be null) is 1 when the
- * render lowers the bit rate to stay under the muxer's 3.8 GB target. */
-GEODE_API int64_t geode_record_estimate_bytes(int video_bps, int length_sec, int* out_lowered);
 
 /* Record (Visuals › Record; output/Recorder): a video of the visual plus the sound, captured live. The
  * recorder is the file's clock: which stage frames are kept and their PTS, where each sample the visual
  * heard sits beside them, and when the recording ends. The stage's renderer feeds it (geode_viz_record_start);
- * the session's encoder thread (geode_record_session_*) takes the audio out and reports what the encoder and
- * muxer did. Times are CLOCK_MONOTONIC ns (System.nanoTime). max_sec is Settings › Export › Record's maximum length and cap_ms
+ * the session's encoder thread (geode_record_session_*) takes the audio out and reports what the encoder
+ * did. Times are CLOCK_MONOTONIC ns (System.nanoTime). max_sec is Settings › Export › Record's maximum length and cap_ms
  * the entitlement's cap, 0 for none; the shorter one ends the recording. */
 typedef struct geode_recorder geode_recorder;
 #define GEODE_RECORD_STOP_USER       1
 #define GEODE_RECORD_STOP_MAX_LENGTH 2
 #define GEODE_RECORD_STOP_RESIZED    3 /* the stage changed size (a rotation) */
-#define GEODE_RECORD_STOP_FILE_FULL  4 /* near the muxer's 4 GB line */
+#define GEODE_RECORD_STOP_FILE_FULL  4 /* the storage is nearly full */
 #define GEODE_RECORD_STOP_FAILED     5
 #define GEODE_RECORD_AUDIO_RATE_HZ   48000
 #define GEODE_RECORD_AUDIO_CHANNELS  2
@@ -1787,9 +1782,8 @@ GEODE_API int64_t geode_recorder_frame(geode_recorder*, int64_t now_ns, int stag
 GEODE_API void    geode_recorder_hear(geode_recorder*, const float* interleaved, int frames, int channels,
                                       int sample_rate, int64_t now_ns);
 GEODE_API void    geode_recorder_restarted(geode_recorder*);
-/* Encoder thread: one video frame came out of the encoder; the muxer wrote `bytes` more. */
+/* Encoder thread: one video frame came out of the encoder. */
 GEODE_API void    geode_recorder_video_encoded(geode_recorder*);
-GEODE_API void    geode_recorder_wrote(geode_recorder*, int64_t bytes, int64_t now_ns);
 /* Encoder thread: up to capacity_frames of 48 kHz stereo s16 due now, stamped *out_pts_us. Returns the
  * frames written; 0 after the recording stopped means the audio is complete. */
 GEODE_API int     geode_recorder_take_audio(geode_recorder*, int64_t now_ns, int16_t* out, int capacity_frames,
@@ -1800,14 +1794,13 @@ GEODE_API int     geode_recorder_stopped(const geode_recorder*);
 GEODE_API int64_t geode_recorder_recorded_ms(const geode_recorder*, int64_t now_ns);
 GEODE_API int64_t geode_recorder_frames_dropped(const geode_recorder*);
 /* The encoder's frame for a stage (its shape; the short side the smaller of short_side and the stage's own)
- * and the video bit rate for it; limit_ms, the recording's longest length or 0, lowers the rate when the
- * file would pass the muxer's target. */
+ * and the video bit rate for it. */
 GEODE_API void    geode_record_frame_size(int stage_w, int stage_h, int short_side, int* out_w, int* out_h);
-GEODE_API int     geode_record_video_bps(int width, int height, int fps, int64_t limit_ms);
+GEODE_API int     geode_record_video_bps(int width, int height, int fps);
 /* What the video encoder is asked for on its attempt-th try (0 first): the chosen short side, then
  * each smaller rung the stage fills, with the bit rate for it. 0 past the last attempt. */
-GEODE_API int     geode_record_encoder_attempt(int stage_w, int stage_h, int short_side, int fps, int64_t limit_ms,
-                                               int attempt, int* out_w, int* out_h, int* out_video_bps);
+GEODE_API int     geode_record_encoder_attempt(int stage_w, int stage_h, int short_side, int fps, int attempt,
+                                               int* out_w, int* out_h, int* out_video_bps);
 /* 1 when a recording this long is kept, 0 when it is a mis-tap. */
 GEODE_API int     geode_record_worth_keeping(int64_t recorded_ms);
 /* The longest this recording may run, the shorter of its two limits; 0 for none. */
@@ -1815,10 +1808,11 @@ GEODE_API int64_t geode_recorder_limit_ms(const geode_recorder*);
 
 /* A recording's encoders and file (output/RecordSession on output/EncodeSink; Android only, the phone's
  * MediaCodec and MediaMuxer). open makes the H.264 encoder at the first size the device takes of the ones
- * geode_record_encoder_attempt offers, the AAC encoder and an MP4 muxer on `fd` (open read-write; the muxer
- * keeps its own duplicate, so the caller may close fd once open returns), and starts the session's own
- * encoder thread, which drains both into the file on the recorder's clock; NULL when no encoder or muxer would
- * start. The recorder handle may be destroyed before or after the session. size gives the encoder's frame.
+ * geode_record_encoder_attempt offers, the AAC encoder and an MP4 muxer on `fd` (read-write, and open until the
+ * state is SAVED or FAILED), and starts the session's own encoder thread, which drains both into the file on the
+ * recorder's clock and stops the recorder while the storage still has room for the file's index; NULL when no
+ * encoder or muxer would start. copied is 1 for a file that is copied to its place afterwards, which takes its
+ * size again. The recorder handle may be destroyed before or after the session. size gives the encoder's frame.
  * state is a GEODE_RECORD_SESSION_*, polled: CLOSING once the recorder stopped, when the stage's copy should
  * close (geode_viz_record_stop, then tee_closed, on the GL thread: the video stream ends once nothing draws
  * into it, or after a second without an answer); SAVED or FAILED once the file is finished. tee_start is
@@ -1831,7 +1825,7 @@ typedef struct geode_record_session geode_record_session;
 #define GEODE_RECORD_SESSION_SAVED   2
 #define GEODE_RECORD_SESSION_FAILED  3
 GEODE_API geode_record_session* geode_record_session_open(const geode_recorder* recorder, int fd, int stage_w,
-                                                          int stage_h, int short_side, int fps);
+                                                          int stage_h, int short_side, int fps, int copied);
 GEODE_API void    geode_record_session_destroy(geode_record_session*);
 GEODE_API void    geode_record_session_size(const geode_record_session*, int* out_w, int* out_h);
 GEODE_API int     geode_record_session_state(const geode_record_session*);

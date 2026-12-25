@@ -639,6 +639,7 @@
     <string name="export_error_loop_encoder_failed">This device\'s video encoder failed while rendering the loop: %1$s</string>
     <string name="export_error_loop_no_output">The video encoder produced no output for this loop.</string>
     <string name="export_error_loop_stalled">The video encoder stalled while finishing the loop.</string>
+    <string name="export_error_no_room">This video needs about %1$s of free space, and there is %2$s. Free up some space, make it shorter or pick a lower quality.</string>
     <string name="export_error_no_message">Something went wrong. Render again, or pick a smaller size.</string>
     <string name="export_stopped_time_limit">Android stopped the render at its time limit for work in the background. Open BeatRealms and render again.</string>
 
@@ -651,7 +652,6 @@
     <string name="export_error_extend_track_no_audio">One of the tracks in this mix has no audio BeatRealms can read: %1$s</string>
     <string name="export_error_extend_track_unreadable">One of the tracks in this mix could not be read — it may have moved or been deleted.</string>
     <string name="export_error_extend_soundtrack">The soundtrack could not be prepared.</string>
-    <string name="export_error_extend_too_big">%1$.1f h at this quality would come to about %2$.1f GB, past the %3$.0f GB an MP4 written on Android can address. Render the loop at about %4$.1f Mbps (a smaller size or lower quality) or make the video shorter.</string>
 
     <!-- Settings: Look tab. -->
     <string name="look_theme">Theme</string>
@@ -947,7 +947,6 @@
     <string name="record_length_minutes">%1$d min</string>
     <string name="record_size_per_minute">About %1$s for each minute recorded.</string>
     <string name="record_size_at_most">Recording stops there. A recording is about %1$s at most.</string>
-    <string name="record_size_lowered">Recording stops there. A recording is about %1$s at most; the quality is lowered to keep one this long under 4 GB.</string>
     <string name="record_free_cap">In the trial a recording stops after a minute, with the watermark.</string>
     <string name="record_stopped_at_max">Recording stopped at the maximum length (%1$s) and was saved</string>
     <string name="settings_group_preferences">Watermark &amp; buttons</string>

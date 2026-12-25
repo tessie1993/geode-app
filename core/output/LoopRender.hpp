@@ -54,7 +54,6 @@ struct Request {
     int64_t loopMs = 0;
     int64_t crossfadeMs = 0;
     int fps = 0;
-    int64_t longFormMs = 0;  // how long the extended file will run, 0 when unknown; caps the bit rate
     float hueTurns = 0.0f;
     float warmth = 0.0f;
     int stops = 1;

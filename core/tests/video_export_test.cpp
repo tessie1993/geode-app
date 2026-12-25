@@ -256,7 +256,6 @@ ve::Request request(int64_t seconds, int fps = 30) {
     rate.type = sink::kFormatInt32;
     rate.whole = kRate;
     r.audioFormat = {mime, rate};
-    r.audioBytes = count * 300;
     return r;
 }
 
@@ -343,18 +342,14 @@ void testFullRender() {
           "teardown: scene, muxer, encoder, surface");
 }
 
-void testBitRateCap() {
-    // An hour at 40 Mbit/s would pass the muxer's limit.
+void testLongRender() {
+    // An hour at 40 Mbit/s is 18 GB: as large as it was asked for.
     ve::Request r = request(1);
     r.bitRate = 40'000'000;
-    const int64_t hourUs = 3600LL * 1'000'000;
-    r.audio.push_back({0, 300, hourUs, 0});
+    r.audio.push_back({0, 300, 3600LL * 1'000'000, 0});
     Run run(r);
     run.go();
-    const int64_t durationUs = hourUs + kAacFrameUs;
-    const int expected = geode::output::encode::cappedVideoBps(40'000'000, durationUs, r.audioBytes);
-    check(expected < 40'000'000, "the cap lowers an hour at 4K's rate");
-    check(run.world.configured[0].bitRate == expected, "the encoder asked for the capped rate");
+    check(run.world.configured[0].bitRate == 40'000'000, "a long render keeps the rate asked for");
 }
 
 void testLadder() {
@@ -476,7 +471,7 @@ void testEmptyEndOfStream() {
 int main() {
     testProgressAndDuration();
     testFullRender();
-    testBitRateCap();
+    testLongRender();
     testLadder();
     testWouldNotStart();
     testRejected();

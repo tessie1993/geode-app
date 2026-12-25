@@ -19,10 +19,10 @@ typedef struct geode_loop_job geode_loop_job;
 GEODE_API geode_loop_job* geode_loop_job_create(void);
 GEODE_API void            geode_loop_job_destroy(geode_loop_job*);
 
-/* The frame, the bit rate asked for, the loop and its crossfade on the fps grid, how long the extended file will
-   run (0: unknown; it caps the bit rate) and the directory the scratch files go in. */
+/* The frame, the bit rate asked for, the loop and its crossfade on the fps grid and the directory the scratch
+   files go in. */
 GEODE_API void geode_loop_job_set_output(geode_loop_job*, const char* cache_dir, int width, int height, int bit_rate,
-                                         int64_t loop_ms, int64_t crossfade_ms, int fps, int64_t long_form_ms);
+                                         int64_t loop_ms, int64_t crossfade_ms, int fps);
 /* The palette drift across the reel: `stops` loops, the last one hue_turns and warmth away from the first. */
 GEODE_API void geode_loop_job_set_drift(geode_loop_job*, float hue_turns, float warmth, int stops);
 /* A codec to try, in the order added (two at most): its MIME type and the top frame rate the device lists for it

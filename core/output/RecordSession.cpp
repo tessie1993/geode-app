@@ -7,12 +7,6 @@
 
 namespace geode::output::record {
 
-namespace {
-
-constexpr int64_t kNsPerMs = 1'000'000;
-
-}  // namespace
-
 // The sink's questions, answered by the recorder's clock.
 class Session::Host final : public sink::Host {
 public:
@@ -24,7 +18,6 @@ public:
         return s_.recorder_->takeAudio(s_.now_(), out, capacityFrames, ptsUs);
     }
     void videoEncoded() override { s_.recorder_->videoEncoded(); }
-    void wrote(int64_t bytes) override { s_.recorder_->wrote(bytes, s_.now_()); }
     void failed() override { s_.recorder_->stop(Stop::Failed, s_.now_()); }
 
 private:
@@ -37,18 +30,19 @@ Session::Session(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codec
 
 std::unique_ptr<Session> Session::open(std::shared_ptr<Recorder> recorder, std::unique_ptr<sink::Codecs> codecs,
                                        int stageWidth, int stageHeight, int shortSide, int fps,
-                                       std::function<int64_t()> now, std::function<void(const Session&)> saved) {
+                                       std::function<int64_t()> now, std::function<void(const Session&)> saved,
+                                       std::function<int64_t()> room) {
     if (!recorder || !codecs || !now) return nullptr;
     std::unique_ptr<Session> s(new Session(std::move(recorder), std::move(codecs), std::move(now)));
     s->saved_ = std::move(saved);
+    s->room_ = std::move(room);
     s->muxer_ = s->codecs_->createMuxer();
     if (!s->muxer_) return nullptr;
     s->host_ = std::make_unique<Host>(*s);
     s->sink_ = std::make_unique<sink::EncodeSink>(*s->codecs_, *s->muxer_, *s->host_);
-    const int64_t limitMs = s->recorder_->limitNs() / kNsPerMs;
     const sink::Rungs rungs = [=](int attempt, sink::VideoFormat* out) {
         EncoderAsk ask;
-        if (!encoderAttempt(stageWidth, stageHeight, shortSide, fps, limitMs, attempt, &ask)) return false;
+        if (!encoderAttempt(stageWidth, stageHeight, shortSide, fps, attempt, &ask)) return false;
         sink::VideoFormat format;
         format.mime = sink::kMimeAvc;
         format.width = ask.width;
@@ -92,6 +86,7 @@ void Session::run() {
     bool saved = false;
     try {
         while (!sink_->done()) {
+            watchRoom();
             if (!sink_->step()) std::this_thread::sleep_for(std::chrono::milliseconds(kIdleMs));
         }
         saved = sink_->finish();
@@ -114,6 +109,14 @@ void Session::run() {
         }
     }
     state_.store(static_cast<int>(saved ? State::Saved : State::Failed), std::memory_order_release);
+}
+
+void Session::watchRoom() {
+    if (!room_) return;
+    const int64_t now = now_();
+    if (now < roomDueNs_) return;
+    roomDueNs_ = now + kRoomEveryNs;
+    if (room_() < encode::kRoomLeftBytes) recorder_->stop(Stop::FileFull, now);
 }
 
 void Session::waitForTee() {

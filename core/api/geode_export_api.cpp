@@ -111,9 +111,6 @@ int64_t geode_loop_estimated_bytes(int64_t loop_us, int64_t total_us, int64_t lo
     return 0;
 }
 
-int geode_loop_fitting_bit_rate(int64_t total_us, int64_t limit_bytes, int64_t soundtrack_bytes) {
-    return out::LoopExtendPlan::of(total_us, total_us, 1).fittingBitRate(limit_bytes, soundtrack_bytes);
-}
 
 int geode_loop_repeat_samples(const int64_t* sample_times_us, const int* extractor_flags, int count, int64_t offset_us,
                               int64_t limit_us, int64_t* out_pts_us, int* out_flags) {
@@ -146,12 +143,9 @@ int geode_loop_sample_buffer_bytes(int declared_bytes, int width, int height) {
     return out::loopext::sampleBufferBytes(declared_bytes, width, height);
 }
 
-int geode_export_capped_video_bps(int requested_bps, int64_t duration_us, int64_t audio_bytes, int64_t limit_bytes) {
-    return out::encode::cappedVideoBps(requested_bps, duration_us, audio_bytes,
-                                       limit_bytes > 0 ? limit_bytes : out::encode::kTargetBytes);
-}
+int64_t geode_export_file_bytes(int video_bps, int64_t duration_us) { return out::encode::fileBytes(video_bps, duration_us); }
 
-int64_t geode_export_muxer_hard_limit_bytes(void) { return out::encode::kMuxerHardLimitBytes; }
+int64_t geode_export_room_bytes(int64_t file_bytes) { return out::encode::roomBytes(file_bytes); }
 
 void geode_export_frame_size(int short_side, int w_ratio, int h_ratio, int* out_w, int* out_h) {
     const auto size = out::encode::frameSize(short_side, w_ratio, h_ratio);
@@ -166,12 +160,6 @@ int geode_record_max_length_count(void) { return out::record::kMaxLengthCount; }
 int geode_record_max_length_at(int index) { return out::record::maxLengthAt(index); }
 
 int geode_record_snap_max_length(int requested_sec) { return out::record::snapMaxLength(requested_sec); }
-
-int64_t geode_record_estimate_bytes(int video_bps, int length_sec, int* out_lowered) {
-    const auto estimate = out::record::estimate(video_bps, length_sec);
-    if (out_lowered) *out_lowered = estimate.lowered ? 1 : 0;
-    return estimate.bytes;
-}
 
 size_t geode_pcm_downmix_s16(const int16_t* in, size_t frames, int src_channels, int dst_channels, int16_t* o) {
     return geode::audio::downmixS16(in, frames, src_channels, dst_channels, o);

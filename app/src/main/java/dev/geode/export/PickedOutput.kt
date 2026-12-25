@@ -91,8 +91,7 @@ internal class PickedOutput private constructor(
      * render shares; true anywhere else.
      */
     private fun fits(render: File): Boolean {
-        val document = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty()
-        val shared = uri.authority == PHONE_STORAGE && document.startsWith("primary:")
+        val shared = uri.authority == PHONE_STORAGE && !onCard(uri)
         return !shared || render.length() - (sizeOf(resolver, uri) ?: 0L) <= render.usableSpace
     }
 
@@ -191,7 +190,22 @@ internal class PickedOutput private constructor(
             uri: Uri,
         ): Boolean = sizeOf(resolver, uri) == 0L
 
-        private fun sizeOf(
+        /** Deletes the document the picker created for a render that ended before it wrote there. */
+        fun dropUnused(
+            resolver: ContentResolver,
+            uri: Uri,
+        ) {
+            if (isNew(resolver, uri)) bestEffort(TAG, "delete the unused document") { DocumentsContract.deleteDocument(resolver, uri) }
+        }
+
+        /** Whether [uri] is on a card or a drive. Any other document counts as the phone's: a cloud's waits there to be sent. */
+        fun onCard(uri: Uri): Boolean {
+            val document = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty()
+            return uri.authority == PHONE_STORAGE && !document.startsWith("primary:")
+        }
+
+        /** The bytes in the document [uri]; null when it does not say. */
+        fun sizeOf(
             resolver: ContentResolver,
             uri: Uri,
         ): Long? =

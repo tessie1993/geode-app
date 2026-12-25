@@ -1,7 +1,6 @@
 #include "output/EncodePlan.hpp"
 
 #include <algorithm>
-#include <climits>
 
 namespace geode::output::encode {
 
@@ -12,16 +11,14 @@ constexpr int64_t kBitsPerByte = 8;
 int even(int v) { return v % 2 == 0 ? v : v + 1; }
 }  // namespace
 
-int cappedVideoBps(int requestedBps, int64_t durationUs, int64_t audioBytesIn, int64_t limitBytes) {
-    if (durationUs <= 0 || requestedBps <= 0) return requestedBps;
-    const int64_t videoBytes = std::max<int64_t>(0, limitBytes - std::max<int64_t>(0, audioBytesIn));
-    const int64_t fitting = videoBytes * kBitsPerByte * kUsPerSecond / durationUs;
-    if (fitting >= requestedBps) return requestedBps;
-    return std::max(static_cast<int>(fitting), std::min(kFloorBps, requestedBps));
-}
-
 int64_t audioBytes(int64_t durationUs, int bps) {
     return std::max<int64_t>(0, durationUs) * bps / (kBitsPerByte * kUsPerSecond);
+}
+
+int64_t fileBytes(int videoBps, int64_t durationUs) {
+    if (videoBps <= 0 || durationUs <= 0) return 0;
+    // By the millisecond: bits times microseconds pass 64 bits within three days of 4K.
+    return videoBps * (durationUs / 1000) / (kBitsPerByte * 1000) + audioBytes(durationUs);
 }
 
 FrameSize frameSize(int shortSide, int wRatio, int hRatio) {

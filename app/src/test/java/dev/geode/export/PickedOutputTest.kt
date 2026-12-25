@@ -51,6 +51,16 @@ class PickedOutputTest {
     }
 
     @Test
+    fun `a render that never wrote takes its empty document with it, and no other`() {
+        document("new.mp4", "")
+        document("holiday.mp4", "the user's video")
+
+        for (name in listOf("new.mp4", "holiday.mp4")) PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri(name))
+
+        assertEquals(listOf(RecordingProvider.uri("new.mp4")), RecordingProvider.deleted.toList())
+    }
+
+    @Test
     fun `a finished render replaces a file that was already there`() {
         val existing = document("holiday.mp4", "the user's video, which is longer than the render")
         val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))

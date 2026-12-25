@@ -1,7 +1,6 @@
 #include "output/LoopPlan.hpp"
 
 #include <algorithm>
-#include <climits>
 #include <cmath>
 
 namespace geode::output {
@@ -103,12 +102,6 @@ int64_t LoopExtendPlan::seamPreviewStartMs(int64_t seamMs, int64_t leadMs) const
 int64_t LoopExtendPlan::estimatedBytes(int64_t loopBytes, int64_t soundtrackBytes) const {
     const int64_t body = repeats() * loopBytes + soundtrackBytes;
     return body + body / kSampleTableHeadroomDivisor;
-}
-
-int LoopExtendPlan::fittingBitRate(int64_t limitBytes, int64_t soundtrackBytes) const {
-    const int64_t seconds = std::max<int64_t>(1, totalUs_ / 1'000'000);
-    const int64_t room = std::max<int64_t>(0, limitBytes - soundtrackBytes);
-    return static_cast<int>(std::min<int64_t>(room * 8 / seconds, INT_MAX));
 }
 
 }  // namespace geode::output

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -235,7 +236,6 @@ struct FakeHost final : sink::Host {
     bool end = false;
     int closing = 0;
     int encoded = 0;
-    int64_t wroteBytes = 0;
     int failCount = 0;
     std::deque<int> pcm;  // frames given per takePcm, while any are left
     int64_t nextPtsUs = 0;
@@ -253,7 +253,6 @@ struct FakeHost final : sink::Host {
         return frames;
     }
     void videoEncoded() override { ++encoded; }
-    void wrote(int64_t bytes) override { wroteBytes += bytes; }
     void failed() override { ++failCount; }
 };
 
@@ -388,7 +387,6 @@ void heldThenWritten() {
               "held: in the order they came out");
         check(mux.written[3].track == 1 && mux.written[3].bytes == std::vector<uint8_t>(6, 0xB0), "held: then the audio");
     }
-    check(r.host.wroteBytes == 8 + 9 + 10 + 6, "held: every written byte reported");
     for (const Written& w : mux.written) check((w.info.flags & sink::kFlagCodecConfig) == 0, "held: no codec-config in the file");
     check(r.audio->inputs.size() == 1 && r.audio->inputs[0].bytes == 1024 * 4 && r.audio->inputs[0].pcm[0] == 1,
           "held: the audio fed straight from the host");
@@ -553,9 +551,9 @@ struct SessionRig {
         video->outputs = {formatChanged(), sample(0, 1), sample(33'333, 2)};
         audio->outputs = {formatChanged()};
     }
-    std::unique_ptr<record::Session> open() {
+    std::unique_ptr<record::Session> open(std::function<int64_t()> room = {}) {
         return record::Session::open(recorder, std::move(codecs), 1080, 2400, 1080, 30,
-                                     [this] { return clock.fetch_add(1'000'000); });
+                                     [this] { return clock.fetch_add(1'000'000); }, {}, std::move(room));
     }
 };
 
@@ -578,7 +576,7 @@ void session() {
         if (!s) return;
         check(s->width() == 720 && s->height() == 1600, "session: the 720 rung after 1080 was refused");
         check(refused->video.width == 1080 && refused->video.height == 2400, "session: the stage's own size first");
-        check(r.video->video.bitRate == record::videoBps(720, 1600, 30, 0) && r.video->video.frameRate == 30 &&
+        check(r.video->video.bitRate == record::videoBps(720, 1600, 30) && r.video->video.frameRate == 30 &&
                   r.video->video.iFrameIntervalSec == 1 && r.video->video.colorFormat == sink::kColorFormatSurface,
               "session: the recorder's bit rate, the asked fps, a key frame a second");
         check(r.audio->audio.sampleRateHz == record::Recorder::kAudioRateHz &&
@@ -618,6 +616,23 @@ void session() {
         const auto waited = std::chrono::steady_clock::now() - from;
         check(waited >= std::chrono::milliseconds(record::Session::kTeeWaitMs - 50),
               "session timeout: after waiting for the tee");
+    }
+    {   // Something else fills the phone while it records.
+        SessionRig r;
+        std::atomic<int64_t> room{encode::kRoomLeftBytes};
+        r.codecs->queue = {r.video, r.audio};
+        auto s = r.open([&room] { return room.load(); });
+        check(s != nullptr, "session full: opens");
+        if (!s) return;
+        r.clock.fetch_add(record::Session::kRoomEveryNs);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        check(s->state() == record::Session::State::Running, "session full: runs while there is room");
+        room.store(encode::kRoomLeftBytes - 1);
+        r.clock.fetch_add(record::Session::kRoomEveryNs);
+        check(waitFor(*s, record::Session::State::Closing, 500), "session full: stops while the index still fits");
+        check(r.recorder->stopped() == record::Stop::FileFull, "session full: and says why");
+        s->teeClosed();
+        check(waitFor(*s, record::Session::State::Saved, 500), "session full: with the video saved");
     }
     {
         SessionRig r;

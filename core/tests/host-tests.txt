@@ -665,7 +665,7 @@ track_bookmark_test | stub | core/tests/track_bookmark_test.cpp core/audio/dsp/T
 # --- Native export planning tests
 # Export planning and PCM maths ported from Kotlin (core/output): frame clock,
 # loops, encoder budget, chapters, PCM conversion and timing, each through its C ABI too; and a recorded
-# take's limits (core/output/RecordPlan: the offered maximum lengths, the stop, the file size estimate).
+# take's limits (core/output/RecordPlan: the offered maximum lengths).
 output_test | stub | core/tests/output_test.cpp $EXPORT_SRCS |
 loop_extend_test | stub | core/tests/loop_extend_test.cpp $EXPORT_SRCS |
 record_plan_test | stub | core/tests/record_plan_test.cpp $EXPORT_SRCS |
@@ -684,7 +684,7 @@ recorder_test | stub-mt | core/tests/recorder_test.cpp core/api/geode_record_api
 # --- Encode sink host test
 # The encode sink (core/output/EncodeSink) and Record's session on it (core/output/RecordSession), on a fake
 # codec and muxer: the encoder ladder, samples held until the muxer starts, codec-config, the end of stream,
-# errors, no sample written twice or dropped, and the stop through the stage's tee.
+# errors, no sample written twice or dropped, the stop through the stage's tee and at a nearly full storage.
 encode_sink_test | stub-mt | core/tests/encode_sink_test.cpp core/output/EncodeSink.cpp core/output/RecordSession.cpp \
     core/output/Recorder.cpp core/output/EncodePlan.cpp core/audio/dsp/PcmResampler.cpp |
 

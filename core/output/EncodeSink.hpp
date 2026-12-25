@@ -186,8 +186,6 @@ public:
     virtual int takePcm(int16_t* out, int capacityFrames, int64_t* ptsUs) = 0;
     // One video sample came out of the encoder.
     virtual void videoEncoded() = 0;
-    // The muxer took this many bytes more.
-    virtual void wrote(int64_t bytes) = 0;
     // A codec or the muxer failed: the stream ends now.
     virtual void failed() = 0;
 };

@@ -398,21 +398,6 @@ void seamBudget() {
     check(job.crossfadeMs() == 100, "6 seam frames at 60 fps report 100 ms");
 }
 
-// A long form of three hours at 40 Mbit/s would pass the muxer's target: the rate is capped before the probe.
-void longFormCap() {
-    World w;
-    FakeHost host(w);
-    lr::Request r = request(1280, 720, 40'000'000, 60);
-    r.longFormMs = 10'800'000;
-    lr::Job job(r, host);
-    job.run();
-    const int64_t us = 10'800'000LL * 1000;
-    const int capped = geode::output::encode::cappedVideoBps(40'000'000, us, geode::output::encode::audioBytes(us));
-    check(capped < 40'000'000, "three hours at 40 Mbit/s is capped");
-    check(job.state() == lr::State::Rendered && job.bitRate() == capped, "the stop encodes at the capped rate");
-    check(w.configured.back().bitRate == capped, "the encoder is configured with it");
-}
-
 // Three stops drift from nothing to the full offset, and the second stop's stash holds only 40 frames: the
 // third is asked for no more, and the reel reports the 40 (666 ms).
 void driftAndShortestSeam() {
@@ -579,7 +564,6 @@ int main() {
     aRungThatWouldNotStart();
     nothingAccepts();
     seamBudget();
-    longFormCap();
     driftAndShortestSeam();
     cancelMidway();
     throwMidStop();

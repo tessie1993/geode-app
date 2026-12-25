@@ -77,7 +77,8 @@ internal class PlaybackFades(
         val player = host.player
         val earlier = pending
         if (earlier != null && earlier === pause) {
-            fadeIn()
+            // Another app can have paused it during the fade, so this plays it and not only fades it in.
+            resume(player)
         } else if (earlier != null) {
             // Skips are on their way: what they lead to is what is paused, or played.
             pending = {

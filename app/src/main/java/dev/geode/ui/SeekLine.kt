@@ -65,7 +65,8 @@ internal fun SongSeekLine(
 ) {
     val finish = LocalSkin.current.finish
     val palette = palette()
-    var dragFraction by remember { mutableFloatStateOf(-1f) }
+    // Keyed as the gesture is: a song that ends under the finger restarts it without onDragEnd or onDragCancel.
+    var dragFraction by remember(durationMs) { mutableFloatStateOf(-1f) }
     var focused by remember { mutableStateOf(false) }
     val stretches = remember(parts, durationMs) { songStretches(parts, durationMs) }
     // Read where it is drawn: a tick or a drag redraws the line instead of recomposing it.

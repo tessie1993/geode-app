@@ -241,15 +241,24 @@ constexpr int kKnobSpace = 5;
 // How far the music turns a shape knob. Texture is fine detail and shows less than Build for the same turn.
 float shapeAmount(Draw& d, int knob) { return knob == kKnobTexture ? d.range(0.65f, 1.0f) : d.range(0.45f, 0.75f); }
 
-// The style's own controls. Every layer above moves what all styles share (the lens, the camera, the warp), so two
-// styles that draw the same layer move alike. A style's knobs are its own (StyleKnobNames.inc: the thickness of a
-// coral's lace, how many arms a tree grows, how wide a tunnel opens), so the shape itself hears the music, and each
-// style in its own way. Three routes, each on another knob the style reads (catalogue::readsKnob), none on a loudness:
-// a hit on its detail or its build, the tune or the harmony on the other of the two, and the form on its space or on
-// how hard its drums push. The space only ever moves slowly: pumped on a hit it would be one more zoom.
+// Whether the style's world was drawn round the sound frame: its shapes answer the drums, the tune, the build and the
+// drop in the shader itself, at strengths tuned with its knobs at rest. Those are the worlds that name their knobs.
+bool answersInItsShader(const std::string& styleId) {
+    for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+        if (catalogue::knobName(styleId, k)) return true;
+    }
+    return false;
+}
+
+// The style's own controls, for the styles that do not answer the music in their shader (answersInItsShader). Every
+// layer above moves what all styles share (the lens, the camera, the warp), so without these the shape of such a style
+// hears little of the song. Three routes, each on another knob the style reads (catalogue::readsKnob), none on a
+// loudness: a hit on its detail or its build, the tune or the harmony on the other of the two, and the form on its
+// space or on how hard its drums push. The space only ever moves slowly: pumped on a hit it would be one more zoom.
 //
 // Drawn from a stream of their own, so every route above is what it was before they came.
 void addControls(Builder& b, const std::string& styleId, std::uint32_t seed) {
+    if (answersInItsShader(styleId)) return;
     Draw d(mix(seed ^ 0x6b6e6f62u));
     const int before = b.dna.count;
     b.cap = StyleDna::kMaxRoutes;

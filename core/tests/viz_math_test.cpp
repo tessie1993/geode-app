@@ -1585,12 +1585,17 @@ void theMusicMovesEachStylesOwnControls() {
     std::array<std::set<int>, catalogue::kStyleKnobs> sources;
     std::array<std::set<bool>, catalogue::kStyleKnobs> ways;
     int moved = 0;
+    int answered = 0;
     for (const std::string& id : catalogue::allIds()) {
-        const bool shaped = catalogue::readsKnob(id, kTexture) || catalogue::readsKnob(id, kBuild);
+        // A world that names its knobs answers the music in its own shader: nothing moves its shape a second time.
+        bool named = false;
+        for (int k = 0; k < catalogue::kStyleKnobs; ++k) named = named || catalogue::knobName(id, k) != nullptr;
+        answered += named ? 1 : 0;
+        const bool shaped = !named && (catalogue::readsKnob(id, kTexture) || catalogue::readsKnob(id, kBuild));
         for (int seed = 0; seed < 4; ++seed) {
             const StyleDna dna = buildStyleDna(id, seed, StyleTraits{catalogue::spinRate(id), catalogue::isShaderStyle(id)});
             check((dna.controls > 0) == shaped && dna.controls <= StyleDna::kControlRoutes,
-                  (id + ": the music moves its own controls when its shader reads them").c_str());
+                  (id + ": the music moves its own controls when its shader reads them and does not answer by itself").c_str());
             std::set<int> knobs;
             for (int r = 0; r < dna.count; ++r) {
                 const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
@@ -1609,7 +1614,7 @@ void theMusicMovesEachStylesOwnControls() {
             if (seed == 0 && shaped) ++moved;
         }
     }
-    check(moved > 250, "the styles with controls of their own were checked");
+    check(moved > 20 && answered > 250, "both kinds of style were checked");
     for (const int k : {kTexture, kBuild, kSpace}) {
         check(sources[static_cast<size_t>(k)].size() >= 6 && ways[static_cast<size_t>(k)].size() == 2,
               "which music moves a control, and which way, is the style's own");

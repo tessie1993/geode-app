@@ -24,9 +24,9 @@ namespace geode::viz {
 // and their motion, tension, key, scale; sections, their return and progress,
 // the song part, builds, drops, novelty) and its feel and timbre (mood, the
 // key's character, the kind of feeling, brightness, noisiness, how the tune is
-// played), which every style hears too. After them come the style's own controls (its knobs, uKnob): the music
-// moves what makes this style itself, its detail, its build and its space, where every layer before moves what
-// all styles share. No continuous layer follows the absolute loudness: volume is not
+// played), which every style hears too. After them, for a style that does not answer the music in its own shader,
+// come its own controls (its knobs, uKnob): the music moves what makes this style itself, its detail, its build
+// and its space, where every layer before moves what all styles share. No continuous layer follows the absolute loudness: volume is not
 // what the picture hears. No layer has a
 // fixed source: each draws its own from a pool of GeodeSoundFrame sources
 // (which kick, which level, what drives hue), so styles that share a

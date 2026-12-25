@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.gradle.testing.jacoco.tasks.JacocoReport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -367,6 +368,19 @@ androidComponents {
         if (variant.buildType != "release") {
             variant.sources.kotlin?.addStaticSourceDirectory("src/fakeBilling/java")
             variant.sources.res?.addStaticSourceDirectory("src/fakeBilling/res")
+        }
+    }
+    onVariants { variant ->
+        if (variant.buildType != "debug") {
+            val name = variant.name.replaceFirstChar(Char::uppercase)
+            val strip =
+                tasks.register<StripShaderComments>("strip${name}ShaderComments") {
+                    description = "Takes the comments out of the packaged shaders."
+                }
+            variant.artifacts
+                .use(strip)
+                .wiredWithDirectories(StripShaderComments::merged, StripShaderComments::stripped)
+                .toTransform(SingleArtifact.ASSETS)
         }
     }
     onVariants(selector().withBuildType("release")) { variant ->

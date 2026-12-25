@@ -15,6 +15,7 @@
 namespace {
 
 using geode::jni::guarded;
+using geode::jni::utf8String;
 using TagsHandle = std::unique_ptr<geode_tags, decltype(&geode_tags_destroy)>;
 
 jbyteArray utf8Bytes(JNIEnv* env, const char* text) {

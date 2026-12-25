@@ -49,12 +49,7 @@ inline constexpr FieldSpan kFieldKinds[] = {
     GEODE_FIELD(flatness, Linear), GEODE_FIELD(densitySlow, Linear), GEODE_FIELD(densityFast, Linear), GEODE_FIELD(flux, Linear),
     GEODE_FIELD(energyTrend, Linear), GEODE_FIELD(peakFreq, Linear), GEODE_FIELD(peakMag, Linear),
     GEODE_FIELD(stereoWidth, Linear), GEODE_FIELD(stereoPan, Linear),
-    GEODE_FIELD(kickEnv, Linear), GEODE_FIELD(snareEnv, Linear), GEODE_FIELD(hatEnv, Linear), GEODE_FIELD(onsetEnv, Linear),
-    GEODE_FIELD(kickToggle, Linear), GEODE_FIELD(snareToggle, Linear), GEODE_FIELD(kickRandom, Linear),
-    GEODE_FIELD(noteRandom, Linear),
-    GEODE_FIELD(kick, Trigger), GEODE_FIELD(snare, Trigger), GEODE_FIELD(hat, Trigger), GEODE_FIELD(kick2, Trigger),
-    GEODE_FIELD(kick4, Trigger), GEODE_FIELD(kick8, Trigger), GEODE_FIELD(kick16, Trigger), GEODE_FIELD(snare2, Trigger),
-    GEODE_FIELD(snare4, Trigger), GEODE_FIELD(hardCut, Trigger), GEODE_FIELD(onset, Trigger), GEODE_FIELD(silence, Trigger),
+    GEODE_FIELD(onsetEnv, Linear), GEODE_FIELD(noteRandom, Linear), GEODE_FIELD(hardCut, Trigger), GEODE_FIELD(onset, Trigger), GEODE_FIELD(silence, Trigger),
     GEODE_FIELD(returned, Trigger), GEODE_FIELD(surge, Trigger), GEODE_FIELD(noteChange, Trigger), GEODE_FIELD(legato, Trigger),
     GEODE_FIELD(reattack, Trigger),
     GEODE_FIELD(pitch, Hold), GEODE_FIELD(pitchClass, Angle), GEODE_FIELD(pitchHeight, Linear),
@@ -73,6 +68,7 @@ inline constexpr FieldSpan kFieldKinds[] = {
     GEODE_FIELD(fadeGain, Told),
     GEODE_FIELD(loudnessM, Linear), GEODE_FIELD(loudnessS, Linear), GEODE_FIELD(busy, Linear), GEODE_FIELD(drive, Linear),
     GEODE_FIELD(transient, Trigger), GEODE_FIELD(transientEnv, Linear), GEODE_FIELD(transientSharpness, Hold),
+    GEODE_FIELD(held, Linear), GEODE_FIELD(sudden, Linear), GEODE_FIELD(rise, Trigger),
     GEODE_FIELD(eq, Linear), GEODE_FIELD(spectrum, Linear), GEODE_FIELD(waveform, Drawn), GEODE_FIELD(chroma, Linear),
     GEODE_FIELD(chromaFast, Linear), GEODE_FIELD(chromaSlow, Linear),
 };
@@ -80,8 +76,9 @@ inline constexpr FieldSpan kFieldKinds[] = {
 #undef GEODE_FIELD
 
 inline constexpr int kFieldSpans = static_cast<int>(sizeof(kFieldKinds) / sizeof(kFieldKinds[0]));
-// The arrays (eq, spectrum, waveform, chroma ×3) close the table; every entry before them is one scalar.
-static_assert(kFieldSpans - 6 == GEODE_SOUND_SCALARS, "every scalar of GeodeSoundFrame has a kind");
+// The arrays (held, sudden, rise, eq, spectrum, waveform, chroma ×3) close the table; every entry before them is one
+// scalar.
+static_assert(kFieldSpans - 9 == GEODE_SOUND_SCALARS, "every scalar of GeodeSoundFrame has a kind");
 
 constexpr bool fieldKindsCoverFrame() {
     size_t at = 0;

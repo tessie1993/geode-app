@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Pad size     bare wires and coins .. great overlapping plates
 //   SPACE    Room         a close room and short threads .. a hall and long ones
 //
-// Complexity (Morph) and Fractal hang another round of arms, Warp and Turbulence bend the walls, Spawn draws a second
+// Morph and Fractal hang another round of arms, Warp and Turbulence bend the walls, Spawn draws a second
 // inlay on the pads, Front layer swells the pads, Back layer brightens the room, Detail the steps.
 //
 // Written from the geometry; no code was taken from any published shader.
@@ -257,7 +257,7 @@ void main() {
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(BO_TAU * (vec3(0.0, 0.28, 0.60) + t));
-        gInk[i] = mix(mix(c, c * c, 0.6), pal(t), mix(0.35, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(mix(c, c * c, 0.6), pal(t), 0.35);
     }
     gWheel = step(0.5, drop);
     gArms = 4.0 + floor(2.4 * k1 + 0.8 * gWheel + clamp(uMorph + uFractal, 0.0, 1.0));

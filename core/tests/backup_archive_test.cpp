@@ -173,19 +173,21 @@ void roundTrip() {
     check(o.finish.sections.size() == 3, "every section known");
     std::vector<std::string> paths;
     for (const auto& e : m.entries) paths.push_back(e.path);
-    // Prefs of every section first (settings' six, creative's two), then its files; the vanished one is not listed.
-    check(paths.size() == 10 && paths[8] == "presets/a.json" && paths[9] == "prefs/geode-favourites.json", "entries in order, section by section: its prefs then its files");
-    check(paths[0] == "prefs/geode-prefs.json" && paths[6] == "prefs/geode-mod.json" && paths[7] == "prefs/creative/geode-prefs.json",
-          "settings prefs, then creative's own file and slice");
+    // Each section's prefs first (settings' six, creative has none), then its files; the vanished one is not listed.
+    check(paths.size() == 8 && paths[0] == "prefs/geode-prefs.json" && paths[5] == "prefs/geode-background.json" &&
+              paths[6] == "presets/a.json" && paths[7] == "prefs/geode-favourites.json",
+          "entries in order, section by section: its prefs then its files");
     check(plan.sources[0].inlineBytes && plan.sources[0].bytes.find("gui_opacity") != std::string::npos, "settings holds the opacity");
-    check(!plan.sources[9].inlineBytes && plan.sources[9].path == "presets/gone.json", "files are opened by the shell");
+    check(!plan.sources[7].inlineBytes && plan.sources[7].path == "presets/gone.json", "files are opened by the shell");
 }
 
 void exportRules() {
     ExportRequest req;
     req.prefs.push_back({"geode-prefs",
                          {boolean("gui_tutorial_seen", true), boolean("gui_reduced_motion", true), text("macro_bank", "m"),
-                          text("macro_knobs", "old"), text("palette_stack", "p")}});
+                          text("palette_stack", "p")}});
+    req.prefs.push_back({"geode-viz", {text("look", "{}"), text("style_knobs", "k")}});
+    req.prefs.push_back({"geode-mod", {text("slot", "1")}});
     req.prefs.push_back({"geode-library", {text("roots", "content://r"), text("sort", "name")}});
     const ExportPlan plan = planExport(req);
     auto bytesOf = [&](const std::string& path) {
@@ -198,21 +200,19 @@ void exportRules() {
     check(settings.find("gui_reduced_motion") != std::string::npos, "portable key exported");
     check(settings.find("gui_tutorial_seen") == std::string::npos, "device-local key left out");
     check(settings.find("macro_bank") == std::string::npos && settings.find("palette_stack") == std::string::npos,
-          "creative's keys are not in settings' file");
-    check(settings.find("macro_knobs") == std::string::npos, "retired macro knobs left out");
-    const std::string slice = bytesOf("prefs/creative/geode-prefs.json");
-    check(slice.find("macro_bank") != std::string::npos && slice.find("palette_stack") != std::string::npos &&
-              slice.find("gui_reduced_motion") == std::string::npos,
-          "creative's slice holds only its keys");
+          "retired keys left out");
+    const std::string viz = bytesOf("prefs/geode-viz.json");
+    check(viz.find("look") != std::string::npos && viz.find("style_knobs") == std::string::npos, "the look goes along, a retired key beside it does not");
+    check(bytesOf("prefs/geode-mod.json") == "<missing>" && bytesOf("prefs/creative/geode-prefs.json") == "<missing>", "nor do the retired files");
     check(bytesOf("prefs/geode-library.json").find("roots") == std::string::npos, "roots stay");
-    check(bytesOf("prefs/geode-mod.json") == "{}", "a file with nothing to say is {}");
-    check(bytesOf("prefs/geode-viz.json") == "{}", "a file never supplied is {}");
+    check(bytesOf("prefs/geode-player.json") == "{}", "a file never supplied is {}");
 
     // Files: only what the allowlist keeps, section by section, in the shell's order within a section.
     ExportRequest files;
     files.files = {{"creative", "presets/b.json"},         {"creative", "presets/a.json.tmp"},
                    {"music", "history.json"},              {"creative", "presets/a.json"},
                    {"music", "library.json"},              {"creative", "../escape.json"},
+                   {"creative", "palettes/p.json"},
                    {"music", "presets/wrong-root.json"}};
     const ExportPlan fp = planExport(files);
     std::vector<std::string> got;
@@ -226,9 +226,9 @@ void exportRules() {
     ExportRequest many;
     for (int i = 0; i < 5; ++i) many.files.push_back({"creative", "presets/" + std::to_string(i) + ".json"});
     Limits small;
-    small.maxEntries = 12;  // 10 prefs sources + 5 files = 15 > 12
+    small.maxEntries = 11;  // 7 prefs sources + 5 files = 12 > 11
     check(planExport(many, small).failure.problem == Problem::TooLarge, "too many files");
-    small.maxEntries = 15;
+    small.maxEntries = 12;
     check(planExport(many, small).failure.ok(), "exactly the cap is fine");
 
     // The total byte cap on export, and bad inputs.
@@ -306,8 +306,17 @@ void allowlist() {
     const Files fine = {{"prefs/geode-prefs.json", prefsText({boolean("gui_reduced_motion", true)})}};
     check(unpackFiles(fine, fine).failure.ok(), "a good prefs file passes");
     // Each prefs file in its section.
-    const Files slice = {{"prefs/creative/geode-prefs.json", "{}"}, {"prefs/geode-favourites.json", "{}"}};
-    check(unpackFiles(slice, slice).failure.ok(), "slice and favourites pass");
+    const Files favourites = {{"prefs/geode-favourites.json", "{}"}};
+    check(unpackFiles(favourites, favourites).failure.ok(), "favourites pass");
+    // What an older backup's Creative also held is accepted and never read, whatever it says; its checksum still counts.
+    const Files older = {{"prefs/geode-mod.json", "not json"}, {"prefs/creative/geode-prefs.json", "not json"}, {"palettes/p.json", "x"}};
+    for (const int version : {1, 2}) {
+        const Outcome o = unpack(encodeManifest(manifestOf(older, version)), older);
+        check(o.failure.ok(), "a backup with retired files opens, version " + std::to_string(version));
+    }
+    Files changed = older;
+    changed[2].second = "y";
+    check(unpackFiles(older, changed).failure.problem == Problem::Damaged, "a retired file that was tampered with is damage");
 }
 
 

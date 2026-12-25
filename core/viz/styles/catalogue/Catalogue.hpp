@@ -6,8 +6,8 @@
 #include <vector>
 
 // The scene and style catalogue: every style id the engine can draw, which renderer (kind)
-// builds it, the style families, which Customize parameters reach which styles (scopes), and the
-// few ranges the shell's controls quote. Pure: no GL, no JNI, so the host tests build it.
+// builds it, the style families, which look params reach which styles (scopes), and the
+// few ranges the engine and the shell share. Pure: no GL, no JNI, so the host tests build it.
 //
 // The shell asks it one question at a time through core/api/geode_catalogue_api.cpp and keeps the
 // answers; text() is the same catalogue as one table for the tools and the fixture. Display labels
@@ -25,8 +25,7 @@ constexpr int kTextVersion = 3;
 enum class Kind { Shader, Silk, Life, Mycelium, Acid, Fluid, CurlFlow, Cymatics };
 constexpr int kKindCount = 8;
 
-// Which styles a Customize parameter can move (R4: no dead controls; a control that cannot move
-// the style on screen is hidden). The shell names a scope by name(Scope).
+// Which styles a look param can move, so no roll, deal or direction is spent on one that changes nothing.
 enum class Scope {
     Universal,      // applied to the finished frame by the composite pass, so every style
     SceneClock,     // the scene clock: every style
@@ -35,7 +34,7 @@ enum class Scope {
     MidBand,
     TrebleBand,
     BandGains,      // reads at least one band envelope
-    ShaderLook,     // morph, dual palette, colour map, duotone: the fragment programs
+    ShaderLook,     // morph, duotone: the fragment programs
     MarchDetail,    // the raymarch step budget; per STYLE, only the marched ones
     EndlessZoom,    // a stage over the finished picture (DivePass): every kind
     Turbulence,     // an in-scene force
@@ -92,7 +91,7 @@ constexpr const char* kMorphWorld = "morph_world";
 // Pool: a swimming pool seen from above; its ShaderScene runs the surface driver (core/viz/pool).
 constexpr const char* kPool = "pool";
 
-// The user's Detail control; ShaderScene turns it into the march step budget.
+// The Detail param's range; ShaderScene turns it into the march step budget.
 constexpr Range kMarchDetail{0.25f, 1.5f};
 // A pinch scales Zoom and a twist turns Rotation, held to these.
 constexpr Range kTouchZoom{0.3f, 3.0f};
@@ -111,18 +110,17 @@ struct Retired {
 };
 constexpr std::array<Retired, 1> kRetired = {{{"water", kPool}}};
 const std::string& resolveId(const std::string& id);
-// Unknown ids are Silk: the default style is a Silk one and the registry falls back to it, so the
-// Customize panel describes what will actually be on screen.
+// Unknown ids are Silk: the default style is a Silk one and the registry falls back to it.
 Kind kindOf(const std::string& id);
 bool isShaderStyle(const std::string& id);
 // Spends the Detail budget (MarchDetail reaches it).
 bool isMarched(const std::string& id);
 // Its shader reads the camera rig (uCamBasis), so ShaderScene::drawsCamera() will be true and the
-// Camera framing and feel controls move it. style_reads_test pins both facts to the shaders.
+// Camera framing and feel params move it. style_reads_test pins both facts to the shaders.
 bool fliesCamera(const std::string& id);
 // How the style turns by default: a signed multiplier on the style's turn, 0 for a
 // style that holds still (bars, grids, landscapes and trees read as broken when they roll). The
-// user's Spin control (Scope::Spin) scales it, and shows only where it is not 0.
+// Spin param (Scope::Spin) scales it, and reaches only where it is not 0.
 float spinRate(const std::string& id);
 // Its family library (or, for a loose style, lib_shell) draws Spawn, Fractal, Front layer and Back layer
 // (Scope::FamilyForm); style_reads_test holds every such style to reading their uniforms.
@@ -140,12 +138,6 @@ bool colorsByEscape(const std::string& id);
 // StyleKnobReads.inc gives a mask of their own. False for a k outside 0..5.
 constexpr int kStyleKnobs = 6;
 bool readsKnob(const std::string& id, int k);
-// What knob k does in a style whose world names it (StyleKnobNames.inc); null where the general name stands.
-struct KnobName {
-    const char* label;
-    const char* description;
-};
-const KnobName* knobName(const std::string& id, int k);
 std::span<const Family> families();
 // The group a style is shown in: a family style by its family, a dedicated renderer's style by its
 // kind, a loose shader style by its own tag. Unknown ids are Silk's, so Flowing.
@@ -183,20 +175,15 @@ const std::string& idsText(Trait trait);
 // each, named by the kind's first style; every other id is its own.
 std::string presetStyle(const std::string& id);
 
-// The value a style holds a Customize control at, so the panel shows it instead of a dead control:
-// a cymatics style drawn on one plate geometry holds Geometry.
-std::optional<float> overrideOf(const std::string& styleId, const std::string& paramKey);
-
-// A size the shell's controls quote, by its name in text()'s value rows; nothing for any other name.
+// A size the shell quotes, by its name in text()'s value rows; nothing for any other name.
 std::optional<float> valueOf(const std::string& name);
 
-// The scope of a Customize control, named by its Customize key: the scope column of its fields'
-// meta rows in viz/params/ParamTable.inc. A key no live row names (a panel piece, a typo) is Universal.
+// The scope of a look param, named by its key: the scope column of its fields'
+// meta rows in viz/params/ParamTable.inc. A key no live row names is Universal.
 Scope scopeOf(const std::string& paramKey);
 bool reaches(Scope scope, const std::string& styleId);
-// Whether a control of this scope is SHOWN for the style: reaches(), except that the band scopes also hide where
-// the style reads no such band (StyleBandReads.inc), so a gain on screen moves something. Display only: a macro
-// link, a reaction route or a roll to such a param is still applied, so those ask reaches().
+// Whether a param of this scope shows on the style: reaches(), except that the band scopes also leave out a style
+// that reads no such band (StyleBandReads.inc). What a param may be written to asks reaches().
 bool shows(Scope scope, const std::string& styleId);
 
 const char* name(Kind kind);
@@ -213,9 +200,9 @@ std::optional<Scope> scopeNamed(const std::string& name);
 //   style|<id>|<KIND>|<LOOK>[|MARCH_DETAIL][|SPIN]   allIds() order; the extra fields are its per-style scopes
 //   family|<name>|<prefix>|<library>|<id>,<id>,...   opener first
 //   picker|<name>|<id>,<id>,...           pickerFamilies() order
-//   override|<id>|<Customize key>|<value>   the style holds that control at that value
-//   key|<Customize key>|<SCOPE>         every non-Universal control, in the wire order of its first field
-//   range|<Customize key>|<min>|<max>
+//   override|<id>|<param key>|<value>   the style holds that param at that value
+//   key|<param key>|<SCOPE>         every non-Universal param, in the wire order of its first field
+//   range|<param key>|<min>|<max>
 //   value|<name>|<number>
 const std::string& text();
 

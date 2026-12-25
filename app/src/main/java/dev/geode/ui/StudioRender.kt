@@ -289,14 +289,7 @@ internal fun StudioRenderTab(
                 chosen = selection.chosenUris.map { BatchTrack(it, titles[it] ?: it.substringAfterLast('/')) },
             )
         }
-    // Presets that draw through a custom shader are left out: the offscreen export renders a scene id and its
-    // parameters, and that needs the live view's own shader state.
-    val lookPresets =
-        remember(presets) {
-            (presets + BuiltInPresets.ALL)
-                .filter { it.customShader == null }
-                .distinctBy { it.name }
-        }
+    val lookPresets = remember(presets) { (presets + BuiltInPresets.ALL).distinctBy { it.name } }
 
     // The single render itself, after the Pro question and, for those who chose it, My videos' own.
     val renderOne: (ExportDefaults, Boolean) -> Unit = { chosen, keep ->

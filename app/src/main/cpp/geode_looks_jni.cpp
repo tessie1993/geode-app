@@ -1,5 +1,5 @@
-// JNI for the look files (core/viz/LookFiles through api/geode_api.h): file names, saved palettes, presets and the
-// template library as text in and text out. Marshals only.
+// JNI for the look files (core/viz/LookFiles through api/geode_api.h): file names, presets and the template library as
+// text in and text out. Marshals only.
 #include <jni.h>
 
 #include <string>
@@ -186,105 +186,21 @@ Java_dev_geode_engine_bridge_LooksNative_looksOrder(JNIEnv* env, jobject, jobjec
     return intsOf(env, order.data(), n);
 }
 
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteRead(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars chars(env, text);
-    return utf8String(env, geode_saved_palette_read(textOf(chars)));
-}
-
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteSanitize(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars chars(env, text);
-    return utf8String(env, geode_saved_palette_sanitize(textOf(chars)));
-}
-
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteCreate(JNIEnv* env, jobject, jstring name, jfloat base,
-                                                                                    jfloat span, jintArray stops) {
-    Utf8Chars label(env, name);
-    const jsize n = stops ? env->GetArrayLength(stops) : 0;
-    std::vector<jint> rgb(static_cast<size_t>(n));
-    if (n > 0) env->GetIntArrayRegion(stops, 0, n, rgb.data());
-    return utf8String(env, geode_saved_palette_create(textOf(label), base, span, reinterpret_cast<const int*>(rgb.data()), static_cast<int>(n)));
-}
-
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteMigrate(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars chars(env, text);
-    return utf8String(env, geode_saved_palette_migrate(textOf(chars)));
-}
-
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteIdFor(JNIEnv* env, jobject, jstring name) {
-    Utf8Chars chars(env, name);
-    return utf8String(env, geode_saved_palette_id_for(textOf(chars)));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_LooksNative_savedPaletteString(JNIEnv* env, jobject, jstring text, jstring key) {
-    Utf8Chars chars(env, text);
-    Utf8Chars which(env, key);
-    return utf8String(env, geode_saved_palette_string(textOf(chars), textOf(which)));
-}
-
-JNIEXPORT jfloatArray JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteHues(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars chars(env, text);
-    float hues[2] = {0.0f, 1.0f};
-    geode_saved_palette_hues(textOf(chars), hues);
-    jfloatArray out = env->NewFloatArray(2);
-    if (out) env->SetFloatArrayRegion(out, 0, 2, hues);
-    return out;
-}
-
-JNIEXPORT jintArray JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteStops(JNIEnv* env, jobject, jstring text) {
-    Utf8Chars chars(env, text);
-    std::vector<int> stops(static_cast<size_t>(geode_saved_palette_max_stops()));
-    const int n = geode_saved_palette_stops(textOf(chars), stops.data());
-    return intsOf(env, stops.data(), n);
-}
-
-JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_LooksNative_savedPaletteMaxStops(JNIEnv*, jobject) {
-    return geode_saved_palette_max_stops();
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_LooksNative_savedPaletteApply(JNIEnv* env, jobject, jstring text, jfloatArray frame) {
-    Utf8Chars chars(env, text);
-    FloatElements values(env, frame);
-    const jsize count = static_cast<jsize>(geode_viz_param_count());
-    if (!values.get() || values.length() < count) return frame;
-    std::vector<float> out(static_cast<size_t>(count));
-    geode_saved_palette_apply(textOf(chars), values.get(), out.data());
-    jfloatArray result = env->NewFloatArray(count);
-    if (result) env->SetFloatArrayRegion(result, 0, count, out.data());
-    return result;
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_LooksNative_savedPaletteKeptId(JNIEnv* env, jobject, jstring lookId, jstring deletedId) {
-    Utf8Chars look(env, lookId);
-    Utf8Chars deleted(env, deletedId);
-    return utf8String(env, geode_saved_palette_kept_id(textOf(look), textOf(deleted)));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_LooksNative_savedPaletteFrameId(JNIEnv* env, jobject, jstring lookId, jfloatArray frame) {
-    Utf8Chars look(env, lookId);
-    FloatElements values(env, frame);
-    if (!values.get() || values.length() < geode_viz_param_count()) return utf8String(env, "");
-    return utf8String(env, geode_saved_palette_frame_id(textOf(look), values.get()));
-}
-
 JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_LooksNative_presetRead(JNIEnv* env, jobject, jstring text, jfloatArray frame,
                                                                              jobjectArray strings, jfloatArray envelope) {
     const jsize count = static_cast<jsize>(geode_viz_param_count());
-    if (!frame || env->GetArrayLength(frame) < count || !strings || env->GetArrayLength(strings) < 5 || !envelope ||
+    if (!frame || env->GetArrayLength(frame) < count || !strings || env->GetArrayLength(strings) < 2 || !envelope ||
         env->GetArrayLength(envelope) < 2) {
         return JNI_FALSE;
     }
     Utf8Chars chars(env, text);
     std::vector<float> values(static_cast<size_t>(count));
-    const char* read[5] = {};
+    const char* read[2] = {};
     float pair[2] = {};
     if (!geode_preset_read(textOf(chars), values.data(), count, read, pair)) return JNI_FALSE;
     env->SetFloatArrayRegion(frame, 0, count, values.data());
     env->SetFloatArrayRegion(envelope, 0, 2, pair);
-    for (jsize i = 0; i < 5; ++i) {
+    for (jsize i = 0; i < 2; ++i) {
         jstring s = utf8String(env, read[i]);
         if (env->ExceptionCheck()) return JNI_FALSE;
         env->SetObjectArrayElement(strings, i, s);
@@ -294,18 +210,12 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_LooksNative_presetRead(J
 }
 
 JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_presetWrite(JNIEnv* env, jobject, jstring name, jstring sceneId,
-                                                                             jfloat attack, jfloat decay, jstring customShader,
-                                                                             jfloatArray frame,
-                                                                             jstring customPaletteId, jstring modulation) {
+                                                                             jfloat attack, jfloat decay, jfloatArray frame) {
     Utf8Chars label(env, name);
     Utf8Chars scene(env, sceneId);
-    Utf8Chars shader(env, customShader);
-    Utf8Chars paletteId(env, customPaletteId);
-    Utf8Chars matrix(env, modulation);
     FloatElements values(env, frame);
     if (!values.get()) return nullptr;
-    return utf8String(env, geode_preset_write(textOf(label), textOf(scene), attack, decay, shader.get(), values.get(),
-                                              values.length(), textOf(paletteId), matrix.get()));
+    return utf8String(env, geode_preset_write(textOf(label), textOf(scene), attack, decay, values.get(), values.length()));
 }
 
 JNIEXPORT jstring JNICALL
@@ -346,7 +256,7 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_LooksNative_templateIsSt
 
 JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_LooksNative_templateRead(JNIEnv* env, jobject, jstring text, jfloatArray frame,
                                                                            jobjectArray strings, jfloatArray envelope) {
-    constexpr jsize kStrings = 6;
+    constexpr jsize kStrings = 4;
     const jsize count = static_cast<jsize>(geode_viz_param_count());
     if (!frame || env->GetArrayLength(frame) < count || !strings || env->GetArrayLength(strings) < kStrings || !envelope ||
         env->GetArrayLength(envelope) < 2) {
@@ -373,16 +283,13 @@ JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_LooksNative_templateRead(JNI
 
 JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_templateCreate(JNIEnv* env, jobject, jstring name, jlong createdAtMs,
                                                                                 jstring sceneId, jfloat attack, jfloat decay,
-                                                                                jstring customShader,
-                                                                                jfloatArray frame, jstring customPaletteId) {
+                                                                                jfloatArray frame) {
     Utf8Chars label(env, name);
     Utf8Chars scene(env, sceneId);
-    Utf8Chars shader(env, customShader);
-    Utf8Chars paletteId(env, customPaletteId);
     FloatElements values(env, frame);
     if (!values.get()) return nullptr;
     return utf8String(env, geode_template_create(textOf(label), static_cast<long long>(createdAtMs), textOf(scene), attack, decay,
-                                                 shader.get(), values.get(), values.length(), textOf(paletteId)));
+                                                 values.get(), values.length()));
 }
 
 JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_templateRenamed(JNIEnv* env, jobject, jstring text, jstring name) {

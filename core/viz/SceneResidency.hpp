@@ -15,9 +15,9 @@
 // or GL allocations failed. And every scale change resized all of them in one frame.
 //
 // The policy, an LRU with pins and a weighted spare budget:
-//  - Pinned scenes (the one drawn, the one fading out, the layer, the born style, the one just built or
+//  - Pinned scenes (the one drawn, the one fading out, the born style, the one just built or
 //    requested) are never released. The heaviest of them is free; the others count against the spare
-//    budget (#999), so a fluid fading into a fluid over a fluid layer leaves no room for spares.
+//    budget (#999), so a fluid fading into a fluid leaves little room for spares.
 //  - The rest, most recent first, keep their place while their weight fits the spare budget.
 //    A fluid scene weighs kHeavyWeight: one of them costs what several shader styles cost.
 //  - A few spares stay, so back and forth between two looks (a beat cut, ‹ ›) stays a cache hit; under
@@ -33,7 +33,7 @@
 // Memory pressure (#854): Android tells the app when its UI is hidden or the process is cached
 // (onTrimMemory: TRIM_MEMORY_UI_HIDDEN 20, TRIM_MEMORY_BACKGROUND 40; since Android 14 the other levels
 // are no longer delivered and from 15 they are deprecated, so only these two count). Either way the
-// spares go: the budget drops to 0, so each renderer keeps what it draws, the layer, the born style
+// spares go: the budget drops to 0, so each renderer keeps what it draws, the born style
 // and the one requested, and nothing else. A renderer that is still drawing keeps its look
 // for that reason; a rebuilt spare costs one staged build, never a black frame. The signal is
 // process-wide (one process serves the app and Cast) and each renderer reads it

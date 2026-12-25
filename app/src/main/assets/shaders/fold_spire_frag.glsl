@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   BUILD    from bare masts to a wood of thorns
 //   SPACE    from long thin towers racing into the deep to a wide round clearing about the star
 //
-// Complexity (Morph) sends it on through its orders, Formula picks the star or the chain, Warp bends the towers and
+// Morph sends it on through its orders, Formula picks the star or the chain, Warp bends the towers and
 // stirs the liquid, Turbulence roughens the stone. Spawn sets a second pair beside the first, Fractal draws finer
 // towers, Front layer parts the points, Back layer scales the rose window, Soft shadows the lamp's shade, Escape colour
 // a second hue toward the star; Detail the steps. Written from scratch; no code was taken from any published shader.

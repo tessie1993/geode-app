@@ -80,7 +80,7 @@ out vec4 fragColor;
 //   k4 BUILD    Split The World  a flat land asleep to a planet torn open
 //   k5 SPACE    World Curl   the closed hollow, through the plain, to a round world
 //
-// Speed is in uTime. Complexity (uMorph) adds a branching to the growths and
+// Speed is in uTime. Morph adds a branching to the growths and
 // Fractal another and a finer lace; Chaos (uWarp, uTurbulence, uTwist) braids
 // the ground plane and wrings the growths; Energy (uIntensity) scales every
 // reaction. Spawn divides each growth in two; Front and Back layer swell the

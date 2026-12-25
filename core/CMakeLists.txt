@@ -10,6 +10,9 @@ target_compile_options(geode_pcm PRIVATE ${GEODE_COMPILE_OPTIONS})
 # its published hops (sound/interp). It includes core/sound and the ring only (tools/sound-module-gate.sh), and
 # links nothing but the ring, so it builds and tests with no renderer, no player and no Android.
 add_library(geode_sound STATIC
+    sound/BandBank.cpp
+    sound/Dictionary.cpp
+    sound/Sheet.cpp
     sound/Fft.cpp
     sound/Pffft.cpp
     sound/Emotion.cpp
@@ -57,26 +60,11 @@ add_library(geode_core STATIC
     api/geode_looks_api.cpp
     viz/looks/LookFiles.cpp
     viz/looks/TemplateFile.cpp
-    api/geode_param_text_api.cpp
-    api/geode_slider_api.cpp
     api/geode_colour_api.cpp
-    api/geode_palette_api.cpp
-    api/geode_customize_rows_api.cpp
-    api/geode_modulation_api.cpp
-    api/geode_responder_api.cpp
-    api/geode_responder_catalog_api.cpp
-    viz/modulation/Responder.cpp
-    viz/modulation/ResponseCatalog.cpp
-    viz/modulation/ModCatalog.cpp
-    viz/modulation/ModDocument.cpp
-    api/geode_mod_state_api.cpp
-    viz/modulation/ModState.cpp
     api/geode_studio_api.cpp
     studio/StudioEdit.cpp
-    viz/modulation/ReactionText.cpp
     api/geode_randomize_all_api.cpp
     api/geode_shake_api.cpp
-    api/geode_macro_bank_api.cpp
     api/geode_sound_api.cpp
     api/geode_underlay_api.cpp
     api/geode_frame_api.cpp
@@ -207,41 +195,28 @@ add_library(geode_core STATIC
     viz/gl/ProgramStager.cpp
     viz/gl/StagedPrograms.cpp
     viz/styles/catalogue/StyleSchedule.cpp
-    viz/glsl/ShaderOverrides.cpp
     viz/gl/Texture.cpp
     viz/gl/Framebuffer.cpp
     viz/gl/Quad.cpp
     viz/params/Params.cpp
-    viz/panel/ParamText.cpp
-    viz/colour/Palette.cpp
     viz/params/ParamsFields.cpp
     viz/params/ConfigFields.cpp
     viz/modulation/Lfo.cpp
-    viz/modulation/ModMatrix.cpp
-    viz/modulation/ModMatrixDocument.cpp
     viz/modulation/ModTargets.cpp
-    viz/modulation/MacroBank.cpp
-    viz/modulation/MacroControls.cpp
     viz/director/Director.cpp
     viz/director/DirectorReach.cpp
     viz/director/DirectorStyle.cpp
     viz/director/DirectorTuning.cpp
     viz/director/SongMap.cpp
     viz/director/StyleEnergy.cpp
-    viz/LayerPick.cpp
-    viz/LayerState.cpp
     viz/passes/UiBlurPass.cpp
     viz/passes/DivePass.cpp
     viz/passes/BloomPass.cpp
-    viz/passes/FrontPass.cpp
-    viz/passes/ThingPass.cpp
-    viz/passes/FieldPass.cpp
     viz/passes/Underlay.cpp
     viz/frame/ExportPasses.cpp
     viz/frame/RecordTap.cpp
     viz/frame/CastTee.cpp
     api/geode_cast_tee_api.cpp
-    viz/modulation/Adsr.cpp
     viz/styles/shared/ShapeGraph.cpp
     viz/modulation/ReactionDna.cpp
     viz/modulation/Reactions.cpp
@@ -254,14 +229,8 @@ add_library(geode_core STATIC
     viz/styles/catalogue/Catalogue.cpp
     viz/styles/catalogue/CataloguePresets.cpp
     viz/panel/ParamRandomizer.cpp
-    viz/panel/CustomizeControls.cpp
-    viz/panel/CustomizeMap.cpp
-    viz/panel/CustomizeRows.cpp
-    viz/panel/PanelText.cpp
-    viz/panel/PalettePanel.cpp
     viz/styles/catalogue/StyleNames.cpp
     viz/panel/RandomizeAll.cpp
-    viz/modulation/WaveRandomizer.cpp
     viz/styles/catalogue/SceneRegistry.cpp
     viz/Renderer.cpp
     viz/RendererFrame.cpp

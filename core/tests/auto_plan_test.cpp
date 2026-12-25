@@ -2,11 +2,11 @@
 // behaved before they moved here. No GL, no device.
 //
 // What is pinned:
-// - the playlist steps on its timer only while it is on, has two entries or more, something plays and Customize is
-//   shut; it wraps; a step by hand goes either way, wraps both ways and restarts the wait;
-// - the timed draw is due only while on, playing and not held; closing Customize starts both waits over;
-// - a director moment is skipped while held, and when the look changed since Auto's last change (and every moment
-//   while the user keeps changing it); otherwise it brings the playlist's next entry or a draw;
+// - the playlist steps on its timer only while it is on, has two entries or more and something plays; it wraps; a
+//   step by hand goes either way, wraps both ways and restarts the wait;
+// - the timed draw is due only while on and playing; a pick by hand starts the wait over;
+// - a director moment is skipped while nothing plays, and when the look changed since Auto's last change (and every
+//   moment while the user keeps changing it); otherwise it brings the playlist's next entry or a draw;
 // - the draw's pool: styles, then saved looks, none the entitlement refuses; a moment's draw takes
 //   no saved look; the entry on screen is the first equal one;
 // - the timer interval is held to 5..300 s.
@@ -36,7 +36,7 @@ void check(bool ok, const char* what) {
 // Well past any spread: a wait is at most the interval plus 10 s.
 constexpr std::int64_t kLong = 60'000;
 
-plan::Look look(const char* style, float v, const char* palette = "") { return plan::Look{style, {v, 0.5f}, palette}; }
+plan::Look look(const char* style, float v) { return plan::Look{style, {v, 0.5f}}; }
 
 void playlistTimer() {
     plan::Plan p;
@@ -52,11 +52,9 @@ void playlistTimer() {
     check(p.playlistTick(1, true, true, 7, t + kLong) == -1, "one entry: nothing to step to");
     check(p.playlistTick(3, false, true, 7, t + 2 * kLong) == -1, "off: never");
     check(p.playlistTick(3, true, false, 7, t + 3 * kLong) == -1, "nothing plays: held");
-    p.setEditing(true, t + 3 * kLong);
-    check(p.playlistTick(3, true, true, 7, t + 4 * kLong) == -1, "Customize open: held");
-    p.setEditing(false, t + 5 * kLong);
-    check(p.playlistTick(3, true, true, 7, t + 5 * kLong + 1'000) == -1, "closing Customize starts the wait over");
-    check(p.playlistTick(3, true, true, 7, t + 5 * kLong + kLong) == 1, "and it runs again");
+    p.handPick(t + 4 * kLong);
+    check(p.playlistTick(3, true, true, 7, t + 4 * kLong + 1'000) == -1, "a hand pick starts the wait over");
+    check(p.playlistTick(3, true, true, 7, t + 5 * kLong) == 1, "and it runs again");
 }
 
 void playlistSteps() {
@@ -92,14 +90,11 @@ void moments() {
     check(p.moment(look("julia", 2), true, true) == plan::kMomentPlaylist, "they stopped: Auto picks up");
     p.leftAs(look("crystal_canyon", 3));
     check(p.moment(look("crystal_canyon", 3), true, false) == plan::kMomentRandom, "Auto's own change is not the user's");
-    check(p.moment(look("crystal_canyon", 3, "mine"), true, false) == plan::kMomentNone, "a saved palette chosen is a change");
-    p.setEditing(true, 0);
-    check(p.moment(look("x", 9), true, false) == plan::kMomentNone, "Customize open: held");
-    p.setEditing(false, 0);
-    check(p.moment(look("crystal_canyon", 3, "mine"), true, false) == plan::kMomentRandom, "a held moment leaves the look it saw");
+    check(p.moment(look("x", 9), false, false) == plan::kMomentNone, "nothing plays: held");
+    check(p.moment(look("crystal_canyon", 3), true, false) == plan::kMomentRandom, "a held moment leaves the look it saw");
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    check(plan::Look{"a", {nan}, ""} == plan::Look{"a", {nan}, ""}, "NaN equals NaN, as the shell's frames compared");
-    check(!(plan::Look{"a", {0.0f}, ""} == plan::Look{"a", {-0.0f}, ""}), "0 and -0 differ, as the shell's frames compared");
+    check(plan::Look{"a", {nan}} == plan::Look{"a", {nan}}, "NaN equals NaN, as the shell's frames compared");
+    check(!(plan::Look{"a", {0.0f}} == plan::Look{"a", {-0.0f}}), "0 and -0 differ, as the shell's frames compared");
 }
 
 void pools() {
@@ -130,13 +125,11 @@ void intervals() {
 void api() {
     const float a[2] = {0.25f, 0.5f};
     const float b[2] = {0.75f, 0.5f};
-    geode_auto_left_as("silk", a, 2, nullptr);
-    check(geode_auto_moment("silk", a, 2, "", 1, 0) == GEODE_AUTO_MOMENT_RANDOM, "a NULL palette id is \"\"");
-    check(geode_auto_moment("silk", b, 2, "", 1, 1) == GEODE_AUTO_MOMENT_NONE, "the frame is compared");
-    check(geode_auto_moment("silk", b, 2, "", 1, 1) == GEODE_AUTO_MOMENT_PLAYLIST, "then Auto's again");
-    geode_auto_editing_set(1, 0);
-    check(geode_auto_moment("silk", b, 2, "", 1, 1) == GEODE_AUTO_MOMENT_NONE, "held while Customize is open");
-    geode_auto_editing_set(0, 0);
+    geode_auto_left_as("silk", a, 2);
+    check(geode_auto_moment("silk", a, 2, 1, 0) == GEODE_AUTO_MOMENT_RANDOM, "Auto's own change is Auto's");
+    check(geode_auto_moment("silk", b, 2, 1, 1) == GEODE_AUTO_MOMENT_NONE, "the frame is compared");
+    check(geode_auto_moment("silk", b, 2, 1, 1) == GEODE_AUTO_MOMENT_PLAYLIST, "then Auto's again");
+    check(geode_auto_moment("silk", b, 2, 0, 1) == GEODE_AUTO_MOMENT_NONE, "held while nothing plays");
     check(geode_auto_playlist_step(2, 1, 0) == 1 && geode_auto_playlist_step(2, 1, 0) == 0, "the session's playlist index");
 }
 

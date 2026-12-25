@@ -37,6 +37,7 @@ using geode::sound::interp::FieldKind;
 using geode::sound::interp::FrameReader;
 using geode::sound::interp::Hits;
 using geode::sound::interp::kindOf;
+using geode::sound::SheetHops;
 using Heard = AnalysisThread::Heard;
 
 namespace {
@@ -249,7 +250,8 @@ int runHits(double fps, Lcg* jitter, bool analysisLags, const std::vector<float>
             GeodeSoundFrame out{};
             Emotion::State feel{};
             Hits hits;
-            if (!reader.read(at, speaker, out, feel, hits)) continue;
+            SheetHops heard;
+            if (!reader.read(at, speaker, out, feel, hits, &heard)) continue;
             if (!primed) {
                 // The first read hears from here on.
                 while (pending < truth.hops.size() && truth.hops[pending].position <= speaker) pending++;
@@ -258,6 +260,7 @@ int runHits(double fps, Lcg* jitter, bool analysisLags, const std::vector<float>
             }
             std::vector<float> expect(triggers.size(), 0.0f);
             std::vector<int64_t> where(triggers.size(), -1);
+            const size_t from = pending;
             for (; pending < truth.hops.size() && truth.hops[pending].position <= speaker; pending++) {
                 const Truth::Hop& h = truth.hops[pending];
                 for (size_t t = 0; t < triggers.size(); t++) {
@@ -266,6 +269,11 @@ int runHits(double fps, Lcg* jitter, bool analysisLags, const std::vector<float>
                         where[t] = h.position;
                     }
                 }
+            }
+            // The styles' sheets are handed the same hops, each once.
+            if (static_cast<size_t>(heard.count) != std::min<size_t>(pending - from, SheetHops::kMost) || heard.hopSeconds <= 0.0f ||
+                heard.past < 0.0f || heard.past > 1.0f) {
+                bad++;
             }
             bool any = false;
             for (size_t t = 0; t < triggers.size(); t++) {

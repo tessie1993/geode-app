@@ -5,7 +5,6 @@ namespace stage_step = geode::viz::stage_step;
 
 // The header's numbers are the rule's; a drift here would make the shell pass one fact and mean another.
 static_assert(stage_step::kPageStyles == GEODE_STAGE_STEP_PAGE_STYLES);
-static_assert(stage_step::kPageCustomize == GEODE_STAGE_STEP_PAGE_CUSTOMIZE);
 static_assert(stage_step::kPagePresets == GEODE_STAGE_STEP_PAGE_PRESETS);
 static_assert(stage_step::kPageTextures == GEODE_STAGE_STEP_PAGE_TEXTURES);
 static_assert(stage_step::kPageSettings == GEODE_STAGE_STEP_PAGE_SETTINGS);

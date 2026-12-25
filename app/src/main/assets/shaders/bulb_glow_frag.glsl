@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Ring size    a small tight knot of rings .. a wide open cage
 //   SPACE    Closeness    the whole cage from outside .. a view from between its threads
 //
-// Complexity (Morph) and Fractal bring more generations, Warp and Turbulence stir, Spawn lights the second ring, Front
+// Morph and Fractal bring more generations, Warp and Turbulence stir, Spawn lights the second ring, Front
 // layer swells the cage, Back layer draws the mirrored one in. Written from scratch; no code was taken from anywhere.
 
 #define BG_STEPS 72

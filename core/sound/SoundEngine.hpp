@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "sound/AnalysisSettings.hpp"
+#include "sound/BandBank.hpp"
+#include "sound/BandRows.hpp"
 #include "sound/FilterBank.hpp"
 #include "sound/Decimate.hpp"
 #include "sound/Emotion.hpp"
@@ -19,8 +21,8 @@
 
 namespace geode::sound {
 
-// The sound engine: two analyses side by side, a windowed spectrum and a per-sample filter bank, both on one
-// sample clock.
+// The sound engine: three analyses side by side, a windowed spectrum, a per-sample filter bank and the 32 sub-bands of
+// left and right (BandBank), all on one sample clock.
 //
 // The spectrum: audio is written into a ring as it arrives, and every analysis hop the engine reads the newest
 // window out of it, transforms it and sums the spectrum into bands measured against their own running means
@@ -28,25 +30,29 @@ namespace geode::sound {
 //
 // The filter bank: every sample also runs through a filter bank as it is written (4-pole bands with a power
 // envelope), and each hop reduces the slice since the last hop to one level per band, which then goes
-// through Lag and Trigger (low, middle, high and the drums).
+// through Lag (low, middle, high) or to the beat tracker.
+//
+// The sub-bands: what every frequency holds, what of it rings on and what just started, and where it sits in stereo.
+// The dictionary computes on them (Hop::bands); the frame carries them as eight ranges (held, sudden, rise).
 //
 // The clock is the samples, not the frame: one analysis per fixed hop of samples. write() counts
 // samples, and every hop of them (AnalysisSettings: fftSize / overlap, 512 by default at every rate) it runs one
 // whole analysis hop with dt = hop / rate: the filter bank's slice, the window, the FFT, every level and
-// descriptor, the drums and events, the melody, then the musical layer (Rhythm, Harmony, Form) and the
+// descriptor, the ranges and events, the melody, then the musical layer (Rhythm, Harmony, Form) and the
 // feeling (Emotion). Nothing in the analysis knows the frame rate, so the screen at 60 fps, a phone at 40
 // and an export stepping at 1/30 s hear exactly the same values at the same sample:
 //
 //   write() ─┬► ring
+//            ├► BandBank (per sample) ─► every hop: BandRows ─► held, sudden, rise
 //            └► filter bank (per sample) ─► every hop: band powers ─► Rhythm (tempo, beat, bar, phrase)
 //                                                    └► analyse(): window ─► Hann ─► FFT ─► levels, spectrum,
-//                                                        descriptors, drums, events, melody, clocks
+//                                                        descriptors, ranges, events, melody, clocks
 //                                                        ─► Harmony ─► Form ─► Emotion ─► the hop's frame
 //   step(dt) ─► the newest hop's frame, its triggers held since the last step (max), the beat, bar and
 //               phrase phases moved on to the frame's own sample, and the waveform (a drawing, per frame)
 //
-// Why a quarter of the window: one clock serves everything (Rhythm's onset envelope included), so a beat, its
-// kick and the frame's levels come from the same instant; every sample is in four windows; and at 10.7 ms
+// Why a quarter of the window: one clock serves everything (Rhythm's onset envelope included), so a beat, the
+// hit on it and the frame's levels come from the same instant; every sample is in four windows; and at 10.7 ms
 // (48 kHz) to 11.6 ms (44.1 kHz) a frame never reads a value more than one hop old. The step is a sample
 // count, never a time: every detector takes the hop's duration at construction and counts its own durations
 // in hops of that length, so another FFT size or overlap changes the cadence and nothing else. The cost at
@@ -104,6 +110,7 @@ public:
         int64_t sample = 0;
         Rhythm::Clock clock;
         GeodeSoundFrame frame{};
+        BandRows bands{};
         Emotion::State emotion{};
         // The automatic input gain the hop's last sample was heard through, dB (0 while it is off): what a drawing
         // of the same audio (the waveform, the raw PCM) applies so it shows what the analysis heard.
@@ -140,8 +147,8 @@ public:
     // The hop's duration, hopSamples() over the analysis rate: what a consumer counts time in hops by.
     float hopSeconds() const { return hopDt_; }
     const AnalysisSettings& settings() const { return settings_; }
-    // The one-hop triggers held from hop to step (kick … drop, transient): > 0 on the frame that follows their hop.
-    static constexpr int kTriggers = 24;
+    // The one-hop triggers held from hop to step (hardCut … drop, transient, rise): > 0 on the frame that follows their hop.
+    static constexpr int kTriggers = 15 + GEODE_SOUND_RANGES;
     static constexpr double kHitFloorLufs = -45.0;
     // Clamped to sound/Tuning's ranges, whatever the caller hands in (a NaN slot is its default).
     void setTuning(const GeodeSoundTuning& tuning);
@@ -185,7 +192,7 @@ private:
     // Bands that run through RelativeLevel, all on the tilted spectrum.
     enum Band { kBass, kMid, kTreble, kSub, kMidHigh, kBands };
     // The filter bank's bands. kAll is unfiltered, for a band's share of the whole.
-    enum Slice { kLow, kMiddle, kHigh, kKick, kSnareBody, kSnareNoise, kHat, kAll, kSlices };
+    enum Slice { kLow, kMiddle, kHigh, kDeep, kUpperBass, kPresence, kAir, kAll, kSlices };
 
     // Everything that changes from hop to hop, so reset() is one assignment and nothing is missed.
     struct State {
@@ -197,7 +204,7 @@ private:
         float drive = 0.0f;      // the eased magnitude of the music (SoundFrame.h)
         float rise = 0.0f;       // momentary loudness over the short-term one, eased
         float onsetRate = 0.0f;  // onsets per second over ~2 s
-        float hitRate = 0.0f;    // kicks and snares per second over ~2 s
+        float startRate = 0.0f;  // sudden starts in the lower ranges per second over ~2 s
         float warmSeconds = 50.0f / 30.0f;  // 50 warm-up frames at a 30 fps reference
         float quietSeconds = 0.0f;
         std::array<RelativeLevel, GEODE_SOUND_EQ_BANDS> eq;
@@ -217,14 +224,12 @@ private:
         float width = 0.0f;
         float pan = 0.0f;
         std::array<RelativeLevel, 3> slice;  // low, middle, high
-        std::array<Trigger, 3> drumTrigger;
-        int64_t kickPeakAt = -1;  // the last strong kick-band punch, in samples, and how strong
-        float kickPeakPunch = 0.0f;
-        std::array<Envelope, 4> envelope;  // kick, snare, hat, onset
-        uint32_t kickCount = 0;
-        uint32_t snareCount = 0;
-        std::array<float, 4> easedTarget{};  // kick toggle, snare toggle, kick random, note random
-        std::array<float, 4> eased{};
+        std::array<Rise, GEODE_SOUND_RANGES> starts;
+        Rise lowerStart;          // the lower ranges as one
+        bool started = false;     // it fired this hop
+        Envelope onsetEnv;
+        float noteRandom = 0.0f;  // the newest, and the eased one behind it
+        float noteRandomShown = 0.0f;
         uint32_t random = 0x9E3779B9u;
         HardCut hardCut;
         Trigger onset;
@@ -249,7 +254,7 @@ private:
         float vibrato = 0.0f;
         float evenness = 0.0f;
         float runRate = 0.0f;
-        float hitCount = 0.0f;  // whole hits so far; the eased clock chases it
+        float hitCount = 0.0f;  // whole starts so far; the eased clock chases it
         float hitTime = 0.0f;
         float noteCount = 0.0f;
         float noteTime = 0.0f;
@@ -280,14 +285,14 @@ private:
     void spectrumPoints(float dt, bool silent, float* out);
     void waveform(float* out);
     void descriptors(float dt, bool warm, bool silent, GeodeSoundFrame& out);
-    void drums(float dt, bool silent, GeodeSoundFrame& out);
+    void ranges(float dt, bool silent, GeodeSoundFrame& out);
     void transients(float dt, bool silent, GeodeSoundFrame& out);
     void events(float dt, bool warm, GeodeSoundFrame& out);
     void melody(float dt, GeodeSoundFrame& out);
     void clocks(float dt, GeodeSoundFrame& out);
     void musical(float dt, bool warm, bool silent, GeodeSoundFrame& out);
     void absolute(float dt, GeodeSoundFrame& out);
-    // A kick, snare, onset, transient or hard cut may fire: the gate is open and the momentary loudness is above the
+    // A rise, onset, transient or hard cut may fire: the gate is open and the momentary loudness is above the
     // floor a hit needs, so a soft swell in a quiet ambient passage cannot fire a full-strength hit.
     bool hitsAllowed() const { return meter_.open() && meter_.momentaryLufs() >= kHitFloorLufs; }
     void estimatePitch(float held, float& midi, float& confidence, float& evenness);
@@ -374,7 +379,8 @@ private:
     std::array<SliceBand, kSlices> bank_;
     std::array<float, kSlices> sliceNow_{};   // this hop's slice levels
     std::array<float, kSlices> punchNow_{};   // and the highest punch each slice held
-    std::array<int64_t, kSlices> punchAt_{};  // and when, in samples
+    BandBank subBands_;
+    BandRows rows_{};      // this hop's
     Transient transient_;  // per sample on the bank's low, middle and high bands and the whole mix
     double silenceCarry_ = 0.0;  // the fraction of a sample of silence still owed while starved
 
@@ -410,6 +416,8 @@ private:
     int fluxCount_ = 0;
     std::vector<float> pitchMono_;
     std::vector<float> pitchMag_;
+    std::vector<float> heardMag_;  // pitchMag_ as the ear hears it, for the tune
+    std::vector<float> hearing_;   // the ear's weight per bin of it
     std::vector<float> waveSrc_;  // the newest (points + slack) × block samples, read per step
     std::vector<float> waveRaw_;
     std::vector<float> wavePrev_;

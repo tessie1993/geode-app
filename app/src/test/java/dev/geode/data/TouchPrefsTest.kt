@@ -64,6 +64,18 @@ class TouchPrefsTest {
         assertEquals("TOUCH_PLAY", prefs.getString("behaviour_gesture_PINCH_TWIST", null))
     }
 
+    @Test
+    fun aGestureSavedWithAnActionThatIsGoneReadsAsItsDefault() {
+        prefs
+            .edit()
+            .putString("behaviour_gesture_SWIPE_DOWN", "MACROS")
+            .putString("behaviour_gesture_DOUBLE_TAP", "MACROS")
+            .commit()
+        val b = BehaviourCodec.read(prefs)
+        assertEquals(GestureAction.OFF, b.actionFor(CanvasGesture.SWIPE_DOWN))
+        assertEquals(GestureAction.TOGGLE_SHEET, b.actionFor(CanvasGesture.DOUBLE_TAP))
+    }
+
     private fun saveVisuals(value: VisualsSettings) = prefs.edit().also { VisualsSettingsCodec.write(it, value) }.commit()
 
     private fun saveBehaviour(value: BehaviourPrefs) = prefs.edit().also { BehaviourCodec.write(it, value) }.commit()

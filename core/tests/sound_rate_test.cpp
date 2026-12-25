@@ -43,11 +43,10 @@ using geode::sound::test::kFields;
 // One-frame triggers: > 0 on the frame after the hop that fired them, so a coarser frame holds the strongest
 // of the finer frames it spans.
 bool isTrigger(const std::string& name) {
-    static const char* const kTriggers[] = {"kick",     "snare",     "hat",       "kick2",      "kick4",
-                                            "kick8",    "kick16",    "snare2",    "snare4",     "hardCut",
-                                            "onset",    "silence",   "returned",  "surge",      "noteChange",
-                                            "legato",   "reattack",  "beat",      "downbeat",   "phrase",
-                                            "harmonicChange", "sectionChange", "drop", "degreeAccent", "transient"};
+    static const char* const kTriggers[] = {"hardCut",  "onset",    "silence",  "returned", "surge",
+                                            "noteChange", "legato", "reattack", "beat",     "downbeat",
+                                            "phrase",   "harmonicChange", "sectionChange", "drop", "degreeAccent",
+                                            "transient"};
     for (const char* t : kTriggers) {
         if (name == t) return true;
     }
@@ -251,7 +250,7 @@ Run run(const std::vector<float>& song, double fps, int rate = kRate) {
     return r;
 }
 
-// As the shaders are shown it: the drums, bands and clocks with SoundBody's weight.
+// As the shaders are shown it: the bands and clocks with SoundBody's weight.
 std::string tsv(const Run& r) {
     geode::viz::SoundBody body;
     std::string out = "t";
@@ -352,7 +351,7 @@ int compareRates(const Run& base, const Run& other, double fps) {
 // 88.2 kHz and up is analysed at half the rate (or a quarter), behind a half-band decimator
 // (core/sound/Decimate.hpp, SoundEngine::analysisRateFor). The filter must be flat through the audible band
 // and shut above it, and the same band-limited song written at 96 kHz must read as it does at 48 kHz: the
-// same tempo, beats, drums, key and scale, and levels within a hair (the decimator's 0.24 ms delay moves
+// same tempo, beats, starts, key and scale, and levels within a hair (the decimator's 0.24 ms delay moves
 // the hops a little against the music; nothing else differs).
 
 double halfBandGainDb(double cycles) {  // a sine at `cycles` of the input rate, through one HalfBand
@@ -402,7 +401,7 @@ int compareHiRes(const Run& at48, const Run& at96) {
         std::printf("  %-10s mean |96k - 48k| %.4f\n", l.name, d);
         check(d <= l.meanAbs, l.name, d);
     }
-    for (const char* name : {"kick", "snare", "hat", "onset", "beat", "downbeat", "noteChange", "sectionChange", "drop"}) {
+    for (const char* name : {"onset", "beat", "downbeat", "noteChange", "sectionChange", "drop"}) {
         const int k = fieldIndex(name);
         int a = 0;
         int b = 0;

@@ -2,10 +2,9 @@
 #include <cstdint>
 #include <optional>
 
-// The artwork palette: a cover's dominant hue and how far its colours spread, read from its pixels. Customize ›
-// Look's "Take the colours from the artwork" lays it on the palette slot, and the widget's glow takes the cover's
-// hue from it. Ported from the Kotlin `dev.geode.analysis.ArtPalette` it replaces, in single-precision floats in
-// the same order, so the old results hold (art_palette_test pins them). Pure, any thread.
+// The artwork palette: a cover's dominant hue and how far its colours spread, read from its pixels. The widget's
+// glow takes the cover's hue from it. Ported from the Kotlin `dev.geode.analysis.ArtPalette` it replaces, in
+// single-precision floats in the same order, so the old results hold (art_palette_test pins them). Pure, any thread.
 namespace geode::viz::art {
 
 inline constexpr int kBins = 36;

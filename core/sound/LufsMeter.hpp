@@ -5,7 +5,7 @@
 
 // The sound engine's absolute loudness: ITU-R BS.1770 K-weighting on each channel at the engine's own
 // rate, left² + right² summed, momentary (400 ms) and short-term (3 s) windows as running sums. Nothing here is relative to the song: -60 LUFS reads 0 and
-// 0 LUFS reads 1 on every track, so an ambient pad and a mastered kick read as the different loudnesses they
+// 0 LUFS reads 1 on every track, so an ambient pad and a mastered dance track read as the different loudnesses they
 // are. The K-weighting constants are the export meter's (core/audio/dsp/Loudness.cpp).
 //
 // The windows are summed per analysis hop (a sample count, sound/AnalysisSettings), not per sample: each is the

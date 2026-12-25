@@ -13,12 +13,6 @@ object AutoNative {
     /** A timer interval held to Auto's range (core/viz/AutoPlan). */
     external fun autoIntervalSeconds(requested: Int): Int
 
-    /** Customize opened or closed: Auto holds while it is open, and both waits start over when it closes. */
-    external fun autoEditingSet(
-        on: Boolean,
-        nowMs: Long,
-    )
-
     /** A style or a look picked by hand: both of Auto's waits start over. */
     external fun autoHandPick(
         nowMs: Long,
@@ -53,7 +47,6 @@ object AutoNative {
     external fun autoMoment(
         style: String,
         params: FloatArray,
-        paletteId: String,
         playing: Boolean,
         playlistEnabled: Boolean,
     ): Int
@@ -62,7 +55,6 @@ object AutoNative {
     external fun autoLeftAs(
         style: String,
         params: FloatArray,
-        paletteId: String,
     )
 
     /**

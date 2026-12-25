@@ -58,7 +58,7 @@ out vec4 fragColor;
 //   4 Dune height   a floor of sand .. towering dunes and a taller body
 //   5 Horizon       down in the haze .. high over a small round planet
 //
-// Speed runs the clock. Complexity (uMorph) rings the plate at any time. Chaos (uWarp, uTurbulence, uTwist) braids the
+// Speed runs the clock. Morph rings the plate at any time. Chaos (uWarp, uTurbulence, uTwist) braids the
 // ground (terraChaos) and the flower. Energy scales the reactions. Fractal deepens the filigree and grows small
 // dunes on the great ones, Spawn raises a second range, Life swells the land, the layers open it.
 
@@ -258,7 +258,7 @@ void dyeSetup() {
 }
 
 /**
- * The stripes' loop: ink, coral, apricot, cream, teal, rose; leaning on the user's palette. Fixed reads, no
+ * The stripes' loop: ink, coral, apricot, cream, teal, rose; leaning on the look's palette. Fixed reads, no
  * computed index: this is copied in at every call, and an index makes the first draw slow.
  */
 vec3 dye(float i) {

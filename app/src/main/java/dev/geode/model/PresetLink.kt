@@ -27,15 +27,9 @@ object PresetLink {
 
 /**
  * What a look from outside (a link, a picked file) may hold before the shell takes it. Kotlin, not native, so
- * the refusal happens before the text is parsed, shown or handed to the GPU driver.
+ * the refusal happens before the text is parsed or shown.
  */
 object ImportLimits {
-    /**
-     * The longest custom shader accepted. No editor or core limit exists; the largest built-in source is
-     * about 53 KB (assets/shaders/lib_glass.glsl), so twice that with room to spare.
-     */
-    const val MAX_SHADER_CHARS: Int = 128 * 1024
-
     /** core/viz/looks/LookFiles.hpp, kMaxPresetNameBytes: the store keeps no more of a name. */
     const val MAX_NAME_CHARS: Int = 100
 
@@ -44,18 +38,6 @@ object ImportLimits {
      * real look never packs past a few hundred KB; native's 4 MiB cap is left to hostile ones alone.
      */
     const val MAX_LINK_BODY_BYTES: Int = 512 * 1024
-
-    /** core/viz/modulation/ReactionText.hpp, kMaxTextBytes and kMaxLines: past either, native reads no route list. */
-    const val MAX_REACTION_TEXT_BYTES: Int = 256 * 1024
-    const val MAX_REACTION_LINES: Int = 2048
-
-    fun acceptsShader(shader: String?): Boolean = shader == null || shader.length <= MAX_SHADER_CHARS
-
-    /** Whether reaction routes from outside (a backup) are small enough to store and hand to native. */
-    fun acceptsReactionText(text: String): Boolean =
-        text.length <= MAX_REACTION_TEXT_BYTES &&
-            text.count { it == '\n' } <= MAX_REACTION_LINES &&
-            text.toByteArray(Charsets.UTF_8).size <= MAX_REACTION_TEXT_BYTES
 
     /** [raw] trimmed and held to [MAX_NAME_CHARS], never ending on half a surrogate pair. */
     fun boundedName(raw: String): String {

@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   4 BUILD    Open out       a closed ball .. halfway to a plain, whatever the song does
 //   5 SPACE    Closeness      from across the room .. in among them
 //
-// Complexity (uMorph) and Fractal add generations; Chaos (uWarp, uTurbulence) wobbles the skins; Energy (uIntensity)
+// Morph and Fractal add generations; Chaos (uWarp, uTurbulence) wobbles the skins; Energy (uIntensity)
 // scales the reactions; Spawn sets more bubbles loose, Front layer swells them, Back layer stirs the film sheet, Life sets
 // small worlds of the same in the air. No clock runs without sound.
 //

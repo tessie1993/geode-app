@@ -16,8 +16,8 @@
 // params a style folds in (Morph, Warp, Turbulence: 0 at their defaults) enter
 // as 0.5 + 0.5 x param, so at the defaults every variable is the constant the
 // style was tuned with and the picture at rest is unchanged. The music reaches
-// these inputs only through the params and the knobs (the reaction routes, waves,
-// envelopes and macro knobs): nothing here reads the sound frame (the owner's rule: no
+// these inputs only through the params and the knobs (the reaction
+// routes): nothing here reads the sound frame (the owner's rule: no
 // hardcoded reactions). Nothing here reads uTime either, so no clock times a
 // live dial.
 //
@@ -33,9 +33,9 @@
 //   SHELL_BACK     the same for the far layer.
 //   SHELL_FORMULA  a style's own formula choice (read by the style, not here).
 //
-// Each reads its Customize › Shape › Grow control (lib_scene_uniforms: uSpawn,
+// Each reads its Grow param (lib_scene_uniforms: uSpawn,
 // uFractal, uFrontLayer, uBackLayer, uFormula; core/viz/ParamTable.inc), clamped
-// to the control's range, so a route or a wave that overshoots never takes a
+// to the param's range, so a route that overshoots never takes a
 // hook past what it was tuned for. A definition made before this file is
 // included (the style) wins over the default here. The hooks are read where
 // the style names them (its wrappers below and SHELL_SLACK), so the functions
@@ -73,7 +73,7 @@
 // every hook and Life at 0 a wrapper reads F once, at the point it was given, and
 // returns what F returned; SHELL_SLACK(extent) is 0.0. No hook turns
 // anything (the owner removed spin) or touches colour. The music reaches them
-// only through their params (routes, waves, envelopes, knobs): nothing here
+// only through their params (the reaction routes): nothing here
 // reads the sound frame or a clock.
 //
 // ---- the shortcuts ------------------------------------------------------------

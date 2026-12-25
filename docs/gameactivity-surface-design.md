@@ -52,7 +52,7 @@ GeodeGameActivity : GameActivity
 │  └─ process-wide SwappyHost attach/detach
 ├─ StageSurfaceController (non-View)
 │  ├─ layout/alpha/display/buffer sizing
-│  ├─ tilt/blur/performance/keep-screen-on
+│  ├─ blur/performance/keep-screen-on
 │  └─ weak retained Stage attachment
 ├─ retained Stage
 │  └─ StageThread
@@ -137,7 +137,6 @@ val surfaceView: SurfaceView
 val activityRoot: FrameLayout
 val stage: Stage                    // non-null after synchronous attach
 var keepScreenOn: Boolean
-var gyroWanted: Boolean
 val display: Display?
 val width: Int
 val height: Int
@@ -257,7 +256,7 @@ Direct GameActivity lifecycle callbacks record state but do not override this Co
 - PiP keeps drawing while paused and stops on stop.
 - Visible multi-window keeps drawing; hidden/alpha-zero does not.
 - Compose touch, D-pad, IME, semantics, and predictive Back work without duplicate native input.
-- Second-display refresh/buffer/tilt state follows `surfaceView.display`.
+- Second-display refresh/buffer state follows `surfaceView.display`.
 
 ## Additional references
 

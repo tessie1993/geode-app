@@ -163,7 +163,7 @@ void Form::arcSample(float dt) {
     float bassNow = 0.0f;
     for (int i = n - 4; i < n; i++) bassNow += 0.25f * at(i).bass;
 
-    // A build: louder, brighter, busier (snare rolls, risers), the bass pulled out. Each cue 0..1 at a
+    // A build: louder, brighter, busier (rolls, risers), the bass pulled out. Each cue 0..1 at a
     // typical build's size over 8 s; two or more must agree before it reads as one.
     const float cues[4] = {
         clamp01(loud / 6.0f),

@@ -74,10 +74,6 @@ GEODE_API void     geode_stage_set_view(geode_stage*, unsigned view_flags);
 /* The host's pause and resume (the view's onPause and onResume). */
 GEODE_API void     geode_stage_pause(geode_stage*);
 GEODE_API void     geode_stage_resume(geode_stage*);
-/* Whether the shell's tilt sensor should run now: `wanted` (the user's setting) on a view somebody can see in
-   a host that is not paused. Asked after every set_view, pause, resume and change of the setting. When the
-   answer changes, the renderer's tilt session ends here, so the next reading starts a new one. */
-GEODE_API int      geode_stage_gyro_listens(geode_stage*, int wanted);
 /* surfaceRedrawNeededAsync: one frame now, even while the vsync is stopped. Returns at once with the request's number;
    GEODE_FRAME_REDRAWN among the events says geode_stage_redrawn_sequence has moved, and a request is answered once that
    has reached its number: its frame is on screen, or the stage can draw none. 0 when the stage is gone. */
@@ -120,8 +116,6 @@ GEODE_API void     geode_stage_set_sound(geode_stage*, const geode_pcm_ring* rin
 /* The user's look, as geode_viz_set_look takes it: only the parts that differ from the look set last reach the
    stage's renderer. */
 GEODE_API void     geode_stage_set_look(geode_stage*, const geode_viz_look* look);
-/* Builds a transition's program on the stage thread, once it has a context. */
-GEODE_API void     geode_stage_warm_transition(geode_stage*, const char* id);
 
 /* Record's tee into `session`'s encoder, opened on the stage thread. `tile` (premultiplied RGBA8, top row
    first, copied here) is the mark drawn over each copied frame when `placement` is not 0. When the tee cannot
@@ -142,7 +136,6 @@ GEODE_API int      geode_stage_record_closed(const geode_stage*);
    and a NUL. */
 GEODE_API size_t   geode_stage_error(const geode_stage*, char* out, size_t capacity);
 GEODE_API int      geode_stage_take_director_moments(geode_stage*);
-GEODE_API int      geode_stage_liquid_mode(const geode_stage*);
 /* The still a frame read after geode_viz_still_request (GEODE_FRAME_STILL_READY): its size (1 when one waits),
    then its RGBA8 bytes, top row first, handed out once (1 when copied; capacity below width * height * 4
    copies nothing and keeps it). */

@@ -25,10 +25,10 @@ class SettingsSearchTest {
 
     @Test
     fun aRowIsFoundOnTheTabAndSectionThatDrawIt() {
-        val knobs = settings.matching("knob size").first()
-        assertEquals(SettingsGroupKey.LOOK, knobs.group)
-        assertEquals(SettingsSectionKey.LOOK_LAYOUT, knobs.section)
-        assertEquals("Appearance › Layout", knobs.place)
+        val corners = settings.matching("corner style").first()
+        assertEquals(SettingsGroupKey.LOOK, corners.group)
+        assertEquals(SettingsSectionKey.LOOK_LAYOUT, corners.section)
+        assertEquals("Appearance › Layout", corners.place)
 
         val crossfade = settings.matching("Crossfade").first()
         assertEquals("Crossfade", crossfade.title)

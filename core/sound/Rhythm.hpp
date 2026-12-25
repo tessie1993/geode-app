@@ -16,10 +16,10 @@ namespace geode::sound {
 // only reads where the oscillator is now.
 //
 //   band powers ─► level against one shared reference ─► positive change (20 ms) ─► mean ─► onset envelope
-//      (each band's log over its own mean still feeds the drum accents)
+//      (each band's log over its own mean still feeds the beat accents)
 //      onset envelope ─► minus its local mean ─► 6 s ring ─┬► normalised autocorrelation ─► period
 //                                                          └► Fourier at that period, whole bars ─► phase
-//      period + phase ─► phase-locked oscillator ─► beats ─► kick/snare accent per beat ─► meter, downbeat
+//      period + phase ─► phase-locked oscillator ─► beats ─► low and paired accent per beat ─► meter, downbeat
 //
 // The tempo comes from the music alone. No tempo is preferred, weighted or assumed: every lag in the
 // search range is scored by the same normalised autocorrelation; the beat is the level, among the most
@@ -33,9 +33,9 @@ namespace geode::sound {
 // (Meier, Chiu & Müller, TISMIR 2024).
 class Rhythm {
 public:
-    // The filter bank bands it listens to, in SoundEngine::Slice order up to kHat.
+    // The filter bank bands it listens to, in SoundEngine::Slice order up to kAir.
     static constexpr int kBands = 7;
-    enum Band { kLow, kMiddle, kHigh, kKick, kSnareBody, kSnareNoise, kHat };
+    enum Band { kLow, kMiddle, kHigh, kDeep, kUpperBass, kPresence, kAir };
     // The search range, flat inside: what the hop and the 6 s ring can measure, not what music is
     // expected to be. The fastest beat is 0.2 s, the slowest 2 s; the ring holds kPeriodsHeard of it.
     static constexpr float kFastestBpm = GEODE_SOUND_BPM_FASTEST;
@@ -163,12 +163,13 @@ private:
     float missSeconds_ = 0.0f; // how long the measurement has disagreed by more than a quarter beat
     int64_t lastBeat_ = 0;
 
-    // Downbeat: the kick and snare accents heard around each beat slot of the bar, leaky over ~6 bars.
+    // Downbeat: two accents heard around each beat slot of the bar, leaky over ~6 bars: how far the lows rise, and how
+    // far the upper bass and the presence range rise together.
     int64_t accentBeat_ = 0;  // the beat the accumulators below are collecting for
-    float kickAccent_ = 0.0f;
-    float snareAccent_ = 0.0f;
-    float kickMean_ = 0.0f;   // the typical beat's accents, so a slot scores what sets it apart
-    float snareMean_ = 0.0f;
+    float lowAccent_ = 0.0f;
+    float pairAccent_ = 0.0f;
+    float lowMean_ = 0.0f;   // the typical beat's accents, so a slot scores what sets it apart
+    float pairMean_ = 0.0f;
     bool accentSeeded_ = false;
     std::array<float, 4> slotScore_{};
     // Meter: each beat's accent (as slotScore_ adds it) over the last kMeterBeats, indexed by beat, and how
@@ -187,7 +188,7 @@ private:
     int64_t bars_ = 0;
     int64_t phrases_ = 0;
     bool phrasePending_ = false;
-    // The accent bands' log levels this hop (kKick, kLow, kSnareBody, kSnareNoise), and around the current
+    // The accent bands' log levels this hop (kDeep, kLow, kUpperBass, kPresence), and around the current
     // beat each one's lowest level so far and its largest rise from it.
     static constexpr float kNoLevel = 1e30f;
     std::array<float, 4> hopLog_{};

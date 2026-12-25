@@ -39,12 +39,6 @@ enum class ProFeature {
     PREMIUM_STYLES,
 
     /**
-     * Deeper look controls beyond the free basics. Reserved for gates the free tier is still being
-     * tuned around (see [FreeTier]); nothing is lost by gating a control behind it later.
-     */
-    ADVANCED_CUSTOMIZATION,
-
-    /**
      * The auto-director (core/viz/Director) for the whole song. Free users get the first
      * minute of each song (native director::liveAmount).
      */

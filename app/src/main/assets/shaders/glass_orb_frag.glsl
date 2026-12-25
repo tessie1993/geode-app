@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   BUILD    Kiss         from small beads far apart to great caps that press against each other
 //   SPACE    Inside out   from a ball far off over the ground to the inside of the greater ball
 //
-// Speed runs the clocks. Complexity (Morph) and Fractal add depth, Formula walks the arrangement on, Warp and
+// Speed runs the clocks. Morph and Fractal add depth, Formula walks the arrangement on, Warp and
 // Turbulence bend the ball, Spawn adds a second ball, Front layer sizes the ball, Back layer the sky's pearls.
 //
 // Written from scratch; no code was taken from any published shader.

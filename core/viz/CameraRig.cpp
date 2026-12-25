@@ -161,19 +161,18 @@ float CameraRig::flatDive(const SceneParams& p) {
     return on * fly * kFlatOctaves;
 }
 
-void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool reducedMotion, bool bankFlat,
-                     const GeodeSoundFrame* sound) {
+void CameraRig::step(const SceneParams& p, float dt, bool reducedMotion, bool bankFlat, const GeodeSoundFrame* sound) {
     // Same frame-time rule as viz/modulation/Reactions: non-finite is no time at all.
     dt = std::isfinite(dt) ? std::clamp(dt, 0.0f, 0.1f) : 0.0f;
     const bool cutAsked = std::exchange(cutAsked_, false);
     const float g = reducedMotion ? safety::kReducedMotionScale : 1.0f;
-    // Every float read from p and look goes through finiteOr: a move reads as none, the lens as plain (1),
+    // Every float read from p goes through finiteOr: a move reads as none, the lens as plain (1),
     // the smoothing as its default.
     const float camSmooth = finiteOr(p.camSmooth, SceneParams::spec(ParamSlot::camSmooth).defaultValue);
     const float camOrbit = finiteOr(p.camOrbit, 0.0f);
     const float soft = 0.08f + 0.72f * std::clamp(camSmooth, 0.0f, 1.0f);
-    const float lookYaw = finiteOr(p.camYaw, 0.0f) * kMaxYaw + (p.camTouch || p.camGyro ? finiteOr(look.yaw, 0.0f) * kTouchLook : 0.0f);
-    const float lookPitch = finiteOr(p.camPitch, 0.0f) * kMaxPitch + (p.camTouch || p.camGyro ? finiteOr(look.pitch, 0.0f) * kTouchLook : 0.0f);
+    const float lookYaw = finiteOr(p.camYaw, 0.0f) * kMaxYaw;
+    const float lookPitch = finiteOr(p.camPitch, 0.0f) * kMaxPitch;
     float fovTarget = std::clamp(finiteOr(p.camFov, 1.0f), 0.5f, 2.0f);
     // camFly arrives already scaled for reduced motion by safety::apply, its one owner, so forward
     // travel takes it as it is; g is for the rig's own moves below. Endless zoom is not the rig's: it is
@@ -228,14 +227,14 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
         // The bass breathes the lens: up to 6% narrower on a strong bass, which reads as a punch in.
         fovTarget *= 1.0f - 0.06f * amp * m.breath * std::clamp(val(s.bassAtt) - 1.0f, 0.0f, 1.0f);
 
-        // Trauma: hits pile it up, it bleeds off over a second, and the shake grows with its square,
-        // so single hits stay subtle and a run of them builds. Busy highs quicken the noise, never
+        // Trauma: starts at the bottom of the spectrum pile it up, those in the middle a little, it bleeds off
+        // over a second, and the shake grows with its square, so a single one stays subtle and a run of them builds. Busy highs quicken the noise, never
         // its size.
-        trauma_ = std::min(1.0f, trauma_ + m.shake * amp * (0.3f * std::clamp(val(s.kick), 0.0f, 1.0f) + 0.2f * std::clamp(val(s.snare), 0.0f, 1.0f)));
+        const float middle = std::max(val(s.rise[4]), val(s.rise[5]));
+        trauma_ = std::min(1.0f, trauma_ + m.shake * amp * (0.3f * std::clamp(val(s.rise[0]), 0.0f, 1.0f) + 0.1f * std::clamp(middle, 0.0f, 1.0f)));
         trauma_ = std::max(0.0f, trauma_ - 1.2f * dt);
         traumaClock_ = std::fmod(traumaClock_ + dt * (8.0f + 5.0f * std::clamp(val(s.flux), 0.0f, 2.0f)), kPathPeriod);
     }
-    const float lookYawTarget = lookYaw;
     // Fall tips the nose down and rise up, eased by the pitch spring like any look.
     const float pathPitch = path == 5 ? -kFallPitch * g : (path == 6 ? kFallPitch * g : 0.0f);
     const float lookPitchTarget = lookPitch + pathPitch;
@@ -243,7 +242,7 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
     const float dollyTarget = std::clamp(finiteOr(p.camPush, 0.0f) + soundDolly, -1.0f, 1.0f);
     fovTarget = std::clamp(fovTarget, 0.5f, 2.0f);
     if (!primed_ || cut) {
-        yaw_.reset(lookYawTarget);
+        yaw_.reset(lookYaw);
         pitch_.reset(lookPitchTarget);
         roll_.reset(rollTarget);
         dolly_.reset(dollyTarget);
@@ -255,7 +254,7 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
         orbit_.reset(camOrbit * g);
         primed_ = true;
     }
-    yaw_.step(lookYawTarget, dt, soft);
+    yaw_.step(lookYaw, dt, soft);
     pitch_.step(lookPitchTarget, dt, soft);
     roll_.step(rollTarget, dt, soft * 1.5f);
     // The dolly springs faster than the look, so a push lands on the beat it answers.
@@ -264,7 +263,7 @@ void CameraRig::step(const SceneParams& p, const LookInput& look, float dt, bool
     // Speed eases slower than the look: a surge should feel like thrust.
     speed_.step(speedTarget, dt, soft * 2.0f);
     // Swing sets the size of a wander that already takes tens of seconds to cross; a slow spring on
-    // top of that hid the slider for seconds more.
+    // top of that hid a new value for seconds more.
     orbit_.step(std::clamp(camOrbit, 0.0f, 1.0f) * g, dt, soft);
     facing_.step(facingOf(speed_.x), dt, kTurnAroundSeconds);
 

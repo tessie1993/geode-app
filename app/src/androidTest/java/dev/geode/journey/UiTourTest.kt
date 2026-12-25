@@ -5,7 +5,6 @@ import android.app.PictureInPictureParams
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -118,7 +117,7 @@ class UiTourTest {
 
     /**
      * A user past the safety notice who has not seen the tour: the first steps (a song, then
-     * the Player and its visual), Looks' pointer, the Customize and Studio pointers
+     * the Player and its visual), Looks' pointer and Studio's pointers
      * the first time each is on screen, then a replay from Settings › Tutorials.
      */
     @Test
@@ -141,8 +140,6 @@ class UiTourTest {
         walkPointers("pointers", "player")
         tour.step("pointers", "open-looks", "Looks' pointer, first time") { tour.tap(VISUALS) }
         walkPointers("pointers", "visuals")
-        tour.step("pointers", "open-customize", "Customize's pointers, first time") { tour.tap(CUSTOMIZE) }
-        walkPointers("pointers", "customize")
         tour.step("pointers", "open-studio", "Studio's pointers, first time") { tour.tap(STUDIO) }
         walkPointers("pointers", "studio")
         tour.step("pointers", "settings-tutorials", "Settings › Tutorials, every chapter ticked") {
@@ -151,11 +148,11 @@ class UiTourTest {
             null
         }
         tour.pages("pointers", "tutorials-list", pages = 2)
-        tour.step("pointers", "replay-customize", "the Customize chapter replays on Looks") {
-            tour.tap(chapterRow(CUSTOMIZE))
+        tour.step("pointers", "replay-looks", "the Looks chapter replays on Looks") {
+            tour.tap(chapterRow(VISUALS))
             null
         }
-        walkPointers("pointers", "replay-customize")
+        walkPointers("pointers", "replay-looks")
         tour.step("pointers", "replay-skip", "a replay skipped from its first pointer leaves Studio's page alone") {
             openSettings()
             openTutorials()
@@ -210,7 +207,7 @@ class UiTourTest {
         tour.shot("player", "up-next-left")
     }
 
-    /** Looks as a free user: full screen and back, every page, the overlays and back's order. */
+    /** Looks as a free user: full screen and back, every page, back's order and the quick settings. */
     @Test
     @TourCase(index = 4, area = "visuals")
     fun visuals() {
@@ -224,34 +221,9 @@ class UiTourTest {
         tour.measureWindow()
         fullScreen()
         styles()
-        customizeFree()
         presets()
         backOrder()
-        overlays()
-    }
-
-    /** Customize as a Pro user, so every group's controls are live rather than the paywall. */
-    @Test
-    @TourCase(index = 5, area = "customize", pro = true)
-    fun customize() {
-        tour.requireShell("customize", hasText(EMPTY_PLAYER))
-        tour.step("customize", "open", "Customize") {
-            tour.tap(VISUALS)
-            tour.tap(CUSTOMIZE)
-            tour.state().summary()
-        }
-        for ((tab, groups) in CUSTOMIZE_TABS) {
-            tour.step("customize", "tab-${slug(tab)}", "the $tab tab, its Basics open and its groups folded") { tour.tap(tab) }
-            for (group in groups) {
-                tour.step("customize", "${slug(tab)}-${slug(group)}", "$tab › $group opens and stays open") { tour.tap(group) }
-                tour.pages("customize", "${slug(tab)}-${slug(group)}-body", pages = 2)
-            }
-            if (groups.isEmpty()) continue
-            tour.step("customize", "${slug(tab)}-collapse-all", "Collapse all closes $tab's groups") {
-                tour.tap(MORE)
-                tour.tap(COLLAPSE_ALL)
-            }
-        }
+        quickSettings()
     }
 
     /**
@@ -259,7 +231,7 @@ class UiTourTest {
      * edge-started variants, last because an edge swipe can send the app home.
      */
     @Test
-    @TourCase(index = 6, area = "gestures")
+    @TourCase(index = 5, area = "gestures")
     fun gestures() {
         tour.requireShell("gestures", hasText(EMPTY_PLAYER))
         openStageWithTone("gestures")
@@ -294,7 +266,7 @@ class UiTourTest {
 
     /** The Pro side of the gestures (a hold records, two circles randomize), then PiP. */
     @Test
-    @TourCase(index = 7, area = "gestures-pro", pro = true)
+    @TourCase(index = 6, area = "gestures-pro", pro = true)
     fun gesturesProAndPip() {
         tour.requireShell("gestures-pro", hasText(EMPTY_PLAYER))
         openStageWithTone("gestures-pro")
@@ -316,7 +288,7 @@ class UiTourTest {
     }
 
     @Test
-    @TourCase(index = 8, area = "studio")
+    @TourCase(index = 7, area = "studio")
     fun studio() {
         tour.requireShell("studio", hasText(EMPTY_PLAYER))
         tour.step("studio", "open", "Studio › Render, the song playing as its source") {
@@ -361,7 +333,7 @@ class UiTourTest {
      * scrolled to its end, with the dialogs and drill-ins under it, then back to the list; then Go Pro.
      */
     @Test
-    @TourCase(index = 9, area = "settings")
+    @TourCase(index = 8, area = "settings")
     fun settings() {
         tour.requireShell("settings", hasText(EMPTY_PLAYER))
         tour.step("settings", "open", "Settings, the Go Pro row on top") { openSettings() }
@@ -379,9 +351,9 @@ class UiTourTest {
         tour.step("settings", "paywall-close", "the paywall closes") { tour.tap(UiTour.PAYWALL_CLOSE) }
     }
 
-    /** The pages that slide sideways, by finger, and that a slider or a fader on one of them keeps its own drag. */
+    /** The pages that slide sideways, by finger, and that a fader on one of them keeps its own drag. */
     @Test
-    @TourCase(index = 10, area = "pages")
+    @TourCase(index = 9, area = "pages")
     fun pages() {
         tour.requireShell("pages", hasText(EMPTY_PLAYER))
         tour.step("pages", "playing", "the Player on Now playing, the test tone in it") { holdTone() }
@@ -390,8 +362,8 @@ class UiTourTest {
         swipePage("player-to-sound", "Sound", from = UP_NEXT, to = SOUND)
         // Off, the faders are dimmed and do not move.
         tour.step("pages", "equalizer-on", "the equalizer is on") { tour.tap(hasContentDescription(EQUALIZER)) }
-        dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND)) { PointF(0f, FADER_DP * dp()) }
-        dragControl("fader-sideways", "a drag across the bands moves none of them", hasSpokenName(BAND)) { PointF(SWIPE_PX * dp(), 0f) }
+        dragControl("fader", "the first band goes down and Sound stays", hasSpokenName(BAND), PointF(0f, FADER_DP * dp()))
+        dragControl("fader-sideways", "a drag across the bands moves none of them", hasSpokenName(BAND), PointF(SWIPE_PX * dp(), 0f))
         tour.step("pages", "sound-again", "Sound, wherever that drag led") { openPage(SOUND) }
         tour.pages("pages", "sound", pages = 2)
         tour.step("pages", "back-to-the-song", "one back from Sound is Now playing, not Up next") {
@@ -403,21 +375,18 @@ class UiTourTest {
             tour.tap(STYLES)
             openPages()
         }
-        swipePage("looks-to-customize", "Customize", from = STYLES, to = CUSTOMIZE, at = lowOnThePage())
-        tour.step("pages", "back-to-styles", "one back from Customize is Styles") {
+        swipePage("looks-to-presets", "Presets", from = STYLES, to = PRESETS, at = lowOnThePage())
+        tour.step("pages", "back-to-styles", "one back from Presets is Styles") {
             tour.back()
             check(isOpen(STYLES)) { "back went to ${openPages()}" }
         }
-        tour.step("pages", "customize", "Customize by its name") { openPage(CUSTOMIZE) }
-        dragControl("slider", "the first slider turns up and Customize stays", IS_SLIDER) { box -> PointF(box.width / 4f, 0f) }
-        // By its name: Customize is sliders and strips from top to bottom, and each keeps its own drag.
-        tour.step("pages", "presets", "Presets") { openPage(PRESETS) }
+        tour.step("pages", "presets", "Presets by its name") { openPage(PRESETS) }
         tour.pages("pages", "presets", pages = 2)
     }
 
-    /** Every theme on the real screens: its card in Settings chosen, then the Player and Customize in it. */
+    /** Every theme on the real screens: its card in Settings chosen, then the Player and Looks in it. */
     @Test
-    @TourCase(index = 11, area = "themes")
+    @TourCase(index = 10, area = "themes")
     fun themes() {
         tour.requireShell("themes", hasText(EMPTY_PLAYER))
         holdTone()
@@ -430,9 +399,9 @@ class UiTourTest {
             }
             tour.step("themes", "${slug(theme)}-player", "the Player in $theme") { tour.tap(barTab(PLAYER)) }
             tour.step("themes", "${slug(theme)}-sound", "Sound in $theme") { openPage(SOUND) }
-            tour.step("themes", "${slug(theme)}-looks", "Customize in $theme") {
+            tour.step("themes", "${slug(theme)}-looks", "Styles in $theme") {
                 tour.tap(VISUALS)
-                openPage(CUSTOMIZE)
+                openPage(STYLES)
             }
             tour.step("themes", "${slug(theme)}-presets", "Presets in $theme") { openPage(PRESETS) }
         }
@@ -468,18 +437,17 @@ class UiTourTest {
         }
     }
 
-    /** Drags the first control matching [what] by the distance [by] gives for its bounds: what it said before and after. */
+    /** Drags the first control matching [what] by [move]: what it said before and after. */
     private fun dragControl(
         step: String,
         expected: String,
         what: SemanticsMatcher,
-        by: (Rect) -> PointF,
+        move: PointF,
     ) {
         tour.step("pages", step, expected) {
             check(tour.waitFor(what)) { "nothing to drag" }
             val box = checkNotNull(tour.bounds(what))
             val before = reading(what)
-            val move = by(box)
             UiTourTouch.swipe(PointF(box.center.x, box.center.y), PointF(box.center.x + move.x, box.center.y + move.y))
             tour.pass(UiTour.SHORT_SETTLE_MS)
             "from $before to ${reading(what)}; ${openPages()}"
@@ -566,28 +534,6 @@ class UiTourTest {
         closeSheet()
     }
 
-    private fun customizeFree() {
-        looks()
-        tour.step("customize-free", "open", "Customize as a free user") {
-            tour.tap(CUSTOMIZE)
-            null
-        }
-        tour.pages("customize-free", "top", pages = 2)
-        for (tab in CUSTOMIZE_TABS.keys) {
-            tour.step("customize-free", "tab-${slug(tab)}", "the $tab tab") { tour.tap(tab) }
-        }
-        tour.step("customize-free", "pro-group", "a Pro group opens, its ♛ control offers the paywall") {
-            tour.tap(COLOUR)
-            tour.tap(YOUR_COLOURS)
-            tour.tap(LOCKED_COLOURS)
-            "paywall=${tour.waitFor(hasText(UiTour.PAYWALL_RESTORE))}"
-        }
-        tour.tapIfPresent(UiTour.PAYWALL_CLOSE)
-        tour.step("customize-free", "free-group", "Quick knobs' Basics, free") {
-            tour.tap(QUICK_KNOBS)
-        }
-    }
-
     private fun presets() {
         looks()
         tour.step("presets", "open", "the Presets list") { tour.tap(PRESETS) }
@@ -603,8 +549,8 @@ class UiTourTest {
     }
 
     /**
-     * Back from the deepest point the walk reached (Presets, Customize
-     * and Styles), one press at a time, recording where each lands: the route in reverse, then
+     * Back from the deepest point the walk reached (Presets, then
+     * Styles), one press at a time, recording where each lands: the route in reverse, then
      * Looks is left.
      */
     private fun backOrder() {
@@ -625,21 +571,14 @@ class UiTourTest {
         tour.tapIfPresent(VISUALS)
     }
 
-    /** Auto & screen settings (in the ⋮ menu, a page of the options) and the Macros drawer (a swipe down). */
-    private fun overlays() {
+    /** Auto & screen settings, in the ⋮ menu, a page of the options. */
+    private fun quickSettings() {
         tour.step("quick-settings", "open", "Auto & screen settings, from the ⋮ menu") {
             tour.tap(MORE)
             tour.tap(UiTour.QUICK_SETTINGS_TITLE)
             "open=${tour.waitFor(hasText(UiTour.QUICK_SETTINGS_TITLE))}"
         }
         tour.pages("quick-settings", "body", pages = 3)
-        tour.back()
-        tour.step("macros", "open", "the Macros drawer") {
-            tour.stageBaseline()
-            UiTourTouch.swipe(tour.at(0.5f, 0.24f), tour.at(0.5f, 0.6f))
-            "open=${tour.waitFor(hasContentDescription(UiTour.MACROS_EDIT))}"
-        }
-        tour.step("macros", "edit", "its edit icon opens Customize's macros") { tour.tap(UiTour.MACROS_EDIT) }
         tour.back()
     }
 
@@ -731,7 +670,7 @@ class UiTourTest {
      */
     private fun openTutorials() {
         tour.tapIfPresent(settingsTab(HELP_ABOUT))
-        if (!tour.has(chapterRow(CUSTOMIZE))) tour.tap(TUTORIALS)
+        if (!tour.has(chapterRow(STUDIO))) tour.tap(TUTORIALS)
     }
 
     private fun aboutDialogs() {
@@ -867,18 +806,12 @@ class UiTourTest {
         const val UP_NEXT = "Up next"
         const val SAVE_AS_PLAYLIST = "Save as playlist"
         const val STYLES = "Styles"
-        const val CUSTOMIZE = "Customize"
         const val PRESETS = "Presets"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
         const val TREES = "Trees"
         const val LOCKED_STYLE = "Halvorsen Web"
         const val SAVE_AS_PRESET = "Save as preset"
-        const val QUICK_KNOBS = "Quick knobs"
-        const val COLOUR = "Colour"
-        const val COLLAPSE_ALL = "Collapse all"
-        const val YOUR_COLOURS = "Your colours"
-        const val LOCKED_COLOURS = "Your colours, part of Pro"
         const val TOUR_NEXT = "Next"
         const val TOUR_DONE = "Done"
         const val TOUR_SKIP = "Skip"
@@ -933,25 +866,6 @@ class UiTourTest {
         const val LOOP = "Loop ♛"
         val RENDER_OPTIONS =
             listOf("YouTube", "Part of it", "Whole track", LOOP, "Ask each time", "Videos library")
-
-        /**
-         * Customize's category tabs in order, each with the folded groups the walk opens under its open Basics: the
-         * native map's sections (core/viz/panel/CustomizeMap) by their native titles. Style extras is left out: it
-         * shows only on a style with an engine of its own.
-         */
-        val CUSTOMIZE_TABS =
-            linkedMapOf(
-                QUICK_KNOBS to listOf("Make your own knobs"),
-                COLOUR to listOf(YOUR_COLOURS),
-                "Music" to listOf("Bass, mids & highs", "What follows the music"),
-                "Shape" to listOf("Form"),
-                "Motion" to emptyList(),
-                "Effects" to listOf("Transition detail"),
-                "Camera" to emptyList(),
-                "Dive" to emptyList(),
-                "Liquid" to emptyList(),
-                "Expert" to listOf("Second style on top"),
-            )
 
         val IS_SLIDER =
             SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and

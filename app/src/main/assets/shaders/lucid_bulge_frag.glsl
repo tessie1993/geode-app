@@ -40,7 +40,7 @@ out vec4 fragColor;
 //
 //   PULSE Breath, TEXTURE Eyes in eyes, FLOW Winding, TONE Skin colour, BUILD Relief, SPACE Room
 //
-// Complexity (Morph) leans to the honeycomb, Warp and Turbulence bend the skin's pattern, Fractal deepens the cells,
+// Morph leans to the honeycomb, Warp and Turbulence bend the skin's pattern, Fractal deepens the cells,
 // Spawn swells the lesser domes, Front layer the great one, Back layer the ball round it.
 //
 // Written from Bressloff and Cowan's account of the cortical map; no code was taken from any published shader.

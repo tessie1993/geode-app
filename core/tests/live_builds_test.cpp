@@ -1,7 +1,7 @@
 // Host-side checks that no feature a user switches on compiles its programs on the frame that needs them: Liquid mode's
 // and Smear's flow field (core/viz/passes/Overlays.hpp), the physics layers (core/viz/physics/PhysicsLayers.hpp) and a
-// fluid style's quality and injection shaders (core/viz/styles/fluid). A link the frame waits for is the longest thing a
-// frame can do, and a slider, a macro or a wave can ask for one at any moment.
+// fluid style's quality (core/viz/styles/fluid). A link the frame waits for is the longest thing a frame can do, and a
+// new look can ask for one at any moment.
 //
 // The real shaders, StagedPrograms, ProgramStager, solver and scenes run; GL is a small context model of the names
 // alive, the links, and the link results waited for. The binary cache is a link seam that holds nothing, the slowest
@@ -399,77 +399,6 @@ void aFluidStylesQualityLinksNothing(const std::string& name, const Make& make) 
     }
 }
 
-// Kills both of a fluid's injection shaders compiling on the frame that takes them.
-void anInjectionEditNeverHoldsAFrameUp() {
-    fake::gl = {};
-    {
-        bool exporting = false;
-        std::string error;
-        SceneHost host;
-        host.onShaderError = [&error](const std::string& e) { error = e; };
-        host.offscreen = [&exporting] { return exporting; };
-        FluidScene scene(*styles::fluid("fluid"), loader, host);
-        SceneParams p;
-        scene.setParams(p);
-        scene.init();
-        scene.resize(kWidth, kHeight);
-        scene.prepare();
-        int mostWaits = 0;
-        const auto frames = [&](int count) {
-            mostWaits = 0;
-            for (int i = 0; i < count; ++i) {
-                fake::gl.waits = 0;
-                scene.setParams(p);
-                scene.update(GeodeSoundFrame{}, kFrame);
-                scene.simulate();
-                mostWaits = std::max(mostWaits, fake::gl.waits);
-            }
-        };
-        const auto kept = [](const std::set<GLuint>& before) {
-            return std::count_if(before.begin(), before.end(), [](GLuint program) { return fake::gl.programs.count(program) != 0; });
-        };
-        frames(2);
-        const size_t own = fake::gl.programs.size();
-
-        scene.setInjectionShaders("// force one", "// dye one");
-        frames(5);
-        check(mostWaits == 1, "no frame waits for more than one injection shader, the most was " + std::to_string(mostWaits));
-        check(fake::gl.programs.size() == own + 2 && error.empty(), "both are in use");
-
-        std::set<GLuint> before = fake::gl.programs;
-        scene.setInjectionShaders("// force two", "// dye two");
-        frames(1);
-        check(kept(before) == static_cast<std::ptrdiff_t>(own + 2), "the old pair injects until the new one is whole");
-        frames(5);
-        check(kept(before) == static_cast<std::ptrdiff_t>(own) && fake::gl.programs.size() == own + 2, "then it is deleted");
-
-        before = fake::gl.programs;
-        fake::gl.refused = "broken";
-        scene.setInjectionShaders("// force broken", "// dye three");
-        const int links = fake::gl.links;
-        frames(5);
-        check(error.find("Link failed") == 0, "a broken injection shader is reported (" + error + ")");
-        check(kept(before) == static_cast<std::ptrdiff_t>(own + 1) && fake::gl.programs.size() == own + 2, "it keeps the one it had, and the other is taken");
-        check(fake::gl.links == links + 2, "and is not built again every frame");
-
-        scene.setInjectionShaders("", "");
-        frames(1);
-        check(fake::gl.programs.size() == own && error.empty(), "cleared, the built-in splat is back at once");
-
-        exporting = true;
-        scene.setInjectionShaders("// force four", "// dye four");
-        frames(1);
-        check(fake::gl.programs.size() == own + 2, "an export has both on the frame that asked");
-
-        exporting = false;
-        scene.setInjectionShaders("// force five", "// dye five");
-        frames(1);
-        scene.release();
-        check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "a style that goes while they compile leaves nothing");
-    }
-    check(fake::gl.alive() == 0, "nor does it once it is gone");
-}
-
 }  // namespace
 
 int main() {
@@ -478,7 +407,6 @@ int main() {
     anExportHasTheFlowOnItsFirstFrame();
     aFieldTheDriverRefusesIsTriedOnce();
     thePhysicsLayersNeverHoldAFrameUp();
-    anInjectionEditNeverHoldsAFrameUp();
     SceneHost host;
     host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });

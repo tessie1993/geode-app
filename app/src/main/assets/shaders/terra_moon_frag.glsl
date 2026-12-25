@@ -54,7 +54,7 @@ out vec4 fragColor;
 //   4 BUILD    Moon phase      0 a whole shut lantern moon, 1 the open flower whatever the song does
 //   5 SPACE    Case depth      a flat pocket watch far off to a deep globe one looks into
 //
-// Speed is in uTime. Complexity (uMorph) and Fractal fold and engrave deeper; Chaos melts (uWarp), shivers
+// Speed is in uTime. Morph and Fractal fold and engrave deeper; Chaos melts (uWarp), shivers
 // (uTurbulence) and winds (uTwist) the whole watch; Energy (uIntensity) scales the reactions; Detail (uSteps) is the
 // march. Spawn opens the flower, Front layer grows the tree, Back layer the chart, Life blows soap-bubble moons.
 
@@ -281,7 +281,7 @@ vec3 mnSky(vec3 d) {
     return c;
 }
 
-/** The enameller's box: gold, rose, ultraviolet, turquoise and round again, leaning on the user's palette. */
+/** The enameller's box: gold, rose, ultraviolet, turquoise and round again, leaning on the look's palette. */
 vec3 mnFilm(float t) {
     // The one smooth loop through the four stops at 0, 1/4, 1/2 and 3/4 (gBox: its four terms).
     float a = TERRA_TAU * t;

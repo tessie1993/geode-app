@@ -36,7 +36,7 @@ out vec4 fragColor;
 //
 //   PULSE Shock, TEXTURE Etching, FLOW Haunting, TONE Mist to neon, BUILD Rooms, SPACE Slices
 //
-// Speed runs the clocks. Complexity (Morph) turns the box as it folds, Warp and Turbulence make the cuts wave,
+// Speed runs the clocks. Morph turns the box as it folds, Warp and Turbulence make the cuts wave,
 // Intensity the light. Spawn moves the walls of the box, Fractal cuts the smaller rooms, Front layer how solid the
 // slices are, Back layer the sky, Detail (steps) how far the eye follows the light.
 //
@@ -83,7 +83,7 @@ void ghMix() {
         float h = gHue + 0.10 * sin(GH_TAU * 2.0 * t) + 0.33 * smoothstep(0.28, 0.38, t) * smoothstep(1.0, 0.94, t) + 0.20 * smoothstep(0.66, 0.74, t) * smoothstep(1.0, 0.94, t);
         vec3 c = 0.5 + 0.5 * cos(GH_TAU * (vec3(0.0, 0.34, 0.66) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.75);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

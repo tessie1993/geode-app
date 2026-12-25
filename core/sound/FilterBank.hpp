@@ -47,7 +47,7 @@ private:
 // 24 dB/octave), a power envelope with a 15 ms time constant, and the slice's peak of that envelope.
 // The envelope is what keeps a 120 fps slice (8 ms, shorter than one cycle of 50 Hz) from rippling.
 //
-// It also measures punch at audio rate, for the drum triggers: the level over its own running mean
+// It also measures punch at audio rate, for a jump in the whole mix: the level over its own running mean
 // (~4 s, 1.0 = typical), minus that ratio's own recent past (150 ms). The slice keeps the
 // highest punch it saw, so "did this band jump past the threshold" has the same answer at 30 fps as at
 // 120: a frame-rate reduction of a per-frame ratio would not (a longer slice's peak lifts its own mean).
@@ -74,7 +74,6 @@ public:
         if (hasLow_) x = hp_[1].process(hp_[0].process(x));
         if (hasHigh_) x = lp_[1].process(lp_[0].process(x));
         out_ = x;
-        samples_++;
         power_ += follow_ * (x * x - power_);
         if (power_ < 1e-20f) power_ = 0.0f;
         peak_ = std::max(peak_, power_);
@@ -88,10 +87,9 @@ public:
         if (heard_ < warmSamples_) heard_++;
         const float ratio = std::min(level / mean_, 4.0f);
         // Until the reference has had one time constant to settle, every band "jumps" from nothing at
-        // once, and the stream's first frame would fire every drum.
+        // once, and the stream's first frame would read as an attack.
         if (heard_ >= settleSamples_ && ratio - ref_ > punch_) {
             punch_ = ratio - ref_;
-            punchAt_ = samples_;
         }
         ref_ += refFollow_ * (ratio - ref_);
     }
@@ -111,8 +109,6 @@ public:
         powerCount_ = 0;
         return mean;
     }
-    // When (in samples since clear) the slice's highest punch was; every band counts the same samples.
-    int64_t punchAt() const { return punchAt_; }
     // The slice's highest punch (0 when it held none), then starts the next slice.
     float takePunch() {
         const float p = punch_;
@@ -153,8 +149,6 @@ private:
     float ref_ = 1.0f;
     float punch_ = 0.0f;
     int heard_ = 0;
-    int64_t samples_ = 0;
-    int64_t punchAt_ = 0;
 };
 
 }  // namespace geode::sound

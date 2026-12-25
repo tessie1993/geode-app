@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Apart         cells grown together in one body .. far apart, small as pearls
 //   SPACE    Nearness      the whole from outside, tall .. in among the cells, broad
 //
-// Complexity (Morph) goes from twos toward threes, Warp and Turbulence sway it, Fractal adds a finer lace, Front layer
+// Morph goes from twos toward threes, Warp and Turbulence sway it, Fractal adds a finer lace, Front layer
 // thickens the skins, Back layer opens the sky's lines, Life hangs small worlds in it.
 //
 // Written from the mathematics; no code was taken from any published shader.

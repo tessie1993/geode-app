@@ -82,8 +82,8 @@ GeodeSoundFrame withoutPhases(GeodeSoundFrame f) {
 
 // What step() makes per frame rather than per hop: the triggers it holds since the last step, and the waveform.
 GeodeSoundFrame withoutStepOnly(GeodeSoundFrame f) {
-    float* const triggers[] = {&f.kick,     &f.snare,    &f.hat,       &f.kick2,      &f.kick4,          &f.kick8,
-                               &f.kick16,   &f.snare2,   &f.snare4,    &f.hardCut,    &f.onset,          &f.silence,
+    std::fill(std::begin(f.rise), std::end(f.rise), 0.0f);
+    float* const triggers[] = {&f.hardCut,  &f.onset,    &f.silence,
                                &f.returned, &f.surge,    &f.noteChange, &f.legato,    &f.reattack,       &f.beat,
                                &f.downbeat, &f.phrase,   &f.harmonicChange, &f.sectionChange, &f.drop,   &f.transient};
     for (float* t : triggers) *t = 0.0f;

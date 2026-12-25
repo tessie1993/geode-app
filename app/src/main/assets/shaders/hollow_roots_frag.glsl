@@ -38,7 +38,7 @@ out vec4 fragColor;
 // round the tree. In silence the sap stands still.
 // Knobs: 0 PULSE "Sap", 1 TEXTURE "Bark", 2 FLOW "Plait", 3 TONE "Glass and gold", 4 BUILD "Cage",
 // 5 SPACE "Cave depth".
-// Morph (Complexity) brings the fourth root, Warp bends the step, Turbulence gnarls the wood.
+// Morph brings the fourth root, Warp bends the step, Turbulence gnarls the wood.
 // Cost: three Newton steps a read, up to 90 reads; the floor's, the walls' and the seed's glass are one short read
 // each where the ray ends.
 

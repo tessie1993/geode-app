@@ -35,7 +35,7 @@ FORMS = {
     "tablet10": (2560, 1440),
 }
 LARGE_SCREENS = {"tablet7", "tablet10"}
-SHOTS_PER_FORM = 8
+SHOTS_PER_FORM = 7
 FEATURE = (1024, 500)
 # A frame darker than this on average (0..255) is listed as suspect: a black GL surface.
 DARK_MEAN = 6.0

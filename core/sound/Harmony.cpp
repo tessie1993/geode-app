@@ -270,7 +270,7 @@ void Harmony::step(const float* mag, float dt, bool silent, GeodeSoundFrame& out
                 slow_[i] = settle(slow_[i], raw[i], kSlowTau);
             }
             // How tonal the band is: the share of its power on the picked peaks (each peak's bin and the
-            // two beside it, a Hann main lobe). Notes put nearly all of it there; a drum's spill is a
+            // two beside it, a Hann main lobe). Notes put nearly all of it there; a noise's spill is a
             // smooth slope with few local maxima and little power on them. At the medium chroma's pace,
             // the one a harmonic change is read from.
             const float tonal = bandPower > 0.0 ? static_cast<float>(std::min(1.0, peakPower / bandPower)) : 0.0f;
@@ -371,7 +371,10 @@ void Harmony::step(const float* mag, float dt, bool silent, GeodeSoundFrame& out
                 change_ = distance(recent, before);
             }
         }
-        out.harmonicChange = trigger_.step(change_, 0.15f, 0.5f, dt);
+        // A change counts from half of what the largest of the last twenty seconds reached: chords under a dense mix move
+        // the chroma a third as far as bare ones. Never under 0.07, which noise hardly reaches.
+        usualChange_ = std::max(change_, usualChange_ * std::exp(-dt / 20.0f));
+        out.harmonicChange = trigger_.step(change_, std::clamp(0.5f * usualChange_, 0.07f, 0.15f), 0.5f, dt);
 
         if (due(sinceScale_, 0.25f, dt)) detectScale();
         if (scale_ >= 0) {

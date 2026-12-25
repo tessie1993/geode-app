@@ -35,7 +35,7 @@ out vec4 fragColor;
 // the sand runs upward; drop - it slams together again, far larger, split wide open; section - other powders.
 // Knobs: 0 PULSE "Powder burst", 1 TEXTURE "Wax to coral", 2 FLOW "Whirl", 3 TONE "Chalk to opal",
 // 4 BUILD "Solid to dust", 5 SPACE "Fill the sky".
-// Complexity cuts it further open, Chaos and Warp ruffle the body, Energy the size of the burst. Spawn gives it a
+// Morph cuts it further open, Chaos and Warp ruffle the body, Energy the size of the burst. Spawn gives it a
 // moon of its own kind, Fractal another generation of blocks and buds, Front layer brings the loose grains near.
 // Cost: at most 88 steps, 12 more for shade; ten foldings inside the body's own ball, four inside the tower's box.
 

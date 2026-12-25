@@ -10,7 +10,7 @@ namespace geode::viz {
 // export both step one of these from the same final SceneParams, so an export
 // flies the same path the screen did.
 //
-// Music reaches it two ways. Reaction routes and LFOs write SceneParams
+// Music reaches it two ways. Reaction routes and waves write SceneParams
 // (camFly, camPush, camYaw, ...) and the rig springs toward them, so a route
 // can jump while the view glides. And the rig reads the sound frame itself for
 // the moves a route cannot make: a cut (a jump with no tween), a trauma shake
@@ -49,7 +49,6 @@ public:
     static constexpr float kMaxYaw = 0.6f;         // radians at camYaw 1
     static constexpr float kMaxPitch = 0.45f;
     static constexpr float kMaxRoll = 0.8f;
-    static constexpr float kTouchLook = 0.9f;      // radians at the screen edge
     // World units at camPush 1. 0.9 was about one second of travel on a fly-through, too little to see.
     static constexpr float kDollyReach = 2.5f;
     static constexpr float kBaseFocal = 1.6f;
@@ -69,11 +68,6 @@ public:
     // no bank, no turn-around.
     static bool travels(int path);
 
-    struct LookInput {
-        float yaw = 0.0f;    // -1..1, touch anchor or gyro
-        float pitch = 0.0f;
-    };
-
     // How hard the music moves below play, from the auto-director (Director::moves); 1 everywhere is as styled.
     struct Moves {
         // orbit, lean and reframe reach nothing since the music stopped turning the view (owner
@@ -82,23 +76,22 @@ public:
         float lean = 1.0f;     // was the stereo pan, melody height and note look
         float dolly = 1.0f;    // surge push, return pull, the rise creep
         float breath = 1.0f;   // the bass FOV breath
-        float shake = 1.0f;    // kick/snare trauma
-        float reframe = 1.0f;  // was the new framing every 16th kick
+        float shake = 1.0f;    // what starts at the bottom and in the middle: trauma
+        float reframe = 1.0f;  // was a new framing, counted
         float cut = 1.0f;      // hard cuts: 0 never, 2 twice as often
     };
     void setMoves(const Moves& m) { moves_ = m; }
 
     void reset();
     // reducedMotion scales orbit, roll, bank, shake and the sound moves, the
-    // vestibular terms the rig makes itself; the look still follows a finger.
+    // vestibular terms the rig makes itself.
     // Forward travel (camFly) comes in already scaled by
     // safety::apply, which owns that scale for every render path.
     // Fly speed below zero travels backward; the view swings around to face the way it goes.
     // bankFlat false keeps the path's banking out of the flat picture's roll
     // (a style that does not turn); the 3D basis still banks.
     // sound: this frame's GeodeSoundFrame, or null for no music moves (tests, a renderer with no audio).
-    void step(const SceneParams& p, const LookInput& look, float dt, bool reducedMotion, bool bankFlat = true,
-              const GeodeSoundFrame* sound = nullptr);
+    void step(const SceneParams& p, float dt, bool reducedMotion, bool bankFlat = true, const GeodeSoundFrame* sound = nullptr);
 
     // Hard cuts closer together than this are ignored.
     static constexpr float kCutGapSeconds = 15.0f;

@@ -1,12 +1,11 @@
-// The look files' C ABI (core/viz/looks/LookFiles): file names, saved palettes, presets and the template library, as text
-// in and text out. Marshals only.
+// The look files' C ABI (core/viz/looks/LookFiles): file names, presets and the template library, as text in and text
+// out. Marshals only.
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "api/geode_api.h"
-#include "viz/colour/Colour.hpp"
 #include "viz/looks/LookFiles.hpp"
 #include "viz/looks/TemplateFile.hpp"
 
@@ -51,83 +50,6 @@ int geode_looks_order(const char* const* names, int count, int caseless, int* ou
     return static_cast<int>(sorted.size());
 }
 
-const char* geode_saved_palette_read(const char* text) {
-    thread_local std::string out;
-    const auto p = files::readPalette(textOf(text));
-    return p ? hold(out, files::writePalette(*p)) : nullptr;
-}
-
-const char* geode_saved_palette_sanitize(const char* text) {
-    thread_local std::string out;
-    const auto p = files::readPalette(textOf(text));
-    return p ? hold(out, files::writePalette(files::sanitized(*p))) : nullptr;
-}
-
-const char* geode_saved_palette_create(const char* name, float base, float span, const int* stops, int count) {
-    thread_local std::string out;
-    files::SavedPalette p;
-    p.name = textOf(name);
-    p.id = files::paletteIdFor(p.name);
-    p.baseHue = base;
-    p.hueSpan = span;
-    if (stops && count > 0) p.stops.assign(stops, stops + count);
-    return hold(out, files::writePalette(files::sanitized(p)));
-}
-
-const char* geode_saved_palette_migrate(const char* text) {
-    thread_local std::string out;
-    const auto migrated = files::migratedPalette(textOf(text));
-    return migrated ? hold(out, *migrated) : nullptr;
-}
-
-const char* geode_saved_palette_id_for(const char* name) {
-    thread_local std::string out;
-    return hold(out, files::paletteIdFor(textOf(name)));
-}
-
-const char* geode_saved_palette_string(const char* text, const char* key) {
-    thread_local std::string out;
-    const auto p = files::readPalette(textOf(text));
-    const std::string which = textOf(key);
-    if (!p) return hold(out, "");
-    return hold(out, which == "id" ? p->id : which == "name" ? p->name : std::string());
-}
-
-int geode_saved_palette_hues(const char* text, float* out) {
-    const auto p = files::readPalette(textOf(text));
-    if (!p || !out) return 0;
-    out[0] = p->baseHue;
-    out[1] = p->hueSpan;
-    return 1;
-}
-
-int geode_saved_palette_stops(const char* text, int* out) {
-    const auto p = files::readPalette(textOf(text));
-    if (!p) return 0;
-    for (size_t i = 0; out && i < p->stops.size(); ++i) out[i] = p->stops[i];
-    return static_cast<int>(p->stops.size());
-}
-
-int geode_saved_palette_max_stops(void) { return geode::viz::colour::kMaxStops; }
-
-int geode_saved_palette_apply(const char* text, const float* in, float* out) {
-    if (!in || !out) return 0;
-    const SceneParams params = SceneParams::fromWire(in);
-    const auto p = files::readPalette(textOf(text));
-    (p ? files::applyPalette(params, *p) : params).toWire(out);
-    return p ? 1 : 0;
-}
-
-const char* geode_saved_palette_kept_id(const char* look_id, const char* deleted_id) {
-    thread_local std::string out;
-    return hold(out, files::keptPaletteId(textOf(look_id), textOf(deleted_id)));
-}
-
-const char* geode_saved_palette_frame_id(const char* look_id, const float* frame) {
-    thread_local std::string out;
-    return hold(out, frame ? files::framePaletteId(textOf(look_id), SceneParams::fromWire(frame)) : std::string());
-}
-
 int geode_preset_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope) try {
     if (!out_frame || n < SceneParams::kFieldCount || !out_text || !out_envelope) return 0;
     thread_local files::Preset read;
@@ -138,9 +60,6 @@ int geode_preset_read(const char* text, float* out_frame, int n, const char** ou
     read.params.toWire(out_frame);
     out_text[0] = read.name.c_str();
     out_text[1] = read.sceneId.c_str();
-    out_text[2] = read.customShader ? read.customShader->c_str() : nullptr;
-    out_text[3] = read.customPaletteId.c_str();
-    out_text[4] = read.modulation ? read.modulation->c_str() : nullptr;
     out_envelope[0] = read.attack;
     out_envelope[1] = read.decay;
     return 1;
@@ -148,8 +67,7 @@ int geode_preset_read(const char* text, float* out_frame, int n, const char** ou
     return 0;
 }
 
-const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay, const char* custom_shader,
-                               const float* frame, int n, const char* custom_palette_id, const char* modulation) {
+const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay, const float* frame, int n) {
     if (!frame || n < SceneParams::kFieldCount) return nullptr;
     thread_local std::string out;
     files::Preset p;
@@ -157,10 +75,7 @@ const char* geode_preset_write(const char* name, const char* scene_id, float att
     p.sceneId = textOf(scene_id);
     p.attack = attack;
     p.decay = decay;
-    if (custom_shader) p.customShader = custom_shader;
     p.params = SceneParams::fromWire(frame);
-    p.customPaletteId = textOf(custom_palette_id);
-    if (modulation) p.modulation = modulation;
     return hold(out, files::writePreset(p));
 }
 
@@ -283,16 +198,13 @@ int geode_template_read(const char* text, float* out_frame, int n, const char** 
     out_text[1] = read.value.id.c_str();
     out_text[2] = read.value.name.c_str();
     out_text[3] = look.sceneId.c_str();
-    out_text[4] = look.customShader ? look.customShader->c_str() : nullptr;
-    out_text[5] = look.customPaletteId.c_str();
     out_envelope[0] = look.attack;
     out_envelope[1] = look.decay;
     return 1;
 }
 
 const char* geode_template_create(const char* name, long long created_at_ms, const char* scene_id, float attack, float decay,
-                                  const char* custom_shader, const float* frame, int n,
-                                  const char* custom_palette_id) {
+                                  const float* frame, int n) {
     if (!frame || n < SceneParams::kFieldCount) return nullptr;
     thread_local std::string out;
     files::VideoTemplate t = files::defaultTemplate();
@@ -302,9 +214,7 @@ const char* geode_template_create(const char* name, long long created_at_ms, con
     t.look.sceneId = textOf(scene_id);
     t.look.attack = attack;
     t.look.decay = decay;
-    if (custom_shader) t.look.customShader = custom_shader;
     t.look.params = SceneParams::fromWire(frame);
-    t.look.customPaletteId = textOf(custom_palette_id);
     return hold(out, files::writeTemplate(t));
 }
 

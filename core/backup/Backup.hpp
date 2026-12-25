@@ -62,12 +62,12 @@ struct Limits {
 
 struct PrefsEntryInfo {
     std::string file;  // SharedPreferences file name, e.g. geode-prefs
-    std::string path;  // where it lives in the archive, e.g. prefs/creative/geode-prefs.json
+    std::string path;  // where it lives in the archive, e.g. prefs/geode-prefs.json
 };
 
 struct SectionInfo {
     std::string id;
-    std::vector<PrefsEntryInfo> prefsEntries;  // its own files, then its slices of other sections' files
+    std::vector<PrefsEntryInfo> prefsEntries;
     std::vector<std::string> roots;            // filesDir-relative dirs then files the shell walks for an export
     std::vector<std::string> dirs;
     std::vector<std::string> files;
@@ -82,7 +82,8 @@ std::string defaultFileName(int year, int month, int day);
 // ---- single rules (public so a test can aim at each; the shell reaches them only through the plans) ------------
 
 bool isSafePath(const std::string& path);
-// The section id a path belongs to, "" when a backup may not hold it.
+// The section id a path belongs to, "" when a backup may not hold it. A file only an older app wrote (its saved
+// palettes, its modulation prefs) still has its section, so an older backup opens; none is restored or written.
 std::string sectionOfPath(const std::string& path);
 // The section id that backs up `key` of `prefsFile`, "" for a device-local key or a file no section holds.
 std::string sectionOfKey(const std::string& prefsFile, const std::string& key);
@@ -237,15 +238,9 @@ UnpackPlan planUnpack(const UnpackRequest& request, const Limits& limits = {});
 // the budget.
 Failure checkExtracted(const ExtractItem& item, int64_t size, const std::string& digest, bool overBudget);
 
-struct FileWrite {
-    std::string path;  // staged, relative
-    std::string bytes;
-};
-
 struct FinishResult {
     Failure failure;
     Manifest manifest;                     // migrated to the current version
-    std::vector<FileWrite> writes;         // files a migration rewrote, for the shell to write into staging
     std::vector<std::string> sections;     // what the preview offers (the manifest's ids this app knows), in layout order
     int64_t createdAtMs = 0;
     int appVersionCode = 0;

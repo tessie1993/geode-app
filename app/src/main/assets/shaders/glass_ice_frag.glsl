@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Crystal kind  runs on through the kinds, needle to plate
 //   SPACE    Column        one flat cluster .. caps far apart on a long column
 //
-// Speed runs the clocks. Complexity (Morph) goes on through the kinds, Warp and Turbulence bend the frost and the
+// Speed runs the clocks. Morph goes on through the kinds, Warp and Turbulence bend the frost and the
 // light, Intensity the light. Spawn brings loose crystals, Fractal branches further, Front layer the size of the
 // crystals, Back layer the frost, Detail (steps) the thickness of the ice.
 //
@@ -208,7 +208,7 @@ void main() {
         float t = tone + 0.15 * sin(GLASS_TAU * a) + (i >= 5 && i <= 7 ? 0.42 : 0.0);
         vec3 c = 0.5 + 0.5 * cos(GLASS_TAU * (vec3(0.0, 0.34, 0.62) + t));
         c = mix(c, c * c * 1.4, 0.7);
-        gInk[i] = mix(c, pal(t), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.25);
     }
 
     gSwim = 0.30 * clock.y;

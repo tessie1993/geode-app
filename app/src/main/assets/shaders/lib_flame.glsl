@@ -21,7 +21,7 @@
 // loop (flameSetup) and mixed inside it. No distance estimate, so no step is
 // spent creeping up on a surface; no normals; no second march.
 //
-// THE CONTROLS, read normalized through lib_neon so Customize, the macros, the
+// THE CONTROLS, read normalized through lib_neon so a look, the
 // director and the DNA reach every style the same way:
 //
 //   Morph       gFlameForm   the structure's own metamorphosis, named by each style
@@ -102,7 +102,7 @@ mat2 flameRot(float a) {
     return mat2(c, -s, s, c);
 }
 
-/** The user's palette at t, from the five reads of flameSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of flameSetup(): there and back, so no seam. */
 vec3 flameCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gFlamePal0, gFlamePal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

@@ -1,5 +1,5 @@
 // lib_shapes: the shape graph (core/viz/ShapeGraph) drawn as a distance field, and melted into a raymarched
-// style's own form by Shapes (uShapeMix; Customize › Shape › Grow › Shapes).
+// style's own form by Shapes (uShapeMix).
 //
 // WHAT IT DRAWS. Up to eight primitives in a one-level CSG list the native graph keeps (lib_scene_uniforms'
 // uShapes: four vec4 a shape, uShapeCount, uShapeFold, uShapeMelt; ShapeGraph.hpp has the layout). A head opens
@@ -14,12 +14,12 @@
 //
 // COLOUR. A shape carries a colour INDEX, 0..1 along the style's own palette, never a colour: the style reads
 // it through its pal(), from its own hue on (shapesHue), so the palette, saturation and brightness stay the
-// style's and the user's. The smooth operations carry the index with the same blend factor as the distance
+// style's and the look's. The smooth operations carry the index with the same blend factor as the distance
 // (sminCol), so a seam between two shapes takes the colour between them exactly where the surfaces melt.
 //
 // NO TURN, NO CLOCK, NO SOUND. Nothing here rotates (the fold is a mirror repeat about the vertical axis, a
 // fixed reflection, not a turn), nothing reads uTime, and nothing reads the sound: the music reaches the graph
-// only through the params it is a function of (the reaction matrix, the waves, the envelopes, the macro knobs
+// only through the params it is a function of (the reaction matrix
 // and the Auto Director), natively.
 //
 // THE DEFAULT IS THE OLD PICTURE. shapesInto returns its distance and leaves the colour untouched, without

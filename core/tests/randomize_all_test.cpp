@@ -1,16 +1,13 @@
 // Host-side checks for Randomize everything (core/viz/panel/RandomizeAll), the two-circle gesture's "Randomize
-// everything": the style and look it picks, and the roll of every Customize category on top. Built and
+// everything": the style and look it picks. Built and
 // run by CI (.github/workflows/native-host-tests.yml, "Randomize everything host tests") with the system compiler; no GL.
 #include <cstdio>
-#include <cstring>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "api/geode_api.h"
 #include "viz/styles/catalogue/Catalogue.hpp"
-#include "viz/panel/CustomizeMap.hpp"
-#include "viz/panel/ParamRandomizer.hpp"
 #include "viz/panel/RandomizeAll.hpp"
 
 using namespace geode::viz;
@@ -24,14 +21,6 @@ void check(bool ok, const std::string& what) {
         std::printf("FAIL: %s\n", what.c_str());
         ++failures;
     }
-}
-
-bool sameWire(const SceneParams& a, const SceneParams& b) {
-    float x[SceneParams::kFieldCount];
-    float y[SceneParams::kFieldCount];
-    a.toWire(x);
-    b.toWire(y);
-    return std::memcmp(x, y, sizeof x) == 0;
 }
 
 // Every style but one family's opener and the loose shaders locked, roughly a free user's catalogue.
@@ -83,7 +72,7 @@ void notTheStyleOnScreen() {
     for (uint64_t seed = 0; seed < 200; ++seed) {
         check(randomize_all::pick(seed, current, locked, {}).style == other, "randomize everything leaves the style on screen");
     }
-    // The only open style is the one on screen: it stays, the look and roll still move.
+    // The only open style is the one on screen: it stays, the look still moves.
     check(randomize_all::pick(3, current, lockAllBut({current}), {}).style == current, "the only open style is kept");
 }
 
@@ -104,160 +93,6 @@ void aLookMadeForTheStyle() {
     check(used.count(0) && used.count(2), "every look made for a style can be drawn");
 }
 
-// The fields each category's rolled controls write that reach the style.
-std::vector<const char*> rolledFields(customize::Category category, const std::string& style, const std::set<std::string>& kept) {
-    std::vector<const char*> out;
-    for (const auto& roll : randomizer::rolledKeys()) {
-        if (customize::categoryOf(roll.key) != category || kept.count(roll.key)) continue;
-        if (!catalogue::reaches(catalogue::scopeOf(roll.key), style)) continue;
-        for (const char* field : roll.fields) {
-            if (field) out.push_back(field);
-        }
-    }
-    return out;
-}
-
-void rollIsAFunctionOfItsSeed() {
-    const SceneParams base{};
-    for (const auto& style : {std::string("neon_chrome_sea"), catalogue::allIds()[0]}) {
-        for (uint64_t seed = 0; seed < 16; ++seed) {
-            const auto a = randomize_all::roll(base, base, seed, style, {});
-            check(sameWire(a, randomize_all::roll(base, base, seed, style, {})), "roll is a function of its seed");
-        }
-        check(!sameWire(randomize_all::roll(base, base, 1, style, {}), randomize_all::roll(base, base, 2, style, {})), "seeds differ");
-    }
-}
-
-// The owner's "all parameters": every category with a control reaching the style moves, on every style.
-void everyCategoryMoves() {
-    const SceneParams base{};
-    int moved = 0;
-    for (const auto& style : catalogue::allIds()) {
-        const SceneParams out = randomize_all::roll(base, base, 42, style, {});
-        for (int i = 0; i < customize::kCategoryCount; ++i) {
-            const auto category = static_cast<customize::Category>(i);
-            const auto fields = rolledFields(category, style, {});
-            if (fields.empty()) continue;
-            bool changed = false;
-            for (const char* field : fields) changed = changed || out.get(field) != base.get(field);
-            check(changed, std::string("category ") + customize::name(category) + " moves on " + style);
-            ++moved;
-        }
-        // Nothing the style cannot show is spent: a control that does not reach it keeps base's value.
-        for (const auto& roll : randomizer::rolledKeys()) {
-            if (catalogue::reaches(catalogue::scopeOf(roll.key), style)) continue;
-            for (const char* field : roll.fields) {
-                bool sharedWithReaching = false;
-                for (const auto& other : randomizer::rolledKeys()) {
-                    if (!catalogue::reaches(catalogue::scopeOf(other.key), style)) continue;
-                    for (const char* f : other.fields) sharedWithReaching = sharedWithReaching || (f && field && std::strcmp(f, field) == 0);
-                }
-                if (field && !sharedWithReaching) check(out.get(field) == base.get(field), std::string("unreached field held: ") + field);
-            }
-        }
-    }
-    check(moved > 0, "some category had controls to roll");
-}
-
-// Keep means keep: a kept category and a kept control hold the value they had before the gesture,
-// through the preset (base) as well as the roll; the rest still moves.
-void keptControlsHoldThroughThePresetAndTheRoll() {
-    const std::string style = "neon_chrome_sea";
-    const SceneParams before = randomizer::randomize(SceneParams{}, 99, std::nullopt, style, {});
-    const SceneParams base = randomizer::randomize(SceneParams{}, 1234, std::nullopt, style, {});  // the preset
-    std::string motionKey;
-    for (const auto& roll : randomizer::rolledKeys()) {
-        if (customize::categoryOf(roll.key) == customize::Category::Motion && catalogue::reaches(catalogue::scopeOf(roll.key), style)) {
-            motionKey = roll.key;
-            break;
-        }
-    }
-    check(!motionKey.empty(), "a Motion control reaches the style");
-    const std::set<std::string> locked = {"#LOOK", motionKey};
-    const SceneParams out = randomize_all::roll(before, base, 5, style, locked);
-    const auto kept = customize::expandLocks(locked);
-    for (const auto& key : kept) {
-        for (const char* field : customize::fieldsOf(key)) {
-            check(out.get(field) == before.get(field), std::string("kept field holds its value from before: ") + field);
-        }
-    }
-    for (const auto category : {customize::Category::Shape, customize::Category::Effects}) {
-        const auto fields = rolledFields(category, style, kept);
-        bool changed = fields.empty();
-        for (const char* field : fields) changed = changed || out.get(field) != base.get(field);
-        check(changed, std::string("an unkept category still moves: ") + customize::name(category));
-    }
-
-    // The ABI carries the same: wire in, wire out.
-    float b[SceneParams::kFieldCount];
-    float s[SceneParams::kFieldCount];
-    float o[SceneParams::kFieldCount];
-    before.toWire(b);
-    base.toWire(s);
-    const std::string lockedText = "#LOOK\n" + motionKey;
-    check(geode_randomize_all_roll(style.c_str(), lockedText.c_str(), 5, 1, b, s, o) == 1, "ABI roll changes the look");
-    check(sameWire(SceneParams::fromWire(o), out), "ABI roll equals the pure roll");
-
-    // No category roll (free): the preset stands, only the kept controls go back to their values from before.
-    const SceneParams keepOnly = randomize_all::roll(before, base, 5, style, locked, false);
-    SceneParams expected = base;
-    for (const auto& key : kept) {
-        for (const char* field : customize::fieldsOf(key)) expected.set(field, before.get(field));
-    }
-    check(sameWire(keepOnly, expected), "without the roll only the kept controls change");
-    geode_randomize_all_roll(style.c_str(), lockedText.c_str(), 5, 0, b, s, o);
-    check(sameWire(SceneParams::fromWire(o), expected), "ABI: roll_categories 0 is keep-only");
-}
-
-// Without Pro the gesture follows the dice's free rule (owner, 2026-11-12): the shell adds "#PRO" to the
-// lock set, as Customize's Randomize does, so the roll moves the free controls only. #PRO is not Keep: the
-// Pro controls stay as the new preset made them, never put back to the look before.
-void theFreeRollIsTheDicesFreeRule() {
-    std::set<std::string> free;
-    std::set<std::string> below;
-    for (const auto& section : customize::sections()) {
-        for (const char* control : section.controls) (customize::isFree(control) ? free : below).insert(control);
-    }
-    check(customize::expandKeeps({customize::kProLock}).empty(), "#PRO keeps nothing");
-    check(customize::expandLocks({customize::kProLock}) == below, "#PRO holds exactly what is not free");
-    for (const auto& style : {std::string("neon_chrome_sea"), std::string("julia"), catalogue::allIds()[0]}) {
-        const SceneParams before = randomizer::randomize(SceneParams{}, 99, std::nullopt, style, {});
-        const SceneParams base = randomizer::randomize(SceneParams{}, 1234, std::nullopt, style, {});  // the preset
-        bool movedAny = false;
-        for (uint64_t seed = 1; seed <= 24; ++seed) {
-            const SceneParams out = randomize_all::roll(before, base, seed, style, {customize::kProLock});
-            for (const auto& roll : randomizer::rolledKeys()) {
-                if (free.count(roll.key)) continue;
-                for (const char* field : roll.fields) {
-                    if (field) check(out.get(field) == base.get(field), std::string("the free roll leaves the preset's ") + roll.key);
-                }
-            }
-            for (const auto& key : free) {
-                for (const char* field : customize::fieldsOf(key)) movedAny = movedAny || out.get(field) != base.get(field);
-            }
-        }
-        check(movedAny, "the free roll moves something on " + style);
-
-        // A kept category still goes back to its value from before; #PRO beside it changes nothing there.
-        const std::set<std::string> lockedLook = {customize::kProLock, "#LOOK"};
-        const SceneParams kept = randomize_all::roll(before, base, 7, style, lockedLook);
-        for (const auto& key : customize::expandKeeps({"#LOOK"})) {
-            for (const char* field : customize::fieldsOf(key)) {
-                check(kept.get(field) == before.get(field), std::string("a kept Look holds through the free roll: ") + field);
-            }
-        }
-
-        // The ABI carries the same "#PRO" line the dice's geode_params_randomize reads.
-        float b[SceneParams::kFieldCount];
-        float s[SceneParams::kFieldCount];
-        float o[SceneParams::kFieldCount];
-        before.toWire(b);
-        base.toWire(s);
-        geode_randomize_all_roll(style.c_str(), "#PRO\n#LOOK", 7, 1, b, s, o);
-        check(sameWire(SceneParams::fromWire(o), kept), "ABI: the free roll equals the pure one");
-    }
-}
-
 }  // namespace
 
 int main() {
@@ -265,10 +100,6 @@ int main() {
     neverALockedStyle();
     notTheStyleOnScreen();
     aLookMadeForTheStyle();
-    rollIsAFunctionOfItsSeed();
-    everyCategoryMoves();
-    keptControlsHoldThroughThePresetAndTheRoll();
-    theFreeRollIsTheDicesFreeRule();
     if (failures == 0) std::printf("randomize_all_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

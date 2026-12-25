@@ -71,7 +71,7 @@ struct SolvePlan {
     int smooth = 0;        // pre- and post-smoothing passes on every non-coarsest level
     int coarseIterations = 0;
     int extraPasses = 0;   // fine-grid smoothing passes after the last cycle, with what is left
-    float cost = 0.0f;     // in full-grid passes, the unit the user's "Solver iterations" counts
+    float cost = 0.0f;     // in full-grid passes, the unit "Solver iterations" counts
     int draws = 0;         // passes issued, of any size
 };
 
@@ -80,7 +80,7 @@ std::vector<std::pair<int, int>> multigridLevels(int w, int h);
 
 /**
  * How to spend `budget` full-grid passes on the pressure solve. "Solver iterations" used to be the
- * Jacobi count; it is now the budget, so the slider keeps both of its meanings - more is more
+ * Jacobi count; it is now the budget, so the param keeps both of its meanings - more is more
  * accurate and more is slower, in proportion - while a V-cycle spends the same budget where Jacobi
  * cannot reach: one Jacobi pass moves information one cell, so the large-scale divergence a 288-line
  * grid holds was never touched by 28 of them, and that residue is the soft, compressible sloshing
@@ -93,22 +93,22 @@ SolvePlan planPressureSolve(int budget, int w, int h);
 /**
  * Every sound coupling this engine added in one place, each a named scalar read off a BLEND of the
  * sound frame rather than one trigger, so no single event owns a response: heat is the low end as a
- * whole (bass, sub, kick), the calm-water stir is the top end's texture (treble, hats, noisiness), and
+ * whole (bass, sub, what starts at the bottom), the calm-water stir is the top end's texture (treble, the air, noisiness), and
  * so on. Kept as one struct so the coming per-style knobs can replace any of them by name without
  * the passes that read them changing. Each is 0..~1.5, with a floor so silence still moves.
  */
 struct Drives {
-    float heat = 0.0f;           // temperature injected per splat: bass, sub, kick, a little loudness trend
+    float heat = 0.0f;           // temperature injected per splat: bass, sub, what starts there, a little loudness trend
     float buoyancy = 1.0f;       // multiplier on lift: the loudness trend and how dense the mix is
-    float particleStir = 0.0f;   // curl-noise strength for tracers in calm fluid: treble, hats, flatness
+    float particleStir = 0.0f;   // curl-noise strength for tracers in calm fluid: treble, what starts in the air, flatness
     float stirRate = 0.0f;       // how fast that noise churns: mids, spectral flux, run density
-    float streak = 1.0f;         // motion-blur length multiplier: onsets, snare, RMS
+    float streak = 1.0f;         // motion-blur length multiplier: onsets, the middle, RMS
 };
 
 Drives drives(const GeodeSoundFrame& f);
 
-/** The curl the sim runs this frame: the user's times the style's (at most 50), raised by the mids and the kick. */
-float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick);
+/** The curl the sim runs this frame: the look's times the style's (at most 50), raised by the mids and the waveform's strike. */
+float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float strike);
 
 // ---- Time step -----------------------------------------------------------------------------------
 

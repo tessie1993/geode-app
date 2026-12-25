@@ -38,7 +38,7 @@ out vec4 fragColor;
 //
 //   PULSE Sunbursts, TEXTURE Small roses, FLOW Clockwork, TONE Glass, BUILD Second rose, SPACE Hall
 //
-// Speed runs the clocks. Complexity (Morph) winds the tracery, Warp ripples the glass, Turbulence stains it, Intensity
+// Speed runs the clocks. Morph winds the tracery, Warp ripples the glass, Turbulence stains it, Intensity
 // the light. Spawn sets a third generation of roses in the panes, Fractal more fractions, Front layer the lead,
 // Back layer the arcades, Detail (steps) the shafts.
 //
@@ -70,7 +70,7 @@ void rgMix() {
         float h = gHue + 0.09 * sin(RG_TAU * 2.0 * t) + 0.42 * smoothstep(0.42, 0.52, t) * smoothstep(1.0, 0.92, t) - 0.20 * smoothstep(0.72, 0.80, t) * smoothstep(1.0, 0.92, t);
         vec3 c = 0.5 + 0.5 * cos(RG_TAU * (vec3(0.0, 0.34, 0.67) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.9);
-        gInks[i] = mix(c, pal(h), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.25);
     }
 }
 

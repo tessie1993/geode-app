@@ -10,9 +10,7 @@
 
 #include "util/Json.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
-#include "viz/colour/Colour.hpp"
 #include "viz/params/ParamsJson.hpp"
-#include "viz/params/ParamsPalette.hpp"
 #include "util/Sha256.hpp"
 
 namespace geode::viz::files {
@@ -62,20 +60,10 @@ float javaFloat(double d) {
     return static_cast<float>(d);
 }
 
-float unitOr(float v, float fallback) { return std::isnan(v) ? fallback : std::clamp(v, 0.0f, 1.0f); }
-
 std::string caselessKey(const std::string& s) {
     std::string out = s;
     for (char& c : out) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
-    return out;
-}
-
-std::vector<int> realColours(const std::vector<int>& stops) {
-    std::vector<int> out;
-    for (int rgb : stops) {
-        if (colour::valid(rgb) && static_cast<int>(out.size()) < colour::kMaxStops) out.push_back(rgb);
     }
     return out;
 }
@@ -141,85 +129,6 @@ std::vector<int> order(const std::vector<std::string>& names, bool caseless) {
     return out;
 }
 
-std::string paletteIdFor(std::string_view name) {
-    const std::string id = trimmed(safeFileName(name));
-    return id.empty() ? "palette" : id;
-}
-
-SavedPalette sanitized(SavedPalette p) {
-    p.id = paletteIdFor(blank(p.id) ? p.name : p.id);
-    p.name = trimmed(p.name);
-    if (p.name.empty()) p.name = "Palette";
-    p.baseHue = unitOr(p.baseHue, 0.0f);
-    p.hueSpan = unitOr(p.hueSpan, 0.0f);
-    p.stops = realColours(p.stops);
-    return p;
-}
-
-std::optional<SavedPalette> readPalette(std::string_view text) {
-    const std::optional<json::Value> doc = json::parse(std::string(text));
-    if (!doc || doc->kind() != json::Value::Kind::Object) return std::nullopt;
-    const json::Value* name = doc->get("name");
-    const std::optional<std::string> nameText = name ? json::asString(*name) : std::nullopt;
-    if (!nameText) return std::nullopt;
-    SavedPalette p;
-    p.name = *nameText;
-    const json::Value* id = doc->get("id");
-    p.id = (id ? json::asString(*id) : std::nullopt).value_or("");
-    if (blank(p.id)) p.id = paletteIdFor(p.name);
-    const auto hue = [&doc](const char* key, double fallback) {
-        const json::Value* v = doc->get(key);
-        return unitOr(javaFloat((v ? json::asDouble(*v) : std::nullopt).value_or(fallback)), static_cast<float>(fallback));
-    };
-    p.baseHue = hue("baseHue", 0.0);
-    p.hueSpan = hue("hueSpan", 1.0);
-    if (const json::Value* stops = doc->get("stops"); stops && stops->kind() == json::Value::Kind::Array) {
-        std::vector<int> read;
-        for (const json::Value& v : stops->array()) read.push_back(json::asInt(v).value_or(colour::kNone));
-        p.stops = realColours(read);
-    }
-    return p;
-}
-
-std::string writePalette(const SavedPalette& p) {
-    std::string out = "{\n";
-    line(out, 1, "id", json::quoted(p.id), false);
-    line(out, 1, "name", json::quoted(p.name), false);
-    const auto number = [](float v) { return json::numberText(static_cast<double>(std::isfinite(v) ? v : 0.0f)); };
-    line(out, 1, "baseHue", number(p.baseHue), false);
-    line(out, 1, "hueSpan", number(p.hueSpan), false);
-    std::string stops = "[]";
-    if (!p.stops.empty()) {
-        stops = "[\n";
-        for (size_t i = 0; i < p.stops.size(); ++i) {
-            stops += "    " + std::to_string(p.stops[i]) + (i + 1 < p.stops.size() ? ",\n" : "\n");
-        }
-        stops += "  ]";
-    }
-    line(out, 1, "stops", stops, true);
-    return out + "}";
-}
-
-SceneParams applyPalette(const SceneParams& params, const SavedPalette& p) {
-    if (!p.stops.empty()) return palette_params::withStops(params, p.stops.data(), static_cast<int>(p.stops.size()));
-    return palette_params::withGradient(palette_params::withoutCustomPalette(params), p.baseHue, p.hueSpan);
-}
-
-std::string keptPaletteId(std::string_view lookId, std::string_view deletedId) {
-    return !deletedId.empty() && lookId == deletedId ? std::string() : std::string(lookId);
-}
-
-std::string framePaletteId(std::string_view lookId, const SceneParams& frame) {
-    return palette_params::usesCustomPalette(frame) ? std::string(lookId) : std::string();
-}
-
-std::optional<std::string> migratedPalette(std::string_view text) {
-    std::optional<SavedPalette> p = readPalette(text);
-    if (!p) return std::nullopt;
-    p->id = paletteIdFor(p->name);
-    return writePalette(*p);
-}
-
 float finiteOr(double raw, float fallback) {
     const float narrowed = javaFloat(raw);
     return std::isfinite(narrowed) ? narrowed : fallback;
@@ -251,12 +160,9 @@ std::optional<Preset> readPreset(std::string_view text) {
     if (!catalogue::knows(p.sceneId)) return std::nullopt;
     p.attack = finiteIn(*attack, kAttackMin, kAttackMax);
     p.decay = finiteIn(*decay, kDecayMin, kDecayMax);
-    if (doc->get("customShader")) p.customShader = textAt("customShader");
-    if (doc->get("modulation")) p.modulation = textAt("modulation");
     // The params are read from the stored text itself where it is standard JSON: org.json would print a whole
     // double as a long first. Anything else org.json took is read as org.json printed it.
-    std::string ignored;
-    if (!readParamsJson(source, "", json::orgJsonText(*doc).value_or(""), p.params, p.customPaletteId, ignored)) return std::nullopt;
+    if (!readParamsJson(source, "", json::orgJsonText(*doc).value_or(""), p.params)) return std::nullopt;
     return p;
 }
 
@@ -269,14 +175,12 @@ std::string writePreset(const Preset& p) {
         {"decay", number(p.decay)},
     };
     // The params object's keys beside the envelope's, each as org.json printed it after reading it back.
-    const std::optional<json::Value> params = json::parse(writeParamsJson(p.params, p.customPaletteId, ""));
+    const std::optional<json::Value> params = json::parse(writeParamsJson(p.params));
     if (params) {
         for (const std::string& key : params->keys()) {
             if (const auto value = json::orgJsonText(*params->get(key))) entries.emplace_back(key, *value);
         }
     }
-    if (p.customShader) entries.emplace_back("customShader", json::quoted(*p.customShader));
-    if (p.modulation) entries.emplace_back("modulation", json::quoted(*p.modulation));
     std::string out = "{\n";
     for (size_t i = 0; i < entries.size(); ++i) line(out, 1, entries[i].first, entries[i].second, i + 1 == entries.size());
     return out + "}";

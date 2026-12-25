@@ -1,7 +1,6 @@
 #include "viz/styles/fluid/FluidSim.hpp"
 
 #include <algorithm>
-#include <chrono>
 
 #include "util/Log.hpp"
 
@@ -9,15 +8,10 @@ namespace geode::viz::fluid {
 
 namespace {
 constexpr const char* kTag = "FluidSim";
-
-double nowSeconds() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 }  // namespace
 
 const char* FluidSim::progAsset(int prog) {
     switch (prog) {
-        case kSplat: return "fluid_splat_frag.glsl";
         case kSplatBatch: return "fluid_splat_batch_frag.glsl";
         case kAdvect: return "fluid_advect_frag.glsl";
         case kMacCormack: return "fluid_maccormack_frag.glsl";
@@ -39,7 +33,6 @@ void FluidSim::create() {
     formats_ = probeFormats();
     available_ = formats_.ok;
     if (!available_) return;
-    injectionBuild_.onContext();
     quad_.create();
     glGenSamplers(1, &linearSampler_);
     glSamplerParameteri(linearSampler_, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -66,8 +59,6 @@ void FluidSim::create() {
         }
         programs_[static_cast<size_t>(i)] = UniformCache(program);
     }
-    std::lock_guard<std::mutex> lock(injectionLock_);
-    injectionDirty_ = !pendingForceSrc_.empty() || !pendingDyeSrc_.empty();
 }
 
 bool FluidSim::resize(int w, int h) {
@@ -185,74 +176,6 @@ void FluidSim::copyInto(const Fbo& src, const Fbo& dst) {
     quad_.unbind();
 }
 
-void FluidSim::setInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc) {
-    std::lock_guard<std::mutex> lock(injectionLock_);
-    pendingForceSrc_ = forceSrc;
-    pendingDyeSrc_ = dyeSrc;
-    injectionDirty_ = true;
-}
-
-void FluidSim::compileInjectionIfNeeded() {
-    bool asked = false;
-    {
-        std::lock_guard<std::mutex> lock(injectionLock_);
-        if (injectionDirty_) {
-            injectionDirty_ = false;
-            injectionEdit_ = Injection{pendingForceSrc_, pendingDyeSrc_};
-            asked = true;
-        }
-    }
-    if (!injectionEdit_) return;
-    GLuint force = 0;
-    GLuint dye = 0;
-    std::string firstError;
-    const auto make = [&] {
-        firstError.clear();
-        force = compileCustom(injectionEdit_->force, &firstError);
-        dye = compileCustom(injectionEdit_->dye, &firstError);
-    };
-    if ((offscreen && offscreen()) || ProgramStager::current() != nullptr) {
-        // An export's frame, or a scene build the renderer already stages.
-        injectionBuild_.clear();
-        make();
-    } else {
-        // Live, what injects now goes on until both are whole; a newer edit replaces one still building.
-        const double now = nowSeconds();
-        if (asked) injectionBuild_.ask(now);
-        const LiveBuild::Turn turn = injectionBuild_.turn(now, make, [&] {
-            if (force != 0) glDeleteProgram(force);
-            if (dye != 0) glDeleteProgram(dye);
-            force = 0;
-            dye = 0;
-        });
-        if (turn == LiveBuild::Turn::Waiting) return;
-        if (turn == LiveBuild::Turn::Stalled) firstError = "the driver did not finish compiling it";
-    }
-    takeCustom(customForce_, injectionEdit_->force, force);
-    takeCustom(customDye_, injectionEdit_->dye, dye);
-    injectionEdit_.reset();
-    onShaderError(firstError);
-}
-
-GLuint FluidSim::compileCustom(const std::string& src, std::string* firstError) const {
-    if (src.empty()) return 0;
-    std::string error;
-    const GLuint program = loader_.buildSource(baseVertSrc_, src, &error);
-    if (program == 0 && firstError->empty()) *firstError = error;
-    return program;
-}
-
-void FluidSim::takeCustom(std::optional<UniformCache>& custom, const std::string& src, GLuint program) {
-    if (program == 0 && !src.empty()) return;
-    deleteCustom(custom);
-    if (program != 0) custom = UniformCache(program);
-}
-
-void FluidSim::deleteCustom(std::optional<UniformCache>& custom) {
-    if (custom) glDeleteProgram(custom->program());
-    custom.reset();
-}
-
 void FluidSim::queueSplat(const Splat& s) {
     if (available_) pending_.push_back(s);
 }
@@ -277,8 +200,6 @@ void FluidSim::applyField(Field field, UniformCache& program, const std::functio
 }
 
 void FluidSim::step(float dtRaw) {
-    // Once a frame, not once a step: a build moves one compile a frame.
-    if (available_ && velocity_ && pressure_ && divergence_ && curl_) compileInjectionIfNeeded();
     // The whole frame is simulated, in equal steps the solver is stable under (#383): the splats queued
     // this frame go into the first step, which clears them.
     const math::Substeps plan = math::substeps(dtRaw);
@@ -310,7 +231,7 @@ void FluidSim::stepOnce(float dtStep) {
         advect(*temperature_, nullptr, false, dt, cd, cd, cd);
     }
 
-    runInjection(vel, 0, customForce_, dt);
+    runBatchedSplats(vel, 0);
     if (hot && heat > 0.0f) runBatchedSplats(*temperature_, 2);
 
     useProgram(kCurl, crl.width(), crl.height());
@@ -351,7 +272,7 @@ void FluidSim::stepOnce(float dtStep) {
 
     if (!velocityOnly_ && dyeOn && dye_) {
         DoubleFbo& dyeB = *dye_;
-        runInjection(dyeB, 1, customDye_, dt);
+        runBatchedSplats(dyeB, 1);
         const float a = std::clamp(chromaticAging, 0.0f, 1.0f);
         advect(dyeB, macCormack ? &dyeScratch_ : nullptr, true, dt, 1.0f + densityDissipation * (1.0f - 0.20f * a) * dt,
                1.0f + densityDissipation * (1.0f + 0.35f * a) * dt, 1.0f + densityDissipation * (1.0f - 0.05f * a) * dt);
@@ -516,45 +437,6 @@ void FluidSim::runBatchedSplats(DoubleFbo& target, int mode) {
     }
 }
 
-void FluidSim::runInjection(DoubleFbo& target, int mode, std::optional<UniformCache>& custom, float dt) {
-    if (pending_.empty()) return;
-    // The built-in splat runs batched. A user's injection shader keeps the one-splat-per-pass
-    // contract the Customize editor documents (uPrev, uCur, uRadius, uValue), so it keeps the loop.
-    if (!custom) {
-        runBatchedSplats(target, mode);
-        return;
-    }
-    UniformCache& cache = *custom;
-    for (const Splat& s : pending_) {
-        glUseProgram(cache.program());
-        glUniform2f(cache.loc(Uniform::uInvRes), 1.0f / static_cast<float>(target.width()), 1.0f / static_cast<float>(target.height()));
-        glUniform1f(cache.loc(Uniform::uAspect), aspect_);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, target.read().tex());
-        glUniform1i(cache.loc(Uniform::uTarget), 0);
-        glUniform2f(cache.loc(Uniform::uPrev), s.prevX, s.prevY);
-        glUniform2f(cache.loc(Uniform::uCur), s.curX, s.curY);
-        glUniform1f(cache.loc(Uniform::uRadius), s.radius);
-        if (mode == 0) {
-            glUniform3f(cache.loc(Uniform::uValue), s.velX, s.velY, 0.0f);
-        } else {
-            glUniform3f(cache.loc(Uniform::uValue), s.r, s.g, s.b);
-        }
-        glUniform1i(cache.loc(Uniform::uMode), mode);
-        glUniform1f(cache.loc(Uniform::uCeiling), dyeCeiling);
-        glUniform1f(cache.loc(Uniform::uDt), dt);
-        glUniform1f(cache.loc(Uniform::uDx), cellSize_);
-        glUniform1f(cache.loc(Uniform::uTime), timeSeconds);
-        glUniform1f(cache.loc(Uniform::uBass), audioBass);
-        glUniform1f(cache.loc(Uniform::uMid), audioMid);
-        glUniform1f(cache.loc(Uniform::uTreble), audioTreble);
-        glUniform1f(cache.loc(Uniform::uEnergy), audioEnergy);
-        glUniform1f(cache.loc(Uniform::uBeat), audioBeat);
-        blit(target.write());
-        target.swap();
-    }
-}
-
 void FluidSim::drawDisplay() {
     if (!available_ || !dye_) return;
     quad_.bind();
@@ -602,11 +484,6 @@ void FluidSim::release() {
     }
     programs_.fill(UniformCache(0));
     samplerUnits_ = {};
-    // create() asks for the injection sources again.
-    injectionBuild_.clear();
-    injectionEdit_.reset();
-    deleteCustom(customForce_);
-    deleteCustom(customDye_);
     quad_.release();
     if (linearSampler_ != 0) glDeleteSamplers(1, &linearSampler_);
     linearSampler_ = 0;
@@ -623,12 +500,6 @@ void FluidSim::useProgram(int prog, int gridW, int gridH) {
 void FluidSim::blitDiscarding(const Fbo& target) {
     glBindFramebuffer(GL_FRAMEBUFFER, target.fbo());
     target.discardContents();
-    glViewport(0, 0, target.width(), target.height());
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-}
-
-void FluidSim::blit(const Fbo& target) {
-    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo());
     glViewport(0, 0, target.width(), target.height());
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }

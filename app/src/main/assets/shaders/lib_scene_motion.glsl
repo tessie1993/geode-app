@@ -7,7 +7,7 @@
 // it could not). Only uFlowPhase, uFlowTime and uSoundTimeSped stay uniforms; the flow clocks advance at one fixed
 // base rate (never for loudness). The u prefix is kept so the styles that still name one need no edit. A style
 // moves on the sound only through what it reads from lib_sound (SND_*, sndShaped(SND_LOW) and its siblings,
-// the SND_*_PRESENCE trends) and through the reaction routes the user can see and edit.
+// the SND_*_PRESENCE trends) and through the reaction routes.
 //
 // Do not add a read of anything below: delete the ones a style has.
 // Includes this AFTER lib_scene_uniforms (it reads uTime) and before lib_palette.

@@ -20,7 +20,7 @@ To do its job BeatRealms reads data that never leaves your device:
 | What | Why | Where it goes |
 |---|---|---|
 | Audio files and their tags (title, artist, album, genre, year, duration, artwork) | To list, play and analyse your music | Read from device storage; stays on the device |
-| Audio waveform data | Levels, spectrum, drum hits, note onsets and melody that drive the visuals | Analysed in memory while it plays. For *Auto Director* the app also keeps a small map of each analysed song (such as its beats and sections, not the sound itself) in its private storage, left out of Android's cloud backup |
+| Audio waveform data | Levels per frequency range, spectrum, note onsets and melody that drive the visuals | Analysed in memory while it plays. For *Auto Director* the app also keeps a small map of each analysed song (such as its beats and sections, not the sound itself) in its private storage, left out of Android's cloud backup |
 | Microphone audio — only while the optional *Live input* feature is on | So the visuals can react to the room | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
 | Audio other apps are playing — only while the optional *Visualize other apps* feature is on | So the visuals can react to music from another app | Analysed in memory only; never transmitted, and not stored unless you record a video while it is on (see *Record and screenshots*) |
 | The name of the app and track playing elsewhere — only with the optional notification access | To label what the visuals are reacting to | Shown on screen; not stored or transmitted |
@@ -28,7 +28,7 @@ To do its job BeatRealms reads data that never leaves your device:
 | Your presets, playlists, projects, track edits and settings | To remember your setup | The app's private storage |
 | Your listening history (which tracks you played, when, how often and for how long) | To show what you played recently and how often | The app's private storage |
 | Whether you own BeatRealms Pro, and when your free trial started | To unlock Pro features, including offline | The app's private storage, left out of Android's backup (see *Backups*). The purchase itself is also checked with our server (see *Buying BeatRealms Pro*) |
-| Motion sensors (accelerometer, gyroscope) — no permission needed | A shake on the visual saves a screenshot, and tilting the phone can turn the camera | Read while that screen shows; nothing is stored or transmitted |
+| Motion sensor (accelerometer) — no permission needed | A shake on the visual saves a screenshot | Read while that screen shows; nothing is stored or transmitted |
 | Crash details | The in-app "last crash" report you can read and copy yourself | A file in the app's private storage; nothing is sent |
 
 ## Buying BeatRealms Pro (Google Play)
@@ -132,7 +132,7 @@ Recordings and screenshots stay on your device unless *you* share them.
 
 If Android backup is on, your BeatRealms settings, presets, playlists and listening history may be included in your Google account backup, handled by Google. **The Pro purchase record, your free-trial start time and the paywall's counters are excluded**, both from the cloud backup and from a phone-to-phone transfer, because a backup can be restored under another Google account; Google Play hands your purchase back to you when you start the app. The crash file is excluded too; recordings are saved as videos, like exports, outside the backup. The key used in the purchase check (see above) stays in the Android Keystore and is never part of a backup, so a restored or reinstalled app makes a new one. You can turn backup off in your device settings.
 
-Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, palettes, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
+Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
 
 ## Children
 

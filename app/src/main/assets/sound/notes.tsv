@@ -1,0 +1,12 @@
+n_new	maths	hit(note, .1, .06)	hit	0	1	step	a new note in the melody
+n_place	maths	hold(note_place, n_new)	fixed	.12	.38	climb	how high the last note lies; stands still until the next note
+n_step	maths	n_new * 0 + hold(n_place - delay(n_place, .03), n_new)	signed	-.1	.1	lean	how far the last note lies above (+) or below (-) the one before
+n_up	maths	n_new * over(n_place - delay(n_place, .03), .004, .004)	hit	0	1	climb	a note higher than the one before
+n_down	maths	n_new * over(delay(n_place, .03) - n_place, .004, .004)	hit	0	1	sink	a note lower than the one before
+n_leap	maths	n_new * over(abs(n_place - delay(n_place, .03)), .06, .02)	hit	0	1	burst	a big jump to another note, a fourth or more
+n_near	maths	n_new * over(.06 - abs(n_place - delay(n_place, .03)), 0, .01)	hit	0	1	slide	a small step to a neighbour
+n_pace	maths	pace(n_new, 1.5)	fixed	0	6	flicker	how fast the notes follow each other
+n_run_up	maths	smooth(over(pace(n_up, 1.2) - 1.3 * pace(n_down, 1.2), 1.0, .8), .06, .5)	fixed	0	1	climb	a run of notes upwards
+n_run_down	maths	smooth(over(pace(n_down, 1.2) - 1.3 * pace(n_up, 1.2), 1.0, .8), .06, .5)	fixed	0	1	sink	a run of notes downwards
+n_trill	maths	smooth(over(min(pace(n_up, 1), pace(n_down, 1)), 1.4, .8), .08, .5)	fixed	0	1	shake	up and down in turn, quickly
+n_rest	maths	since(n_new, 2)	fixed	0	1	settle	how long the last note is ago

@@ -8,7 +8,6 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -16,7 +15,6 @@
 #include <vector>
 
 #include "api/geode_api.h"
-#include "viz/modulation/ModMatrix.hpp"
 #include "viz/resolver/Resolver.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/SoundEngine.hpp"
@@ -24,9 +22,7 @@
 #include "sound/interp/FrameBlend.hpp"
 #include "sound/interp/Hits.hpp"
 #include "sound/interp/Waveform.hpp"
-#include "viz/modulation/Adsr.hpp"
 #include "viz/CameraRig.hpp"
-#include "viz/clock/ClockResponse.hpp"
 #include "viz/passes/CompositePass.hpp"
 #include "viz/passes/CompositeTerms.hpp"
 #include "viz/director/AutoSwitch.hpp"
@@ -34,23 +30,11 @@
 #include "viz/director/Director.hpp"
 #include "viz/passes/BloomPass.hpp"
 #include "viz/passes/DivePass.hpp"
-#include "viz/passes/FrontPass.hpp"
-#include "viz/fronts/FrontField.hpp"
-#include "viz/fronts/FrontResponse.hpp"
-#include "viz/passes/ThingPass.hpp"
-#include "viz/passes/FieldPass.hpp"
-#include "viz/fields/FieldResponse.hpp"
-#include "viz/fields/FieldSet.hpp"
-#include "viz/things/ThingPool.hpp"
-#include "viz/things/ThingResponse.hpp"
 #include "viz/passes/EndlessZoom.hpp"
 #include "viz/gl/Framebuffer.hpp"
 #include "viz/gl/GlHandle.hpp"
 #include "viz/gl/GlProfile.hpp"
-#include "viz/LayerPick.hpp"
-#include "viz/LayerState.hpp"
 #include "viz/looks/LookSnapshot.hpp"
-#include "viz/modulation/Lfo.hpp"
 #include "viz/passes/Overlays.hpp"
 #include "viz/params/Params.hpp"
 #include "viz/params/RatePhases.hpp"
@@ -93,6 +77,9 @@ public:
     // uTime; a sin(uTime * k) jumps at the wrap unless k * 7100 is a whole number of turns (Births is
     // built to land on one). Moving the wrap needs a two-float uTime in the shaders, which changes them.
     static constexpr float kTimeWrapSeconds = 7100.0f;
+    // How long a change of style by hand fades unless setFadeMs says otherwise; an automatic one is timed from it
+    // (core/viz/director/TransitionChoice).
+    static constexpr int64_t kFadeMs = 1200;
 
     Renderer(AAssetManager* assets, std::string cacheDir);
     ~Renderer();
@@ -131,38 +118,25 @@ public:
     void setFixedFrameRate(int fps) { fixedFps_.store(fps > 0 ? fps : 0, std::memory_order_relaxed); }
     // The app's glass sheet over the live visual (UiBlurPass): latched for the next frame. Any thread.
     void setUiBlurRegion(const UiBlurRegion& region);
-    // What Liquid mode ran last frame (liquid::Mode), or -1 when it has not changed since the last take.
-    // Taken every live frame by geode_viz_frame (frame::LiveFrame), so the shell wakes its collectors only on
-    // a change. A new surface reports again (onSurfaceCreated). One taker: the live shell's GL thread.
-    int takeLiquidMode() {
-        const int mode = liquidMode_.load(std::memory_order_relaxed);
-        return liquidModeTaken_.exchange(mode, std::memory_order_relaxed) == mode ? -1 : mode;
-    }
     // An export's engine settings (signal::SettingsLatch, #350): pinned once at prepare, after which this
-    // renderer never reads the process-wide macro bank, hand mask or director again, so live
-    // edits and the player moving on never reach a render in progress. The director comes from the user's
-    // switch, `entitled` and `durationMs` (director::forExport). Any thread.
-    // Returns the pinned hand mask.
-    uint32_t pinEngineSettings(bool entitled, long long durationMs) { return settingsLatch_.pinForExport(entitled, durationMs); }
+    // renderer never reads the process-wide director again, so a live change and the player moving on never reach
+    // a render in progress. The director comes from the user's switch, `entitled` and `durationMs`
+    // (director::forExport). Any thread.
+    void pinEngineSettings(bool entitled, long long durationMs) { settingsLatch_.pinForExport(entitled, durationMs); }
     // The rest of an export's pinned play, after pinEngineSettings and before the first frame: whether its director is
     // on, the analysed song that plans from, and another play's seed.
     bool pinnedDirector() const { return settingsLatch_.pinnedDirector(); }
     void pinSong(songmap::MapPtr map, long long startMs) { settingsLatch_.pinSong(std::move(map), startMs); }
     void pinSeed(uint64_t seed) { settingsLatch_.pinSeed(seed); }
     void editPin(const std::function<void(signal::EngineSettings&)>& edit) { settingsLatch_.editPin(edit); }
-    void pinLayer(const layer_state::Layer& layer);
     // The frame just drawn: the style on screen ("" before the first) and the settings it was latched with. Render thread.
     std::string drawnSceneId() const { return activeScene_ ? activeScene_->id() : std::string(); }
     const signal::EngineSettings& drawnSettings() const { return frameSettings_; }
-    // How the last change of style was made, as played rather than as asked: "random" drawn, Auto's own length. "" before
-    // the first. Render thread.
-    const std::string& playedTransitionId() const { return playedTransitionId_; }
-    int64_t playedTransitionMs() const { return playedTransitionMs_; }
-    // Customize › Layers is process-wide (viz/LayerState, geode_layer_set): every renderer follows it.
-    // An export pins the layer it started with (geode_viz_set_offscreen), so a live edit during a
-    // background render never reaches the video; off follows the store again. Any thread.
-    void pinLayer(bool on);
-    void setTransition(const std::string& id, int64_t durationMs);
+    // How long the last change of style faded, as played rather than as asked: Auto's own length. 0 before the first.
+    // Render thread.
+    int64_t playedFadeMs() const { return playedFadeMs_; }
+    // How long a change of style fades (kFadeMs until set). Any thread.
+    void setFadeMs(int64_t ms);
     void beginParamMorph(float seconds);
     void submitTouchPoints(const float* xy, int n) { touchField_.submit(xy, n); }
     // Settings › Gestures & controls › Touch › Smear (viz/input/TouchSmear): any thread; the GL thread reads it per frame.
@@ -198,7 +172,6 @@ public:
     void setFedOutputMix(bool on) { fedOutputMix_.store(on, std::memory_order_relaxed); }
     // Settings › Audio: kept across engine rebuilds (a new sample rate builds a new engine).
     void setSoundTuning(const GeodeSoundTuning& tuning);
-    void setFluidInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc);
     // How many times the director committed a look at a new section or a drop since the last take.
     // The shell's Auto changes style on each (one Auto mode: the director picks the moments). Taking them
     // publishes the director's style intent for Auto's pick (viz/director/DirectorStyle), so the renderer whose
@@ -206,23 +179,7 @@ public:
     int takeDirectorStyleMoments();
     // Whether a take would find any, without taking: the live frame's event (geode_viz_frame).
     bool directorStyleMomentsPending() const { return directorStyleMoments_.load(std::memory_order_acquire) > 0; }
-    // The hand mask the reaction matrix merges under: an export's pinned one, else the process's (hand::global).
-    uint32_t handMask() const { return settingsLatch_.handMask(); }
-    void setModMatrix(const modmatrix::Document& matrix);
-    // Where in the song an offscreen render's time 0 is, in seconds. Live renderers hear it from the player.
-    void setSongOrigin(double seconds) { songOrigin_.store(seconds, std::memory_order_relaxed); }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
-    // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
-    void setResponses(const responder::Config& config);
-    // Plays one response once on the next frame, as its event would (the picker's preview). Any thread.
-    void previewResponse(const responder::Response& response);
-    // The responder's lights and cost budget as the last frame left them, for the Customize page. Any thread.
-    responder::Status responderStatus() const;
-    // Gyro look, -1..1 per axis; read by the camera only while camGyro is on.
-    void setLook(float yaw, float pitch) {
-        lookYaw_.store(yaw, std::memory_order_relaxed);
-        lookPitch_.store(pitch, std::memory_order_relaxed);
-    }
     // W00: the full-frame underlay layer, latched here and uploaded to a GL texture at the
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
@@ -256,11 +213,8 @@ public:
     // The last render drew nothing because the frame would have been the one already on screen: no scene, no
     // composite, and the swap is to be skipped. Render thread only.
     bool frameRepeated() const { return repeated_; }
-    // The sound frame the last render stepped to. Render thread only.
-    const GeodeSoundFrame& soundFrame() const { return soundFrame_; }
     int width() const { return width_; }
     int height() const { return height_; }
-    void warmTransition(const std::string& id);
     void cut();
     void render(double timeSeconds, GLuint targetFbo);
     // The next live frame steps by 0: the time since the last one did not pass on screen (a start or a resume after
@@ -290,7 +244,6 @@ private:
 
     Scene* sceneFor(const std::string& id);
     Scene* readyScene(const std::string& id);
-    Scene* readySecondary(const std::string& id, const std::string& other);
     Scene* attemptScene(const std::string& id);
     Scene* admitBuilt(const std::string& id, std::unique_ptr<Scene> scene);
     Scene* admitReported(const std::string& id, std::unique_ptr<Scene> scene, const std::vector<std::string>& errors);
@@ -330,28 +283,22 @@ private:
     // Latches the requested params and configs, steps the resolver, then the device masks.
     SceneParams resolveParams(float dt, float wallDt);
     const GeodeSoundFrame& trimmedSound(const SceneParams& p);
-    const GeodeSoundFrame& sceneSound(const SceneParams& p);
-    void uploadPaletteRamp(const SceneParams& p);
     void stepShapeGraph(const SceneParams& p, float dt, float wallDt);
     bool holds(const Scene& scene, const Scene* held) const;
-    void resolveLayerScene();
     void stageDropWarm();
-    // beginFrame, under stateLock_: takes the layer layerFollower_ hands over when it changed.
-    void syncLayerLocked();
     bool ensureTargets();
-    float drawSecondaryTargets(const SceneParams& p, float dt);
-    void bindSecondaryTarget();
+    // The style a change leaves, into its own target; returns how far the fade to the new one is, 1 with none running.
+    float drawOutgoing(const SceneParams& p, float dt);
     void drawSceneTarget(Scene& scene, const SceneParams& p, float dt);
-    void composite(const SceneParams& p, float progress, GLuint targetFbo, GLuint liquidTex);
+    void composite(float progress, GLuint targetFbo, GLuint liquidTex);
     // After the composite: the UI blur region, live surfaces only; nothing at strength 0. Its targets go after
     // a short spell without a draw (wallDt, the frame's wall step).
     bool uiBlurWanted(UiBlurRegion& region);
     void deliverPcm(Scene& scene);
-    // dt: the scene clock's step; inputDt: the picture's own (touch, smear, the liquid's gestures).
-    void stepOverlays(Scene& scene, const SceneParams& p, float dt, float inputDt);
+    void stepOverlays(Scene& scene, const SceneParams& p, float dt);
     void stepCamera(const SceneParams& p, float dt);
     // Liquid mode (viz/liquid): the gestures, the flow field and the dive, after the touch field steps.
-    void stepLiquid(Scene& scene, const SceneParams& p, float dt, float inputDt);
+    void stepLiquid(Scene& scene, const SceneParams& p, float dt);
     // The smear: the fingers' kicks into the flow field and this frame's bend (smearWarp_), Liquid off only.
     void stepSmear(float dt);
     // What forms at the vanishing point this frame; the scene target itself for Born = Live.
@@ -361,20 +308,8 @@ private:
     // A shader style's Trails with Liquid off (length, echo zoom, warp), run through the liquid pass on
     // the wall clock. 0 when its targets are not there.
     GLuint drawTrails(const Scene& scene, const SceneParams& p, float dt, float wallDt);
-    // Fronts over the style's finished picture, before the trails: when any is alive, steps and draws them into the
-    // pass's own target and points sceneShown_ at it (fboA_ keeps the scene's own drawing). Nothing alive: nothing
-    // runs, and the pass's target is freed once it has stood idle.
-    void drawFronts(const SceneParams& p, float dt, float wallDt);
-    // `count` palette positions (0..1) as the colours the style draws at them, three floats each into `out`: the ramp
-    // of the look's palette stack when one draws, else the old stops or cosine ramp.
-    void paletteTints(const SceneParams& p, const float* positions, int count, float* out) const;
-    // Things (viz/things/ThingPool.hpp) laid over the picture right after the fronts: same shape, same skip.
-    void drawThings(const SceneParams& p, float dt, float wallDt);
-    // Fields (viz/fields/FieldSet.hpp) bend the whole picture after the Things and before the trails, then age.
-    // Nothing alive: nothing runs, and the pass's target is freed once it has stood idle.
-    void drawFields(float dt, float wallDt);
     // Endless zoom (EndlessZoom.hpp, viz/passes/DivePass): the same stage over every style's finished picture.
-    // Returns `shown` (0 = the scene picture, sceneShown_) when the dive is off, else the dived picture.
+    // Returns `shown` (0 = the scene target) when the dive is off, else the dived picture.
     GLuint drawDive(const Scene& scene, const SceneParams& p, float wallDt, GLuint shown);
     // The physics layers (viz/physics) over the finished picture: back fluid | picture | front particles. Returns
     // `shown` untouched when no layer is on (0 = the scene target), else the layered picture; with a transition
@@ -385,12 +320,9 @@ private:
     // GL thread.
     void noteSettling() { settleHoldSeconds_ = kSettleHoldSeconds; }
     bool settling() const { return settleHoldSeconds_ > 0.0f; }
-    void applyPendingFluidInjection();
     void applyUnderlayUpload();
     static double monotonicSeconds();
     void fail(const std::string& message);
-    // Re-applies the process-wide shader overrides (viz/glsl/ShaderOverrides) to resident scenes when they change.
-    void syncShaderOverrides();
     void openQuarantine();
     bool applyQuarantine();
 
@@ -411,7 +343,7 @@ private:
     // The frame budget's rate as StageCore hands it on (whole refresh periods of the rate setting), 0 while free-running:
     // what a build step is sized at.
     float budgetFps() const { return pacedFps_.load(std::memory_order_relaxed); }
-    // This frame's turn between stager_, stagedPrograms_ and the transitions' stager: one blocking compile a frame in all.
+    // This frame's turn between stager_, stagedPrograms_ and the composite's stager: one blocking compile a frame in all.
     FrameBuilds frameBuilds_;
     // Styles that crashed this driver while building or first drawing (opened at the first surface).
     StyleQuarantine quarantine_;
@@ -422,7 +354,7 @@ private:
     std::vector<std::string> heldErrors_;
     // The style last asked for, so a failed one's report is said again when it is picked again.
     std::string reportedRequestId_;
-    // The requested scene is still being staged this frame, so a layer scene not built yet waits its turn.
+    // The requested scene is still being staged this frame, so Liquid mode's next style waits its turn.
     bool requestedPending_ = false;
     SceneRegistry registry_;
     Overlays overlays_{loader_, stagedPrograms_};
@@ -465,7 +397,6 @@ private:
     UiBlurRegion uiBlurRegion_;
     std::atomic<bool> uiBlurOn_{false};
     std::atomic<bool> offscreen_{false};
-    std::atomic<double> songOrigin_{0.0};
     std::atomic<bool> layerAlone_{false};
     std::atomic<bool> fedPlayersRing_{true};
     std::atomic<bool> fedOutputMix_{false};
@@ -497,6 +428,8 @@ private:
     GeodeSoundTuning tuningNext_{};
     std::atomic<bool> tuningNew_{false};
     GeodeSoundFrame soundFrame_{};
+    // The hops this frame heard, for the styles' sheets (SceneHost::sheetHops).
+    sound::SheetHops sheetHops_;
     // The frame the scenes and the resolver hear: soundFrame_ with the band trims of the params asked about
     // (viz/BandTrim.hpp), made once per distinct trim per frame. A frame with no trim is soundFrame_ itself.
     GeodeSoundFrame trimmedSound_{};
@@ -513,24 +446,13 @@ private:
     // waveform and the raw PCM drawn this frame carry it, so they show what the analysis heard. GL thread.
     float frameInputGain_ = 1.0f;
     uint64_t emotionSeed_ = 0;
-    uint64_t responderSeed_ = 0;
-    bool responderSeeded_ = false;
     bool emotionSeeded_ = false;
-    std::atomic<float> lookYaw_{0.0f};
-    std::atomic<float> lookPitch_{0.0f};
     Framebuffer fboA_{"sceneA"};
     // The outgoing style's target: made while a transition runs, released when none does (ensureTargets).
     Framebuffer fboB_{"sceneB"};
-    // The layer's own target, so a style transition (fboB_) and the layer both draw in one frame. Made while
-    // a layer draws, released when none does.
-    Framebuffer fboL_{"sceneLayer"};
     // Handles (viz/gl/GlHandle), so a renderer destroyed while its context lives (the cast's fallback, freed and
     // made again during a cast) deletes them, as its targets and passes do; onSurfaceCreated resets them.
     GlVertexArray quadVao_;
-    GlTexture paletteLutTex_;
-    // The look's palette stack, composed for this frame's amounts (resolveParams).
-    palette::Ramp paletteRamp_;
-    GlTexture paletteRampTex_;
     // The shape graph the Scope::Shapes styles melt into their form (viz/styles/shared/ShapeGraph, lib_shapes), ticked once a
     // frame in resolveParams from the resolved params and the frame's play seed, so the music moves it only
     // through those params; scenes read its upload through SceneHost::shapeGraph. One per renderer: live and an
@@ -542,17 +464,7 @@ private:
     SceneParams requestedParams_;
     WaitingParams<SceneParams> waitingParams_;
     std::string requestedSceneId_ = kFirstSceneId;
-    // The style this renderer draws as its layer, picked each frame (resolveLayerScene, viz/LayerPick) and
-    // written on the GL thread under stateLock_, so trimScenes keeps it resident.
-    std::string layerSceneId_;
-    // Under stateLock_: the Customize › Layers setting (viz/LayerState) and this renderer's view of the store
-    // (followed live, pinned in an export).
-    layer_state::Layer layerSetting_;
-    float layerMix_ = 0.5f;
-    int layerBlend_ = static_cast<int>(BlendMode::Screen);
-    layer_state::Follower layerFollower_;
-    std::string transitionId_ = kFirstTransitionId;
-    int64_t transitionDurationMs_ = kFirstTransitionMs;
+    int64_t fadeMs_ = kFadeMs;
     std::atomic<bool> reducedMotion_{false};
     std::atomic<float> marchScale_{1.0f};
     std::atomic<bool> userPostFx_{true};
@@ -562,40 +474,19 @@ private:
     // beginParamMorph's latest request, handed to the resolver at the next frame latch (stateLock_).
     bool morphRequested_ = false;
     float morphRequestSec_ = 0.0f;
-    // The configs the shell last set, handed to the resolver at the next frame latch (stateLock_).
-    modmatrix::Document modMatrix_{};
+    // The routes last set, handed to the resolver at the next frame latch (stateLock_).
     std::array<ReactRoute, ReactionEngine::kRoutes> reactionRoutes_{};
-    bool modMatrixDirty_ = false;
     bool reactionRoutesDirty_ = false;
-    responder::Config responses_;
-    bool responsesDirty_ = false;
-    responder::Response previewRequest_;
-    bool previewDirty_ = false;
-    mutable std::mutex responderLock_;
-    responder::Status responderStatus_;
     PcmHandoff pcm_;
     // Whether writeAudio keeps the PCM tail: a built scene reads it, or one is being built. Set at the end of each frame.
     std::atomic<bool> pcmWanted_{true};
     int framePcmCount_ = 0;  // GL thread: samples of pcmDeliverScratch_ this frame's scenes get.
     std::vector<float> pcmDeliverScratch_;
     std::vector<float> pcmSideScratch_;
-    // Drained by beginFrame; nothing queues into it since the overrides went process-wide (#364), and
-    // the frame code that drains it is being moved (#344), which drops it.
-    std::vector<std::pair<std::string, std::string>> pendingShaders_;
-    // GL thread: the shader override each built scene was last given ("" = its built-in source), and
-    // the ShaderOverrides generation syncShaderOverrides last applied. An entry lives as long as its
-    // scene: a scene built again reads its override afresh in buildScene, so a dropped, evicted, deferred
-    // or failed build takes its entry (and its copy of the edited source) with it.
-    std::map<std::string, std::string> appliedShaders_;
-    uint64_t shaderGeneration_ = 0;
-    std::string fluidForceSrc_;
-    std::string fluidDyeSrc_;
-    bool fluidInjectionDirty_ = false;
     // W00: the underlay layer. Retained (not just "pending") so a surface recreation can
-    // re-arm the dirty flag and re-upload, the same way fluidForceSrc_/fluidDyeSrc_ do above;
-    // see onSurfaceCreated() and applyUnderlayUpload(). Null = cleared. Kept as the RGBA8 bytes GL
-    // takes and shared, never copied, with the upload (#999: a 1080p image was held once here and
-    // copied twice more on every upload, as ints and again as bytes).
+    // re-arm the dirty flag and re-upload; see onSurfaceCreated() and applyUnderlayUpload(). Null =
+    // cleared. Kept as the RGBA8 bytes GL takes and shared, never copied, with the upload (#999: a
+    // 1080p image was held once here and copied twice more on every upload, as ints and again as bytes).
     std::shared_ptr<const std::vector<uint8_t>> underlayRgba_;
     int underlayWidth_ = 0;
     int underlayHeight_ = 0;
@@ -622,32 +513,10 @@ private:
     bool bornRolled_ = false;
     std::string bornSceneId_;
     std::string lastBornSceneId_;
-    // The secondary targets' staging asks (#369): this frame's layer, and the next style's this frame
-    // and the frame before.
-    std::string layerAsked_;
-    // GL thread: the layer's source made a style id each frame, and the last one this renderer told
-    // Customize › Layers about (layer_state::publishShown, live renderers only).
-    layer_pick::Picker layerPicker_;
-    std::string layerShown_;
-    std::string bornAsked_;
-    std::string bornAskedBefore_;
     bool liquidWasOn_ = false;
     bool trailsWereOn_ = false;
     DivePass divePass_;
     BloomPass bloomPass_;
-    FrontPass frontPass_;
-    fronts::FrontField fronts_;
-    ThingPass thingPass_;
-    things::ThingPool things_;
-    FieldPass fieldPass_;
-    fields::FieldSet fields_;
-    // The scene's picture as the later passes read it: fboA_'s texture, or the last effect pass's (fronts, Things,
-    // then Fields) result over it. fboA_ itself holds only what the scene drew, so the trails' feedback never sees an effect.
-    GLuint sceneShown_ = 0;
-    // fronts_.spawns(), things_.revision() and fields_.revision() as the last frame saw them.
-    unsigned frontsSeen_ = 0;
-    unsigned thingsSeen_ = 0;
-    unsigned fieldsSeen_ = 0;
     // The physics layers (viz/physics): nothing made until a layer's param turns it on.
     physics::PhysicsLayers physicsLayers_{loader_, stagedPrograms_};
     // The outgoing style with this frame's physics layers over it; 0 when the composite reads fboB_ as it is.
@@ -658,8 +527,6 @@ private:
     float diveMix_ = 0.0f;
     // Seconds (the wall step) since the feedback pass last drew; its targets are freed once this reaches kFeedbackIdleSeconds.
     float feedbackIdleSeconds_ = 0.0f;
-    std::atomic<int> liquidMode_{0};
-    std::atomic<int> liquidModeTaken_{-1};
 
     SceneParams lastFinalParams_;
     // The rate params' phases (viz/params/RatePhases), stepped once a frame on the drawn params: the post pass's
@@ -669,7 +536,6 @@ private:
     speedclock::DriftClock drift_{composite::kDriftPeriod};  // the composite's Drift, for a style that does not draw its own
     Scene* activeScene_ = nullptr;
     Scene* outgoingScene_ = nullptr;
-    Scene* layerScene_ = nullptr;
     std::optional<SceneParams> outgoingParams_;
     double transitionStartS_ = 0.0;
     bool sceneJustSwitched_ = false;
@@ -687,27 +553,14 @@ private:
     float musicRate_ = 0.0f;
     // The rate the picture's own clock runs at: musicRate_, or the idle pace a live picture keeps without sound.
     float pictureRate_ = 0.0f;
-    // Clock control (viz/clock): the one scale the scene's clocks run at, which responses of kind Clock drive; its
-    // signed move this frame (stepped in beginFrame, so a response fired in a frame takes hold on the next).
-    sceneclock::SceneClock sceneClock_;
-    sceneclock::ClockKind clockKind_{sceneClock_};
-    // The picture kinds of the Event Responder (viz/fronts, viz/things, viz/fields: FrontResponse and its siblings),
-    // over the three systems above; registered with the resolver in the constructor.
-    fronts::FrontKind frontKind_{fronts_};
-    things::ThingKind thingKind_{things_};
-    fields::FieldKind fieldKind_{fields_};
+    // How far the picture's clock moves this frame: the frame's step at pictureRate_ (beginFrame).
     float sceneStep_ = 0.0f;
-    // While a freeze holds the last frame, the sound the scenes hear (sceneSound).
-    bool soundHeld_ = false;
-    GeodeSoundFrame heldSound_{};
-    GeodeSoundFrame heldTrimmed_{};
     // What a stopped clock holds: the scenes whose targets carry their last frame, and the look and size
     // they were drawn at. redrawFrames_ lets a request the params do not carry through.
     bool frameStill_ = false;
     const Scene* heldScene_ = nullptr;
     // The rig's pose when heldScene_ last drew, so a held scene that draws the rig redraws when it moves.
     CameraPose heldPose_{};
-    const Scene* heldLayer_ = nullptr;
     std::array<float, SceneParams::kFieldCount> heldWire_{};
     int heldWidth_ = 0;
     int heldHeight_ = 0;
@@ -720,39 +573,22 @@ private:
     float stillSeconds_ = 0.0f;
     GeodeSoundFrame stillSound_{};
     CameraPose stillPose_{};
-    float stillYaw_ = 0.0f;
-    float stillPitch_ = 0.0f;
     float stillMarch_ = 1.0f;
     bool stillPostFx_ = true;
-    // The last drawn frame carried the UI blur, so it is not the picture once the blur is off.
-    bool stillBlurred_ = false;
     std::remove_cvref_t<decltype(std::declval<const TouchField&>().points())> stillTouch_{};
-    // Hands the scene this frame's clock step and scale, then steps it.
+    // Hands the scene this frame's clock step, then steps it.
     void updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt);
     bool stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo);
-    void noteStillDrawn(bool blurred);
+    void noteStillDrawn();
     // Seconds (the wall step) a request the params do not carry keeps drawing a stopped clock: a new style's
     // build and first load. redrawFrames_ stays the count for "one more frame".
     static constexpr float kRedrawSeconds = 1.0f;
     float redrawSeconds_ = 0.0f;
     // The id read from stateLock_ each frame: assigned in place, so it keeps its buffer.
     std::string requestedIdScratch_;
-    // Latched once per frame in beginFrame, so the
-    // rest of the frame (composite(), drawSecondaryTargets(), ...) reads a
-    // stable snapshot instead of racing pinLayer()/setTransition() on
-    // stateLock_.
-    float frameLayerMix_ = 0.5f;
-    int frameLayerBlend_ = static_cast<int>(BlendMode::Screen);
-    std::string frameTransitionId_ = kFirstTransitionId;
-    int64_t frameTransitionDurationMs_ = kFirstTransitionMs;
-    // The transition in flight, fixed when its switch happens (core/viz/director/TransitionChoice): the id "random"
-    // draws one per change, warmed ahead as nextRandomTransition_, and an automatic change fades longer.
-    std::string switchTransitionId_ = kFirstTransitionId;
-    int64_t switchTransitionMs_ = kFirstTransitionMs;
-    std::string playedTransitionId_;
-    int64_t playedTransitionMs_ = 0;
-    std::string nextRandomTransition_;
-    uint64_t transitionRng_ = 0;
+    // The fade in flight, fixed when its switch happens (core/viz/director/TransitionChoice): an automatic change
+    // fades longer.
+    int64_t playedFadeMs_ = 0;
     uint64_t seenAutoMark_ = 0;
     // When Auto's change lands (viz/director/AutoSwitch): its hold, the frame's step and Rhythm's grid on it (the
     // metre held across frames), the params latched with the request, and the picks by hand seen so far.

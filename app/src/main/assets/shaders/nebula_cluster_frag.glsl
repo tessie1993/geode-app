@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   4 BUILD    Lace             whole painted worlds .. open lace round a fire
 //   5 SPACE    Hall size        a tight shrine .. a great hall with small far things
 //
-// Speed is in uTime and uSoundTimeSped. Complexity (uMorph) folds both fractals deeper.
+// Speed is in uTime and uSoundTimeSped. Morph folds both fractals deeper.
 // Chaos (uWarp, uTurbulence) bends the palace. Energy scales the reactions. Spawn,
 // Fractal, Life and the layers grow more globes.
 

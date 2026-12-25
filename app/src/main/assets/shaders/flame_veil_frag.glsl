@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Layers       a few wide veils to very many
 //   SPACE    Distance     from close among the folds to the whole cloth from afar
 //
-// Speed runs the clocks. Complexity (Morph) winds the whirl, Warp and Turbulence crumple, Intensity the light. Spawn
+// Speed runs the clocks. Morph winds the whirl, Warp and Turbulence crumple, Intensity the light. Spawn
 // lays more sheets between, Fractal folds once more, Front layer the near veils, Back layer the far ones.
 //
 // Written from scratch; no code was taken from any published shader.

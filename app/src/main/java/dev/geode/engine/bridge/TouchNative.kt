@@ -149,7 +149,7 @@ object TouchNative {
         pressed: Boolean,
     ): Int
 
-    const val GESTURE_MAX_CHOICES = 8
+    const val GESTURE_MAX_CHOICES = 7
     const val GESTURE_RING = 1 shl 0
     const val GESTURE_HOLD = 1 shl 1
     const val GESTURE_SWIRL = 1 shl 2

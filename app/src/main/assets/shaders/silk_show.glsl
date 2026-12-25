@@ -11,7 +11,7 @@
 // folded into the fetch rather than a uniform this file could forget.
 //
 // The sim texture holds three band lanes of dye (r bass, g mid, b treble).
-// Each lane gets its own point on the user's palette - base hue for the bass
+// Each lane gets its own point on the look's palette - base hue for the bass
 // body, offsets for mid and treble filaments, nudged by the melody's pitch
 // class - then the sum is tone-mapped.
 //

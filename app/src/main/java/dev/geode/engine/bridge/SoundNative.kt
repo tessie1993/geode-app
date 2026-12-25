@@ -25,24 +25,22 @@ object SoundNative {
     // Settings › Audio's listening tuning (core/sound/Tuning). The shell keeps only the saved floats, null for
     // the engine's defaults, so a reset follows the engine when they change.
 
-    /** `GEODE_SOUND_TUNING_FLOATS`, then each field's first slot (`core/sound/SoundFrame.h`); a band or drum field takes three. */
-    const val SOUND_TUNING_FLOATS = 30
+    /** `GEODE_SOUND_TUNING_FLOATS`, then each field's first slot (`core/sound/SoundFrame.h`); a band field takes three. */
+    const val SOUND_TUNING_FLOATS = 24
     const val SOUND_TUNING_GAIN = 0
     const val SOUND_TUNING_THRESHOLD = 3
     const val SOUND_TUNING_OFFSET = 6
     const val SOUND_TUNING_ATTACK = 9
     const val SOUND_TUNING_RELEASE = 12
-    const val SOUND_TUNING_DRUM = 15
-    const val SOUND_TUNING_DRUM_DECAY = 18
-    const val SOUND_TUNING_REACTIVITY = 21
-    const val SOUND_TUNING_SPEED = 22
-    const val SOUND_TUNING_ONSET_THRESHOLD = 23
-    const val SOUND_TUNING_HARD_CUT_LEVEL = 24
-    const val SOUND_TUNING_HARD_CUT_HALF_LIFE = 25
-    const val SOUND_TUNING_PITCH_THRESHOLD = 26
-    const val SOUND_TUNING_NOTE_HOLD = 27
-    const val SOUND_TUNING_SILENCE_DB = 28
-    const val SOUND_TUNING_INPUT_TRIM_DB = 29
+    const val SOUND_TUNING_REACTIVITY = 15
+    const val SOUND_TUNING_SPEED = 16
+    const val SOUND_TUNING_ONSET_THRESHOLD = 17
+    const val SOUND_TUNING_HARD_CUT_LEVEL = 18
+    const val SOUND_TUNING_HARD_CUT_HALF_LIFE = 19
+    const val SOUND_TUNING_PITCH_THRESHOLD = 20
+    const val SOUND_TUNING_NOTE_HOLD = 21
+    const val SOUND_TUNING_SILENCE_DB = 22
+    const val SOUND_TUNING_INPUT_TRIM_DB = 23
 
     /** Every `GeodeSoundTuning` slot's default, then every minimum, then every maximum; null when out of memory. */
     external fun soundTuningSchema(): FloatArray?
@@ -125,7 +123,6 @@ object SoundNative {
     ): Int
 
     const val STAGE_STEP_PAGE_STYLES = 0
-    const val STAGE_STEP_PAGE_CUSTOMIZE = 1
     const val STAGE_STEP_PAGE_PRESETS = 2
     const val STAGE_STEP_PAGE_TEXTURES = 4
     const val STAGE_STEP_PAGE_SETTINGS = 5

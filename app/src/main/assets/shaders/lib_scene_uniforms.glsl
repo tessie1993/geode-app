@@ -6,13 +6,12 @@
 // styles. Duplication that size is not a style problem, it is a correctness
 // one - "Drift ping-pongs rather than running away" was fixed in view() once
 // and had to land in 22 files, and any file that missed a fix quietly became a
-// second behaviour under the same slider. New styles include this instead, so
+// second behaviour under the same param. New styles include this instead, so
 // there is one view() to reason about and one place a fix has to land.
 //
 // Frame-invariant view setup is packed by SceneViewTerms on the CPU. The
-// legacy uniforms remain declared for style-specific reads and user shader
-// overrides; view() itself reads only the packed terms and pixel-dependent
-// inputs.
+// unpacked uniforms are declared for style-specific reads; view() itself
+// reads only the packed terms and pixel-dependent inputs.
 //
 // A style includes this, then lib_palette, then lib_scene_grade - grade()
 // calls pal(), so the palette has to be declared between them.
@@ -40,7 +39,6 @@ uniform float uRotation;
 uniform float uColorShift;
 uniform float uHueRange;
 uniform float uSat;
-uniform float uBright;
 uniform float uInvert;
 uniform float uIntensity;
 uniform float uMirrorX;
@@ -48,7 +46,6 @@ uniform float uTurbulence;
 uniform float uPalBase;
 uniform float uPalRange;
 uniform float uContrast;
-uniform float uGamma;
 uniform float uDuotone;
 uniform float uBloom;
 uniform float uWarp;
@@ -58,8 +55,6 @@ uniform float uKaleido;
 uniform float uMorph;
 uniform float uPosterize;
 uniform float uSway;
-uniform float uDriftX;
-uniform float uDriftY;
 uniform float uTile;
 uniform float uTwist;
 // Where the twist turns from and how its angle grows with distance (core/viz/TwistShape.hpp); 0, 0 and 0 is the
@@ -71,8 +66,8 @@ uniform float uSolarize;
 
 // ---- grow and layers --------------------------------------------------------
 //
-// Customize › Shape › Grow (core/viz/ParamTable.inc spawn .. backLayer), for the
-// music to drive through the reaction routes, waves, envelopes and knobs. The
+// Grow (core/viz/ParamTable.inc spawn .. backLayer), for the
+// music to drive through the reaction routes. The
 // family libraries draw them; each library takes its old path at the default,
 // so a style that ignores them (or sits at 0) draws exactly what it drew.
 // None of them may touch a colour, a brightness or a turn.
@@ -121,8 +116,7 @@ uniform vec4 uBirths[6];
 // second declaration in a style would be a redefinition error once pasted
 // beside this one.
 //
-// Customize › Shape › Style (ParamTable.inc knobPulse .. knobSpace), for the user, the waves, the
-// envelopes, the routes and the macro knobs to move. At rest every knob is 0.5, the midpoint each style
+// ParamTable.inc knobPulse .. knobSpace. At rest every knob is 0.5, the midpoint each style
 // was tuned around. ShaderScene uploads them only to a program that keeps uKnob past linking.
 uniform float uKnob[6];
 
@@ -155,7 +149,7 @@ uniform vec2 uTouchAxis;
 uniform float uTouchSpin;
 
 /**
- * The user's Detail control as a march-step budget - MarchBudget.forDetail().
+ * Detail as a march-step budget - MarchBudget.forDetail().
  *
  * A float rather than an int because it is a BUDGET, not a loop bound: the
  * loop bound is a compile-time constant (see lib_sdf3's RAYMARCH note) and
@@ -198,8 +192,8 @@ vec2 view() {
     }
 #endif
     // VIEW_OWNS_SHAPE: a style that spends uMorph, uTurbulence and uWarp on
-    // its own geometry (the style families: Complexity and Chaos macros move
-    // these) defines it before including this file, so the generic screen
+    // its own geometry (the style families)
+    // defines it before including this file, so the generic screen
     // distortions below do not bend its picture a second time.
 #ifndef VIEW_OWNS_SHAPE
     // Morph: blend the plane toward a polar remap (angle,radius swap), a

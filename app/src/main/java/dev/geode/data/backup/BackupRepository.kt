@@ -9,14 +9,10 @@ import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.BuildConfig
 import dev.geode.RingLog
-import dev.geode.data.GeodePrefsFiles
-import dev.geode.data.LfoStore
 import dev.geode.data.RestoreGate
 import dev.geode.di.IoDispatcher
 import dev.geode.engine.bridge.BackupNative
-import dev.geode.engine.bridge.ModulationNative
 import dev.geode.export.StudioClips
-import dev.geode.model.ImportLimits
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -77,9 +73,6 @@ class BackupRepository
 
         /** One inspect or restore at a time: an inspect that was called off still unwinds over the same staging. */
         private val staging = Mutex()
-
-        /** Native's reading of reaction routes; a seam for JVM tests, which have no libgeode. */
-        internal var readReactions: (String) -> String? = { ModulationNative.modReactionsRead(it) }
 
         /** Ends the process and starts the app afresh; a seam for JVM tests, which would end with it. */
         internal var restart: () -> Unit = ::restartApp
@@ -409,7 +402,7 @@ class BackupRepository
         private fun restorePrefs(plan: PrefsPlan) {
             val editor = prefsFile(plan.file).edit()
             plan.remove.forEach(editor::remove)
-            for ((key, value) in restorablePrefs(plan.file, plan.put, readReactions)) {
+            for ((key, value) in plan.put) {
                 if (value == null || !BackupFormat.hasDeclaredType(plan.file, key, value)) continue
                 when (value) {
                     is String -> editor.putString(key, value)
@@ -459,30 +452,5 @@ class BackupRepository
                         section.prefs.any { (_, path) -> File(stagedDir, path).isFile } ||
                             section.roots.any { root -> File(stagedDir, root).walkTopDown().any { it.isFile } }
                     }.mapTo(HashSet()) { it.id }
-
-            /**
-             * [put] as a restore writes it to [file]. Reaction routes are text native parses at every start, so
-             * routes past [ImportLimits] are left out, and routes [readReactions] cannot read are kept under
-             * [LfoStore.KEY_REACTIONS_UNREAD] with their hand mask dropped, as [LfoStore.loadHandMask] would.
-             */
-            fun restorablePrefs(
-                file: String,
-                put: List<Pair<String, Any?>>,
-                readReactions: (String) -> String?,
-            ): List<Pair<String, Any?>> {
-                if (file != GeodePrefsFiles.GENERAL) return put
-                val sized =
-                    put.filterNot { (key, value) ->
-                        key in REACTION_TEXT_KEYS && value is String && !ImportLimits.acceptsReactionText(value)
-                    }
-                val routes = sized.firstOrNull { it.first == LfoStore.KEY_REACTIONS }?.second as? String
-                if (routes != null && readReactions(routes) != null) return sized
-                // No routes left (or none that read): their mask must not outlive them.
-                val rest = sized.filterNot { it.first == LfoStore.KEY_REACTIONS || it.first == LfoStore.KEY_REACTIONS_HAND }
-                if (routes == null) return rest
-                return rest.filterNot { it.first == LfoStore.KEY_REACTIONS_UNREAD } + (LfoStore.KEY_REACTIONS_UNREAD to routes)
-            }
-
-            private val REACTION_TEXT_KEYS = setOf(LfoStore.KEY_REACTIONS, LfoStore.KEY_REACTIONS_UNREAD)
         }
     }

@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Vein weight  hairlines .. heavy limbs and thick glass
 //   SPACE    Distance     right up against a globe .. far enough to see all of it
 //
-// Complexity (Morph) and Fractal add rounds, Warp and Turbulence loosen the net, Spawn sends more charges, Front layer
+// Morph and Fractal add rounds, Warp and Turbulence loosen the net, Spawn sends more charges, Front layer
 // thickens the near globes, Back layer lights the far ones, Detail the number of globes.
 //
 // Written from scratch; no code was taken from any published shader.
@@ -168,7 +168,7 @@ void main() {
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(SY_TAU * (vec3(0.0, 0.33, 0.62) + t));
-        gInk[i] = mix(mix(c, c * c, 0.7), pal(t), mix(0.35, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(mix(c, c * c, 0.7), pal(t), 0.35);
     }
     gJit = clamp(0.55 + 0.7 * k2 + 0.3 * clamp(uWarp + uTurbulence, 0.0, 2.0) - 0.5 * snare * pulse, 0.05, 1.1) * (1.0 - 0.85 * smoothstep(0.1, 0.9, drop));
     gRound = 1.9 + 1.6 * k1 + 0.6 * clamp(uMorph + uFractal, 0.0, 1.0);

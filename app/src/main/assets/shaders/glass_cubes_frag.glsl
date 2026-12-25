@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   BUILD    Lean          the slice: a city of cubes .. one of octahedra and wedges
 //   SPACE    City          far walls round a wide hollow .. blocks close on every side
 //
-// Speed runs the clocks. Complexity (Morph) leans the slice, Warp bends the hero's bars, Turbulence jostles the
+// Speed runs the clocks. Morph leans the slice, Warp bends the hero's bars, Turbulence jostles the
 // blocks, Intensity the light. Spawn fills in more blocks, Fractal one more halving, Front layer the hero's size, Back
 // layer the size of the blocks; Detail (steps) how many walls a look goes through.
 //
@@ -338,7 +338,7 @@ void main() {
         float t = tone + 0.22 * sin(GLASS_TAU * a) + (i >= 6 && i <= 9 ? 0.70 : 0.0);
         vec3 c = 0.5 + 0.5 * cos(GLASS_TAU * (vec3(0.0, 0.33, 0.60) + t));
         c = mix(c, c * c * 1.4, 0.75);
-        gInk[i] = mix(c, pal(t), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.25);
     }
 
     // The slice: how far it leans into the fourth direction, which way, and how far on it is.

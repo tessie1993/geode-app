@@ -29,8 +29,9 @@ void SoundUniforms::init() {
 
 void SoundUniforms::release() { tex_.release(); }
 
-void SoundUniforms::step(const GeodeSoundFrame& frame, float dt) {
+void SoundUniforms::step(const GeodeSoundFrame& frame, float dt, const sound::SheetHops* hops) {
     frame_ = frame;
+    if (hops) sheet_.step(*hops);
     signals_.step(frame_, dt);
     shown_ = body_.step(frame_, dt);
     constexpr ReactSource kHeld[4] = {ReactSource::HardCut, ReactSource::Surge, ReactSource::Returned, ReactSource::NoteChange};
@@ -59,6 +60,8 @@ void SoundUniforms::upload(UniformCache& locs, float drive, int unit) {
         locs.set1i(Uniform::uSoundTex, unit);
         glActiveTexture(GL_TEXTURE0);
     }
+    const GLint sheetLoc = locs.loc(Uniform::uSheet);
+    if (sheetLoc >= 0) glUniform4fv(sheetLoc, sound::Sheet::kSlots / 4, sheet_.shown().data());
     locs.set1f(Uniform::uSoundDrive, std::max(drive, 0.0f));
     const ReactSignals& r = signals_;
     locs.set4f(Uniform::uSoundEvents, events_[0], events_[1], events_[2], events_[3]);

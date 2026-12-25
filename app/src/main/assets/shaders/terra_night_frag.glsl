@@ -51,7 +51,7 @@ out vec4 fragColor;
 //   4 BUILD    Rising         asleep under the hills, or aloft before the moon, whatever the song does
 //   5 SPACE    Moon size      a small far moon to one that fills the sky
 //
-// Speed is in uTime. Complexity (uMorph) and Fractal add folds. Chaos (uWarp, uTurbulence, uTwist) bends the hills
+// Speed is in uTime. Morph and Fractal add folds. Chaos (uWarp, uTurbulence, uTwist) bends the hills
 // (terraChaos). Energy (uIntensity) scales the reactions. Spawn, the layers and Life are lib_terra's grow on the land.
 //
 // Sky, land, reef and seed are all dipped in one liquid pattern (ntLiquid) that runs on across their edges.

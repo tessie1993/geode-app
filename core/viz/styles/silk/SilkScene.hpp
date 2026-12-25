@@ -20,9 +20,8 @@ namespace geode::viz {
 //
 // The sound engine plays it like an instrument. update() integrates the rich frame into a handful of
 // forces and phases on the CPU (dt-scaled, clamped, clocks only ever forward), and the step reads those
-// as plain uniforms, so the compute path needs no extra texture: kick, snare and hat are three separate
-// forces, the melody is an emitter that moves with the pitch, counted kicks re-seat the strokes and step
-// the fold and zoom, and a hard cut swaps the style to its alternate field and material. The present
+// as plain uniforms, so the compute path needs no extra texture: the melody is an emitter that moves
+// with the pitch, counted bars re-seat the strokes and step the fold and zoom, and a hard cut swaps the style to its alternate field and material. The present
 // pass reads the whole frame through SoundUniforms (lib_sound) and lights the dye as a relief (lib_relief).
 class SilkScene : public Scene {
 public:
@@ -59,7 +58,7 @@ private:
     static constexpr float kEnvFallPerSec = 2.2f;
     static constexpr float kRingSpeed = 2.6f;
     static constexpr float kRingMax = 3.4f;
-    // Strokes re-seat on every fourth kick; with no kicks they still re-seat this often.
+    // Strokes re-seat on every bar; with no beat heard they still re-seat this often.
     static constexpr float kSeedFallbackSeconds = 12.0f;
     // The seed epoch wraps here: small enough that the stroke hash keeps full precision on highp.
     static constexpr float kCountWrap = 256.0f;
@@ -132,7 +131,7 @@ private:
     // Counted changes.
     float seedEpoch_ = 0.0f;
     float sinceSeed_ = 0.0f;
-    int kick16Count_ = 0;
+    int foldStep_ = 0;
     // Uniform values for the step, computed in update().
     float stepB_ = 0.0f;
     float stepAdvect_ = 0.0f;

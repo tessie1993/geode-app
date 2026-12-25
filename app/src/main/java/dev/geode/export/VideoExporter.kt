@@ -369,17 +369,7 @@ class VideoExporter(
         val play = render.sceneFactory.play
         check(VideoExportNative.videoExportSetPlay(job, play.takePath, play.newSeed)) { "the recording's take cannot be read" }
         val look = render.look
-        VideoExportNative.videoExportSetLook(
-            job,
-            look.params.frame(),
-            look.lfos,
-            look.adsrs,
-            look.soundTuning?.toFloatArray(),
-            look.reactions,
-            look.reducedMotion,
-            look.transitionId,
-            look.transitionMs,
-        )
+        VideoExportNative.videoExportSetLook(job, look.params.frame(), look.soundTuning?.toFloatArray(), look.reducedMotion)
         val u = look.underlay
         VideoExportNative.videoExportSetUnderlay(job, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
     }

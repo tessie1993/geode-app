@@ -1,6 +1,6 @@
 // Host-side checks for the uniform value cache (core/viz/gl/UniformMemo.hpp and UniformCache::set1f ... setFloats, setMatrix3 in
 // core/viz/gl/Program.hpp): an upload of a value the program already holds is skipped, a changed one is sent, and a
-// rebuilt program (a new UniformCache), a forgetValues() and a location of -1 behave. GL is faked as call counters;
+// rebuilt program (a new UniformCache) and a location of -1 behave. GL is faked as call counters;
 // UniformCache's name lookup is a link seam here (Program.cpp builds shaders and needs the whole stager).
 #include <cmath>
 #include <cstdio>
@@ -128,9 +128,6 @@ void rebuiltProgramStartsEmpty() {
     cache = UniformCache(8);  // relinked, or the context was lost and the program rebuilt
     cache.set1f(Uniform::uTime, 1.0f);
     CHECK(g_calls == 2);      // a new program holds 0, so the same value is sent again
-    cache.forgetValues();     // written behind the cache's back
-    cache.set1f(Uniform::uTime, 1.0f);
-    CHECK(g_calls == 3);
 }
 
 }  // namespace

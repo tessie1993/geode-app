@@ -21,7 +21,7 @@ enum Look : int { Satin = 0, Glass = 1, Chrome = 2, Neon = 3, Terra = 4, Membran
 
 // What each style becomes besides its catalogue numbers, indexed by its field (unique per style):
 // the material it starts in and the one a hard cut swaps to, the field the hard cut swaps to, the two
-// extra fold counts kick16 steps through (between returns to the style's own), and the relief depth.
+// extra fold counts every four bars step through (between returns to the style's own), and the relief depth.
 struct Variety {
     int lookBase;
     int lookAlt;
@@ -125,9 +125,6 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     envMid_ = slewEnvelope(envMid_, clampedBand(live::mid(f)), dt, kEnvRisePerSec, kEnvFallPerSec);
     envTreble_ = slewEnvelope(envTreble_, clampedBand(live::treble(f)), dt, kEnvRisePerSec, kEnvFallPerSec);
 
-    // No drum forces of its own: the kick's push, the snare's shear and the hat's shimmer (each envelope
-    // times the retired beat-response slot) were hidden hit reactions and are gone.
-
     // Clocks: motion that speeds with the music and never runs backwards. A small floor of scene
     // time keeps the slab and folds drifting in silence, slowly.
     const float dBass = clockStep(f.bassTime, lastBassTime_);
@@ -153,15 +150,15 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     writhe_ = ease(writhe_, std::isfinite(f.flux) ? std::clamp((f.flux - 0.9f) * 0.7f, 0.0f, 1.2f) : 0.0f, dt, 0.25f);
     windX_ = ease(windX_, live::pan(f) * 0.5f, dt, 1.5f);
 
-    // Counted changes. Every 4th kick re-seats the stroke lattice; every 8th jumps the field's damping
-    // to a new value; every 16th steps the fold count and the field zoom.
+    // Counted changes. Every bar re-seats the stroke lattice; every second one jumps the field's damping
+    // to a new value; every fourth steps the fold count and the field zoom.
     sinceSeed_ += dt;
-    if (f.kick4 > 0.0f || sinceSeed_ > kSeedFallbackSeconds) {
+    if (sig.hit(ReactSource::Downbeat) || sinceSeed_ > kSeedFallbackSeconds) {
         seedEpoch_ = std::fmod(seedEpoch_ + 1.0f, kCountWrap);
         sinceSeed_ = 0.0f;
     }
-    if (f.kick8 > 0.0f) bJumpTarget_ = (unit01(f.kickRandom) - 0.5f) * 1.6f * style_.bAmp;
-    if (f.kick16 > 0.0f) kick16Count_ = (kick16Count_ + 1) % 4;
+    if (sig.hit(ReactSource::Bar2Pulse)) bJumpTarget_ = (unit01(f.noteRandom) - 0.5f) * 1.6f * style_.bAmp;
+    if (sig.hit(ReactSource::Bar4Pulse)) foldStep_ = (foldStep_ + 1) % 4;
     // A hard cut (a section change) re-seeds big: the strokes, the slab, a white ring, and a flush
     // that clears most of the old dye so the alternate field (and material) start on a fresh canvas.
     if (f.hardCut > 0.0f || f.returned > 0.0f) {
@@ -173,7 +170,7 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     if (f.hardCut > 0.0f) {
         seedEpoch_ = std::fmod(seedEpoch_ + 7.0f, kCountWrap);
         sinceSeed_ = 0.0f;
-        slabTurn_ = std::fmod(slabTurn_ + 0.25f + 0.5f * unit01(f.kickRandom), 1.0f);
+        slabTurn_ = std::fmod(slabTurn_ + 0.25f + 0.5f * unit01(f.noteRandom), 1.0f);
         flush_ = 1.0f;
     }
     flush_ = std::max(flush_ - dt * 2.5f, 0.0f);
@@ -185,7 +182,7 @@ void SilkScene::stepSound(const GeodeSoundFrame& f, float dt) {
     }
     bJump_ = ease(bJump_, bJumpTarget_, dt, 0.8f);
     constexpr float kScaleSteps[4] = {1.0f, 0.85f, 1.0f, 1.2f};
-    scale_ = ease(scale_, kScaleSteps[kick16Count_], dt, 1.2f);
+    scale_ = ease(scale_, kScaleSteps[foldStep_], dt, 1.2f);
 
     // Melody: an emitter that rises with the pitch and wanders on the note clock, brightest just after
     // a note change; glide and vibrato swirl the silk around it, the interval's sign picks the turn.
@@ -245,8 +242,8 @@ void SilkScene::draw(float timeSeconds) {
     const SceneParams& p = params_;
     const Variety& v = varietyOf(style_.field);
 
-    // kick16 steps through the style's own fold, the first extra, its own again, the second extra.
-    const int fold = kick16Count_ == 1 ? v.foldA : (kick16Count_ == 3 ? v.foldB : style_.fold);
+    // Every four bars: the style's own fold, the first extra, its own again, the second extra.
+    const int fold = foldStep_ == 1 ? v.foldA : (foldStep_ == 3 ? v.foldB : style_.fold);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(vao_);

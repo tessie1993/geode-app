@@ -9,7 +9,7 @@ namespace geode::viz::touch {
 
 // The two-finger transform on the visual (#654, was the shell's TouchTransform.kt): a pinch scales Zoom and a
 // twist turns Rotation, each clamped to its field's range in the params schema (ParamTable.inc), so a gesture
-// can never push a value the panel's slider could not. The shell hands over the raw gesture (the pinch's scale
+// never pushes a value out of it. The shell hands over the raw gesture (the pinch's scale
 // factor, the twist in degrees) through geode_touch_zoom / geode_touch_rotation and stores what comes back.
 
 // Zoom times the pinch's scale factor; a factor that is not finite or not positive leaves it alone.

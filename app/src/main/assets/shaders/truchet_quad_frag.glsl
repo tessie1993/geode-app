@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Height     a flat floor .. a forest of columns
 //   SPACE    Ground     a level plain .. hills and hollows
 //
-// Complexity (Morph) and Fractal split further, Warp and Turbulence roll the ground, Spawn hangs the upper field in at any
+// Morph and Fractal split further, Warp and Turbulence roll the ground, Spawn hangs the upper field in at any
 // time, Front layer raises the near ground, Back layer the far.
 //
 // Written from scratch from Conway's and Radin's tiling; no code was taken from any published shader.

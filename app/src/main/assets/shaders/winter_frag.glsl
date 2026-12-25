@@ -448,7 +448,7 @@ void main() {
     float hitMat = 0.0;
     float limit = min(WI_FAR, tPlane);
     for (int i = 0; i < WI_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
+        // uSteps is the look's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
         if (t > limit) break;
         float d = map(ro + rd * t);

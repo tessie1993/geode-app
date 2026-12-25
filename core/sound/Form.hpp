@@ -35,7 +35,7 @@ public:
         const float* chroma;  // the medium chroma, 12, loudest = 1
         float loudnessDb;     // the window's RMS, dBFS
         float bassShare;      // the low band's share of the mix's energy, 0..1
-        float events;         // onsets, snares and hats this hop, for the onset rate
+        float events;         // starts this hop, those in the high ranges twice, for the onset rate
         bool silent;
     };
 

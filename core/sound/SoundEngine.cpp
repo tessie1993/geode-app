@@ -102,7 +102,7 @@ constexpr double kAutoGainOverDb = 8.0;
 constexpr float kAutoGainOnsetSeconds = 0.1f;
 // And within the hop that carries the onset, before the next can be told: once the hop, gained, would read louder
 // than this (gained music at the target reads its loudest hops some 4 dB under it), the gain drops at once to where
-// it reads kAutoGainOverDb over the target, so the rest of the onset (a snare's 50 ms) does not fill the window first.
+// it reads kAutoGainOverDb over the target, so the rest of the onset (50 ms of it) does not fill the window first.
 constexpr double kAutoGainHopCeilingLufs = kAutoGainTargetLufs + kAutoGainOverDb + 6.0;
 // A request to turn the gain on or off holds this long before it applies, so a caller whose answer flips from frame
 // to frame (two surfaces that disagree about the source) never starts it over.
@@ -117,9 +117,11 @@ constexpr float kFluxKnee = 1500.0f;
 constexpr float kEqReference = 0.2f;
 // Hits scale with the drive between these (a hit at no drive still reads, at 40 %).
 constexpr float kHitDriveFloor = 0.4f;
-// Onset density: 8 note starts a second is "busy" (1.0). Kicks and snares: 4 a second.
+// Onset density: 8 note starts a second is "busy" (1.0). Sudden starts in the lower ranges: 4 a second.
 constexpr float kBusyOnsetsPerSecond = 8.0f;
-constexpr float kBusyHitsPerSecond = 4.0f;
+constexpr float kBusyStartsPerSecond = 4.0f;
+// The ranges whose starts a listener moves on: up to about 1.7 kHz.
+constexpr int kLowerRanges = 4;
 constexpr float kRateTau = policy::kBusyRate.decay;
 // drive = loudnessS * (kDriveBase + kDriveBusy * busy), eased: 0.5 s up, 1.5 s down.
 constexpr float kDriveBase = 0.35f;
@@ -138,21 +140,36 @@ constexpr float kFluxLag = 1.0f / 30.0f;
 
 // The one-hop triggers, held from the hop that fired them to the next step() as the strongest since the
 // last one: a frame spans one hop or several, and an event must reach it whichever hop it fell in.
-constexpr float GeodeSoundFrame::* kTriggerFields[] = {
-    &GeodeSoundFrame::kick,       &GeodeSoundFrame::snare,          &GeodeSoundFrame::hat,
-    &GeodeSoundFrame::kick2,      &GeodeSoundFrame::kick4,          &GeodeSoundFrame::kick8,
-    &GeodeSoundFrame::kick16,     &GeodeSoundFrame::snare2,         &GeodeSoundFrame::snare4,
-    &GeodeSoundFrame::hardCut,    &GeodeSoundFrame::onset,          &GeodeSoundFrame::silence,
-    &GeodeSoundFrame::returned,   &GeodeSoundFrame::surge,          &GeodeSoundFrame::noteChange,
-    &GeodeSoundFrame::legato,     &GeodeSoundFrame::reattack,       &GeodeSoundFrame::beat,
-    &GeodeSoundFrame::downbeat,   &GeodeSoundFrame::phrase,         &GeodeSoundFrame::harmonicChange,
-    &GeodeSoundFrame::sectionChange, &GeodeSoundFrame::drop,           &GeodeSoundFrame::transient,
-};
-static_assert(sizeof(kTriggerFields) / sizeof(kTriggerFields[0]) == SoundEngine::kTriggers, "every trigger, once");
+constexpr std::array<int, SoundEngine::kTriggers> kTriggerIndex = [] {
+    constexpr size_t kScalars[] = {
+        offsetof(GeodeSoundFrame, hardCut),        offsetof(GeodeSoundFrame, onset),         offsetof(GeodeSoundFrame, silence),
+        offsetof(GeodeSoundFrame, returned),       offsetof(GeodeSoundFrame, surge),         offsetof(GeodeSoundFrame, noteChange),
+        offsetof(GeodeSoundFrame, legato),         offsetof(GeodeSoundFrame, reattack),      offsetof(GeodeSoundFrame, beat),
+        offsetof(GeodeSoundFrame, downbeat),       offsetof(GeodeSoundFrame, phrase),        offsetof(GeodeSoundFrame, harmonicChange),
+        offsetof(GeodeSoundFrame, sectionChange),  offsetof(GeodeSoundFrame, drop),          offsetof(GeodeSoundFrame, transient),
+    };
+    static_assert(sizeof(kScalars) / sizeof(kScalars[0]) + GEODE_SOUND_RANGES == SoundEngine::kTriggers, "every trigger, once");
+    std::array<int, SoundEngine::kTriggers> out{};
+    size_t n = 0;
+    for (const size_t offset : kScalars) out[n++] = static_cast<int>(offset / sizeof(float));
+    for (int b = 0; b < GEODE_SOUND_RANGES; b++) out[n++] = static_cast<int>(offsetof(GeodeSoundFrame, rise) / sizeof(float)) + b;
+    return out;
+}();
+
+float* floats(GeodeSoundFrame& f) { return reinterpret_cast<float*>(&f); }
 
 // The Band EQ's centres: sixteen bands from 25 Hz to 22 kHz.
 constexpr std::array<float, GEODE_SOUND_EQ_BANDS> kEqCentres = {
     25, 40, 60, 90, 150, 240, 370, 590, 930, 1500, 2300, 3600, 5600, 8900, 14000, 22000};
+
+// The A-weighting curve (IEC 61672-1), as a gain: 1 at 1 kHz, -20 dB at 100 Hz.
+float aWeight(double hz) {
+    const double f2 = hz * hz;
+    const double top = 12194.0 * 12194.0;
+    const double ra = top * f2 * f2 /
+                      ((f2 + 20.6 * 20.6) * std::sqrt((f2 + 107.7 * 107.7) * (f2 + 737.9 * 737.9)) * (f2 + top));
+    return static_cast<float>(1.2589 * ra);
+}
 
 void hann(std::vector<float>& w) {
     const double n = static_cast<double>(w.size());
@@ -212,10 +229,13 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
       logMag_(static_cast<size_t>(n_ / 2 + 1)),
       pitchMono_(static_cast<size_t>(2 * n_)),
       pitchMag_(static_cast<size_t>(n_ + 1)),
+      heardMag_(static_cast<size_t>(n_ + 1)),
+      hearing_(static_cast<size_t>(n_ + 1)),
       waveRaw_(GEODE_SOUND_WAVEFORM_POINTS + kWaveSlack),
       wavePrev_(GEODE_SOUND_WAVEFORM_POINTS) {
     hann(hann_);
     hann(pitchHann_);
+    for (int k = 0; k <= n_; k++) hearing_[k] = aWeight(static_cast<double>(k) * sampleRateHz_ / (2 * n_));
     // The tilt, -0.02·ln(1 - f/22.05 kHz): about +6 dB per octave, so the treble is not buried
     // under the bass's raw energy. Pinned to Hz rather than to bins so it means the same at every rate.
     for (size_t k = 0; k < tilt_.size(); k++) {
@@ -235,12 +255,12 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
         const float hi = 20.0f * std::pow(top / 20.0f, static_cast<float>(i + 1) / GEODE_SOUND_SPECTRUM_POINTS);
         spectrumBins_[i] = bins(lo, hi);
     }
-    // The filter bank: low/middle/high on the same edges as bass/mid/treble, then the drum bands.
+    // The filter bank: low/middle/high on the same edges as bass/mid/treble, then the narrower ones the beat tracker
+    // reads its accents from.
     static constexpr std::array<std::array<float, 2>, kSlices> kSliceHz = {{
         {0, 250}, {250, 4000}, {4000, 0}, {40, 120}, {150, 300}, {2500, 6000}, {7000, 16000}, {0, 0}}};
-    // Punch is read for the drum bands (drums()) and the whole mix (melody()'s level jump) only.
-    static constexpr std::array<bool, kSlices> kSlicePunch = {false, false, false, true, true, true, true, true};
-    for (int i = 0; i < kSlices; i++) bank_[i].set(kSliceHz[i][0], kSliceHz[i][1], sampleRateHz_, kSlicePunch[i]);
+    // Punch is read for the whole mix (melody()'s level jump) only.
+    for (int i = 0; i < kSlices; i++) bank_[i].set(kSliceHz[i][0], kSliceHz[i][1], sampleRateHz_, i == kAll);
     audible_ = bins(20, 20000);
     musical_ = bins(100, 10000);
     fluxBins_ = bins(30, 16000);
@@ -253,6 +273,7 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
     meter_.configure(sampleRateHz_, rhythm_.hopSamples());
     inputMeter_.configure(sampleRateHz_, rhythm_.hopSamples());
     transient_.configure(sampleRateHz_, hopDt_);
+    subBands_.configure(sampleRateHz_, hopDt_);
     autoGainSettleHops_ = std::max(1, static_cast<int>(std::lround(kAutoGainSettleSeconds / hopDt_)));
     autoOnsetHops_ = std::max(1, static_cast<int>(std::lround(kAutoGainOnsetSeconds / hopDt_)));
     autoHopCeiling_ = LufsMeter::meanSquare(kAutoGainHopCeilingLufs);
@@ -428,7 +449,7 @@ void SoundEngine::stepAutoGain() {
     const double s = inputMeter_.shortTermLufs();
     const auto hops = [&](float seconds) { return std::max(1, static_cast<int>(std::lround(seconds / hopDt_))); };
     // Steady: every window on end for kAutoGainSteadySeconds. Attacks: kAutoGainAttacksSeconds more windows with
-    // attacks than without, so a beat slower than the window (some windows between two kicks hold steady) counts,
+    // attacks than without, so a beat slower than the window (some windows between two hits hold steady) counts,
     // and the one step of a fan starting does not.
     const int attacksNeeded = hops(kAutoGainAttacksSeconds);
     if (inputMeter_.momentarySpreadDb(hops(kAutoGainSpreadSeconds)) < kAutoGainSteadyDb) {
@@ -591,6 +612,7 @@ void SoundEngine::feed(float l, float r) {
     written_++;
     const float m = 0.5f * (l + r);
     for (auto& band : bank_) band.process(m);
+    subBands_.process(l, r);
     transient_.process({{bank_[kLow].out(), bank_[kMiddle].out(), bank_[kHigh].out(), bank_[kAll].out()}});
     meter_.process(l, r);
     if (++hopFill_ >= rhythm_.hopSamples()) {
@@ -666,7 +688,7 @@ void SoundEngine::step(float dtSeconds, GeodeSoundFrame& out) {
     starve(dtSeconds);
     // The newest hop, as it is: at the same sample every frame rate reads the same frame.
     out = hopFrame_;
-    for (int k = 0; k < kTriggers; k++) out.*kTriggerFields[k] = held_[k];
+    for (size_t k = 0; k < held_.size(); k++) floats(out)[kTriggerIndex[k]] = held_[k];
     held_ = {};
     // The player's own signals are the frame's, not a hop's: a boundary or a fade lands on the next step.
     if (boundaryPending_) {
@@ -697,7 +719,6 @@ void SoundEngine::analyse() {
         const float punch = bank_[i].takePunch();
         sliceNow_[i] = starved_ ? 0.0f : level;
         punchNow_[i] = starved_ ? 0.0f : punch;
-        punchAt_[i] = bank_[i].punchAt();
     }
     readWindow(n_, mono_.data(), left_.data(), right_.data());
     double squares = 0.0;
@@ -750,7 +771,7 @@ void SoundEngine::analyse() {
     levels(dt, warm, silent, out);
     spectrumPoints(dt, silent, out.spectrum);
     descriptors(dt, warm, silent, out);
-    drums(dt, silent, out);
+    ranges(dt, silent, out);
     transients(dt, silent, out);
     events(dt, warm, out);
     melody(dt, out);
@@ -761,12 +782,13 @@ void SoundEngine::analyse() {
     // The feeling hears the hop's frame like everything else, so it too is the same at every frame rate.
     emotion_.step(out, dt);
     accentHeld_ = std::max(accentHeld_, emotion_.state().degreeAccent);
-    for (int k = 0; k < kTriggers; k++) held_[k] = std::max(held_[k], out.*kTriggerFields[k]);
+    for (size_t k = 0; k < held_.size(); k++) held_[k] = std::max(held_[k], floats(out)[kTriggerIndex[k]]);
 
     Hop& kept = history_[static_cast<size_t>(historyHead_)];
     kept.sample = inputWritten_;
     kept.clock = rhythm_.clock();
     kept.frame = out;
+    kept.bands = rows_;
     kept.emotion = emotion_.state();
     kept.emotion.epoch = epoch_;
     kept.autoGainDb = heardGainDb_;
@@ -1014,7 +1036,7 @@ void SoundEngine::descriptors(float dt, bool warm, bool silent, GeodeSoundFrame&
     //
     // The rise is averaged within each of the 64 log-spaced spectrum bands, then summed over the bands in
     // 30 Hz–16 kHz: summed over raw bins, three quarters of the weight sat above 4 kHz and the onset
-    // detector was mostly a hi-hat detector.
+    // detector mostly heard the top octaves.
     const float knee = kFluxKnee;
     for (int k = fluxBins_.from; k < fluxBins_.to; k++) now[k] = std::log1p(knee * mag_[k]);
     float rise = 0.0f;
@@ -1070,70 +1092,26 @@ void SoundEngine::descriptors(float dt, bool warm, bool silent, GeodeSoundFrame&
     out.stereoPan = std::clamp(s.pan, -1.0f, 1.0f);
 }
 
-void SoundEngine::drums(float dt, bool silent, GeodeSoundFrame& out) {
-    static constexpr float kAttack = policy::kDrumEnvelope.attack;
-    // Short enough for metal and drum & bass double kicks (~85 ms) and trap hat rolls (~40 ms); the
-    // trigger's hysteresis (re-arm below half the threshold) is what separates hits, not this.
-    static constexpr std::array<float, 3> kRefractory = {0.05f, 0.05f, 0.03f};
+// The eight ranges: the sub-bands' hop closes here, and what rings on, what just started and where something jumps are
+// read off it. Detection stays relative (a start against the range's own recent ones); what a start is worth is
+// absolute: none in the near-silence below kHitFloorLufs, and its strength scales with the drive of the music playing.
+void SoundEngine::ranges(float dt, bool silent, GeodeSoundFrame& out) {
     State& s = state_;
-    // Punch, measured per sample in the filter bank: each drum band's level over its own mean, over its
-    // own recent past (150 ms), so a held bass note is quiet and the front of a kick is loud. A band only
-    // counts while it holds more than another band's leakage, measured against the whole mix (which the
-    // bass dominates). The 4-pole skirts fall 24 dB an octave: kick and snare body sit an octave or two
-    // from the bass, where its leakage reaches -30 dB, while the noise and hat bands sit five or more
-    // away, where it is below -100. So -30 dB for those two and -50 for the top two, which a dark,
-    // bass-heavy master's hats still clear.
-    static constexpr std::array<float, 4> kLeakage = {0.0316f, 0.0316f, 0.00316f, 0.00316f};
-    const float total = sliceNow_[kAll];
-    std::array<float, 4> punch{};
-    for (int i = 0; i < 4; i++) {
-        const int band = kKick + i;
-        const float floor = std::max(kBandFloorAbs, kLeakage[i] * total);
-        punch[i] = sliceNow_[band] > floor ? punchNow_[band] : 0.0f;
-    }
-    // A snare is body and noise at once: it needs both to jump, which a kick's harmonics or a sung
-    // syllable alone do not. A kick's own click jumps both too, so noise within 25 ms of a stronger kick
-    // punch is the kick's. Timed in samples, not frames, so it means the same at any frame rate.
-    std::array<float, 3> drumPunch = {punch[0], std::min(punch[1], punch[2]), punch[3]};
-    if (punch[0] > 0.5f * tuning_.drum[0]) {
-        s.kickPeakAt = punchAt_[kKick];
-        s.kickPeakPunch = punch[0];
-    }
-    const int64_t near = static_cast<int64_t>(0.025f * static_cast<float>(sampleRateHz_));
-    if (s.kickPeakAt >= 0 && std::llabs(punchAt_[kSnareNoise] - s.kickPeakAt) < near &&
-        punch[2] <= s.kickPeakPunch) {
-        drumPunch[1] = 0.0f;
-    }
-    std::array<float, 3> hit{};
-    float* env[3] = {&out.kickEnv, &out.snareEnv, &out.hatEnv};
-    // Detection stays relative (a punch over its own recent past); what a hit is worth is absolute: none in
-    // the near-silence below kHitFloorLufs, and its strength scales with the drive of the music playing.
+    const bool quiet = silent || starved_;
+    subBands_.hop(quiet, rows_);
+    rows_.loud = quiet ? 0.0f : meter_.momentary();
     const bool allowed = hitsAllowed();
     const float strength = kHitDriveFloor + (1.0f - kHitDriveFloor) * clamp01(s.drive / kDriveFull);
-    for (int d = 0; d < 3; d++) {
-        hit[d] = silent ? 0.0f
-                        : s.drumTrigger[d].step(drumPunch[d], std::max(0.1f, tuning_.drum[d]), kRefractory[d], dt);
-        hit[d] = allowed ? hit[d] * strength : 0.0f;
-        *env[d] = s.envelope[d].step(hit[d], kAttack, std::max(0.01f, tuning_.drumDecay[d]), dt);
+    float lower = 0.0f;
+    for (int b = 0; b < GEODE_SOUND_RANGES; b++) {
+        out.held[b] = BandBank::overRange(rows_.held, b);
+        out.sudden[b] = BandBank::overRange(rows_.sudden, b);
+        const float hit = s.starts[static_cast<size_t>(b)].step(out.sudden[b], dt);
+        out.rise[b] = allowed ? hit * strength : 0.0f;
+        if (b < kLowerRanges) lower += out.sudden[b] / static_cast<float>(kLowerRanges);
     }
-    out.kick = hit[0];
-    out.snare = hit[1];
-    out.hat = hit[2];
-    if (hit[0] > 0.0f) {
-        s.kickCount++;
-        if (s.kickCount % 2 == 0) out.kick2 = hit[0];
-        if (s.kickCount % 4 == 0) out.kick4 = hit[0];
-        if (s.kickCount % 8 == 0) out.kick8 = hit[0];
-        if (s.kickCount % 16 == 0) out.kick16 = hit[0];
-        s.easedTarget[0] = 1.0f - s.easedTarget[0];
-        s.easedTarget[2] = nextRandom();
-    }
-    if (hit[1] > 0.0f) {
-        s.snareCount++;
-        if (s.snareCount % 2 == 0) out.snare2 = hit[1];
-        if (s.snareCount % 4 == 0) out.snare4 = hit[1];
-        s.easedTarget[1] = 1.0f - s.easedTarget[1];
-    }
+    // One start sounds in several ranges a few milliseconds apart; counted over the lower ones together it counts once.
+    s.started = s.lowerStart.step(lower, dt) > 0.0f && allowed;
 }
 
 // The transient detector has run on every sample of this hop (feed); here its report joins the frame. It hears
@@ -1163,7 +1141,7 @@ void SoundEngine::events(float dt, bool warm, GeodeSoundFrame& out) {
     out.hardCut = warm || s.silent || !allowed ? 0.0f : s.hardCut.step(rawVol, t.hardCutLevel, t.hardCutHalfLife, dt);
     const float onset = s.onset.step(out.flux, std::max(1.1f, t.onsetThreshold), 0.06f, dt);
     out.onset = allowed ? onset : 0.0f;
-    out.onsetEnv = s.envelope[3].step(out.onset, policy::kOnsetEnvelope.attack, policy::kOnsetEnvelope.decay, dt);
+    out.onsetEnv = s.onsetEnv.step(out.onset, policy::kOnsetEnvelope.attack, policy::kOnsetEnvelope.decay, dt);
 
     if (!s.silent) {
         s.belowSeconds = out.rms < silenceOn ? s.belowSeconds + dt : 0.0f;
@@ -1171,8 +1149,6 @@ void SoundEngine::events(float dt, bool warm, GeodeSoundFrame& out) {
             s.silent = true;
             s.silentSeconds = s.belowSeconds;
             out.silence = 1.0f;
-            s.kickCount = 0;
-            s.snareCount = 0;
         }
     } else {
         s.silentSeconds += dt;
@@ -1215,10 +1191,13 @@ void SoundEngine::estimatePitch(float held, float& midi, float& confidence, floa
     const int top = n_ - 1;  // last index `near` may read around
     const int kMin = std::max(2, static_cast<int>(std::ceil(80.0f / binHz)));
     const int kMax = std::min(static_cast<int>(1500.0f / binHz), top / kHarmonics - 1);
-    auto near = [&](int k) {
+    auto near = [&](const std::vector<float>& mag, int k) {
         if (k >= top) return 0.0f;
-        return std::max({pitchMag_[k - 1], pitchMag_[k], pitchMag_[k + 1]});
+        return std::max({mag[k - 1], mag[k], mag[k + 1]});
     };
+    // Heard as the ear hears it (the equal-loudness step that opens Salamon & Gómez's melody extraction, 2012): on
+    // the bare spectrum the bass is the strongest series of almost every mix, and the tracker followed it, not the tune.
+    for (int k = 0; k <= n_; k++) heardMag_[k] = pitchMag_[k] * hearing_[k];
     // A harmonic sum: the fundamental plus its next four partials, each weighted 1/h. It prefers the
     // series' root over its loudest partial, which is what a listener calls the note; with only two
     // partials a strong second harmonic still won and the note flipped up an octave.
@@ -1232,8 +1211,8 @@ void SoundEngine::estimatePitch(float held, float& midi, float& confidence, floa
     float bestWeighted = 0.0f;
     double total = 0.0;
     for (int k = kMin; k <= kMax; k++) {
-        float score = pitchMag_[k];
-        for (int h = 2; h <= kHarmonics; h++) score += near(h * k) / static_cast<float>(h);
+        float score = heardMag_[k];
+        for (int h = 2; h <= kHarmonics; h++) score += near(heardMag_, h * k) / static_cast<float>(h);
         total += score;
         float weighted = score;
         if (held >= 0.0f) {
@@ -1246,8 +1225,10 @@ void SoundEngine::estimatePitch(float held, float& midi, float& confidence, floa
             best = k;
         }
     }
+    // How far the best series stands over the mean of all: noise stays under 3.2 (brown; white and pink 2.2), and from
+    // 3.5 on it was the played note 95% of the time in mixes with a known tune.
     const float mean = static_cast<float>(total / std::max(1, kMax - kMin + 1));
-    confidence = mean > 0.0f ? clamp01((bestScore / mean - 3.0f) / 7.0f) : 0.0f;
+    confidence = mean > 0.0f ? clamp01((bestScore / mean - 2.5f) / 3.0f) : 0.0f;
     const float a = pitchMag_[best - 1];
     const float b = pitchMag_[best];
     const float c = pitchMag_[best + 1];
@@ -1260,7 +1241,7 @@ void SoundEngine::estimatePitch(float held, float& midi, float& confidence, floa
     float even = 0.0f;
     float all = 0.0f;
     for (int h = 1; h <= 6; h++) {
-        const float amp = near(static_cast<int>(std::lround(k0 * h)));
+        const float amp = near(pitchMag_, static_cast<int>(std::lround(k0 * h)));
         all += amp;
         if (h % 2 == 0) even += amp;
     }
@@ -1271,12 +1252,12 @@ void SoundEngine::melody(float dt, GeodeSoundFrame& out) {
     State& s = state_;
     const GeodeSoundTuning& t = tuning_;
     const float silenceOn = std::pow(10.0f, t.silenceDb / 20.0f);
-    // An attack is a drum hit or a sudden jump in level (the whole mix's punch, measured per sample in
+    // An attack is a sudden start in the lower ranges or a jump in level (the whole mix's punch, measured per sample in
     // the filter bank); a note change without one is legato.
     const bool levelJump = out.rms > 2.0f * silenceOn && punchNow_[kAll] > 0.25f;
     s.sinceAttack += dt;
     s.sinceReattack += dt;
-    if (out.kick > 0.0f || out.snare > 0.0f || levelJump) s.sinceAttack = 0.0f;
+    if (s.started || levelJump) s.sinceAttack = 0.0f;
 
     float midi = 0.0f;
     float confidence = 0.0f;
@@ -1322,7 +1303,7 @@ void SoundEngine::melody(float dt, GeodeSoundFrame& out) {
             s.candidateSeconds += dt;
         }
         // A leap must hold longer than a step (3× at an octave): melodies mostly move by steps, and a
-        // brief leap is far more often the tracker catching another instrument for a moment.
+        // brief leap is far more often the tracker catching another line for a moment.
         const float leap = s.note >= 0 ? std::fabs(static_cast<float>(note - s.note)) : 0.0f;
         const float hold = t.noteHold * (1.0f + std::max(0.0f, leap - 2.0f) / 5.0f);
         if (s.candidateSeconds >= hold && note != s.note) {
@@ -1333,7 +1314,7 @@ void SoundEngine::melody(float dt, GeodeSoundFrame& out) {
             out.noteChange = std::clamp(confidence, 0.05f, 1.0f);
             if (!first && s.sinceAttack > 0.12f) out.legato = out.noteChange;
             s.runRate += 1.0f / kRunTau;
-            s.easedTarget[3] = nextRandom();
+            s.noteRandom = nextRandom();
         } else if (note == s.note && levelJump && s.sinceReattack > 0.1f) {
             out.reattack = std::clamp(confidence, 0.05f, 1.0f);  // same note, struck again
             s.sinceReattack = 0.0f;
@@ -1363,7 +1344,7 @@ void SoundEngine::melody(float dt, GeodeSoundFrame& out) {
 
 void SoundEngine::clocks(float dt, GeodeSoundFrame& out) {
     State& s = state_;
-    if (out.kick > 0.0f || out.snare > 0.0f) s.hitCount += tuning_.speed;
+    if (s.started) s.hitCount += tuning_.speed;
     if (out.noteChange > 0.0f) s.noteCount += tuning_.speed;
     s.hitTime = follow(s.hitTime, s.hitCount, 0.05f, dt);
     s.noteTime = follow(s.noteTime, s.noteCount, 0.05f, dt);
@@ -1378,11 +1359,8 @@ void SoundEngine::clocks(float dt, GeodeSoundFrame& out) {
     }
     out.hitTime = s.hitTime;
     out.noteTime = s.noteTime;
-    for (int i = 0; i < 4; i++) s.eased[i] = follow(s.eased[i], s.easedTarget[i], kEase, dt);
-    out.kickToggle = s.eased[0];
-    out.snareToggle = s.eased[1];
-    out.kickRandom = s.eased[2];
-    out.noteRandom = s.eased[3];
+    s.noteRandomShown = follow(s.noteRandomShown, s.noteRandom, kEase, dt);
+    out.noteRandom = s.noteRandomShown;
 }
 
 void SoundEngine::musical(float dt, bool warm, bool silent, GeodeSoundFrame& out) {
@@ -1402,7 +1380,7 @@ void SoundEngine::musical(float dt, bool warm, bool silent, GeodeSoundFrame& out
     out.hfc = s.hfc.ratio();
 
     harmony_.step(pitchMag_.data(), dt, silent, out);
-    // A chord change says where the bar starts only when there are chords: on drums alone the chroma
+    // A chord change says where the bar starts only when there are chords: on noise and thuds alone the chroma
     // reads spill, and its "changes" would push the downbeat around.
     if (out.harmonicChange > 0.0f) rhythm_.harmonyAccent(out.harmonicChange * harmony_.tonality());
 
@@ -1417,7 +1395,9 @@ void SoundEngine::musical(float dt, bool warm, bool silent, GeodeSoundFrame& out
     in.loudnessDb = 20.0f * std::log10(std::max(out.rms, 1e-6f));
     const float all = sliceNow_[kAll];
     in.bassShare = all > 1e-9f ? clamp01(sliceNow_[kLow] * sliceNow_[kLow] / (all * all)) : 0.0f;
-    in.events = (out.onset > 0.0f ? 1.0f : 0.0f) + (out.snare > 0.0f ? 1.0f : 0.0f) + (out.hat > 0.0f ? 1.0f : 0.0f);
+    // How busy it is: any start, and again where it reaches the edge and the air of the spectrum.
+    const auto one = [](float hit) { return hit > 0.0f ? 1.0f : 0.0f; };
+    in.events = one(out.onset) + one(out.rise[5]) + one(out.rise[7]);
     in.silent = silent;
     const Rhythm::Tick* ticks = nullptr;
     const int count = rhythm_.ticks(ticks);
@@ -1441,13 +1421,13 @@ void SoundEngine::absolute(float dt, GeodeSoundFrame& out) {
     out.loudnessM = meter_.momentary();
     out.loudnessS = meter_.shortTerm();
     const float decay = std::exp(-dt / kRateTau);
-    const float hits = (out.kick > 0.0f ? 1.0f : 0.0f) + (out.snare > 0.0f ? 1.0f : 0.0f);
+    const float starts = s.started ? 1.0f : 0.0f;
     // An onset counts by how clear it is (its strength is flux over twice the threshold: half is a bare pass, 1 a clear hit),
     // so the flutter of beating partials in a pad does not read as a busy passage.
     const float clear = clamp01((out.onset - 0.5f) * 2.0f);
     s.onsetRate = s.onsetRate * decay + (open ? clear / kRateTau : 0.0f);
-    s.hitRate = s.hitRate * decay + (open ? hits / kRateTau : 0.0f);
-    out.busy = clamp01(0.5f * clamp01(s.onsetRate / kBusyOnsetsPerSecond) + 0.25f * clamp01(s.hitRate / kBusyHitsPerSecond) +
+    s.startRate = s.startRate * decay + (open ? starts / kRateTau : 0.0f);
+    out.busy = clamp01(0.5f * clamp01(s.onsetRate / kBusyOnsetsPerSecond) + 0.25f * clamp01(s.startRate / kBusyStartsPerSecond) +
                        0.25f * clamp01((out.beatConf - 0.35f) / 0.5f));  // the tracker counts as locked above ~0.35
     const float raw = open ? out.loudnessS * (kDriveBase + kDriveBusy * out.busy) : 0.0f;
     s.drive = lag(s.drive, raw, kDriveRise, kDriveFall, dt);
@@ -1496,9 +1476,10 @@ void SoundEngine::reset() {
     std::fill(wavePrev_.begin(), wavePrev_.end(), 0.0f);
     for (auto& band : bank_) band.clear();
     transient_.reset();
+    subBands_.reset();
+    rows_ = {};
     sliceNow_ = {};
     punchNow_ = {};
-    punchAt_ = {};
     state_ = State{};
 }
 

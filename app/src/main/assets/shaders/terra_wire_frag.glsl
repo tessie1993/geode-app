@@ -54,7 +54,7 @@ out vec4 fragColor;
 //   4 BUILD    Twin shape     one solid, or two that grow through each other
 //   5 SPACE    Closeness      a far solid in a wide land, or one that fills the sky
 //
-// Speed is in uTime. Complexity (uMorph) and Fractal add folds. Chaos (uWarp, uTurbulence, uTwist) melts and wrings
+// Speed is in uTime. Morph and Fractal add folds. Chaos (uWarp, uTurbulence, uTwist) melts and wrings
 // the solid and the land. Energy (uIntensity) scales the reactions. Spawn, the layers and Life are lib_terra's grow on
 // the land; Spawn also sprouts the halo.
 //

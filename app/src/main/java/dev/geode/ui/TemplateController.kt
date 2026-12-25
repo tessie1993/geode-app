@@ -54,26 +54,18 @@ internal class TemplateController(
     fun applyTemplate(template: VideoTemplate) = host.applyLook(template.look, template.name)
 
     /**
-     * Saves the current scene, reactivity and params as a new template. Layout, text and
+     * Saves the look on screen as a new template. Layout, text and
      * export settings are left at their documented defaults — there is no "current layout"
      * to capture yet, only a current look.
      */
     fun saveCurrentAsTemplate(
         name: String,
-        customShader: String?,
         onResult: (TemplateWrite) -> Unit,
     ) {
         val cleaned = LooksNative.presetCleanName(name, application.getString(dev.geode.R.string.template_untitled))
         val s = host.vizState.value
         storeScope.launch {
-            val look =
-                TemplateLook(
-                    sceneId = s.sceneId,
-                    attack = s.attack,
-                    decay = s.decay,
-                    params = s.params,
-                    customShader = customShader,
-                )
+            val look = TemplateLook(s.sceneId, s.attack, s.decay, s.params)
             val result = templates.save(templates.create(cleaned, look))
             withContext(Dispatchers.Main.immediate) { onResult(result) }
         }

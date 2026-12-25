@@ -5,8 +5,8 @@
  *
  * What it holds: the relative levels and their att envelopes, the hard cut
  * and the stabilised waveform; a shaped layer (low/middle/high with gain, threshold, offset, attack and
- * release; kick/snare/hat triggers with hysteresis and envelopes; counted hits; centroid and partial density;
- * the Band EQ); band clocks, presence, intensity, toggle- and random-on-hit; the peak frequency; the melody's
+ * release; centroid and partial density; the Band EQ); band clocks, presence, intensity; the peak frequency; what
+ * starts and what rings on in each of eight frequency ranges; the melody's
  * note, re-attack and evenness; and the frame-rate-independent rates.
  *
  * Kinds of value:
@@ -15,17 +15,18 @@
  *  - Shaped (everything marked 0..1): ready to drive a parameter as it is.
  *  - Clocks (…Time): seconds or counts that only move forward, at a speed the music sets. Wrap at an hour
  *    (band clocks) or at 4096 (event clocks).
- *  - Triggers (kick … reattack, transient): > 0 on the one frame they fire (the value is the strength, 0..1), else 0.
+ *  - Triggers (hardCut … reattack, transient, rise): > 0 on the one frame they fire (the value is the strength, 0..1), else 0.
  *  - Told (fadeGain): what the player says, not what the engine hears. */
 
 #define GEODE_SOUND_EQ_BANDS 16
 #define GEODE_SOUND_SPECTRUM_POINTS 64
 #define GEODE_SOUND_WAVEFORM_POINTS 128
 #define GEODE_SOUND_CHROMA 12
-#define GEODE_SOUND_SCALARS 116
+#define GEODE_SOUND_RANGES 8
+#define GEODE_SOUND_SCALARS 101
 #define GEODE_SOUND_FRAME_FLOATS                                                                       \
-    (GEODE_SOUND_SCALARS + GEODE_SOUND_EQ_BANDS + GEODE_SOUND_SPECTRUM_POINTS + GEODE_SOUND_WAVEFORM_POINTS + \
-     3 * GEODE_SOUND_CHROMA)
+    (GEODE_SOUND_SCALARS + 3 * GEODE_SOUND_RANGES + GEODE_SOUND_EQ_BANDS + GEODE_SOUND_SPECTRUM_POINTS +     \
+     GEODE_SOUND_WAVEFORM_POINTS + 3 * GEODE_SOUND_CHROMA)
 
 /* sectionState: what part of the song this is, inferred live (core/sound/Form). */
 #define GEODE_SECTION_INTRO 0
@@ -69,7 +70,7 @@ typedef struct GeodeSoundFrame {
     float treblePresence;
     float intensity;
     /* Clocks. bassTime… advance dt × the band's att each frame; curvedTime advances with vol_att^2.5, so
-     * quiet barely moves it and loud races. hitTime / noteTime count drum hits / note changes, eased over
+     * quiet barely moves it and loud races. hitTime / noteTime count sudden starts in the lower four ranges / note changes, eased over
      * ~150 ms. presence is a 0..1 fade: up over ~2 s while music plays, down over ~2 s of silence. */
     float bassTime;
     float midTime;
@@ -92,29 +93,13 @@ typedef struct GeodeSoundFrame {
     float peakMag;      /* its level over a slow peak, 0..1 */
     float stereoWidth;  /* 0 mono, 0.5 unrelated channels, 1 out of phase */
     float stereoPan;    /* -1 left … 1 right */
-    /* Envelopes and eased per-hit values, 0..1. The drum and onset envelopes jump on their trigger and
-     * decay. Toggles flip between 0 and 1 on each hit, randoms take a new value on each hit (kick) or note
-     * change; both ease over ~60 ms. The random sequence is fixed, so live and export draw the same one. */
-    float kickEnv;
-    float snareEnv;
-    float hatEnv;
+    /* The onset envelope jumps on its trigger and decays. noteRandom takes a new value on each note change, eased over
+     * ~60 ms. The random sequence is fixed, so live and export draw the same one. */
     float onsetEnv;
-    float kickToggle;
-    float snareToggle;
-    float kickRandom;
     float noteRandom;
-    /* Triggers. kickN / snareN fire on every Nth hit of that drum. */
-    float kick;
-    float snare;
-    float hat;
-    float kick2;
-    float kick4;
-    float kick8;
-    float kick16;
-    float snare2;
-    float snare4;
+    /* Triggers. */
     float hardCut;      /* everything jumped past an adaptive threshold that then backs off (a "big moment") */
-    float onset;        /* any instrument starting a note: a flux peak */
+    float onset;        /* any sound starting: a flux peak */
     float silence;      /* the music just stopped */
     float returned;     /* sound came back after at least a second of silence */
     float surge;        /* loudness jumped after a quieter passage */
@@ -142,7 +127,7 @@ typedef struct GeodeSoundFrame {
     float beatConf;     /* how sure the tracker is of the beat, 0..1 (locked above ~0.35) */
     float beat;         /* trigger on each beat the oscillator predicts */
     float beatCount;    /* beats so far, a count wrapping at 4096 */
-    float downbeat;     /* trigger on the first beat of each bar (the beat slot the kicks favour, 4/4) */
+    float downbeat;     /* trigger on the first beat of each bar (the beat slot the low rises favour, 4/4) */
     float barPhase;     /* 0 on the downbeat … 1 at the end of the bar */
     float barCount;     /* bars so far, wrapping at 4096 */
     float phrase;       /* trigger on the first downbeat of each 8-bar phrase */
@@ -194,21 +179,28 @@ typedef struct GeodeSoundFrame {
      * there they are relative to that gain, so a quiet passage still reads quieter than the chorus but a
      * quiet room's music reads about as loud as a loud room's. loudnessM / loudnessS are BS.1770 K-weighted
      * momentary (400 ms) and short-term (3 s) loudness, -60 LUFS = 0 … 0 LUFS = 1. busy is the texture, 0..1 on fixed scales: onsets per second (8 a second = 1),
-     * the drums' share and the tracker's beat confidence. drive is THE magnitude of the music, 0..1: short-term
+     * the share of sudden starts and the tracker's beat confidence. drive is THE magnitude of the music, 0..1: short-term
      * loudness × (0.35 + 0.65 · busy), eased (0.5 s up, 1.5 s down). An ambient pad at -25 LUFS reads ~0.2,
-     * a loud dense kick and bass at -9 LUFS ~0.75; at equal loudness a sparse passage reads under a dense one.
+     * a loud dense dance track at -9 LUFS ~0.75; at equal loudness a sparse passage reads under a dense one.
      * Everything that scales how MUCH the picture moves reads drive; the relative fields above only shape
      * the pulse inside it. */
     float loudnessM;
     float loudnessS;
     float busy;
     float drive;
-    /* Transients (core/sound/Transient): the sharp start of any sound, not only a drum's, seen per sample in each
+    /* Transients (core/sound/Transient): the sharp start of any sound, seen per sample in each
      * filter-bank band and the whole mix within a few milliseconds (onset above is a flux peak, ~70 ms late).
      * Only above the silence gate and the hit floor, and worth more with the drive, as every hit is. */
     float transient;          /* trigger: an attack, its strength 0..1 */
     float transientEnv;       /* its envelope, onsetEnv's rise and fall (5 ms up, 0.2 s down) */
     float transientSharpness; /* how steep the last attack was, 0 a bare pass … 1 a step: held until the next */
+    /* Eight ranges over 40 Hz–16 kHz, even steps on the ear's (ERB) scale, each overlapping its neighbours: cos^2 sums of
+     * the bank's 32 sub-bands (core/sound/BandBank, BandRows.hpp), all on one scale. held is what rings on (the median of
+     * the last 0.2 s), sudden what stands above it; rise is the trigger where sudden jumps past what is usual there.
+     * For the engine's own movers; a style picks its values from the dictionary instead (core/sound/Dictionary). */
+    float held[GEODE_SOUND_RANGES];
+    float sudden[GEODE_SOUND_RANGES];
+    float rise[GEODE_SOUND_RANGES];
     /* The Band EQ: sixteen centres (25 Hz … 22 kHz), each relative. */
     float eq[GEODE_SOUND_EQ_BANDS];
     /* Log-spaced spectrum 20 Hz–20 kHz, tilted like the bands, over a slow peak: 0..1 for textures. */
@@ -222,15 +214,13 @@ typedef struct GeodeSoundFrame {
     float chromaSlow[GEODE_SOUND_CHROMA];
 } GeodeSoundFrame;
 
-/* User tuning, global (Settings › Audio). [3] arrays are low, middle, high, or kick, snare, hat. */
+/* User tuning, global (Settings › Audio). [3] arrays are low, middle, high. */
 typedef struct GeodeSoundTuning {
     float gain[3];          /* 0..4, default 1 */
     float threshold[3];     /* 0..1, default 0: subtracted after halving, so typical reads 0.5 */
     float offset[3];        /* -1..1, default 0: added last */
     float attack[3];        /* seconds to rise, 0..1, default 0.03 */
     float release[3];       /* seconds to fall, 0..2, default 0.15 */
-    float drum[3];          /* punch a hit must reach, 0.1..3; defaults 0.6, 0.5, 0.5 */
-    float drumDecay[3];     /* envelope decay in seconds; defaults 0.18, 0.15, 0.08 */
     float reactivity;       /* one multiplier on every shaped band, 0..3, default 1 */
     float speed;            /* one multiplier on every clock, 0..4, default 1 */
     float onsetThreshold;   /* flux a note start must reach, relative, default 2 */
@@ -242,21 +232,19 @@ typedef struct GeodeSoundTuning {
     float inputTrimDb;      /* analysis-only input gain, -24..24 dB, default 0: for a mic or another app's audio of unknown gain */
 } GeodeSoundTuning;
 
-#define GEODE_SOUND_TUNING_FLOATS 30
+#define GEODE_SOUND_TUNING_FLOATS 24
 /* Each field's first slot in the wire form; a [3] field takes three in a row. */
 #define GEODE_SOUND_TUNING_GAIN 0
 #define GEODE_SOUND_TUNING_THRESHOLD 3
 #define GEODE_SOUND_TUNING_OFFSET 6
 #define GEODE_SOUND_TUNING_ATTACK 9
 #define GEODE_SOUND_TUNING_RELEASE 12
-#define GEODE_SOUND_TUNING_DRUM 15
-#define GEODE_SOUND_TUNING_DRUM_DECAY 18
-#define GEODE_SOUND_TUNING_REACTIVITY 21
-#define GEODE_SOUND_TUNING_SPEED 22
-#define GEODE_SOUND_TUNING_ONSET_THRESHOLD 23
-#define GEODE_SOUND_TUNING_HARD_CUT_LEVEL 24
-#define GEODE_SOUND_TUNING_HARD_CUT_HALF_LIFE 25
-#define GEODE_SOUND_TUNING_PITCH_THRESHOLD 26
-#define GEODE_SOUND_TUNING_NOTE_HOLD 27
-#define GEODE_SOUND_TUNING_SILENCE_DB 28
-#define GEODE_SOUND_TUNING_INPUT_TRIM_DB 29
+#define GEODE_SOUND_TUNING_REACTIVITY 15
+#define GEODE_SOUND_TUNING_SPEED 16
+#define GEODE_SOUND_TUNING_ONSET_THRESHOLD 17
+#define GEODE_SOUND_TUNING_HARD_CUT_LEVEL 18
+#define GEODE_SOUND_TUNING_HARD_CUT_HALF_LIFE 19
+#define GEODE_SOUND_TUNING_PITCH_THRESHOLD 20
+#define GEODE_SOUND_TUNING_NOTE_HOLD 21
+#define GEODE_SOUND_TUNING_SILENCE_DB 22
+#define GEODE_SOUND_TUNING_INPUT_TRIM_DB 23

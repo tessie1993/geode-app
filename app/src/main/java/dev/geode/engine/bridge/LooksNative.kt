@@ -18,67 +18,10 @@ object LooksNative {
         caseless: Boolean,
     ): IntArray
 
-    /** A saved palette file's text as this build writes it, or null when it is no palette (`geode_saved_palette_read`). */
-    external fun savedPaletteRead(text: String): String?
-
-    /** [savedPaletteRead] with the id, name, hues and colours made safe (`geode_saved_palette_sanitize`). */
-    external fun savedPaletteSanitize(text: String): String?
-
-    /** A new saved palette's text: [stops] when not empty, else the hue gradient (`geode_saved_palette_create`). */
-    external fun savedPaletteCreate(
-        name: String,
-        base: Float,
-        span: Float,
-        stops: IntArray,
-    ): String
-
-    /** The text a palette file should hold under its current id, or null for no palette (`geode_saved_palette_migrate`). */
-    external fun savedPaletteMigrate(text: String): String?
-
-    /** A palette name's id, its file stem (`geode_saved_palette_id_for`). */
-    external fun savedPaletteIdFor(name: String): String
-
-    /** A saved palette's "id" or "name" (`geode_saved_palette_string`). */
-    external fun savedPaletteString(
-        text: String,
-        key: String,
-    ): String
-
-    /** A saved palette's hue base and span (`geode_saved_palette_hues`). */
-    external fun savedPaletteHues(text: String): FloatArray
-
-    /** A saved palette's colours, packed 0xRRGGBB (`geode_saved_palette_stops`). */
-    external fun savedPaletteStops(text: String): IntArray
-
-    /** How many colours a saved palette holds at most (`geode_saved_palette_max_stops`). */
-    external fun savedPaletteMaxStops(): Int
-
-    /** The params [frame] with saved palette [text] as its own palette, as a new frame (`geode_saved_palette_apply`). */
-    external fun savedPaletteApply(
-        text: String,
-        frame: FloatArray,
-    ): FloatArray
-
-    /** The saved palette id a look naming [lookId] keeps once [deletedId] is deleted (`geode_saved_palette_kept_id`). */
-    external fun savedPaletteKeptId(
-        lookId: String,
-        deletedId: String,
-    ): String
-
     /**
-     * The saved palette id a look naming [lookId] keeps on a params [frame] native wrote (a roll, a reset): the id
-     * while the frame still draws its own palette, "" once it does not (`geode_saved_palette_frame_id`).
-     */
-    external fun savedPaletteFrameId(
-        lookId: String,
-        frame: FloatArray,
-    ): String
-
-    /**
-     * A preset's text as org.json read it (core/viz/LookFiles, `geode_preset_read`): its params into [frame], into
-     * [strings] (five slots) the name, scene id, custom shader (null when absent), saved palette id and
-     * modulation matrix (null when absent),
-     * into [envelope] the attack and decay. False, nothing written, when it is no preset.
+     * A preset's text as org.json read it (core/viz/LookFiles, `geode_preset_read`): its params into [frame], the name
+     * and scene id into [strings] (two slots), the attack and decay into [envelope]. False, nothing written, when it is
+     * no preset.
      */
     external fun presetRead(
         text: String,
@@ -93,10 +36,7 @@ object LooksNative {
         sceneId: String,
         attack: Float,
         decay: Float,
-        customShader: String?,
         frame: FloatArray,
-        customPaletteId: String,
-        modulation: String?,
     ): String?
 
     /** [presetRenameProblem] and [presetFolderNameProblem]: no name is left once cleaned. */
@@ -225,9 +165,8 @@ object LooksNative {
 
     /**
      * A template file's text as native reads it (core/viz/TemplateFile, `geode_template_read`): 1 with [strings]
-     * (six slots) the text this build writes for it, id, name, scene id, custom shader (null when
-     * absent) and saved palette id, its params in [frame] and attack and decay in [envelope]; 0 for JSON that is no
-     * template and -1 for text that cannot be read, [strings] slot 0 the reason.
+     * (four slots) the text this build writes for it, id, name and scene id, its params in [frame] and attack and decay
+     * in [envelope]; 0 for JSON that is no template and -1 for text that cannot be read, [strings] slot 0 the reason.
      */
     external fun templateRead(
         text: String,
@@ -243,9 +182,7 @@ object LooksNative {
         sceneId: String,
         attack: Float,
         decay: Float,
-        customShader: String?,
         frame: FloatArray,
-        customPaletteId: String,
     ): String?
 
     /** Template [text] under [name]; null when it is no template (`geode_template_renamed`). */

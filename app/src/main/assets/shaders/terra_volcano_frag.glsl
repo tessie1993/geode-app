@@ -51,7 +51,7 @@ out vec4 fragColor;
 //   k3 TONE     Fire Colour    from cold blue sulphur fire through orange to violet plasma
 //   k4 BUILD    Crystal Bloom  from a closed smooth crystal to the fractal fully unfolded
 //   k5 SPACE    Hall Size      from a tight chapel round it to a cathedral with the stone far off
-// Complexity (uMorph) folds the temple finer; Chaos (uWarp, uTurbulence, uTwist) bends and wrings the stone; Energy
+// Morph folds the temple finer; Chaos (uWarp, uTurbulence, uTwist) bends and wrings the stone; Energy
 // (uIntensity) scales every reaction; Spawn opens it; Fractal inlays its skin again; Front and Back layer move
 // the passage and the apse; a birth is a bubble of lava. Detail sets steps and folds.
 

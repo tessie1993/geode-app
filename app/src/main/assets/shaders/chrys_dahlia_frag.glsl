@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Outline      a round ball to a star to long points
 //   SPACE    Turns        many close turns to a few wide ones
 //
-// Speed runs the clocks. Complexity (Morph) wrings the cloth, Warp and Turbulence stir the wall, Intensity the light. Spawn
+// Speed runs the clocks. Morph wrings the cloth, Warp and Turbulence stir the wall, Intensity the light. Spawn
 // brings a second ball, Fractal adds the next generation of pleats, Front layer sizes the ball, Back layer the wall.
 //
 // Written from scratch; no code was taken from any published shader.

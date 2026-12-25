@@ -16,7 +16,7 @@
 // field) only draw what it hands them. The clock is the scene's own, already Speed-integrated (ShaderScene's
 // shaderTime_, the renderer's Speed phase, viz/params/RatePhases), and nothing else goes in: no sound, no tempo, no beat. Births are
 // an engine rhythm of their own, not a reaction, so the reaction matrix still owns everything the music
-// moves. Life itself is a param, so a route or a knob the user sets can still drive it.
+// moves. Life itself is a param, so a reaction route can still drive it.
 //
 // Life scales how many are present (the first from just above 0, all three by 1, each fading in rather than
 // popping) and how far they drift. At Life 0 every value is exactly 0: nothing is born and the shaders take

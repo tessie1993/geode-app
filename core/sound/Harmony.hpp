@@ -34,7 +34,7 @@ public:
     void step(const float* mag, float dt, bool silent, GeodeSoundFrame& out);
     void reset();
     // 0..1: how much of the chroma band's power sits on spectral peaks (notes) rather than a smooth
-    // spread (a drum's spill). A harmonic change counts toward the bar only as far as it is tonal.
+    // spread (a noise's spill). A harmonic change counts toward the bar only as far as it is tonal.
     float tonality() const { return tonality_; }
 
 private:
@@ -66,6 +66,7 @@ private:
     int snapshotHead_ = 0;
     float sinceSnapshot_ = 0.0f;
     float change_ = 0.0f;
+    float usualChange_ = 0.3f;  // a clear change of chord, until the song shows its own
     Trigger trigger_;
     // Scale detection, four times a second on the slow chroma.
     float sinceScale_ = 0.0f;

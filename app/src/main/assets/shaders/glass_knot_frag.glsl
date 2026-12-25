@@ -52,7 +52,7 @@ out vec4 fragColor;
 //   BUILD    Knot          runs on through the knots, simple to hard; in the drop winds them against each other
 //   SPACE    Turn-over     the knot far and whole .. turned through the fourth direction round the eye; the eye far .. close
 //
-// Speed runs the clocks. Complexity (Morph) goes on through the knots, Warp and Turbulence stir the soap, Intensity the
+// Speed runs the clocks. Morph goes on through the knots, Warp and Turbulence stir the soap, Intensity the
 // light. Spawn adds pages, Fractal opens the rope, Front layer the glass's thickness, Back layer how far the films
 // reach; Detail (steps) how far a look is followed.
 //
@@ -284,7 +284,7 @@ void main() {
         float t = tone + 0.17 * sin(GLASS_TAU * a) + (i >= 5 && i <= 8 ? 0.72 : 0.0);
         vec3 c = 0.5 + 0.5 * cos(GLASS_TAU * (vec3(0.0, 0.34, 0.62) + t));
         c = mix(c, c * c * 1.4, 0.7);
-        gInk[i] = mix(c, pal(t), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.25);
     }
 
     // Which knot: on by the song's own bars, so it is never cut.

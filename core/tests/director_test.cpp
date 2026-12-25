@@ -317,7 +317,7 @@ bool colourParam(const std::string& name) {
 }
 
 // The params a look may move. Everything else in SceneParams, every colour among it and Spin
-// (motionDrift, #1181), is the style's and the user's.
+// (motionDrift, #1181), is the style's and the preset's.
 bool lookParam(const std::string& name) {
     // The two dials, and the song's arc on Detail and the params it names (Director::apply, applyArc).
     return name == "camSmooth" || name == "marchDetail" || name == "fractal" || name == "formula";
@@ -387,7 +387,7 @@ void testNeverTouchesColour() {
 }
 
 // "No hardcoded reactions": a look is decided, glided in and then held. Between decisions nothing the
-// director hands on (params, axes, camera moves) follows the frame, however hard the drums, the melody
+// director hands on (params, axes, camera moves) follows the frame, however hard the ranges, the melody
 // or a build push: what moves then is the reaction matrix alone.
 void testHeldBetweenDecisions() {
     Directed d;
@@ -403,8 +403,8 @@ void testHeldBetweenDecisions() {
     float maxAxis = 0.0f;
     for (int i = 0; i < 1200; ++i, t += kDt) {
         GeodeSoundFrame f = frame(kHappy, t, kDt);
-        f.kick = f.kickEnv = i % 30 == 0 ? 1.0f : 0.0f;
-        f.snare = f.snareEnv = i % 60 == 30 ? 1.0f : 0.0f;
+        f.rise[0] = f.sudden[0] = i % 30 == 0 ? 1.0f : 0.0f;
+        f.rise[4] = f.sudden[4] = i % 60 == 30 ? 1.0f : 0.0f;
         f.bassAtt = 1.0f + 1.5f * std::fabs(std::sin(0.3f * i));
         f.buildUp = (i % 600) / 600.0f;
         f.energyTrend = 0.5f + 0.5f * std::sin(0.01f * i);
@@ -420,7 +420,7 @@ void testHeldBetweenDecisions() {
                 std::fabs(m.shake - heldMoves.shake) < 1e-3f && std::fabs(m.orbit - heldMoves.orbit) < 1e-3f;
     }
     check(d.commits() == 1, "no decision in those twenty seconds");
-    check(still && maxAxis < 1e-3f, "between decisions the look holds still under drums, melody and a build (axis drift " + std::to_string(maxAxis) + ")");
+    check(still && maxAxis < 1e-3f, "between decisions the look holds still under hits, melody and a build (axis drift " + std::to_string(maxAxis) + ")");
 }
 
 // A look glides in over bars of the tempo the tracker hears (how many is the feeling's, changeBars). With
@@ -502,7 +502,7 @@ void testDeterministicAndOff() {
     run(a, kSad, 17.0f, t1);
     run(b, kSad, 17.0f, t2);
     check(std::memcmp(&a.look(), &b.look(), sizeof(Director::Look)) == 0, "same seed and sound, same look");
-    // The axes never switch on a motion the user switched off: Camera shake at 0 stays off, and Spin is never theirs.
+    // The axes never switch on a motion that is off: Camera shake at 0 stays off, and Spin is never theirs.
     SceneParams p;
     SceneParams none = p;
     none.motionAmount = none.motionDrift = 0.0f;
@@ -532,8 +532,7 @@ void testDeterministicAndOff() {
 }
 
 // ---- The director's axes (director::applyAxes, axisMoves) ----
-// The rows the old macro knobs moved, kept for the director when the user's knobs became the bank:
-// Energy, Speed, Complexity, Space and Chaos (Mood was never the director's).
+// Energy, Speed, Complexity, Space and Chaos.
 
 using Axis = Director::Axis;
 
@@ -566,16 +565,16 @@ void testAxesTurnTowardTheEnds() {
     check(wide.zoom < p.zoom && wide.vignette <= p.vignette && wide.camFov > p.camFov, "Space up widens: zoom out, less vignette, wider lens");
     SceneParams wild = p;
     wild.bloom = 9.0f;
-    check(dir::applyAxes(wild, axis(Axis::Energy, 1.0f)).bloom == wild.bloom, "an axis never pushes a field further past its slider");
+    check(dir::applyAxes(wild, axis(Axis::Energy, 1.0f)).bloom == wild.bloom, "an axis never pushes a field further past its range");
     check(dir::applyAxes(p, axis(Axis::Chaos, 1.0f)).speed == p.speed, "an axis only moves its own fields");
     check(dir::applyAxes(p, axis(Axis::Energy, 1.0f)).saturation == p.saturation, "no axis moves the colour: the palette is the look's");
     check(dir::applyAxes(p, axis(Axis::Energy, -1.0f)).reactAmount == p.reactAmount &&
               dir::applyAxes(p, axis(Axis::Energy, 1.0f)).reactAmount == p.reactAmount,
-          "no axis turns the reaction matrix up or down: the routes are the user's");
+          "no axis turns the reaction matrix up or down: the routes are the style's");
 }
 
-// The value it is given is the base and the axis adds to it, so a slider still moves the picture under Auto.
-void testAxesAddToTheSlider() {
+// The value it is given is the base and the axis adds to it, so a preset's value still tells under Auto.
+void testAxesAddToTheValue() {
     namespace dir = geode::viz::director;
     SceneParams low;
     low.speed = 0.4f;
@@ -590,11 +589,11 @@ void testAxesAddToTheSlider() {
         x.fill(turn);
         const SceneParams a = dir::applyAxes(low, x);
         const SceneParams b = dir::applyAxes(high, x);
-        check(b.speed > a.speed && b.camFov > a.camFov && b.zoom > a.zoom, "at any turn a higher slider still gives a higher value");
+        check(b.speed > a.speed && b.camFov > a.camFov && b.zoom > a.zoom, "at any turn a higher value given still comes out higher");
     }
     const Director::Axes quarter = axis(Axis::Speed, 0.25f);
     check(std::fabs((dir::applyAxes(high, quarter).speed - dir::applyAxes(low, quarter).speed) - (high.speed - low.speed)) < 1e-5f,
-          "away from the ends the slider's whole step comes through");
+          "away from the ends a step of the value comes through whole");
     SceneParams back;
     back.camFly = -1.5f;
     check(dir::applyAxes(back, quarter).camFly < 0.0f, "a backward Fly speed still flies backward under a small Speed turn");
@@ -603,9 +602,9 @@ void testAxesAddToTheSlider() {
     check(dir::applyAxes(stopped, axis(Axis::Speed, -1.0f)).camFly == stopped.camFly, "an axis never drags back a value already past its end");
 }
 
-// A slider between the default and the end keeps moving the picture under a turn: Auto's offset shrinks
+// A value between the default and the end still tells under a turn: Auto's offset shrinks
 // with the room left instead of pinning the param at the end, so every step up is still a step up.
-void testAxesLeaveTheSliderRoom() {
+void testAxesLeaveTheValueRoom() {
     namespace dir = geode::viz::director;
     struct Row {
         const char* name;
@@ -628,12 +627,12 @@ void testAxesLeaveTheSliderRoom() {
                 rises = rises && o > prev && o <= r.to;
                 prev = o;
             }
-            check(rises, std::string(r.name) + ": every step of the slider up to the end still moves it under a turn");
+            check(rises, std::string(r.name) + ": every step of the value up to the end still moves it under a turn");
         }
     }
     SceneParams top;
     top.intensity = 1.25f;
-    check(dir::applyAxes(top, axis(Axis::Energy, 0.5f)).intensity == 1.25f, "a slider at the end stays there");
+    check(dir::applyAxes(top, axis(Axis::Energy, 0.5f)).intensity == 1.25f, "a value at the end stays there");
 }
 
 void testAxesScaleTheCamera() {
@@ -649,43 +648,43 @@ void testAxesScaleTheCamera() {
     f.presence = 1.0f;
     f.intensity = 1.0f;
     f.bassAtt = 1.0f;
-    for (int i = 0; i < 60; ++i) rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    for (int i = 0; i < 60; ++i) rig.step(p, 1.0f / 60.0f, false, true, &f);
     f.hardCut = 1.0f;
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "with Chaos all the way down a big moment does not cut");
     rig.cutOnDrop();
-    rig.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    rig.step(p, 1.0f / 60.0f, false, true, &f);
     check(rig.cuts() == 0, "nor does a drop's change");
 
     // A drop's style change cuts the camera on the next step, once; never under Reduced Motion, nor right after another.
     f.hardCut = 0.0f;
     const auto stepped = [&](CameraRig& r, bool reduced) {
-        for (int i = 0; i < 90; ++i) r.step(p, {}, 1.0f / 60.0f, reduced, true, &f);
+        for (int i = 0; i < 90; ++i) r.step(p, 1.0f / 60.0f, reduced, true, &f);
     };
     CameraRig drop;
     stepped(drop, false);
     drop.cutOnDrop();
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 1, "a drop's change cuts the camera");
     stepped(drop, false);
     check(drop.cuts() == 1, "once");
     drop.cutOnDrop();
     f.hardCut = 1.0f;
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 2, "the next drop's, a second and more later, cuts again (one cut, with the music's on that frame)");
     f.hardCut = 0.0f;
     drop.cutOnDrop();
-    drop.step(p, {}, 1.0f / 60.0f, false, true, &f);
+    drop.step(p, 1.0f / 60.0f, false, true, &f);
     check(drop.cuts() == 2, "not again within a second of a cut");
     CameraRig calm;
     stepped(calm, true);
     calm.cutOnDrop();
-    calm.step(p, {}, 1.0f / 60.0f, true, true, &f);
+    calm.step(p, 1.0f / 60.0f, true, true, &f);
     stepped(calm, true);
     check(calm.cuts() == 0, "Reduced Motion: no cut");
 }
 
-// The look is an offset on the user's dials, so a slider at either end of its range must not be
+// The look is an offset on the params it is given, so a value at either end of its range must not be
 // pushed past it.
 void testDialsStayInRange() {
     Directed d;
@@ -722,7 +721,7 @@ void testWeakDownbeatsCount() {
     check(d.commits() == 2 && d.lastReason() == Director::Reason::Modulation, "a modulation lands on a downbeat of strength 0.4");
 }
 
-// A new track is a new play, but the picture must not fall back to the user's bare settings while the
+// A new track is a new play, but the picture must not fall back to the bare params while the
 // new play waits to make its first decision: the look on screen is carried, and glided from.
 void testLookCarriesAcrossPlays() {
     Directed d;
@@ -808,10 +807,9 @@ void testNoLookTwistsEveryStyle() {
     check(looks > 300 && turned > looks / 10, "the looks tried do turn the Complexity axis, both ways");
 }
 
-// The same rule on the axes' pure maths (it was viz_math_test's check on the old macro knobs, whose
-// rows the director's axes took over): Twist bends every style's picture the same way, so an axis
+// The same rule on the axes' pure maths: Twist bends every style's picture the same way, so an axis
 // that holds it bent stamps one S-curve on every style. Twist rests in the middle of its range, so
-// either direction of Complexity used to twist. Twist is the user's slider and the style's own
+// either direction of Complexity used to twist. Twist is the preset's and the style's own
 // reactions, never an axis's.
 void testAxesNeverHoldThePictureTwisted() {
     namespace dir = geode::viz::director;
@@ -822,7 +820,7 @@ void testAxesNeverHoldThePictureTwisted() {
         for (float turn : {-1.0f, -0.4f, 0.4f, 1.0f}) {
             const Director::Axes x = axis(static_cast<Axis>(a), turn);
             check(dir::applyAxes(styled, x).twist == 0.0f, "no axis twists an untwisted style, either way");
-            check(dir::applyAxes(turned, x).twist == 0.3f, "and the Twist slider is the user's alone");
+            check(dir::applyAxes(turned, x).twist == 0.3f, "and a preset's Twist stays as it is");
         }
     }
 }
@@ -1116,7 +1114,7 @@ void testFeelingPicksTheGlide() {
 
 // The build leans toward its drop: while Form's state is a build the axes go faster, closer and rougher
 // over four bars, with no decision (no style step, no new look). The drop takes the lean away at once; a
-// build that fades lets go over a bar. It follows Form's state alone: how loud the build is, or the drums,
+// build that fades lets go over a bar. It follows Form's state alone: how loud the build is, or the hits,
 // move nothing.
 void testBuildLeansIn() {
     const Song song{"ionian", 0, 0.85f, 174.0f, 0.6f, 0.2f};
@@ -1128,13 +1126,13 @@ void testBuildLeansIn() {
     twin.configure({1.0f, 9});
     Player p{d, song};
     Player q{twin, song};
-    const auto both = [&](float seconds, bool drums) {
+    const auto both = [&](float seconds, bool hits) {
         for (const float end = p.t + seconds; p.t < end;) {
             GeodeSoundFrame f = p.next();
             p.step(f);
-            if (drums) {
+            if (hits) {
                 const int i = static_cast<int>(q.t / kDt);
-                f.kick = f.kickEnv = i % 20 == 0 ? 1.0f : 0.0f;
+                f.rise[0] = f.sudden[0] = i % 20 == 0 ? 1.0f : 0.0f;
                 f.buildUp = static_cast<float>(i % 300) / 300.0f;
                 f.bassAtt = 1.0f + std::fabs(std::sin(0.2f * static_cast<float>(i)));
             }
@@ -1158,7 +1156,7 @@ void testBuildLeansIn() {
     check(moved > 0.1f, "and visibly so (" + std::to_string(moved) + ")");
     check(d.commits() == commits, "a build is no decision: no style step, no new look");
     const Director::Axes twinAxes = twin.axes();
-    check(std::memcmp(&leant, &twinAxes, sizeof(Director::Axes)) == 0, "the lean hears Form's state, not the build's level or the drums");
+    check(std::memcmp(&leant, &twinAxes, sizeof(Director::Axes)) == 0, "the lean hears Form's state, not the build's level or the hits");
     GeodeSoundFrame f = p.next();
     f.drop = 1.0f;
     p.state = GEODE_SECTION_DROP;
@@ -1639,7 +1637,7 @@ void testLooksWaitForANearPhrase() {
     check(longs >= 7 && nearBar, "with no near bars a long stretch lands on any bar line");
 }
 
-// Spin (motionDrift) is the user's turn of a turning style (#1181): no look, however calm, and no axis
+// Spin (motionDrift) is a turning style's own turn (#1181): no look, however calm, and no axis
 // moves it. A calm look used to turn it up by half again.
 void testNeverSpins() {
     Emotion::State calm;
@@ -1656,7 +1654,7 @@ void testNeverSpins() {
     for (float spin : {0.0f, 0.3f, 0.5f, 1.0f}) {
         SceneParams in;
         in.motionDrift = spin;
-        check(d.apply(in).motionDrift == spin && d.applyAxes(in).motionDrift == spin, "the look leaves Spin as the user set it");
+        check(d.apply(in).motionDrift == spin && d.applyAxes(in).motionDrift == spin, "the look leaves Spin as it was given");
     }
 }
 
@@ -2014,8 +2012,8 @@ int main() {
     testLongStretchStepsTheStyle();
     testAxesAtRestChangeNothing();
     testAxesTurnTowardTheEnds();
-    testAxesAddToTheSlider();
-    testAxesLeaveTheSliderRoom();
+    testAxesAddToTheValue();
+    testAxesLeaveTheValueRoom();
     testAxesScaleTheCamera();
     testNoLookTwistsEveryStyle();
     testAxesNeverHoldThePictureTwisted();

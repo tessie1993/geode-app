@@ -22,20 +22,17 @@ internal enum class VisualsPage(
     @param:StringRes val titleRes: Int,
 ) {
     STYLES(R.string.visuals_tab_styles),
-    CUSTOMIZE(R.string.visuals_tab_customize),
     PRESETS(R.string.visuals_tab_presets),
     SETTINGS(R.string.visuals_qs_title),
 }
 
-internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.CUSTOMIZE, VisualsPage.PRESETS)
+internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.PRESETS)
 
 /**
  * One step of the route through Looks: a page. Each has exactly one key, so the route
  * ([VisualsNavState.route]) says where the user is and back can undo each step in turn.
  *
- * Customize's category tabs are not steps (owner, 2026-11-12): switching one is a tap, not a back
- * entry, and the panel keeps the tab and its open groups itself (`CustomizeGroupsStore`). A route
- * saved by an older build with an open category (`customize/<NAME>`) restores without it.
+ * A route saved by an older build with a page that is gone restores without it.
  *
  * [id] is how a key is saved: a page's bare name, the format of the old page-only back stack, so
  * a route saved by an older build restores as it was.
@@ -84,9 +81,9 @@ private val VisualsRouteSaver =
  * [VisualsKey]s) and what back undoes first. The screens only call these.
  *
  * The route is true history: opening a tab goes forward from wherever the user is, it does not
- * clear back to Styles, so back retraces the way they came (Styles, Presets, Customize, back,
- * Presets, back, Styles). [NavHistory] says why a page already on the route is returned to rather
- * than added twice. Customize's category tabs add no back entries: back from Customize leaves it.
+ * clear back to Styles, so back retraces the way they came (Styles, Presets, back,
+ * Styles). [NavHistory] says why a page already on the route is returned to rather
+ * than added twice.
  * After the route the shell leaves Looks.
  */
 @Stable

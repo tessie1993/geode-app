@@ -249,7 +249,7 @@ enum class SettingsSectionKey(
 }
 
 /**
- * Settings, in the pattern of the new Customize: a vertical list of groups (icon, name, one-line
+ * Settings: a vertical list of groups (icon, name, one-line
  * summary). A group opens as its own page: ← back to the list, its title, and ‹ › to the group
  * before or after. On the page Basics are always open at the top; the sections below drop open in
  * place, and several can be open at once. Never wider than [SettingsMaxWidth], centred on a tablet.

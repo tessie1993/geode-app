@@ -11,7 +11,7 @@
 // Visualizer gives the newest ~1024 samples about 20 times a second, so ~21 ms heard out of every 50 ms).
 // Butted together in the ring, those snapshots read as a stream running at ~0.43x real time with a seam
 // every snapshot: the engine's sample clock, so tempo, bars, sections and the LUFS windows, ran 2.3x fast,
-// and each seam was a broadband click the onset, hat and flux detectors heard.
+// and each seam was a broadband click the onset and flux detectors heard.
 //
 // This writes each snapshot as the stretch of real time since the last one, measured on the capture clock
 // (when the snapshot arrived), so the ring gains as many frames as the wall clock moved and the sample clock

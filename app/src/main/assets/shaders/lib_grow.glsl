@@ -1,6 +1,6 @@
 // Grow and layers: Spawn, Fractal, Front layer and Back layer (core/viz/ParamTable.inc
 // spawn .. backLayer, uploaded by ShaderScene as uSpawn .. uBackLayer), the shape params
-// the music drives through the reaction routes, waves, envelopes and macro knobs. One
+// the music drives through the reaction routes. One
 // set of rules the family libraries share, so "spawn" or "the front layer" means the
 // same in every family; each library applies them to its own field, since a library
 // cannot hand its style's map to a function here (GLSL has no function values).

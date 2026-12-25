@@ -49,12 +49,7 @@ inline constexpr FieldSpan kFieldKinds[] = {
     GEODE_FIELD(flatness, Linear), GEODE_FIELD(densitySlow, Linear), GEODE_FIELD(densityFast, Linear), GEODE_FIELD(flux, Linear),
     GEODE_FIELD(energyTrend, Linear), GEODE_FIELD(peakFreq, Linear), GEODE_FIELD(peakMag, Linear),
     GEODE_FIELD(stereoWidth, Linear), GEODE_FIELD(stereoPan, Linear),
-    GEODE_FIELD(kickEnv, Linear), GEODE_FIELD(snareEnv, Linear), GEODE_FIELD(hatEnv, Linear), GEODE_FIELD(onsetEnv, Linear),
-    GEODE_FIELD(kickToggle, Linear), GEODE_FIELD(snareToggle, Linear), GEODE_FIELD(kickRandom, Linear),
-    GEODE_FIELD(noteRandom, Linear),
-    GEODE_FIELD(kick, Trigger), GEODE_FIELD(snare, Trigger), GEODE_FIELD(hat, Trigger), GEODE_FIELD(kick2, Trigger),
-    GEODE_FIELD(kick4, Trigger), GEODE_FIELD(kick8, Trigger), GEODE_FIELD(kick16, Trigger), GEODE_FIELD(snare2, Trigger),
-    GEODE_FIELD(snare4, Trigger), GEODE_FIELD(hardCut, Trigger), GEODE_FIELD(onset, Trigger), GEODE_FIELD(silence, Trigger),
+    GEODE_FIELD(onsetEnv, Linear), GEODE_FIELD(noteRandom, Linear), GEODE_FIELD(hardCut, Trigger), GEODE_FIELD(onset, Trigger), GEODE_FIELD(silence, Trigger),
     GEODE_FIELD(returned, Trigger), GEODE_FIELD(surge, Trigger), GEODE_FIELD(noteChange, Trigger), GEODE_FIELD(legato, Trigger),
     GEODE_FIELD(reattack, Trigger),
     GEODE_FIELD(pitch, Hold), GEODE_FIELD(pitchClass, Angle), GEODE_FIELD(pitchHeight, Linear),
@@ -73,6 +68,7 @@ inline constexpr FieldSpan kFieldKinds[] = {
     GEODE_FIELD(fadeGain, Told),
     GEODE_FIELD(loudnessM, Linear), GEODE_FIELD(loudnessS, Linear), GEODE_FIELD(busy, Linear), GEODE_FIELD(drive, Linear),
     GEODE_FIELD(transient, Trigger), GEODE_FIELD(transientEnv, Linear), GEODE_FIELD(transientSharpness, Hold),
+    GEODE_FIELD(held, Linear), GEODE_FIELD(sudden, Linear), GEODE_FIELD(rise, Trigger),
     GEODE_FIELD(eq, Linear), GEODE_FIELD(spectrum, Linear), GEODE_FIELD(waveform, Drawn), GEODE_FIELD(chroma, Linear),
     GEODE_FIELD(chromaFast, Linear), GEODE_FIELD(chromaSlow, Linear),
 };
@@ -80,8 +76,9 @@ inline constexpr FieldSpan kFieldKinds[] = {
 #undef GEODE_FIELD
 
 inline constexpr int kFieldSpans = static_cast<int>(sizeof(kFieldKinds) / sizeof(kFieldKinds[0]));
-// The arrays (eq, spectrum, waveform, chroma ×3) close the table; every entry before them is one scalar.
-static_assert(kFieldSpans - 6 == GEODE_SOUND_SCALARS, "every scalar of GeodeSoundFrame has a kind");
+// The arrays (held, sudden, rise, eq, spectrum, waveform, chroma ×3) close the table; every entry before them is one
+// scalar.
+static_assert(kFieldSpans - 9 == GEODE_SOUND_SCALARS, "every scalar of GeodeSoundFrame has a kind");
 
 constexpr bool fieldKindsCoverFrame() {
     size_t at = 0;
@@ -138,13 +135,15 @@ void blendSteps(const AnalysisThread::Heard& a, const AnalysisThread::Heard* b, 
 class FrameReader {
 public:
     // False when no hop is readable yet or `position` is below 0: then only the triggers (and the accent) clear.
+    // Every hop delivered comes out in `hops` too (null: nobody asks), for the styles' sheets.
     bool read(const AnalysisThread& analysis, int64_t position, GeodeSoundFrame& out, Emotion::State& emotion,
-              Hits& hits);
+              Hits& hits, SheetHops* hops = nullptr);
     // A paused speaker's frame: where the analysis stands now (its newest hop), firing only the hops a starved engine
     // ran on silence. Those repeat the position the writer stopped at and no speaker ever plays them, so each fires
     // here once and read() never fires it again. The hops the speaker has not played yet are left for read(): they
     // fire when it plays them, and so does their epoch. False as read().
-    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits);
+    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits,
+                   SheetHops* hops = nullptr);
     // The next read delivers no trigger of a hop at or before `position` (an export's pre-roll).
     void heardThrough(const AnalysisThread& analysis, int64_t position);
     // The next read delivers triggers from its own position on, not from history (a new ring, a new surface), and
@@ -171,7 +170,7 @@ public:
     float autoGainDb() const { return autoGainDb_; }
 
 private:
-    void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) const;
+    void fire(const AnalysisThread::Heard& hop, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits, SheetHops* hops) const;
     // The reader's epoch for a hop of the analysis's epoch `heard`, as played.
     uint32_t played(uint32_t heard);
 

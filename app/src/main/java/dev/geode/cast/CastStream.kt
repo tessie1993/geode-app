@@ -36,8 +36,8 @@ import java.util.concurrent.Executors
  * It is a second engine, so its Auto and director randomness can drift from what the phone last showed;
  * nobody sees the phone then.
  * The saved look is read off the main thread and handed over whole when it or the mirrored look changes; native
- * passes on only the parts that differ, so a store write (a track change, a slider) never stalls the encoder's
- * clock or restarts modulation.
+ * passes on only the parts that differ, so a store write (a track change, a pinch) never stalls the encoder's
+ * clock.
  *
  * The render thread is native (core/output/android/CastRenderHost): this class starts it, hands it the look, polls it
  * and stops it. The encoder, its clock, the PTS and the audio cut are its for the whole stream whichever source
@@ -199,18 +199,7 @@ internal class CastStream(
         synchronized(renderLock) {
             if (render == 0L) return
             look.params.frameInto(paramFrame)
-            CastNative.castRenderSetLook(
-                render,
-                look.sceneId,
-                paramFrame,
-                look.lfos,
-                look.adsrs,
-                look.soundTuning?.toFloatArray(),
-                look.reactions,
-                look.reducedMotion,
-                look.transitionId,
-                look.transitionMs,
-            )
+            CastNative.castRenderSetLook(render, look.sceneId, paramFrame, look.soundTuning?.toFloatArray(), look.reducedMotion)
         }
     }
 

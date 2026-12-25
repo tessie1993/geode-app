@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <string>
-#include <utility>
 #include <vector>
 
 // The pure half of staged scene builds (ProgramStager is the GL half). No GL here, so the host
@@ -165,9 +164,8 @@ public:
         stallSinceS_ = -1.0;
     }
 
-    // Lasting: a style quarantined for crashing this driver (StyleQuarantine), which no new context or
-    // shader edit of another style makes safe to try in this process. A Studio override of the style
-    // itself is a different shader, so it may build (overridden()).
+    // Lasting: a style quarantined for crashing this driver (StyleQuarantine), which no new context makes safe to
+    // try in this process.
     enum class Lasting { No, Yes };
 
     // `id` did not build: not asked for again until forgive(). `report` is what the stage says about it.
@@ -176,8 +174,8 @@ public:
         if (!find(list, id)) list.push_back(Failure{id, report});
     }
     bool failed(const std::string& id) const { return find(failed_, id) != nullptr || quarantined(id); }
-    // Off for crashing this driver, and not drawn by an override.
-    bool quarantined(const std::string& id) const { return find(lasting_, id) != nullptr && !overridden(id); }
+    // Off for crashing this driver.
+    bool quarantined(const std::string& id) const { return find(lasting_, id) != nullptr; }
     // What fail() was told about `id`, said again when the style is picked again; empty for none.
     std::string report(const std::string& id) const {
         if (quarantined(id)) return find(lasting_, id)->report;
@@ -190,12 +188,8 @@ public:
         const auto same = [&](const Failure& entry) { return entry.report == text; };
         return std::any_of(failed_.begin(), failed_.end(), same) || std::any_of(lasting_.begin(), lasting_.end(), same);
     }
-    // A new context or a changed shader source may build what failed before.
+    // A new context may build what failed before.
     void forgive() { failed_.clear(); }
-
-    // The styles a Studio shader override draws (viz/glsl/ShaderOverrides).
-    void setOverridden(std::vector<std::string> ids) { overridden_ = std::move(ids); }
-    bool overridden(const std::string& id) const { return std::find(overridden_.begin(), overridden_.end(), id) != overridden_.end(); }
 
     // The style a live frame stages for `requested`: itself, unless it is quarantined and not already on screen (a
     // style drawing in this process when a late quarantine lands keeps drawing); else the style on screen, else the
@@ -208,15 +202,6 @@ public:
             if (!candidate.empty() && !failed(candidate)) return candidate;
         }
         return requested;
-    }
-
-    // True when `id`, a secondary target (the layer, Liquid's next style), must wait because the
-    // stager is working for `other`, the other secondary target, which is still wanted. Without this
-    // the two retarget each other every frame, so the stager is cleared and neither build ever
-    // finishes (#369). A target nobody asks for any more (`other` empty, or not the one being
-    // prepared) is taken over instead, so a stale target never blocks.
-    bool yieldsTo(const std::string& id, const std::string& other) const {
-        return active_ && !other.empty() && other != id && target_ == other;
     }
 
     bool active() const { return active_; }
@@ -240,13 +225,12 @@ private:
 
     std::vector<Failure> failed_;
     std::vector<Failure> lasting_;
-    std::vector<std::string> overridden_;
 };
 
 // One frame's turn between a live renderer's three program stagers: the scenes' (readyScene, for the requested
-// scene and the secondaries), the staged programs' (StagedPrograms: the extras' passes, Morph World's parts) and
-// the library transitions' (TransitionPrograms). Each may do one blocking compile a frame, so the frame gets at
-// most one in all only if they take turns; the scenes go first.
+// scene, a drop's warm and Liquid mode's next style), the staged programs' (StagedPrograms: the extras' passes,
+// Morph World's parts) and the steady composite's (TransitionPrograms). Each may do one blocking compile a frame, so
+// the frame gets at most one in all only if they take turns; the scenes go first.
 class FrameBuilds {
 public:
     void beginFrame() {
@@ -256,21 +240,20 @@ public:
     }
     // readyScene went past a built or failed scene this frame: an attempt, a stager step or an inline build.
     void sceneWorked() { scene_ = true; }
-    // The transitions may step now, after the requested scene is resolved: only on a frame that built no scene,
+    // The steady composite may step now, after the requested scene is resolved: only on a frame that built no scene,
     // did not switch and has none pending. The scenes' stager being idle is not enough: it is idle again on the frame
     // a Wait step finished its last compile, and on the switch frame (readyScene clears it once the scene is whole).
     bool transitionsMayStep(bool sceneStagerIdle, bool sceneSwitched, bool scenePending) const {
         return !programs_ && programsMayStep(sceneStagerIdle, sceneSwitched, scenePending);
     }
     void transitionsStepped() { transitions_ = true; }
-    // The staged programs step under the transitions' rule and ahead of them: a pass waits for its program, a
-    // transition only falls back to the crossfade.
+    // The staged programs step under the steady composite's rule and ahead of it: a pass waits for its program, the
+    // steady composite only falls back to the base one.
     bool programsMayStep(bool sceneStagerIdle, bool sceneSwitched, bool scenePending) const {
         return sceneStagerIdle && !scene_ && !sceneSwitched && !scenePending;
     }
     void programsStepped() { programs_ = true; }
-    // A secondary target (the layer, Liquid's next style) stages after the others step: it waits a frame when
-    // either took this one.
+    // Any scene but the requested one stages after the others step: it waits a frame when either took this one.
     bool sceneMayStage() const { return !programs_ && !transitions_; }
 
 private:

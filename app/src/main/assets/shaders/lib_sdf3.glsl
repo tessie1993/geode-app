@@ -18,7 +18,7 @@
 //   fbm3 octaves      <= 6           (FBM3_MAX_OCTAVES below)
 //
 // The RUNTIME budget is the uSteps uniform - MarchBudget.forDetail() driven by
-// the user's Detail control - and it is what the body breaks on:
+// the look's Detail - and it is what the body breaks on:
 //
 //     for (int i = 0; i < 128; i++) {
 //         if (float(i) >= uSteps) break;

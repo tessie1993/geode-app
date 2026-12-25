@@ -140,6 +140,9 @@ std::vector<Value> runSong() {
         if (i != kPinned[next]) continue;
         next++;
         for (int k = 0; k < kFieldCount; k++) pinned.push_back({i, kFields[k].name, f.*kFields[k].member});
+        addArray(pinned, i, "held", f.held, GEODE_SOUND_RANGES);
+        addArray(pinned, i, "sudden", f.sudden, GEODE_SOUND_RANGES);
+        addArray(pinned, i, "rise", f.rise, GEODE_SOUND_RANGES);
         addArray(pinned, i, "eq", f.eq, GEODE_SOUND_EQ_BANDS);
         addArray(pinned, i, "spectrum", f.spectrum, GEODE_SOUND_SPECTRUM_POINTS);
         addArray(pinned, i, "waveform", f.waveform, GEODE_SOUND_WAVEFORM_POINTS);

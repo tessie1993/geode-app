@@ -1,7 +1,6 @@
 #include "viz/modulation/Reactions.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstddef>
 
@@ -33,6 +32,8 @@ struct SourceSpec {
 
 #define GEODE_SRC(src, field, kind, scale) SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, field), Kind::kind, scale}
 #define GEODE_DER(src, scale) SourceSpec{ReactSource::src, 0, Kind::Derived, scale}
+#define GEODE_RANGE(src, field, range, kind, scale) \
+    SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, field) + (range) * sizeof(float), Kind::kind, scale}
 #define GEODE_EQ(src, band) SourceSpec{ReactSource::src, offsetof(GeodeSoundFrame, eq) + (band) * sizeof(float), Kind::Relative, 0}
 
 // Clock scales: bandTime runs at its band's att (~1/s typical), curvedTime at vol_att^2.5, hitTime at
@@ -51,12 +52,16 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
     GEODE_SRC(Flatness, flatness, Unit, 0), GEODE_SRC(DensitySlow, densitySlow, Unit, 0), GEODE_SRC(DensityFast, densityFast, Unit, 0),
     GEODE_SRC(Flux, flux, Relative, 0), GEODE_SRC(EnergyTrend, energyTrend, Unit, 0), GEODE_SRC(PeakFreq, peakFreq, Unit, 0),
     GEODE_SRC(PeakMag, peakMag, Unit, 0), GEODE_SRC(StereoWidth, stereoWidth, Unit, 0), GEODE_SRC(StereoPan, stereoPan, Signed, 0),
-    GEODE_SRC(KickEnv, kickEnv, Unit, 0), GEODE_SRC(SnareEnv, snareEnv, Unit, 0), GEODE_SRC(HatEnv, hatEnv, Unit, 0),
-    GEODE_SRC(OnsetEnv, onsetEnv, Unit, 0), GEODE_SRC(KickToggle, kickToggle, Unit, 0), GEODE_SRC(SnareToggle, snareToggle, Unit, 0),
-    GEODE_SRC(KickRandom, kickRandom, Unit, 0),
-    GEODE_SRC(Kick, kick, Trigger, 0.25f), GEODE_SRC(Snare, snare, Trigger, 0.25f), GEODE_SRC(Hat, hat, Trigger, 0.15f),
-    GEODE_SRC(Kick2, kick2, Trigger, 0.35f), GEODE_SRC(Kick4, kick4, Trigger, 0.5f), GEODE_SRC(Kick8, kick8, Trigger, 0.8f),
-    GEODE_SRC(Kick16, kick16, Trigger, 1.2f), GEODE_SRC(Snare2, snare2, Trigger, 0.35f), GEODE_SRC(Snare4, snare4, Trigger, 0.5f),
+    GEODE_RANGE(HeldSub, held, 0, Unit, 0), GEODE_RANGE(HeldLow, held, 1, Unit, 0), GEODE_RANGE(HeldWarm, held, 2, Unit, 0),
+    GEODE_RANGE(HeldBody, held, 3, Unit, 0), GEODE_RANGE(HeldMid, held, 4, Unit, 0), GEODE_RANGE(HeldEdge, held, 5, Unit, 0),
+    GEODE_RANGE(HeldBright, held, 6, Unit, 0), GEODE_RANGE(HeldAir, held, 7, Unit, 0),
+    GEODE_RANGE(SuddenSub, sudden, 0, Unit, 0), GEODE_RANGE(SuddenLow, sudden, 1, Unit, 0), GEODE_RANGE(SuddenWarm, sudden, 2, Unit, 0),
+    GEODE_RANGE(SuddenBody, sudden, 3, Unit, 0), GEODE_RANGE(SuddenMid, sudden, 4, Unit, 0), GEODE_RANGE(SuddenEdge, sudden, 5, Unit, 0),
+    GEODE_RANGE(SuddenBright, sudden, 6, Unit, 0), GEODE_RANGE(SuddenAir, sudden, 7, Unit, 0),
+    GEODE_RANGE(RiseSub, rise, 0, Trigger, 0.2f), GEODE_RANGE(RiseLow, rise, 1, Trigger, 0.2f), GEODE_RANGE(RiseWarm, rise, 2, Trigger, 0.2f),
+    GEODE_RANGE(RiseBody, rise, 3, Trigger, 0.2f), GEODE_RANGE(RiseMid, rise, 4, Trigger, 0.2f), GEODE_RANGE(RiseEdge, rise, 5, Trigger, 0.2f),
+    GEODE_RANGE(RiseBright, rise, 6, Trigger, 0.2f), GEODE_RANGE(RiseAir, rise, 7, Trigger, 0.2f),
+    GEODE_SRC(OnsetEnv, onsetEnv, Unit, 0),
     GEODE_SRC(HardCut, hardCut, Trigger, 2.5f), GEODE_SRC(Onset, onset, Trigger, 0.22f), GEODE_SRC(Silence, silence, Trigger, 1.5f),
     GEODE_SRC(Returned, returned, Trigger, 2.5f), GEODE_SRC(Surge, surge, Trigger, 2.0f),
     GEODE_SRC(NoteChange, noteChange, Trigger, 0.5f), GEODE_SRC(Legato, legato, Trigger, 0.5f), GEODE_SRC(Reattack, reattack, Trigger, 0.3f),
@@ -122,6 +127,7 @@ constexpr std::array<SourceSpec, kReactSourceCount> kSourceTable = {{
 
 #undef GEODE_SRC
 #undef GEODE_DER
+#undef GEODE_RANGE
 #undef GEODE_EQ
 
 constexpr bool tableInOrder() {
@@ -172,22 +178,31 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"PEAK_MAG", "Peak level", "TEXTURE", false},
     {"STEREO_WIDTH", "Stereo width", "TEXTURE", false},
     {"STEREO_PAN", "L/R pan", "TEXTURE", false},
-    {"KICK_ENV", "Kick", "DRUMS", false},
-    {"SNARE_ENV", "Snare", "DRUMS", false},
-    {"HAT_ENV", "Hi-hat", "DRUMS", false},
-    {"ONSET_ENV", "Note start", "DRUMS", false},
-    {"KICK_TOGGLE", "Kick toggle", "DRUMS", false},
-    {"SNARE_TOGGLE", "Snare toggle", "DRUMS", false},
-    {"KICK_RANDOM", "Kick random", "DRUMS", false},
-    {"KICK", "Kick hit", "DRUMS", true},
-    {"SNARE", "Snare hit", "DRUMS", true},
-    {"HAT", "Hi-hat hit", "DRUMS", true},
-    {"KICK_2", "Every 2nd kick", "DRUMS", true},
-    {"KICK_4", "Every 4th kick", "DRUMS", true},
-    {"KICK_8", "Every 8th kick", "DRUMS", true},
-    {"KICK_16", "Every 16th kick", "DRUMS", true},
-    {"SNARE_2", "Every 2nd snare", "DRUMS", true},
-    {"SNARE_4", "Every 4th snare", "DRUMS", true},
+    {"HELD_SUB", "Below 200 Hz, held", "RANGES", false},
+    {"HELD_LOW", "200 to 500 Hz, held", "RANGES", false},
+    {"HELD_WARM", "500 Hz to 1 kHz, held", "RANGES", false},
+    {"HELD_BODY", "1 to 1.9 kHz, held", "RANGES", false},
+    {"HELD_MID", "1.9 to 3.3 kHz, held", "RANGES", false},
+    {"HELD_EDGE", "3.3 to 5.8 kHz, held", "RANGES", false},
+    {"HELD_BRIGHT", "5.8 to 10 kHz, held", "RANGES", false},
+    {"HELD_AIR", "Above 10 kHz, held", "RANGES", false},
+    {"SUDDEN_SUB", "Below 200 Hz, sudden", "RANGES", false},
+    {"SUDDEN_LOW", "200 to 500 Hz, sudden", "RANGES", false},
+    {"SUDDEN_WARM", "500 Hz to 1 kHz, sudden", "RANGES", false},
+    {"SUDDEN_BODY", "1 to 1.9 kHz, sudden", "RANGES", false},
+    {"SUDDEN_MID", "1.9 to 3.3 kHz, sudden", "RANGES", false},
+    {"SUDDEN_EDGE", "3.3 to 5.8 kHz, sudden", "RANGES", false},
+    {"SUDDEN_BRIGHT", "5.8 to 10 kHz, sudden", "RANGES", false},
+    {"SUDDEN_AIR", "Above 10 kHz, sudden", "RANGES", false},
+    {"RISE_SUB", "Below 200 Hz, something starts", "RANGES", true},
+    {"RISE_LOW", "200 to 500 Hz, something starts", "RANGES", true},
+    {"RISE_WARM", "500 Hz to 1 kHz, something starts", "RANGES", true},
+    {"RISE_BODY", "1 to 1.9 kHz, something starts", "RANGES", true},
+    {"RISE_MID", "1.9 to 3.3 kHz, something starts", "RANGES", true},
+    {"RISE_EDGE", "3.3 to 5.8 kHz, something starts", "RANGES", true},
+    {"RISE_BRIGHT", "5.8 to 10 kHz, something starts", "RANGES", true},
+    {"RISE_AIR", "Above 10 kHz, something starts", "RANGES", true},
+    {"ONSET_ENV", "Any start", "EVENTS", false},
     {"HARD_CUT", "Big moment", "EVENTS", true},
     {"ONSET", "Onset", "EVENTS", true},
     {"SILENCE", "Silence", "EVENTS", true},
@@ -252,7 +267,7 @@ constexpr std::array<ReactSourceInfo, kReactSourceCount> kSourceInfo = {{
     {"DROP", "Drop", "FORM", true},
     {"FADE_GAIN", "Player fade", "LEVELS", false},
     {"TRANSIENT", "Transient hit", "EVENTS", true},
-    {"TRANSIENT_ENV", "Transient", "DRUMS", false},
+    {"TRANSIENT_ENV", "Transient", "EVENTS", false},
     {"TRANSIENT_SHARPNESS", "Attack sharpness", "TEXTURE", false},
     {"BAR_HOLD", "Every bar: new value", "RHYTHM", false},
     {"BAR_FLIP", "Every bar: flip", "RHYTHM", false},
@@ -456,13 +471,7 @@ void ReactSignals::reset() {
     chordPrimed_ = false;
     onsetCount_ = 0.0f;
     cutCount_ = 0.0f;
-    settledKey_ = 0.0f;
-    candidateKey_ = 0.0f;
-    candidateSeconds_ = 0.0f;
-    keyKnown_ = false;
-    keyChange_ = 0.0f;
     hit_.fill(false);
-    keyChangeHit_ = false;
     gridBeats_ = 0.0f;
     gridMeter_ = 4;
     gridLocked_ = false;
@@ -480,7 +489,6 @@ bool ReactSignals::isTrigger(ReactSource s) {
 void ReactSignals::step(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling) {
     dt = sanitizeDt(dt);
     hit_.fill(false);
-    keyChangeHit_ = false;
     for (const SourceSpec& spec : kSourceTable) {
         const size_t k = static_cast<size_t>(spec.source);
         const float x = field(f, spec.offset);
@@ -665,38 +673,6 @@ void ReactSignals::stepDerived(const GeodeSoundFrame& f, float dt, const sound::
     }
     values_[static_cast<size_t>(ReactSource::ChordMotion)] = std::clamp(chordSpeed_ / kChordMotionFull, 0.0f, 1.0f);
 
-    // A key change: KeyHue settled somewhere new and held it for a moment. The first key heard is no change, and a
-    // silent frame (no key clarity) moves nothing.
-    keyChange_ *= std::exp(-dt / kKeyChangeSeconds);
-    if (clean(f.keyClarity) >= kKeyTrusted) {
-        const float key = clean(f.keyHue);
-        if (!keyKnown_) {
-            settledKey_ = key;
-            candidateKey_ = key;
-            keyKnown_ = true;
-        } else {
-            float away = key - settledKey_;
-            away -= std::round(away);
-            if (std::fabs(away) < kKeyStep) {
-                candidateSeconds_ = 0.0f;
-            } else {
-                float apart = key - candidateKey_;
-                apart -= std::round(apart);
-                if (std::fabs(apart) >= kKeyStep) {
-                    candidateKey_ = key;
-                    candidateSeconds_ = 0.0f;
-                }
-                candidateSeconds_ += dt;
-                if (candidateSeconds_ >= kKeyHoldSeconds) {
-                    settledKey_ = key;
-                    candidateSeconds_ = 0.0f;
-                    keyChange_ = 1.0f;
-                    keyChangeHit_ = true;
-                }
-            }
-        }
-    }
-
     // The beat grid. Unlocked, the position runs on at the last tempo (or holds with none) while the swing fades.
     const float bpm = std::clamp(clean(f.bpm), 0.0f, GEODE_SOUND_BPM_FASTEST);
     const float conf = clean(f.beatConf);
@@ -767,7 +743,6 @@ void ReactionEngine::reset() {
     signals_.reset();
     acc_.fill(0.0f);
     out_.fill(0.0f);
-    external_.fill(0.0f);
     primed_.fill(false);
     cableKey_.fill(-1);
     high_.fill(edge::State{});
@@ -802,30 +777,16 @@ float ReactionEngine::fold(float accumulator) {
     return u < 2.0f ? u - 1.0f : 3.0f - u;
 }
 
-void ReactionEngine::setExternal(int route, float level) {
-    if (route < 0 || route >= kRoutes) return;
-    external_[static_cast<size_t>(route)] = std::isfinite(level) ? std::clamp(level, 0.0f, 1.0f) : 0.0f;
-}
-
-void ReactionEngine::tick(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling) {
-    stepSignals(f, dt, feeling);
-    tickRoutes();
-}
-
-void ReactionEngine::stepSignals(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling) {
-    dt_ = sanitizeDt(dt);
-    gain_ = sound::driveGain(f);
-    signals_.step(f, dt_, feeling);
-}
-
 const edge::State& ReactionEngine::edgeOf(size_t k, const ReactRoute& r, float level) {
     edge::State& s = high_[k];
-    edge::step({level, signals_.hit(r.source), !r.external && ReactSignals::isTrigger(r.source)}, s);
+    edge::step({level, signals_.hit(r.source), ReactSignals::isTrigger(r.source)}, s);
     return s;
 }
 
-void ReactionEngine::tickRoutes() {
-    const float dt = dt_;
+void ReactionEngine::tick(const GeodeSoundFrame& f, float dt, const sound::Emotion::State* feeling) {
+    dt = sanitizeDt(dt);
+    gain_ = sound::driveGain(f);
+    signals_.step(f, dt, feeling);
     for (int i = 0; i < kRoutes; ++i) {
         const ReactRoute& r = routes[static_cast<size_t>(i)];
         const size_t k = static_cast<size_t>(i);
@@ -835,7 +796,7 @@ void ReactionEngine::tickRoutes() {
             primed_[k] = false;
             continue;
         }
-        const float src = r.external ? external_[k] : signals_.value(r.source);
+        const float src = signals_.value(r.source);
         float target = 0.0f;
         switch (r.mode) {
             case ReactMode::Follow:
@@ -924,114 +885,8 @@ void ReactionEngine::apply(SceneParams& p) const {
     for (int i = 0; i < kRoutes; ++i) {
         const ReactRoute& r = routes[static_cast<size_t>(i)];
         if (!r.enabled || r.target == LfoTarget::None) continue;
-        ModChain chain{};
-        if (chainOf(r.target, chain)) continue;
         applyLfoTargetInPlace(p, r.target, out_[static_cast<size_t>(i)] * scale);
     }
-}
-
-namespace {
-
-using S = ReactSource;
-
-// Every moment's sources, in Moment order. No source is in two.
-struct MomentSources {
-    std::array<ReactSource, 12> sources;
-    int count;
-};
-constexpr std::array<MomentSources, kSourceMoments> kMomentSources{{
-    {{S::KickEnv, S::Kick, S::Kick2, S::Kick4, S::Kick8, S::Kick16, S::KickToggle, S::KickRandom}, 8},
-    {{S::SnareEnv, S::Snare, S::Snare2, S::Snare4, S::SnareToggle}, 5},
-    {{S::HatEnv, S::Hat}, 2},
-    {{S::Bass, S::BassAtt, S::Sub, S::SubAtt, S::Low, S::BassPresence, S::BassTime}, 7},
-    {{S::Drop, S::Surge, S::Returned, S::InDrop}, 4},
-    {{S::BuildUp, S::EnergyTrend, S::InBuild}, 3},
-    {{S::HarmonicChange, S::ChordHue, S::Tension, S::ChordMotion}, 4},
-    {{S::SectionChange, S::HardCut, S::Phrase, S::SectionState, S::SectionId, S::SectionReturn, S::SectionProgress, S::InIntro,
-      S::InVerse, S::InBreakdown, S::InOutro},
-     11},
-    {{S::NoteChange, S::Reattack, S::Legato, S::NoteRandom, S::PitchClass, S::PitchHeight, S::Glide, S::Vibrato,
-      S::MelodyContour, S::MelodyNote, S::MelodyPresence, S::DegreeAccent},
-     12},
-    {{S::Loudness, S::Vol, S::VolAtt, S::Level, S::Intensity, S::CurvedTime}, 6},
-}};
-
-// Each source's moment, or -1: looked up per route by the Song events page, so a table, not a search.
-constexpr std::array<int, kReactSourceCount> kOwners = [] {
-    std::array<int, kReactSourceCount> owners{};
-    for (int& o : owners) o = -1;
-    for (int m = 0; m < kSourceMoments; ++m) {
-        const MomentSources& ms = kMomentSources[static_cast<size_t>(m)];
-        for (int i = 0; i < ms.count; ++i) owners[static_cast<size_t>(ms.sources[static_cast<size_t>(i)])] = m;
-    }
-    return owners;
-}();
-
-std::atomic<std::uint32_t> gMask{0};
-
-}  // namespace
-
-int momentOfSource(ReactSource s) {
-    const int i = static_cast<int>(s);
-    return i >= 0 && i < kReactSourceCount ? kOwners[static_cast<size_t>(i)] : -1;
-}
-
-ReactSource momentTrigger(Moment m) {
-    const int i = static_cast<int>(m);
-    switch (m) {
-        case Moment::Beat: return ReactSource::Beat;
-        case Moment::Bar: return ReactSource::Downbeat;
-        case Moment::Onset: return ReactSource::Onset;
-        case Moment::LoudnessPeak: return ReactSource::Surge;
-        case Moment::KeyChange: return ReactSource::KeyHue;
-        default: break;
-    }
-    if (i < 0 || i >= kSourceMoments) return ReactSource::Bass;
-    const MomentSources& ms = kMomentSources[static_cast<size_t>(i)];
-    for (int k = 0; k < ms.count; ++k) {
-        if (reactSourceInfo(ms.sources[static_cast<size_t>(k)]).event) return ms.sources[static_cast<size_t>(k)];
-    }
-    return ms.sources[0];
-}
-
-namespace hand {
-
-void setGlobal(std::uint32_t mask, bool hasUser) {
-    gMask.store(hasUser && owns(mask) ? kAll : 0u, std::memory_order_relaxed);
-}
-std::uint32_t global() { return gMask.load(std::memory_order_relaxed); }
-
-}  // namespace hand
-
-std::uint32_t MomentWatch::stepEdges(const std::array<edge::In, kMomentCount>& in) {
-    std::uint32_t came = 0;
-    for (int m = 0; m < kMomentCount; ++m) {
-        const size_t k = static_cast<size_t>(m);
-        edge::step(in[k], high_[k]);
-        if (high_[k].came) came |= 1u << m;
-    }
-    return came;
-}
-
-std::uint32_t MomentWatch::step(const std::array<float, kMomentCount>& triggers) {
-    std::array<edge::In, kMomentCount> in{};
-    for (size_t k = 0; k < in.size(); ++k) in[k].level = std::isfinite(triggers[k]) ? triggers[k] : 0.0f;
-    return stepEdges(in);
-}
-
-std::uint32_t MomentWatch::step(const ReactSignals& signals) {
-    std::array<edge::In, kMomentCount> in{};
-    for (int m = 0; m < kMomentCount; ++m) {
-        if (m == static_cast<int>(Moment::Collide)) continue;  // the picture's event: no trigger in the sound
-        edge::In& e = in[static_cast<size_t>(m)];
-        if (m == static_cast<int>(Moment::KeyChange)) {
-            e = {signals.keyChange(), signals.keyChangeHit(), true};
-        } else {
-            const ReactSource s = momentTrigger(static_cast<Moment>(m));
-            e = {signals.value(s), signals.hit(s), ReactSignals::isTrigger(s)};
-        }
-    }
-    return stepEdges(in);
 }
 
 }  // namespace geode::viz

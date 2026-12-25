@@ -21,8 +21,8 @@ namespace geode::viz {
 //
 // The sound engine plays the organism, it does not flash it. Every reading is folded in update() (so a
 // one-frame trigger is never lost between draws) into a few quantities the solver understands: matter
-// to inject (melody buds, hat spores), a rule that breathes (snare and surge widen
-// the growth window, kick16 and hard cuts morph to another of the style's four rule presets), a time
+// to inject (melody buds, spores of the air), a rule that breathes (the middle ranges and surge widen
+// the growth window, every fourth bar and hard cuts morph to another of the style's four rule presets), a time
 // rate (quiet music freezes the colonies into still forms, busy music sets them squirming) and a drift
 // on the curved sound clock, which only ever moves forward. The field is presented in 3D (FieldPresent,
 // life_show_frag on lib_field3d): the living matter is the relief of a terrain the rig flies over, or of a
@@ -51,7 +51,6 @@ public:
     void setTouchField(const TouchField* field) override { touch_ = field; }
     void prepare() override { present_.prepare(); }
     bool buildFailed() const override { return !programOk_ || present_.buildFailed(); }
-    void setPaletteLut(GLuint texture) override { present_.setPaletteLut(texture); }
     void setCamera(const CameraPose* pose) override { present_.setCamera(pose); }
     bool drawsCamera() const override { return present_.drawsCamera(); }
     void redrawHeld() override { present_.redraw(); }

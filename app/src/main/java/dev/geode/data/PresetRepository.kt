@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import dev.geode.engine.bridge.LooksNative
-import dev.geode.model.ImportLimits
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +19,7 @@ data class Preset(
     val sceneId: String,
     val attack: Float,
     val decay: Float,
-    val customShader: String? = null,
     val params: SceneParams = SceneParams.DEFAULT,
-    /** The modulation matrix saved with the look ("" for none); null leaves the modulation as it is. */
-    val modulation: String? = null,
 )
 
 /**
@@ -148,19 +144,7 @@ class PresetStore(
         if (folder.isEmpty()) dir else File(dir, LooksNative.fileSafeChars(folder)).apply { mkdirs() }
 
     companion object {
-        fun toJson(p: Preset): String =
-            checkNotNull(
-                LooksNative.presetWrite(
-                    p.name,
-                    p.sceneId,
-                    p.attack,
-                    p.decay,
-                    p.customShader,
-                    p.params.frame(),
-                    p.params.customPaletteId,
-                    p.modulation,
-                ),
-            )
+        fun toJson(p: Preset): String = checkNotNull(LooksNative.presetWrite(p.name, p.sceneId, p.attack, p.decay, p.params.frame()))
 
         /**
          * A preset's text as native reads it; throws when it is no preset, or names a style this build does
@@ -168,7 +152,7 @@ class PresetStore(
          */
         fun fromJson(json: String): Preset {
             val frame = FloatArray(SceneParams.FIELDS)
-            val strings = arrayOfNulls<String>(5)
+            val strings = arrayOfNulls<String>(2)
             val envelope = FloatArray(2)
             require(LooksNative.presetRead(json, frame, strings, envelope)) { "not a preset" }
             require(strings[1].orEmpty() in StyleCatalogue.ids) { "no such style" }
@@ -177,23 +161,21 @@ class PresetStore(
                 sceneId = strings[1].orEmpty(),
                 attack = envelope[0],
                 decay = envelope[1],
-                customShader = strings[2],
-                params = SceneParams.read(frame, strings[3].orEmpty()),
-                modulation = strings[4],
+                params = SceneParams.read(frame),
             )
         }
 
         /**
          * [file] as a preset the folder lists. The folder is also what a backup restores into, so a file is held
-         * to what a picked one is ([ReadCap.PRESET], [ImportLimits]) before it is read whole or its shader is
-         * listed; one past either throws, and callers skip it like any other unreadable preset.
+         * to what a picked one is ([ReadCap.PRESET]) before it is read whole; one past it throws, and callers skip
+         * it like any other unreadable preset.
          */
         internal fun readFile(
             file: File,
             parse: (String) -> Preset = ::fromJson,
         ): Preset {
             require(file.length() <= ReadCap.PRESET.bytes) { "larger than a preset file" }
-            return parse(file.readText()).also { require(ImportLimits.acceptsShader(it.customShader)) { "its shader code is too long" } }
+            return parse(file.readText())
         }
 
         /** Each of [names] with its file's folder under [dir]; of two files with one name the first counts, as in [fileOf]. */

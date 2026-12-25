@@ -1,0 +1,475 @@
+sub_level	maths	smooth(mean(A[sub]),0.04,0.15)	level	0.364	0.874	push	how loud the sub range is, quick up and slower down
+sub_held	maths	smooth(mean(held[sub]),0.12,0.3)	level	0.329	0.845	hold	what keeps sounding in the sub range: held notes and pads, no hits
+sub_hit	maths	hit(mean(sudden[sub]),0.2316,0.07)	hit	0	0.414	burst	something starts in the sub range
+sub_swell	maths	smooth(mean(A[sub]),0.4)-smooth(mean(A[sub]),4)	signed	-0.136	0.136	swell	the sub range slowly grows above or sinks below its last seconds
+sub_usual	maths	usual(smooth(mean(A[sub]),0.35,0.9),10,50)	level	0.395	0.6	swell	the sub range against what is usual in this song: .5 is as ever
+sub_share	maths	smooth(mean(A[sub]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.729	2.34	thicken	how much of the whole sound sits in the sub range
+sub_newnote	maths	smooth(sqrt(differ(held[sub],delay(held[sub],0.25))),0.03,0.2)	level	0.0251	0.297	step	the held notes in the sub range become other notes
+sub_push	maths	usual(top(mean(sudden[sub]),0.3),6,12)	level	0.243	0.722	push	a push from each start in the sub range, against how hard they usually are; always falls back
+low_level	maths	smooth(mean(A[low]),0.04,0.15)	level	0.458	0.864	push	how loud the low range is, quick up and slower down
+low_held	maths	smooth(mean(held[low]),0.12,0.3)	level	0.41	0.835	hold	what keeps sounding in the low range: held notes and pads, no hits
+low_hit	maths	hit(mean(sudden[low]),0.1971,0.07)	hit	0	0.347	burst	something starts in the low range
+low_swell	maths	smooth(mean(A[low]),0.4)-smooth(mean(A[low]),4)	signed	-0.113	0.113	swell	the low range slowly grows above or sinks below its last seconds
+low_usual	maths	usual(smooth(mean(A[low]),0.35,0.9),10,50)	level	0.405	0.592	swell	the low range against what is usual in this song: .5 is as ever
+low_share	maths	smooth(mean(A[low]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.904	2.08	thicken	how much of the whole sound sits in the low range
+low_newnote	maths	smooth(sqrt(differ(held[low],delay(held[low],0.25))),0.03,0.2)	level	0.0363	0.235	step	the held notes in the low range become other notes
+low_push	maths	usual(top(mean(sudden[low]),0.3),6,12)	level	0.276	0.712	push	a push from each start in the low range, against how hard they usually are; always falls back
+warm_level	maths	smooth(mean(A[warm]),0.04,0.15)	level	0.378	0.844	push	how loud the warm range is, quick up and slower down
+warm_held	maths	smooth(mean(held[warm]),0.12,0.3)	level	0.293	0.814	hold	what keeps sounding in the warm range: held notes and pads, no hits
+warm_hit	maths	hit(mean(sudden[warm]),0.2031,0.07)	hit	0	0.414	burst	something starts in the warm range
+warm_swell	maths	smooth(mean(A[warm]),0.4)-smooth(mean(A[warm]),4)	signed	-0.133	0.133	swell	the warm range slowly grows above or sinks below its last seconds
+warm_usual	maths	usual(smooth(mean(A[warm]),0.35,0.9),10,50)	level	0.374	0.582	swell	the warm range against what is usual in this song: .5 is as ever
+warm_share	maths	smooth(mean(A[warm]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.875	1.67	thicken	how much of the whole sound sits in the warm range
+warm_newnote	maths	smooth(sqrt(differ(held[warm],delay(held[warm],0.25))),0.03,0.2)	level	0.0368	0.244	step	the held notes in the warm range become other notes
+warm_push	maths	usual(top(mean(sudden[warm]),0.3),6,12)	level	0.264	0.721	push	a push from each start in the warm range, against how hard they usually are; always falls back
+body_level	maths	smooth(mean(A[body]),0.04,0.15)	level	0.247	0.812	push	how loud the body range is, quick up and slower down
+body_held	maths	smooth(mean(held[body]),0.12,0.3)	level	0.157	0.772	hold	what keeps sounding in the body range: held notes and pads, no hits
+body_hit	maths	hit(mean(sudden[body]),0.242,0.07)	hit	0	0.448	burst	something starts in the body range
+body_swell	maths	smooth(mean(A[body]),0.4)-smooth(mean(A[body]),4)	signed	-0.134	0.134	swell	the body range slowly grows above or sinks below its last seconds
+body_usual	maths	usual(smooth(mean(A[body]),0.35,0.9),10,50)	level	0.319	0.57	swell	the body range against what is usual in this song: .5 is as ever
+body_share	maths	smooth(mean(A[body]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.657	1.4	thicken	how much of the whole sound sits in the body range
+body_newnote	maths	smooth(sqrt(differ(held[body],delay(held[body],0.25))),0.03,0.2)	level	0.033	0.357	step	the held notes in the body range become other notes
+body_push	maths	usual(top(mean(sudden[body]),0.3),6,12)	level	0.26	0.722	push	a push from each start in the body range, against how hard they usually are; always falls back
+mid_level	maths	smooth(mean(A[mid]),0.04,0.15)	level	0.177	0.796	push	how loud the mid range is, quick up and slower down
+mid_held	maths	smooth(mean(held[mid]),0.12,0.3)	level	0.0998	0.761	hold	what keeps sounding in the mid range: held notes and pads, no hits
+mid_hit	maths	hit(mean(sudden[mid]),0.2676,0.07)	hit	0	0.469	burst	something starts in the mid range
+mid_swell	maths	smooth(mean(A[mid]),0.4)-smooth(mean(A[mid]),4)	signed	-0.15	0.15	swell	the mid range slowly grows above or sinks below its last seconds
+mid_usual	maths	usual(smooth(mean(A[mid]),0.35,0.9),10,50)	level	0.287	0.567	swell	the mid range against what is usual in this song: .5 is as ever
+mid_share	maths	smooth(mean(A[mid]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.443	1.3	thicken	how much of the whole sound sits in the mid range
+mid_newnote	maths	smooth(sqrt(differ(held[mid],delay(held[mid],0.25))),0.03,0.2)	level	0.0255	0.437	step	the held notes in the mid range become other notes
+mid_push	maths	usual(top(mean(sudden[mid]),0.3),6,12)	level	0.238	0.722	push	a push from each start in the mid range, against how hard they usually are; always falls back
+edge_level	maths	smooth(mean(A[edge]),0.04,0.15)	level	0.0684	0.733	push	how loud the edge range is, quick up and slower down
+edge_held	maths	smooth(mean(held[edge]),0.12,0.3)	level	0.0328	0.704	hold	what keeps sounding in the edge range: held notes and pads, no hits
+edge_hit	maths	hit(mean(sudden[edge]),0.3553,0.07)	hit	0	0.546	burst	something starts in the edge range
+edge_swell	maths	smooth(mean(A[edge]),0.4)-smooth(mean(A[edge]),4)	signed	-0.155	0.155	swell	the edge range slowly grows above or sinks below its last seconds
+edge_usual	maths	usual(smooth(mean(A[edge]),0.35,0.9),10,50)	level	0.198	0.563	swell	the edge range against what is usual in this song: .5 is as ever
+edge_share	maths	smooth(mean(A[edge]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0.153	1.06	thicken	how much of the whole sound sits in the edge range
+edge_newnote	maths	smooth(sqrt(differ(held[edge],delay(held[edge],0.25))),0.03,0.2)	level	0.0205	0.517	step	the held notes in the edge range become other notes
+edge_push	maths	usual(top(mean(sudden[edge]),0.3),6,12)	level	0.231	0.729	push	a push from each start in the edge range, against how hard they usually are; always falls back
+bright_level	maths	smooth(mean(A[bright]),0.04,0.15)	level	0	0.671	push	how loud the bright range is, quick up and slower down
+bright_held	maths	smooth(mean(held[bright]),0.12,0.3)	level	0	0.618	hold	what keeps sounding in the bright range: held notes and pads, no hits
+bright_hit	maths	hit(mean(sudden[bright]),0.4406,0.07)	hit	0	0.585	burst	something starts in the bright range
+bright_swell	maths	smooth(mean(A[bright]),0.4)-smooth(mean(A[bright]),4)	signed	-0.159	0.159	swell	the bright range slowly grows above or sinks below its last seconds
+bright_usual	maths	usual(smooth(mean(A[bright]),0.35,0.9),10,50)	level	0.0719	0.557	swell	the bright range against what is usual in this song: .5 is as ever
+bright_share	maths	smooth(mean(A[bright]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0	0.982	thicken	how much of the whole sound sits in the bright range
+bright_newnote	maths	smooth(sqrt(differ(held[bright],delay(held[bright],0.25))),0.03,0.2)	level	0	0.577	step	the held notes in the bright range become other notes
+bright_push	maths	usual(top(mean(sudden[bright]),0.3),6,12)	level	0.201	0.733	push	a push from each start in the bright range, against how hard they usually are; always falls back
+air_level	maths	smooth(mean(A[air]),0.04,0.15)	level	0	0.61	push	how loud the air range is, quick up and slower down
+air_held	maths	smooth(mean(held[air]),0.12,0.3)	level	0	0.556	hold	what keeps sounding in the air range: held notes and pads, no hits
+air_hit	maths	hit(mean(sudden[air]),0.4587,0.07)	hit	0	0.558	burst	something starts in the air range
+air_swell	maths	smooth(mean(A[air]),0.4)-smooth(mean(A[air]),4)	signed	-0.161	0.161	swell	the air range slowly grows above or sinks below its last seconds
+air_usual	maths	usual(smooth(mean(A[air]),0.35,0.9),10,50)	level	0.059	0.549	swell	the air range against what is usual in this song: .5 is as ever
+air_share	maths	smooth(mean(A[air]),0.1)/(smooth(mean(A),0.1)+0.02)	level	0	0.885	thicken	how much of the whole sound sits in the air range
+air_newnote	maths	smooth(sqrt(differ(held[air],delay(held[air],0.25))),0.03,0.2)	level	0	0.571	step	the held notes in the air range become other notes
+air_push	maths	usual(top(mean(sudden[air]),0.3),6,12)	level	0.206	0.735	push	a push from each start in the air range, against how hard they usually are; always falls back
+lows_letgo	maths	smooth(fall(mean(A[lows]),0.3),0.04,0.1)	level	0	0.105	sink	the lows lets go: how fast it drops
+lows_slope	maths	smooth(mean(A[lows]),0.03)-delay(smooth(mean(A[lows]),0.03),0.12)	signed	-0.146	0.146	lean	the lows going up or down right now
+lows_sharp	maths	hold(rise(mean(A[lows]),0.02)/(rise(mean(A[lows]),0.2)+0.03),hit(rise(mean(A[lows]),0.05),0.1858,0.07))	level	0	0.484	sharpen	how sharply the last sound in the lows began: 0 faded in, 1 struck
+lows_ring	maths	smooth(ratio(mean(held[lows]),mean(sudden[lows])),0.25)	level	0.873	0.974	hold	whether the lows rings on (1) or is only short hits (0)
+lows_busy	maths	pace(hit(mean(sudden[lows]),0.1896,0.07),2.5)	level	0	4.57	flicker	how many sounds a second start in the lows
+lows_even	maths	even(hit(mean(sudden[lows]),0.1896,0.07))	level	0	0.929	lock	whether the starts in the lows come at even distances
+lows_accent	maths	hit(mean(sudden[lows])/(top(mean(sudden[lows]),6)+0.03),0.8,0.25,0)	hit	0	0.93	burst	a start in the lows as strong as the strongest of the last seconds: the accents only
+lows_fill	maths	smooth(pace(hit(mean(sudden[lows]),0.1896,0.07),0.4)-pace(hit(mean(sudden[lows]),0.1896,0.07),4),0.05,0.2)	signed	-2.29	2.29	scatter	suddenly more or fewer starts in the lows than usual: a roll or a gap
+lows_shake	maths	wobble(mean(A[lows]),3,14)	level	0.00811	0.107	shake	how strongly the lows trembles, 3 to 14 times a second
+lows_shake_speed	maths	speed(mean(A[lows]),3,14)	place	0.102	0.831	shake	how fast the lows trembles
+lows_sway	maths	wobble(mean(A[lows]),0.3,3)	level	0.0145	0.128	breathe	how strongly the lows pumps, a third to three times a second
+lows_sway_speed	maths	speed(mean(A[lows]),0.3,3)	place	0.121	0.915	breathe	how fast the lows pumps
+lows_quiet	maths	smooth(over(top(smooth(mean(A[lows]),0.15),12)-smooth(mean(A[lows]),0.15),0.2,0.16),0.2,0.06)	level	0	0.616	open	the lows has fallen away: 12 dB and more under its loudest of the last seconds
+lows_back	maths	hit(rise(smooth(mean(A[lows]),0.06),0.5)*delay(smooth(over(top(smooth(mean(A[lows]),0.15),12)-smooth(mean(A[lows]),0.15),0.16,0.14),0.5,0.2),0.3),0.0624,1)	hit	0	0.137	burst	the lows comes back after it was gone
+lows_arc	maths	smooth(mean(A[lows]),1.2)-delay(smooth(mean(A[lows]),1.2),8)	signed	-0.359	0.359	swell	the lows louder or quieter than 8 seconds ago
+lows_section	maths	own(smooth(mean(A[lows]),1.5),60)	level	0	1	swell	the lows against its own quietest and loudest of the last minute
+lowmids_letgo	maths	smooth(fall(mean(A[lowmids]),0.3),0.04,0.1)	level	0	0.12	sink	the low middle lets go: how fast it drops
+lowmids_slope	maths	smooth(mean(A[lowmids]),0.03)-delay(smooth(mean(A[lowmids]),0.03),0.12)	signed	-0.164	0.164	lean	the low middle going up or down right now
+lowmids_sharp	maths	hold(rise(mean(A[lowmids]),0.02)/(rise(mean(A[lowmids]),0.2)+0.03),hit(rise(mean(A[lowmids]),0.05),0.2141,0.07))	level	0	0.533	sharpen	how sharply the last sound in the low middle began: 0 faded in, 1 struck
+lowmids_ring	maths	smooth(ratio(mean(held[lowmids]),mean(sudden[lowmids])),0.25)	level	0.799	0.97	hold	whether the low middle rings on (1) or is only short hits (0)
+lowmids_busy	maths	pace(hit(mean(sudden[lowmids]),0.2037,0.07),2.5)	level	0	5.56	flicker	how many sounds a second start in the low middle
+lowmids_even	maths	even(hit(mean(sudden[lowmids]),0.2037,0.07))	level	0	0.818	lock	whether the starts in the low middle come at even distances
+lowmids_accent	maths	hit(mean(sudden[lowmids])/(top(mean(sudden[lowmids]),6)+0.03),0.8,0.25,0)	hit	0	0.946	burst	a start in the low middle as strong as the strongest of the last seconds: the accents only
+lowmids_fill	maths	smooth(pace(hit(mean(sudden[lowmids]),0.2037,0.07),0.4)-pace(hit(mean(sudden[lowmids]),0.2037,0.07),4),0.05,0.2)	signed	-2.4	2.4	scatter	suddenly more or fewer starts in the low middle than usual: a roll or a gap
+lowmids_shake	maths	wobble(mean(A[lowmids]),3,14)	level	0.00978	0.144	shake	how strongly the low middle trembles, 3 to 14 times a second
+lowmids_shake_speed	maths	speed(mean(A[lowmids]),3,14)	place	0.0966	0.831	shake	how fast the low middle trembles
+lowmids_sway	maths	wobble(mean(A[lowmids]),0.3,3)	level	0.0161	0.143	breathe	how strongly the low middle pumps, a third to three times a second
+lowmids_sway_speed	maths	speed(mean(A[lowmids]),0.3,3)	place	0.134	0.907	breathe	how fast the low middle pumps
+lowmids_quiet	maths	smooth(over(top(smooth(mean(A[lowmids]),0.15),12)-smooth(mean(A[lowmids]),0.15),0.2,0.16),0.2,0.06)	level	0	0.926	open	the low middle has fallen away: 12 dB and more under its loudest of the last seconds
+lowmids_back	maths	hit(rise(smooth(mean(A[lowmids]),0.06),0.5)*delay(smooth(over(top(smooth(mean(A[lowmids]),0.15),12)-smooth(mean(A[lowmids]),0.15),0.16,0.14),0.5,0.2),0.3),0.1185,1)	hit	0	0.186	burst	the low middle comes back after it was gone
+lowmids_arc	maths	smooth(mean(A[lowmids]),1.2)-delay(smooth(mean(A[lowmids]),1.2),8)	signed	-0.299	0.299	swell	the low middle louder or quieter than 8 seconds ago
+lowmids_section	maths	own(smooth(mean(A[lowmids]),1.5),60)	level	0	1	swell	the low middle against its own quietest and loudest of the last minute
+highmids_letgo	maths	smooth(fall(mean(A[highmids]),0.3),0.04,0.1)	level	0	0.127	sink	the high middle lets go: how fast it drops
+highmids_slope	maths	smooth(mean(A[highmids]),0.03)-delay(smooth(mean(A[highmids]),0.03),0.12)	signed	-0.195	0.195	lean	the high middle going up or down right now
+highmids_sharp	maths	hold(rise(mean(A[highmids]),0.02)/(rise(mean(A[highmids]),0.2)+0.03),hit(rise(mean(A[highmids]),0.05),0.3063,0.07))	level	0	0.496	sharpen	how sharply the last sound in the high middle began: 0 faded in, 1 struck
+highmids_ring	maths	smooth(ratio(mean(held[highmids]),mean(sudden[highmids])),0.25)	level	0.596	0.97	hold	whether the high middle rings on (1) or is only short hits (0)
+highmids_busy	maths	pace(hit(mean(sudden[highmids]),0.3022,0.07),2.5)	level	0	4.59	flicker	how many sounds a second start in the high middle
+highmids_even	maths	even(hit(mean(sudden[highmids]),0.3022,0.07))	level	0	0.828	lock	whether the starts in the high middle come at even distances
+highmids_accent	maths	hit(mean(sudden[highmids])/(top(mean(sudden[highmids]),6)+0.03),0.8,0.25,0)	hit	0	0.947	burst	a start in the high middle as strong as the strongest of the last seconds: the accents only
+highmids_fill	maths	smooth(pace(hit(mean(sudden[highmids]),0.3022,0.07),0.4)-pace(hit(mean(sudden[highmids]),0.3022,0.07),4),0.05,0.2)	signed	-2.33	2.33	scatter	suddenly more or fewer starts in the high middle than usual: a roll or a gap
+highmids_shake	maths	wobble(mean(A[highmids]),3,14)	level	0.00876	0.158	shake	how strongly the high middle trembles, 3 to 14 times a second
+highmids_shake_speed	maths	speed(mean(A[highmids]),3,14)	place	0.0963	0.823	shake	how fast the high middle trembles
+highmids_sway	maths	wobble(mean(A[highmids]),0.3,3)	level	0.0184	0.147	breathe	how strongly the high middle pumps, a third to three times a second
+highmids_sway_speed	maths	speed(mean(A[highmids]),0.3,3)	place	0.134	0.9	breathe	how fast the high middle pumps
+highmids_quiet	maths	smooth(over(top(smooth(mean(A[highmids]),0.15),12)-smooth(mean(A[highmids]),0.15),0.2,0.16),0.2,0.06)	level	0	0.983	open	the high middle has fallen away: 12 dB and more under its loudest of the last seconds
+highmids_back	maths	hit(rise(smooth(mean(A[highmids]),0.06),0.5)*delay(smooth(over(top(smooth(mean(A[highmids]),0.15),12)-smooth(mean(A[highmids]),0.15),0.16,0.14),0.5,0.2),0.3),0.1817,1)	hit	0	0.219	burst	the high middle comes back after it was gone
+highmids_arc	maths	smooth(mean(A[highmids]),1.2)-delay(smooth(mean(A[highmids]),1.2),8)	signed	-0.378	0.378	swell	the high middle louder or quieter than 8 seconds ago
+highmids_section	maths	own(smooth(mean(A[highmids]),1.5),60)	level	0	0.999	swell	the high middle against its own quietest and loudest of the last minute
+highs_letgo	maths	smooth(fall(mean(A[highs]),0.3),0.04,0.1)	level	0	0.141	sink	the highs lets go: how fast it drops
+highs_slope	maths	smooth(mean(A[highs]),0.03)-delay(smooth(mean(A[highs]),0.03),0.12)	signed	-0.238	0.238	lean	the highs going up or down right now
+highs_sharp	maths	hold(rise(mean(A[highs]),0.02)/(rise(mean(A[highs]),0.2)+0.03),hit(rise(mean(A[highs]),0.05),0.4206,0.07))	level	0	0.548	sharpen	how sharply the last sound in the highs began: 0 faded in, 1 struck
+highs_ring	maths	smooth(ratio(mean(held[highs]),mean(sudden[highs])),0.25)	level	0.459	0.961	hold	whether the highs rings on (1) or is only short hits (0)
+highs_busy	maths	pace(hit(mean(sudden[highs]),0.4428,0.07),2.5)	level	0	3.86	flicker	how many sounds a second start in the highs
+highs_even	maths	even(hit(mean(sudden[highs]),0.4428,0.07))	level	0	0.946	lock	whether the starts in the highs come at even distances
+highs_accent	maths	hit(mean(sudden[highs])/(top(mean(sudden[highs]),6)+0.03),0.8,0.25,0)	hit	0	0.947	burst	a start in the highs as strong as the strongest of the last seconds: the accents only
+highs_fill	maths	smooth(pace(hit(mean(sudden[highs]),0.4428,0.07),0.4)-pace(hit(mean(sudden[highs]),0.4428,0.07),4),0.05,0.2)	signed	-2.2	2.2	scatter	suddenly more or fewer starts in the highs than usual: a roll or a gap
+highs_shake	maths	wobble(mean(A[highs]),3,14)	level	0	0.176	shake	how strongly the highs trembles, 3 to 14 times a second
+highs_shake_speed	maths	speed(mean(A[highs]),3,14)	place	0.0727	0.809	shake	how fast the highs trembles
+highs_sway	maths	wobble(mean(A[highs]),0.3,3)	level	0.0127	0.16	breathe	how strongly the highs pumps, a third to three times a second
+highs_sway_speed	maths	speed(mean(A[highs]),0.3,3)	place	0.114	0.92	breathe	how fast the highs pumps
+highs_quiet	maths	smooth(over(top(smooth(mean(A[highs]),0.15),12)-smooth(mean(A[highs]),0.15),0.2,0.16),0.2,0.06)	level	0	0.999	open	the highs has fallen away: 12 dB and more under its loudest of the last seconds
+highs_back	maths	hit(rise(smooth(mean(A[highs]),0.06),0.5)*delay(smooth(over(top(smooth(mean(A[highs]),0.15),12)-smooth(mean(A[highs]),0.15),0.16,0.14),0.5,0.2),0.3),0.2602,1)	hit	0	0.255	burst	the highs comes back after it was gone
+highs_arc	maths	smooth(mean(A[highs]),1.2)-delay(smooth(mean(A[highs]),1.2),8)	signed	-0.425	0.425	swell	the highs louder or quieter than 8 seconds ago
+highs_section	maths	own(smooth(mean(A[highs]),1.5),60)	level	0	0.979	swell	the highs against its own quietest and loudest of the last minute
+whole_centre	maths	smooth(centre(A),0.06)	place	0.234	0.489	lean	the whole sound: where the middle of the energy lies, low to high
+whole_span	maths	smooth(span(A),0.06)	level	0.169	0.304	spread	the whole sound: how far the energy spreads around that middle
+whole_skew	maths	smooth(skew(A),0.06)	signed	-0.871	0.871	lean	the whole sound: whether the energy leans low with a tail up (+) or high with a tail down (-)
+whole_tail	maths	smooth(tail(A),0.06)	level	1.75	3.34	sharpen	the whole sound: one narrow mountain (high) or a flat plateau (low)
+whole_tilt	maths	smooth(tilt(A),0.06)	signed	-3	3	lean	the whole sound: how the level climbs or falls from low to high
+whole_flat	maths	smooth(flat(A),0.06)	level	0.206	0.988	roughen	the whole sound: every range equally loud (1) against a few standing out (0)
+whole_crest	maths	smooth(crest(A),0.06)	level	1.3	3.4	sharpen	the whole sound: how far the loudest range stands above the average
+whole_reach	maths	smooth(reach(A,0.85),0.06)	place	0.429	0.838	climb	the whole sound: below which place 85 % of the energy lies
+whole_root	maths	smooth(reach(A,0.05),0.06)	place	0.02	0.0834	sink	the whole sound: above which place 95 % of the energy lies: the floor of the sound
+whole_peak	maths	smooth(where(A),0.06)	place	0	0.408	slide	the whole sound: where the loudest range is
+whole_second	maths	smooth(second(A),0.06)	level	0.613	0.969	split	the whole sound: how loud the second mountain is against the first
+whole_apart	maths	smooth(apart(A),0.06)	level	0.107	0.473	split	the whole sound: how far the two highest mountains lie apart
+whole_peaks	maths	smooth(peaks(A,0.06),0.06)	level	3.78	7.03	split	the whole sound: how many mountains stand out
+whole_jag	maths	smooth(jag(A),0.06)	level	0.0693	0.267	roughen	the whole sound: how rough the outline is from range to range
+held_centre	maths	smooth(centre(held),0.06)	place	0.201	0.488	lean	what keeps sounding: where the middle of the energy lies, low to high
+held_span	maths	smooth(span(held),0.06)	level	0.154	0.303	spread	what keeps sounding: how far the energy spreads around that middle
+held_skew	maths	smooth(skew(held),0.06)	signed	-0.977	0.977	lean	what keeps sounding: whether the energy leans low with a tail up (+) or high with a tail down (-)
+held_tail	maths	smooth(tail(held),0.06)	level	1.76	3.56	sharpen	what keeps sounding: one narrow mountain (high) or a flat plateau (low)
+held_tilt	maths	smooth(tilt(held),0.06)	signed	-3.37	3.37	lean	what keeps sounding: how the level climbs or falls from low to high
+held_flat	maths	smooth(flat(held),0.06)	level	0.148	0.989	roughen	what keeps sounding: every range equally loud (1) against a few standing out (0)
+held_crest	maths	smooth(crest(held),0.06)	level	1.27	3.82	sharpen	what keeps sounding: how far the loudest range stands above the average
+held_reach	maths	smooth(reach(held,0.85),0.06)	place	0.374	0.836	climb	what keeps sounding: below which place 85 % of the energy lies
+held_root	maths	smooth(reach(held,0.05),0.06)	place	0.017	0.0854	sink	what keeps sounding: above which place 95 % of the energy lies: the floor of the sound
+held_peak	maths	smooth(where(held),0.06)	place	0	0.412	slide	what keeps sounding: where the loudest range is
+held_second	maths	smooth(second(held),0.06)	level	0.554	0.976	split	what keeps sounding: how loud the second mountain is against the first
+held_apart	maths	smooth(apart(held),0.06)	level	0.101	0.471	split	what keeps sounding: how far the two highest mountains lie apart
+held_peaks	maths	smooth(peaks(held,0.06),0.06)	level	3.21	6.76	split	what keeps sounding: how many mountains stand out
+held_jag	maths	smooth(jag(held),0.06)	level	0.0604	0.273	roughen	what keeps sounding: how rough the outline is from range to range
+hit_centre	maths	smooth(centre(smooth(sudden,0.01,0.12)),0.06)	place	0.319	0.667	lean	what just started: where the middle of the energy lies, low to high
+hit_span	maths	smooth(span(smooth(sudden,0.01,0.12)),0.06)	level	0.21	0.344	spread	what just started: how far the energy spreads around that middle
+hit_flat	maths	smooth(flat(smooth(sudden,0.01,0.12)),0.06)	level	0.491	0.925	roughen	what just started: every range equally loud (1) against a few standing out (0)
+hit_crest	maths	smooth(crest(smooth(sudden,0.01,0.12)),0.06)	level	1.71	4.98	sharpen	what just started: how far the loudest range stands above the average
+hit_reach	maths	smooth(reach(smooth(sudden,0.01,0.12),0.85),0.06)	place	0.592	0.934	climb	what just started: below which place 85 % of the energy lies
+hit_peak	maths	smooth(where(smooth(sudden,0.01,0.12)),0.06)	place	0.0349	0.932	slide	what just started: where the loudest range is
+hit_peaks	maths	smooth(peaks(smooth(sudden,0.01,0.12),0.06),0.06)	level	2.16	6.25	split	what just started: how many mountains stand out
+lower_centre	maths	smooth(centre(A[lower]),0.06)	place	0.341	0.525	lean	inside the lower half: where the middle of the energy lies, low to high
+lower_span	maths	smooth(span(A[lower]),0.06)	level	0.241	0.305	spread	inside the lower half: how far the energy spreads around that middle
+lower_tilt	maths	smooth(tilt(A[lower]),0.06)	signed	-1.56	1.56	lean	inside the lower half: how the level climbs or falls from low to high
+lower_flat	maths	smooth(flat(A[lower]),0.06)	level	0.728	0.995	roughen	inside the lower half: every range equally loud (1) against a few standing out (0)
+lower_crest	maths	smooth(crest(A[lower]),0.06)	level	1.17	2.02	sharpen	inside the lower half: how far the loudest range stands above the average
+lower_apart	maths	smooth(apart(A[lower]),0.06)	level	0.203	0.661	split	inside the lower half: how far the two highest mountains lie apart
+lower_peaks	maths	smooth(peaks(A[lower],0.06),0.06)	level	2.55	4.62	split	inside the lower half: how many mountains stand out
+upper_centre	maths	smooth(centre(A[upper]),0.06)	place	0.184	0.531	lean	inside the upper half: where the middle of the energy lies, low to high
+upper_span	maths	smooth(span(A[upper]),0.06)	level	0.109	0.296	spread	inside the upper half: how far the energy spreads around that middle
+upper_tilt	maths	smooth(tilt(A[upper]),0.06)	signed	-4.03	4.03	lean	inside the upper half: how the level climbs or falls from low to high
+upper_flat	maths	smooth(flat(A[upper]),0.06)	level	0.15	0.995	roughen	inside the upper half: every range equally loud (1) against a few standing out (0)
+upper_crest	maths	smooth(crest(A[upper]),0.06)	level	1.16	5.63	sharpen	inside the upper half: how far the loudest range stands above the average
+upper_apart	maths	smooth(apart(A[upper]),0.06)	level	0.215	0.727	split	inside the upper half: how far the two highest mountains lie apart
+upper_peaks	maths	smooth(peaks(A[upper],0.06),0.06)	level	1.15	3.58	split	inside the upper half: how many mountains stand out
+profile_new	maths	smooth(sqrt(differ(smooth(A,0.15),smooth(A,2))),0.05,0.2)	level	0.0241	0.178	twist	the profile of now against the last two seconds: another sound came in
+profile_song	maths	smooth(sqrt(differ(smooth(A,0.6),smooth(A,25))),0.2)	level	0.0354	0.32	drift	the profile of now against the average profile of the song so far
+profile_section	maths	sqrt(differ(smooth(A,3),delay(smooth(A,3),12)))	level	0.0176	0.318	twist	the profile of now against that of 12 seconds ago
+profile_flux	maths	smooth(sqrt(differ(A,delay(A,0.06))),0.02,0.1)	level	0.0495	0.34	flicker	how much the profile changes from moment to moment, however loud
+profile_held	maths	smooth(sqrt(differ(held,sudden)),0.1)	level	0.562	0.794	split	how different the held sounds and the hits are in profile
+profile_still	maths	smooth(1-over(differ(smooth(A,0.1),delay(smooth(A,0.1),0.4)),0.04,0.06),0.1,0.05)	level	0.194	1	hold	the profile stands still: one sound is held
+profile_sharp	maths	smooth(mean(abs(A-blur(A,2)))/(mean(A)+0.05),0.1)	level	0.0349	0.116	sharpen	fine detail in the profile: narrow lines against a smooth hill
+profile_jump	maths	hit(differ(smooth(A,0.05),delay(smooth(A,0.05),0.15)),0.0565,0.15)	hit	0	0.128	step	the profile jumps to another one, at any loudness
+median_level	maths	smooth(rank(A,0.5),0.1)	level	0.165	0.722	thicken	the level half of the ranges reach: the bed under the peaks
+bed_to_peak	maths	smooth(rank(A,0.95)-rank(A,0.4),0.08)	level	0.161	0.652	sharpen	distance between the bed of the sound and its peaks
+scooped	maths	smooth(ratio(mean(A[lows])+mean(A[highs]),2*mean(A[middle])),0.15)	level	0.378	0.644	open	lows and highs without a middle (1) or only a middle (0)
+fullness	maths	smooth(mean(over(A,0.25,0.2)),0.08)	level	0.424	1	thicken	share of the ranges that sound at the same time: from empty to full
+fullness_slow	maths	smooth(mean(over(A,0.25,0.2)),1.5)	level	0.46	1	thicken	the same over the last seconds
+gaps	maths	smooth(mean(over(blur(A,1),0.2,0.1)*over(contrast(A,1,3)-A,0.02,0.04)),0.1)	level	0.194	0.359	split	streams with room between them, against one block
+held_fullness	maths	smooth(mean(over(held,0.2,0.2)),0.15)	level	0.386	1	thicken	how many ranges are held at once
+hit_fullness	maths	smooth(mean(over(sudden,0.08,0.08)),0.01,0.15)	level	0.0296	0.722	burst	how many ranges start at once: a thin tick or a wall
+floor_to_roof	maths	smooth(reach(A,0.97)-reach(A,0.03),0.1)	level	0.574	0.939	open	distance from the lowest to the highest sound: how much of the space is in use
+lows_fullness	maths	smooth(mean(over(A[lows],0.5,0.35)),0.1)	level	0.384	0.999	thicken	how full the lows is
+lowmids_fullness	maths	smooth(mean(over(A[lowmids],0.5,0.35)),0.1)	level	0.113	0.999	thicken	how full the low middle is
+highmids_fullness	maths	smooth(mean(over(A[highmids],0.5,0.35)),0.1)	level	0	0.995	thicken	how full the high middle is
+highs_fullness	maths	smooth(mean(over(A[highs],0.5,0.35)),0.1)	level	0	0.805	thicken	how full the highs is
+slide_fast	maths	smooth(slide(smooth(A,0.03),0.06),0.05)	signed	-0.0218	0.0218	slide	the whole sound moves up or down through the ranges, fast
+slide_slow	maths	smooth(slide(smooth(A,0.03),0.25),0.05)	signed	-0.0457	0.0457	slide	the whole sound moves up or down through the ranges, slowly
+held_slide_fast	maths	smooth(slide(smooth(held,0.03),0.06),0.05)	signed	-0.0143	0.0143	slide	the held sounds moves up or down through the ranges, fast
+held_slide_slow	maths	smooth(slide(smooth(held,0.03),0.25),0.05)	signed	-0.0395	0.0395	slide	the held sounds moves up or down through the ranges, slowly
+lower_slide	maths	smooth(slide(smooth(A[lower],0.03),0.15),0.06)	signed	-0.0605	0.0605	slide	the lower half moves up or down through its ranges
+upper_slide	maths	smooth(slide(smooth(A[upper],0.03),0.15),0.06)	signed	-0.154	0.154	slide	the upper half moves up or down through its ranges
+fall_low	maths	hit(rise(mean(A[lows]),0.06)*(0.3-min(smooth(slide(smooth(A[lower],0.01),0.05),0.02),0)*20),0.1881,0.1)	hit	0	0.417	sink	a low hit whose tone falls while it sounds
+up_flux	maths	smooth(mean(rise(A,0.08)),0.01,0.08)	level	0.00679	0.139	burst	everything that gets louder, all ranges added up
+down_flux	maths	smooth(mean(fall(A,0.15)),0.02,0.1)	level	0.0108	0.101	settle	everything that gets quieter, all ranges added up
+net_flux	maths	smooth(mean(rise(A,0.12))-mean(fall(A,0.12)),0.03,0.1)	signed	-0.0981	0.0981	breathe	more coming than going (+) or more going than coming (-)
+where_rising	maths	smooth(centre(rise(A,0.12)),0.05)	place	0.162	0.65	climb	where the new sound comes in, low to high
+where_falling	maths	smooth(centre(fall(A,0.2)),0.05)	place	0.201	0.679	sink	where sound is leaving, low to high
+in_against_out	maths	smooth(centre(rise(A,0.2))-centre(fall(A,0.2)),0.08)	signed	-0.402	0.402	twist	sound comes in high and leaves low (+) or the other way round (-)
+rising_streams	maths	smooth(peaks(rise(A,0.15),0.04),0.05)	level	1.34	6.14	split	in how many separate places sound comes in at once
+peak_jump	maths	hit(abs(where(smooth(A,0.05))-delay(where(smooth(A,0.05)),0.12)),0.4017,0.12)	hit	0	0.622	step	the loudest range jumps to another place
+peak_travel	maths	smooth(vary(where(smooth(A,0.06)),1),0.1)	level	0.01	0.189	scatter	how restlessly the loudest range wanders
+lows_to_lowmids	maths	smooth(sqrt(fall(mean(A[lows]),0.4)*rise(mean(A[lowmids]),0.4)),0.04,0.15)	level	0	0.048	climb	the lows hands over to the low middle: one sinks while the other rises
+lowmids_to_lows	maths	smooth(sqrt(fall(mean(A[lowmids]),0.4)*rise(mean(A[lows]),0.4)),0.04,0.15)	level	0	0.0471	sink	the low middle hands over to the lows
+lowmids_to_highmids	maths	smooth(sqrt(fall(mean(A[lowmids]),0.4)*rise(mean(A[highmids]),0.4)),0.04,0.15)	level	0	0.0394	climb	the low middle hands over to the high middle: one sinks while the other rises
+highmids_to_lowmids	maths	smooth(sqrt(fall(mean(A[highmids]),0.4)*rise(mean(A[lowmids]),0.4)),0.04,0.15)	level	0	0.0364	sink	the high middle hands over to the low middle
+highmids_to_highs	maths	smooth(sqrt(fall(mean(A[highmids]),0.4)*rise(mean(A[highs]),0.4)),0.04,0.15)	level	0	0.0372	climb	the high middle hands over to the highs: one sinks while the other rises
+highs_to_highmids	maths	smooth(sqrt(fall(mean(A[highs]),0.4)*rise(mean(A[highmids]),0.4)),0.04,0.15)	level	0	0.0375	sink	the highs hands over to the high middle
+lows_to_highs	maths	smooth(sqrt(fall(mean(A[lows]),0.4)*rise(mean(A[highs]),0.4)),0.04,0.15)	level	0	0.0704	climb	the lows hands over to the highs: one sinks while the other rises
+highs_to_lows	maths	smooth(sqrt(fall(mean(A[highs]),0.4)*rise(mean(A[lows]),0.4)),0.04,0.15)	level	0	0.0653	sink	the highs hands over to the lows
+filter_open	maths	smooth(reach(A,0.9),0.2)-delay(smooth(reach(A,0.9),0.2),2)	signed	-0.122	0.122	open	the top of the sound opens up or closes over two seconds: a filter sweep
+floor_drop	maths	smooth(reach(A,0.08),0.15)-delay(smooth(reach(A,0.08),0.15),1.5)	signed	-0.0318	0.0318	sink	the bottom of the sound moves up (+) or down (-)
+sweep_up	maths	smooth(max(smooth(centre(A),0.15)-delay(smooth(centre(A),0.15),1),0)*(1-lock(A,1)),0.1)	level	0	0.0219	climb	a slow climb of the whole sound that is not just a louder top
+ripple_up	maths	smooth(leads(mean(A[lower]),mean(A[upper]),1.5),0.2)	signed	-0.433	0.433	ripple	low moves first and high follows (+), or high first (-)
+lows_over_lowmids	maths	smooth(ratio(mean(A[lows]),mean(A[lowmids])),0.08)	level	0.428	0.695	lean	balance: 1 is only the lows, 0 only the low middle
+lows_with_lowmids	maths	smooth(together(mean(A[lows]),mean(A[lowmids]),1.5),0.1)	signed	-0.841	0.841	lock	the lows and the low middle move together (+) or against each other (-)
+lows_first_lowmids	maths	smooth(leads(mean(A[lows]),mean(A[lowmids]),2),0.2)	signed	-0.474	0.474	ripple	the lows moves first (+) or the low middle does (-)
+lows_both_lowmids	maths	both(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[lowmids]),0.2037,0.07),0.04)	hit	0	0.336	burst	the lows and the low middle start at the same moment
+lows_then_lowmids	maths	then(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[lowmids]),0.2037,0.07),0.35)	hit	0	0.308	ripple	the low middle answers the lows within a third of a second
+lows_over_highmids	maths	smooth(ratio(mean(A[lows]),mean(A[highmids])),0.08)	level	0.468	0.868	lean	balance: 1 is only the lows, 0 only the high middle
+lows_with_highmids	maths	smooth(together(mean(A[lows]),mean(A[highmids]),1.5),0.1)	signed	-0.731	0.731	lock	the lows and the high middle move together (+) or against each other (-)
+lows_first_highmids	maths	smooth(leads(mean(A[lows]),mean(A[highmids]),2),0.2)	signed	-0.429	0.429	ripple	the lows moves first (+) or the high middle does (-)
+lows_both_highmids	maths	both(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highmids]),0.3022,0.07),0.04)	hit	0	0.361	burst	the lows and the high middle start at the same moment
+lows_then_highmids	maths	then(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highmids]),0.3022,0.07),0.35)	hit	0	0.343	ripple	the high middle answers the lows within a third of a second
+lows_over_highs	maths	smooth(ratio(mean(A[lows]),mean(A[highs])),0.08)	level	0.527	0.979	lean	balance: 1 is only the lows, 0 only the highs
+lows_with_highs	maths	smooth(together(mean(A[lows]),mean(A[highs]),1.5),0.1)	signed	-0.659	0.659	lock	the lows and the highs move together (+) or against each other (-)
+lows_first_highs	maths	smooth(leads(mean(A[lows]),mean(A[highs]),2),0.2)	signed	-0.435	0.435	ripple	the lows moves first (+) or the highs does (-)
+lows_both_highs	maths	both(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.04)	hit	0	0.37	burst	the lows and the highs start at the same moment
+lows_then_highs	maths	then(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.35)	hit	0	0.344	ripple	the highs answers the lows within a third of a second
+lowmids_over_highmids	maths	smooth(ratio(mean(A[lowmids]),mean(A[highmids])),0.08)	level	0.479	0.785	lean	balance: 1 is only the low middle, 0 only the high middle
+lowmids_with_highmids	maths	smooth(together(mean(A[lowmids]),mean(A[highmids]),1.5),0.1)	signed	-0.918	0.918	lock	the low middle and the high middle move together (+) or against each other (-)
+lowmids_first_highmids	maths	smooth(leads(mean(A[lowmids]),mean(A[highmids]),2),0.2)	signed	-0.347	0.347	ripple	the low middle moves first (+) or the high middle does (-)
+lowmids_both_highmids	maths	both(hit(mean(sudden[lowmids]),0.2037,0.07),hit(mean(sudden[highmids]),0.3022,0.07),0.04)	hit	0	0.467	burst	the low middle and the high middle start at the same moment
+lowmids_then_highmids	maths	then(hit(mean(sudden[lowmids]),0.2037,0.07),hit(mean(sudden[highmids]),0.3022,0.07),0.35)	hit	0	0.441	ripple	the high middle answers the low middle within a third of a second
+lowmids_over_highs	maths	smooth(ratio(mean(A[lowmids]),mean(A[highs])),0.08)	level	0.503	0.968	lean	balance: 1 is only the low middle, 0 only the highs
+lowmids_with_highs	maths	smooth(together(mean(A[lowmids]),mean(A[highs]),1.5),0.1)	signed	-0.819	0.819	lock	the low middle and the highs move together (+) or against each other (-)
+lowmids_first_highs	maths	smooth(leads(mean(A[lowmids]),mean(A[highs]),2),0.2)	signed	-0.44	0.44	ripple	the low middle moves first (+) or the highs does (-)
+lowmids_both_highs	maths	both(hit(mean(sudden[lowmids]),0.2037,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.04)	hit	0	0.478	burst	the low middle and the highs start at the same moment
+lowmids_then_highs	maths	then(hit(mean(sudden[lowmids]),0.2037,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.35)	hit	0	0.46	ripple	the highs answers the low middle within a third of a second
+highmids_over_highs	maths	smooth(ratio(mean(A[highmids]),mean(A[highs])),0.08)	level	0.491	0.923	lean	balance: 1 is only the high middle, 0 only the highs
+highmids_with_highs	maths	smooth(together(mean(A[highmids]),mean(A[highs]),1.5),0.1)	signed	-0.94	0.94	lock	the high middle and the highs move together (+) or against each other (-)
+highmids_first_highs	maths	smooth(leads(mean(A[highmids]),mean(A[highs]),2),0.2)	signed	-0.378	0.378	ripple	the high middle moves first (+) or the highs does (-)
+highmids_both_highs	maths	both(hit(mean(sudden[highmids]),0.3022,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.04)	hit	0	0.526	burst	the high middle and the highs start at the same moment
+highmids_then_highs	maths	then(hit(mean(sudden[highmids]),0.3022,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.35)	hit	0	0.473	ripple	the highs answers the high middle within a third of a second
+lows_without_highs	maths	without(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.12)	hit	0	0.281	flicker	the lows start while the highs stay quiet: the notes in between
+highs_without_lows	maths	without(hit(mean(sudden[highs]),0.4428,0.07),hit(mean(sudden[lows]),0.1896,0.07),0.12)	hit	0	0.546	flicker	the highs start while the lows stay quiet: the notes in between
+lowmids_without_lows	maths	without(hit(mean(sudden[lowmids]),0.2037,0.07),hit(mean(sudden[lows]),0.1896,0.07),0.12)	hit	0	0.35	flicker	the low middle start while the lows stay quiet: the notes in between
+highmids_without_lows	maths	without(hit(mean(sudden[highmids]),0.3022,0.07),hit(mean(sudden[lows]),0.1896,0.07),0.12)	hit	0	0.477	flicker	the high middle start while the lows stay quiet: the notes in between
+locked	maths	lock(A,1)	level	0.41	0.836	lock	all ranges move as one body (1) or each for itself (0)
+locked_slow	maths	lock(smooth(A,0.5),8)	level	0.33	0.982	lock	the same, slowly: do the ranges swell and sink together
+locked_low	maths	lock(A[lower],1)	level	0.358	0.824	lock	the lower half moves as one body
+locked_high	maths	lock(A[upper],1)	level	0.643	0.956	lock	the upper half moves as one body
+ducking	maths	smooth(max(-together(mean(A[lows]),mean(A[mid])+mean(A[body]),1.2),0)*vary(mean(A[mid]),1.2)*8,0.15)	level	0	0.131	breathe	the middle ducks away each time the lows hit: pumping
+held_against_hits	maths	smooth(ratio(mean(held),mean(sudden)*2),0.2)	level	0.722	0.946	settle	held sound (1) against hits (0), over everything
+cover	maths	smooth(mean(over(delay(A,0.12)-A,0.05,0.05)*over(mean(rise(A,0.12)),0.02,0.02)),0.02,0.12)	level	0	0.441	thin	new sound pushes older sound out of the way
+four_corners	maths	smooth(vary(mean(A[lows])-mean(A[lowmids])+mean(A[highmids])-mean(A[highs]),1.5),0.2)	level	0.0466	0.183	twist	the ranges trade places in a checkerboard
+range_hit	maths	smooth(rank(trail(smooth(mean(A),0.02),0.5),0.95)-rank(trail(smooth(mean(A),0.02),0.5),0.1),0.0625)	level	0.0231	0.273	open	distance between soft and loud inside one hit, half a second
+range_hit_change	maths	smooth(rank(trail(smooth(mean(A),0.02),0.5),0.95)-rank(trail(smooth(mean(A),0.02),0.5),0.1),0.0625)-delay(smooth(rank(trail(smooth(mean(A),0.02),0.5),0.95)-rank(trail(smooth(mean(A),0.02),0.5),0.1),0.0625),0.5)	signed	-0.118	0.118	open	that distance opens (+) or closes (-), inside one hit, half a second
+range_bar	maths	smooth(rank(trail(smooth(mean(A),0.02),2),0.95)-rank(trail(smooth(mean(A),0.02),2),0.1),0.25)	level	0.0437	0.259	open	distance between soft and loud over about a bar, 2 seconds
+range_bar_change	maths	smooth(rank(trail(smooth(mean(A),0.02),2),0.95)-rank(trail(smooth(mean(A),0.02),2),0.1),0.25)-delay(smooth(rank(trail(smooth(mean(A),0.02),2),0.95)-rank(trail(smooth(mean(A),0.02),2),0.1),0.25),2)	signed	-0.136	0.136	open	that distance opens (+) or closes (-), over about a bar, 2 seconds
+lows_range_bar	maths	smooth(rank(trail(smooth(mean(A[lows]),0.02),2),0.95)-rank(trail(smooth(mean(A[lows]),0.02),2),0.1),0.25)	level	0.0426	0.333	open	distance between soft and loud in the lows over about a bar, 2 seconds
+lowmids_range_bar	maths	smooth(rank(trail(smooth(mean(A[lowmids]),0.02),2),0.95)-rank(trail(smooth(mean(A[lowmids]),0.02),2),0.1),0.25)	level	0.0472	0.367	open	distance between soft and loud in the low middle over about a bar, 2 seconds
+highmids_range_bar	maths	smooth(rank(trail(smooth(mean(A[highmids]),0.02),2),0.95)-rank(trail(smooth(mean(A[highmids]),0.02),2),0.1),0.25)	level	0.0515	0.373	open	distance between soft and loud in the high middle over about a bar, 2 seconds
+highs_range_bar	maths	smooth(rank(trail(smooth(mean(A[highs]),0.02),2),0.95)-rank(trail(smooth(mean(A[highs]),0.02),2),0.1),0.25)	level	0.0262	0.412	open	distance between soft and loud in the highs over about a bar, 2 seconds
+range_phrase	maths	smooth(rank(trail(loud,8),0.95)-rank(trail(loud,8),0.1),1)	level	0	0.764	open	distance between soft and loud over a phrase, 8 seconds
+range_phrase_change	maths	smooth(rank(trail(loud,8),0.95)-rank(trail(loud,8),0.1),1)-delay(smooth(rank(trail(loud,8),0.95)-rank(trail(loud,8),0.1),1),8)	signed	-0.764	0.764	open	that distance opens (+) or closes (-), over a phrase, 8 seconds
+lows_range_phrase	maths	smooth(rank(trail(smooth(mean(A[lows]),0.02),8),0.95)-rank(trail(smooth(mean(A[lows]),0.02),8),0.1),1)	level	0.0426	0.408	open	distance between soft and loud in the lows over a phrase, 8 seconds
+lowmids_range_phrase	maths	smooth(rank(trail(smooth(mean(A[lowmids]),0.02),8),0.95)-rank(trail(smooth(mean(A[lowmids]),0.02),8),0.1),1)	level	0.0462	0.422	open	distance between soft and loud in the low middle over a phrase, 8 seconds
+highmids_range_phrase	maths	smooth(rank(trail(smooth(mean(A[highmids]),0.02),8),0.95)-rank(trail(smooth(mean(A[highmids]),0.02),8),0.1),1)	level	0.0583	0.449	open	distance between soft and loud in the high middle over a phrase, 8 seconds
+highs_range_phrase	maths	smooth(rank(trail(smooth(mean(A[highs]),0.02),8),0.95)-rank(trail(smooth(mean(A[highs]),0.02),8),0.1),1)	level	0.0421	0.471	open	distance between soft and loud in the highs over a phrase, 8 seconds
+range_section	maths	smooth(rank(trail(loud,30),0.95)-rank(trail(loud,30),0.1),3.75)	level	0	0.84	open	distance between soft and loud over a section, 30 seconds
+range_section_change	maths	smooth(rank(trail(loud,30),0.95)-rank(trail(loud,30),0.1),3.75)-delay(smooth(rank(trail(loud,30),0.95)-rank(trail(loud,30),0.1),3.75),30)	signed	-0.84	0.84	open	that distance opens (+) or closes (-), over a section, 30 seconds
+lows_range_section	maths	smooth(rank(trail(smooth(mean(A[lows]),0.02),30),0.95)-rank(trail(smooth(mean(A[lows]),0.02),30),0.1),3.75)	level	0.0127	0.465	open	distance between soft and loud in the lows over a section, 30 seconds
+lowmids_range_section	maths	smooth(rank(trail(smooth(mean(A[lowmids]),0.02),30),0.95)-rank(trail(smooth(mean(A[lowmids]),0.02),30),0.1),3.75)	level	0.0213	0.494	open	distance between soft and loud in the low middle over a section, 30 seconds
+highmids_range_section	maths	smooth(rank(trail(smooth(mean(A[highmids]),0.02),30),0.95)-rank(trail(smooth(mean(A[highmids]),0.02),30),0.1),3.75)	level	0.0209	0.509	open	distance between soft and loud in the high middle over a section, 30 seconds
+highs_range_section	maths	smooth(rank(trail(smooth(mean(A[highs]),0.02),30),0.95)-rank(trail(smooth(mean(A[highs]),0.02),30),0.1),3.75)	level	0	0.57	open	distance between soft and loud in the highs over a section, 30 seconds
+lows_range_change	maths	smooth(rank(trail(smooth(mean(A[lows]),0.02),3),0.95)-rank(trail(smooth(mean(A[lows]),0.02),3),0.1),0.4)-delay(smooth(rank(trail(smooth(mean(A[lows]),0.02),3),0.95)-rank(trail(smooth(mean(A[lows]),0.02),3),0.1),0.4),3)	signed	-0.201	0.201	open	the distance between soft and loud in the lows opens (+) or closes (-)
+lowmids_range_change	maths	smooth(rank(trail(smooth(mean(A[lowmids]),0.02),3),0.95)-rank(trail(smooth(mean(A[lowmids]),0.02),3),0.1),0.4)-delay(smooth(rank(trail(smooth(mean(A[lowmids]),0.02),3),0.95)-rank(trail(smooth(mean(A[lowmids]),0.02),3),0.1),0.4),3)	signed	-0.193	0.193	open	the distance between soft and loud in the low middle opens (+) or closes (-)
+highmids_range_change	maths	smooth(rank(trail(smooth(mean(A[highmids]),0.02),3),0.95)-rank(trail(smooth(mean(A[highmids]),0.02),3),0.1),0.4)-delay(smooth(rank(trail(smooth(mean(A[highmids]),0.02),3),0.95)-rank(trail(smooth(mean(A[highmids]),0.02),3),0.1),0.4),3)	signed	-0.207	0.207	open	the distance between soft and loud in the high middle opens (+) or closes (-)
+highs_range_change	maths	smooth(rank(trail(smooth(mean(A[highs]),0.02),3),0.95)-rank(trail(smooth(mean(A[highs]),0.02),3),0.1),0.4)-delay(smooth(rank(trail(smooth(mean(A[highs]),0.02),3),0.95)-rank(trail(smooth(mean(A[highs]),0.02),3),0.1),0.4),3)	signed	-0.234	0.234	open	the distance between soft and loud in the highs opens (+) or closes (-)
+crest_now	maths	smooth(peak-loud,0.1)	level	0.00731	0.136	sharpen	peak over loudness: spiky (high) or dense and pressed (low)
+crest_slow	maths	smooth(rank(trail(peak,3),1)-smooth(loud,1.5),0.3)	level	0.1	0.251	sharpen	the highest peak of 3 seconds over the loudness of 3 seconds
+crest_change	maths	smooth(peak-loud,1)-smooth(peak-loud,8)	signed	-0.204	0.204	sharpen	the sound gets spikier (+) or more pressed (-)
+floor_level	maths	smooth(rank(trail(loud,6),0.1),0.3)	level	0.0517	0.862	sink	how loud the quietest moments still are
+ceiling_level	maths	smooth(rank(trail(loud,6),0.95),0.3)	level	0.615	0.908	climb	how loud the loudest moments are
+pressed	maths	smooth(1-map(rank(trail(smooth(mean(A),0.02),3),0.95)-rank(trail(smooth(mean(A),0.02),3),0.1),0.02,0.3),0.3)	level	0.158	0.897	thicken	no room between soft and loud: a wall of sound
+loud_now	maths	smooth(loud,0.05)	level	0.527	0.893	swell	loudness right now, as people hear it
+loud_arc	maths	smooth(loud,1.5)-delay(smooth(loud,1.5),8)	signed	-0.745	0.745	build	louder or quieter than 8 seconds ago
+loud_long	maths	smooth(loud,4)-delay(smooth(loud,4),30)	signed	-0.838	0.838	build	louder or quieter than half a minute ago
+loud_step	maths	hit(abs(smooth(loud,0.3)-delay(smooth(loud,0.3),1.2)),0.2072,2)	hit	0	0.192	step	the loudness jumps to another level and stays
+dip	maths	smooth(max(smooth(loud,2)-smooth(loud,0.1),0),0.05,0.2)	level	0	0.0815	sink	a hole: suddenly quieter than it was
+range_uneven	maths	smooth(crest(vary(A,3)),0.3)	level	1.21	2.27	twist	one range has all the dynamics (high) or all ranges share them (low)
+where_dynamic	maths	smooth(centre(vary(A,3)),0.3)	place	0.393	0.582	slide	where in the spectrum the dynamics are, low to high
+opposite_dynamics	maths	smooth(vary(mean(A[lower]),3)-vary(mean(A[upper]),3),0.3)	signed	-0.0984	0.0984	lean	the lower half is the lively one (+) or the upper half (-)
+image_place	maths	smooth(centre(stage(A,pan)),0.1)	place	0.421	0.567	lean	where the sound is, left to right, from the level differences
+image_first	maths	smooth(mean(first*share(A))*32,0.1)	signed	0.411	0.589	lean	which side comes first, from the phase between left and right: + right first
+image_agree	maths	smooth(mean(agree*share(A))*32,0.2)	level	0.436	1	gather	phase correlation: 1 the sides are the same, .5 unrelated, 0 opposite
+image_width	maths	smooth(mean(wide*share(A))*32,0.15)	level	0	0.554	spread	share of the energy that differs between the sides
+image_spread	maths	smooth(span(stage(A,pan)),0.15)	level	0.0161	0.113	spread	how far apart the sounds are placed: width of the whole group
+image_places	maths	smooth(peaks(blur(stage(A,pan),2),0.25),0.15)	level	1	1.83	split	in how many places from left to right something sounds
+image_even	maths	smooth(entropy(blur(stage(A,pan),1.5)),0.2)	level	0.374	0.732	scatter	the stage is filled evenly from left to right
+image_diffuse	maths	smooth(1-mean(clear*share(A))*32,0.15)	level	0	0.627	roughen	how much is room and haze without a place, not a clear source
+image_depth	maths	smooth((1-mean(clear*share(A))*32)*0.7+(1-reach(A,0.9))*0.3,0.3)	level	0.0559	0.491	drift	near and dry (0) or far away (1): more diffuse sound and less top
+image_focus	maths	smooth(crest(blur(stage(A,pan),1.5)),0.15)	level	4.17	11.6	gather	everything from one spot (1) or from a wide field (0)
+image_steady	maths	smooth(1-map(vary(centre(stage(A,pan)),1.5),0,0.08),0.2)	level	0.056	1	hold	the image stands still (1) or keeps moving (0)
+image_move	maths	smooth(centre(stage(A,pan)),0.08)-delay(smooth(centre(stage(A,pan)),0.08),0.3)	signed	-0.0431	0.0431	slide	the sound moves to the right (+) or to the left (-)
+image_sway	maths	wobble(centre(stage(A,pan)),0.3,6)	level	0	0.0513	shake	swings from side to side, how far
+image_sway_speed	maths	speed(centre(stage(A,pan)),0.3,6)	place	0	0.724	shake	swings from side to side, how fast
+image_open	maths	smooth(mean(wide*share(A))*32,0.4)-delay(smooth(mean(wide*share(A))*32,0.4),2)	signed	-0.0994	0.0994	open	the image opens (+) or closes (-) over two seconds
+image_opposed	maths	smooth(mean(over(0.45-agree,0.05,0.1)*share(A))*32,0.1)	level	0	0.454	twist	sides that work against each other: beyond the speakers, gone in mono
+hit_left	maths	hit(mean(sudden*(1-pan))-mean(sudden*pan),0.0079,0.08)	hit	0	0.0399	lean	a start on the left
+hit_right	maths	hit(mean(sudden*pan)-mean(sudden*(1-pan)),0.012,0.08)	hit	0	0.0475	lean	a start on the right
+left_to_right	maths	then(hit(mean(sudden*(1-pan))-mean(sudden*pan),0.0079,0.08),hit(mean(sudden*pan)-mean(sudden*(1-pan)),0.012,0.08),0.5)	hit	0	0.0362	slide	left is answered by right
+right_to_left	maths	then(hit(mean(sudden*pan)-mean(sudden*(1-pan)),0.012,0.08),hit(mean(sudden*(1-pan))-mean(sudden*pan),0.0079,0.08),0.5)	hit	0	0.0302	slide	right is answered by left
+held_wide_hits_narrow	maths	smooth(mean(wide*share(held))*32-mean(wide*share(smooth(sudden,0.01,0.15)))*32,0.2)	signed	-0.0806	0.0806	split	the held sounds are wider than the hits (+) or the hits wider (-)
+wide_low_high	maths	smooth(mean(wide[upper])-mean(wide[lower]),0.2)	signed	-0.262	0.262	open	wide at the top and narrow at the bottom (+), or upside down (-)
+sides_twist	maths	smooth(mean(pan[upper])-mean(pan[lower]),0.15)	signed	-0.0743	0.0743	twist	high is right of low (+) or left of it (-)
+sides_apart	maths	smooth(abs(mean(pan[lowmids])-mean(pan[highmids]))+abs(mean(pan[mid])-mean(pan[edge])),0.15)	level	0	0.188	split	ranges next to each other sit on different sides
+sub_place	maths	smooth(mean(pan[sub]),0.12)	signed	0.406	0.594	lean	where the sub range sits: left (-) or right (+)
+sub_wide	maths	smooth(mean(wide[sub]),0.15)	level	0	0.519	spread	how wide the sub range is
+low_place	maths	smooth(mean(pan[low]),0.12)	signed	0.396	0.604	lean	where the low range sits: left (-) or right (+)
+low_wide	maths	smooth(mean(wide[low]),0.15)	level	0	0.643	spread	how wide the low range is
+warm_place	maths	smooth(mean(pan[warm]),0.12)	signed	0.383	0.617	lean	where the warm range sits: left (-) or right (+)
+warm_wide	maths	smooth(mean(wide[warm]),0.15)	level	0	0.627	spread	how wide the warm range is
+body_place	maths	smooth(mean(pan[body]),0.12)	signed	0.371	0.629	lean	where the body range sits: left (-) or right (+)
+body_wide	maths	smooth(mean(wide[body]),0.15)	level	0	0.656	spread	how wide the body range is
+mid_place	maths	smooth(mean(pan[mid]),0.12)	signed	0.359	0.641	lean	where the mid range sits: left (-) or right (+)
+mid_wide	maths	smooth(mean(wide[mid]),0.15)	level	0	0.617	spread	how wide the mid range is
+edge_place	maths	smooth(mean(pan[edge]),0.12)	signed	0.393	0.607	lean	where the edge range sits: left (-) or right (+)
+edge_wide	maths	smooth(mean(wide[edge]),0.15)	level	0	0.614	spread	how wide the edge range is
+bright_place	maths	smooth(mean(pan[bright]),0.12)	signed	0.397	0.603	lean	where the bright range sits: left (-) or right (+)
+bright_wide	maths	smooth(mean(wide[bright]),0.15)	level	0	0.556	spread	how wide the bright range is
+air_place	maths	smooth(mean(pan[air]),0.12)	signed	0.373	0.627	lean	where the air range sits: left (-) or right (+)
+air_wide	maths	smooth(mean(wide[air]),0.15)	level	0	0.537	spread	how wide the air range is
+lows_agree	maths	smooth(mean(agree[lows]),0.2)	level	0.459	1	gather	phase correlation of the lows: 1 the same on both sides, .5 unrelated, 0 opposite
+lows_diffuse	maths	smooth(1-mean(clear[lows]),0.15)	level	0	0.512	roughen	the lows without a clear place: room and haze
+lows_pan_move	maths	smooth(mean(pan[lows]),0.08)-delay(smooth(mean(pan[lows]),0.08),0.3)	signed	-0.0498	0.0498	slide	the lows moves to the right (+) or to the left (-)
+lows_first	maths	smooth(mean(first[lows]),0.15)	signed	0.387	0.613	lean	the lows: right comes first (+) or left (-)
+lowmids_agree	maths	smooth(mean(agree[lowmids]),0.2)	level	0.357	1	gather	phase correlation of the low middle: 1 the same on both sides, .5 unrelated, 0 opposite
+lowmids_diffuse	maths	smooth(1-mean(clear[lowmids]),0.15)	level	0	0.729	roughen	the low middle without a clear place: room and haze
+lowmids_pan_move	maths	smooth(mean(pan[lowmids]),0.08)-delay(smooth(mean(pan[lowmids]),0.08),0.3)	signed	-0.0598	0.0598	slide	the low middle moves to the right (+) or to the left (-)
+lowmids_first	maths	smooth(mean(first[lowmids]),0.15)	signed	0.402	0.598	lean	the low middle: right comes first (+) or left (-)
+highmids_agree	maths	smooth(mean(agree[highmids]),0.2)	level	0.387	1	gather	phase correlation of the high middle: 1 the same on both sides, .5 unrelated, 0 opposite
+highmids_diffuse	maths	smooth(1-mean(clear[highmids]),0.15)	level	0	0.814	roughen	the high middle without a clear place: room and haze
+highmids_pan_move	maths	smooth(mean(pan[highmids]),0.08)-delay(smooth(mean(pan[highmids]),0.08),0.3)	signed	-0.0594	0.0594	slide	the high middle moves to the right (+) or to the left (-)
+highmids_first	maths	smooth(mean(first[highmids]),0.15)	signed	0.402	0.598	lean	the high middle: right comes first (+) or left (-)
+highs_agree	maths	smooth(mean(agree[highs]),0.2)	level	0.478	1	gather	phase correlation of the highs: 1 the same on both sides, .5 unrelated, 0 opposite
+highs_diffuse	maths	smooth(1-mean(clear[highs]),0.15)	level	0	0.843	roughen	the highs without a clear place: room and haze
+highs_pan_move	maths	smooth(mean(pan[highs]),0.08)-delay(smooth(mean(pan[highs]),0.08),0.3)	signed	-0.0578	0.0578	slide	the highs moves to the right (+) or to the left (-)
+highs_first	maths	smooth(mean(first[highs]),0.15)	signed	0.372	0.628	lean	the highs: right comes first (+) or left (-)
+upper_partials	maths	smooth(ratio(mean(held[overtones]),mean(held[tunes])),0.12)	level	0.121	0.502	sharpen	overtones against the notes themselves: bright or dull tone
+overtones_late	maths	smooth(leads(mean(A[tunes]),mean(A[overtones]),1),0.2)	signed	-0.433	0.433	ripple	overtones bloom after the note (+) or come first and fade (-)
+quality_cluster	maths	smooth(focus(chroma,1),0.1)	level	0.0161	0.257	twist	notes crowd together in one corner
+quality_tritone	maths	smooth(focus(chroma,2),0.1)	level	0.0231	0.333	twist	notes split in two opposite groups
+quality_triad	maths	smooth(focus(chroma,3),0.1)	level	0.0247	0.378	twist	built of thirds: full chords
+quality_eight	maths	smooth(focus(chroma,4),0.1)	level	0.0217	0.289	twist	built of minor thirds: diminished, unsettled
+quality_home	maths	smooth(focus(chroma,5),0.1)	level	0.0353	0.44	twist	notes of one key: calm and rooted
+quality_whole	maths	smooth(focus(chroma,6),0.1)	level	0.0108	0.291	twist	whole steps: floating, without a home
+key_turn	maths	smooth(turn(smooth(chroma,2),5),0.01)	place	0.0407	0.932	turn	which way the notes point on the circle of fifths: turns with each chord
+third_turn	maths	turn(smooth(chroma,0.5),3)	place	0.0208	0.979	turn	which way the thirds point: another turn with each chord
+like_power	maths	smooth(match(smooth(chroma,0.2),ch_power),0.1)	level	0.468	0.805	twist	how much the notes form: root and fifth, open
+like_major	maths	smooth(match(smooth(chroma,0.2),ch_major),0.1)	level	0.556	0.844	twist	how much the notes form: major chord
+like_minor	maths	smooth(match(smooth(chroma,0.2),ch_minor),0.1)	level	0.559	0.826	twist	how much the notes form: minor chord
+like_dim	maths	smooth(match(smooth(chroma,0.2),ch_dim),0.1)	level	0.531	0.723	twist	how much the notes form: diminished chord
+like_aug	maths	smooth(match(smooth(chroma,0.2),ch_aug),0.1)	level	0.505	0.717	twist	how much the notes form: augmented chord, points nowhere
+like_sus2	maths	smooth(match(smooth(chroma,0.2),ch_sus2),0.1)	level	0.549	0.822	twist	how much the notes form: suspended second, floats
+like_seven	maths	smooth(match(smooth(chroma,0.2),ch_seven),0.1)	level	0.623	0.821	twist	how much the notes form: dominant seventh, pulls to the next chord
+like_major7	maths	smooth(match(smooth(chroma,0.2),ch_major7),0.1)	level	0.626	0.864	twist	how much the notes form: major seventh, soft and wide
+like_minor7	maths	smooth(match(smooth(chroma,0.2),ch_minor7),0.1)	level	0.622	0.861	twist	how much the notes form: minor seventh
+like_minmaj7	maths	smooth(match(smooth(chroma,0.2),ch_minmaj7),0.1)	level	0.616	0.816	twist	how much the notes form: minor with a major seventh, uneasy
+like_halfdim	maths	smooth(match(smooth(chroma,0.2),ch_halfdim),0.1)	level	0.617	0.8	twist	how much the notes form: half diminished
+like_dim7	maths	smooth(match(smooth(chroma,0.2),ch_dim7),0.1)	level	0.518	0.71	twist	how much the notes form: diminished seventh, even steps of three
+like_add9	maths	smooth(match(smooth(chroma,0.2),ch_add9),0.1)	level	0.62	0.859	twist	how much the notes form: major with an added ninth
+like_minor9	maths	smooth(match(smooth(chroma,0.2),ch_minor9),0.1)	level	0.687	0.877	twist	how much the notes form: minor ninth
+like_nine	maths	smooth(match(smooth(chroma,0.2),ch_nine),0.1)	level	0.675	0.856	twist	how much the notes form: dominant ninth
+like_cluster	maths	smooth(match(smooth(chroma,0.2),ch_cluster),0.1)	level	0.529	0.733	twist	how much the notes form: three neighbours, a cluster
+mode_major	maths	match(smooth(chroma,8),sc_major)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.107	0.107	drift	the last bars fit better (+) or worse (-) than other scales: major scale, its home note and fifth weighing more
+mode_dorian	maths	match(smooth(chroma,8),sc_dorian)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0816	0.0816	drift	the last bars fit better (+) or worse (-) than other scales: dorian, its home note and fifth weighing more
+mode_phrygian	maths	match(smooth(chroma,8),sc_phrygian)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0918	0.0918	drift	the last bars fit better (+) or worse (-) than other scales: phrygian, dark second step, its home note and fifth weighing more
+mode_lydian	maths	match(smooth(chroma,8),sc_lydian)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0983	0.0983	drift	the last bars fit better (+) or worse (-) than other scales: lydian, raised fourth, its home note and fifth weighing more
+mode_mixolydian	maths	match(smooth(chroma,8),sc_mixolydian)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0903	0.0903	drift	the last bars fit better (+) or worse (-) than other scales: mixolydian, its home note and fifth weighing more
+mode_minor	maths	match(smooth(chroma,8),sc_minor)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0895	0.0895	drift	the last bars fit better (+) or worse (-) than other scales: natural minor, its home note and fifth weighing more
+mode_locrian	maths	match(smooth(chroma,8),sc_locrian)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0906	0.0906	drift	the last bars fit better (+) or worse (-) than other scales: locrian, its home note and fifth weighing more
+mode_harmonic	maths	match(smooth(chroma,8),sc_harmonic)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0896	0.0896	drift	the last bars fit better (+) or worse (-) than other scales: harmonic minor, its home note and fifth weighing more
+mode_melodic	maths	match(smooth(chroma,8),sc_melodic)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0941	0.0941	drift	the last bars fit better (+) or worse (-) than other scales: melodic minor, its home note and fifth weighing more
+mode_five_major	maths	match(smooth(chroma,8),sc_five_major)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0794	0.0794	drift	the last bars fit better (+) or worse (-) than other scales: major pentatonic, its home note and fifth weighing more
+mode_five_minor	maths	match(smooth(chroma,8),sc_five_minor)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0784	0.0784	drift	the last bars fit better (+) or worse (-) than other scales: minor pentatonic, its home note and fifth weighing more
+mode_blues	maths	match(smooth(chroma,8),sc_blues)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.0545	0.0545	drift	the last bars fit better (+) or worse (-) than other scales: blues, its home note and fifth weighing more
+mode_whole	maths	match(smooth(chroma,8),sc_whole)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.144	0.144	drift	the last bars fit better (+) or worse (-) than other scales: whole tone, no home, its home note and fifth weighing more
+mode_eight	maths	match(smooth(chroma,8),sc_eight)-0.25*(match(smooth(chroma,8),sc_major)+match(smooth(chroma,8),sc_dorian)+match(smooth(chroma,8),sc_five_minor)+match(smooth(chroma,8),sc_whole))	signed	-0.11	0.11	drift	the last bars fit better (+) or worse (-) than other scales: diminished, eight steps, its home note and fifth weighing more
+major_minor	maths	smooth(match(smooth(chroma,0.2),ch_major)-match(smooth(chroma,0.2),ch_minor),0.15)	signed	-0.129	0.129	open	bright major (+) or dark minor (-), right now
+sweet_sour	maths	smooth(pairs(smooth(chroma,0.2),1,tension),0.1)	level	1.21	2.85	roughen	how tense the notes sound together
+tension_release	maths	smooth(fall(smooth(pairs(smooth(chroma,0.2),1,tension),0.1),0.8),0.05,0.3)	level	0	0.299	settle	tension lets go: the notes come to rest
+tension_arc	maths	smooth(pairs(smooth(chroma,0.2),1,tension),1)-smooth(pairs(smooth(chroma,0.2),1,tension),8)	signed	-1.28	1.28	build	more (+) or less (-) tense than the last bars
+chord_new	maths	smooth(differ(smooth(chroma,0.15),delay(smooth(chroma,0.15),0.6)),0.05,0.2)	level	0	0.126	step	the notes become other notes
+chord_hit	maths	hit(differ(smooth(chroma,0.15),delay(smooth(chroma,0.15),0.6)),0.0971,0.4)	hit	0	0.179	step	a new chord
+chord_pace	maths	pace(hit(differ(smooth(chroma,0.15),delay(smooth(chroma,0.15),0.6)),0.0971,0.4),6)	level	0	1.17	flicker	how quickly the chords follow each other
+chord_even	maths	even(hit(differ(smooth(chroma,0.15),delay(smooth(chroma,0.15),0.6)),0.0971,0.4))	level	0	0.624	lock	whether chords change at even distances
+from_home	maths	smooth(sqrt(differ(smooth(chroma,0.4),smooth(chroma,20))),0.2)	level	0.0661	0.638	drift	how far the notes of now are from the notes of the last bars: away from home
+home_moves	maths	sqrt(differ(smooth(chroma,6),delay(smooth(chroma,6),20)))	level	0	0.781	twist	the key itself has moved
+notes_in_use	maths	smooth(mean(over(smooth(chroma,0.6),0.35,0.2)),0.2)	level	0.272	1	thicken	how many of the twelve notes are in use
+one_note	maths	smooth(crest(smooth(chroma,0.4)),0.2)	level	1.26	3.38	gather	one single note rules (high) or many are equal (low)
+chord_back	maths	smooth(1-over(differ(smooth(chroma,0.5),delay(smooth(chroma,0.5),8)),0.1,0.12),0.2)	level	0	1	turn	the same notes as 8 seconds ago: the harmony goes round
+start	maths	hit(mean(rise(A,0.06)),0.1619,0.07)	hit	0	0.259	burst	something starts, in any range
+starts_pace	maths	pace(hit(mean(rise(A,0.06)),0.1619,0.07),2)	level	0	6.83	flicker	how many starts a second
+starts_even	maths	even(hit(mean(rise(A,0.06)),0.1619,0.07))	level	0	0.938	lock	starts come at even distances
+big_start	maths	hit(mean(rise(A,0.06))/(top(mean(rise(A,0.06)),8)+0.01),0.8,0.3,0)	hit	0	0.966	burst	the biggest starts of the last seconds
+pulse	maths	wobble(mean(rise(A,0.06)),0.7,4)*10	level	0.0269	0.496	breathe	how strongly the music pulses, 40 to 240 a minute
+pulse_speed	maths	speed(mean(rise(A,0.06)),0.7,4)	place	0.275	0.96	breathe	how fast that pulse is
+fast_pulse	maths	wobble(mean(rise(A,0.06)),4,16)*10	level	0.0223	0.654	shake	how strongly it rattles, 4 to 16 a second
+fast_pulse_speed	maths	speed(mean(rise(A,0.06)),4,16)	place	0.0812	0.79	shake	how fast it rattles
+speeding	maths	smooth(pace(hit(mean(rise(A,0.06)),0.1619,0.07),1.5)-pace(hit(mean(rise(A,0.06)),0.1619,0.07),8),0.2)	signed	-2.01	2.01	build	starts come faster (+) or slower (-) than before
+burst_of_starts	maths	hit(pace(hit(mean(rise(A,0.06)),0.1619,0.07),0.35),11.3698,0.5)	hit	0	10	scatter	a sudden handful of starts: a roll or a fill
+rest	maths	since(hit(mean(rise(A,0.06)),0.1619,0.07),0.8)	level	0	1	settle	time since the last start
+third_start	maths	every(hit(mean(rise(A,0.06)),0.1619,0.07),3)	hit	0	0.262	turn	every third start
+fourth_start	maths	every(hit(mean(rise(A,0.06)),0.1619,0.07),4)	hit	0	0.262	turn	every fourth start
+eighth_start	maths	every(hit(mean(rise(A,0.06)),0.1619,0.07),8)	hit	0	0.251	turn	every eighth start
+repeats_2	maths	smooth(1-differ(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),2),delay(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),2),2)),0.25)	level	0	1	lock	the starts of the last 2 seconds repeat those of the 2 before
+repeats_4	maths	smooth(1-differ(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),4),delay(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),4),4)),0.5)	level	0	1	lock	the starts of the last 4 seconds repeat those of the 4 before
+repeats_8	maths	smooth(1-differ(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),8),delay(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),8),8)),1)	level	0.0272	1	lock	the starts of the last 8 seconds repeat those of the 8 before
+pattern_full	maths	smooth(peaks(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),4),0.05),0.2)	level	0	11.1	flicker	how many starts in the last 4 seconds
+pattern_weight	maths	smooth(centre(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),4)),0.3)	signed	0	1	build	the starts pile up towards now (+) or thin out (-)
+pattern_uneven	maths	smooth(entropy(trailtop(hit(mean(rise(A,0.06)),0.1619,0.07),4)),0.3)	level	0	0.961	scatter	starts spread out evenly (high) or in clumps (low)
+low_high_turns	maths	pace(then(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.5),3)	level	0	2.81	twist	low and high take turns
+low_high_same	maths	pace(both(hit(mean(sudden[lows]),0.1896,0.07),hit(mean(sudden[highs]),0.4428,0.07),0.04),3)	level	0	2.5	lock	low and high fall together
+pulses_differ	maths	smooth(abs(speed(mean(A[lows]),0.5,8)-speed(mean(A[highs]),0.5,8)),0.3)	level	0.0636	0.462	twist	low and high pulse at different speeds
+drag	maths	smooth(leads(mean(sudden[lows]),mean(sudden[highmids]),4,0.04),0.3)	signed	-0.598	0.598	lean	the low hits come just before (+) or just after (-) the higher ones
+stutter	maths	smooth(over(pace(hit(mean(rise(A,0.06)),0.1619,0.07),0.3),7,3),0.05,0.2)	level	0	0.809	shake	starts so fast that they blur into one
+swing_size	maths	smooth(vary(smooth(mean(A),0.03),1),0.1)	level	0.0206	0.102	breathe	how much the whole sound pumps
+new_section	maths	hit(differ(smooth(A,2),delay(smooth(A,2),6)),0.028,8)	hit	0	0.0279	step	the sound has become another one: a new part
+newness	maths	sqrt(differ(smooth(A,1.5),delay(smooth(A,1.5),5)))	level	0.0163	0.256	twist	how unlike the sound of 5 seconds ago this is
+been_here	maths	smooth(1-over(differ(smooth(A,2),delay(smooth(A,2),30)),0.03,0.04),0.5)	level	0	1	turn	the same sound as half a minute ago
+build	maths	smooth((over(smooth(centre(A),1)-smooth(centre(A),8),0.02,0.06)+over(smooth(loud,1)-smooth(loud,8),0.02,0.06)+over(smooth(mean(rise(A,0.06))*4,1)-smooth(mean(rise(A,0.06))*4,8),0.02,0.06)+over(smooth(mean(over(A,0.25,0.2)),1)-smooth(mean(over(A,0.25,0.2)),8),0.02,0.06))/4,0.8)	level	0.0638	0.639	build	brighter, louder, busier and fuller at once: a build-up
+strip	maths	smooth((over(smooth(-centre(A),1)-smooth(-centre(A),8),0.02,0.06)+over(smooth(-loud,1)-smooth(-loud,8),0.02,0.06)+over(smooth(-mean(rise(A,0.06))*4,1)-smooth(-mean(rise(A,0.06))*4,8),0.02,0.06)+over(smooth(-mean(over(A,0.25,0.2)),1)-smooth(-mean(over(A,0.25,0.2)),8),0.02,0.06))/4,0.8)	level	0.0119	0.561	thin	darker, softer, calmer and emptier at once: everything is taken away
+low_gone	maths	smooth(over(top(smooth(mean(A[lows]),0.3),20)-smooth(mean(A[lows]),0.3),0.15,0.12)*over(smooth(mean(A[upper]),0.3),0.08,0.08),0.6,0.15)	level	0	0.88	float	the lows are gone and the rest plays on
+low_returns	maths	hit(rise(smooth(mean(A[lows]),0.08),1)*delay(smooth(over(top(smooth(mean(A[lows]),0.3),20)-smooth(mean(A[lows]),0.3),0.15,0.12)*over(smooth(mean(A[upper]),0.3),0.08,0.08),0.6,0.15),0.5),0.1062,4)	hit	0	0.125	burst	the lows come back after they were gone: the drop
+trend_loud	maths	smooth(loud,1.5)-smooth(loud,12)	signed	-0.458	0.458	build	loudness: more (+) or less (-) than the last bars
+song_loud	maths	own(smooth(loud,1),75)	level	0.0939	1	drift	loudness against the least and most of the last minute
+restless_loud	maths	smooth(vary(smooth(loud,0.08),1.2),0.2)	level	0.00346	0.145	scatter	how restlessly loudness changes
+trend_centre	maths	smooth(centre(A),1.5)-smooth(centre(A),12)	signed	-0.0966	0.0966	build	brightness: more (+) or less (-) than the last bars
+song_centre	maths	own(smooth(centre(A),1),75)	level	0	0.872	drift	brightness against the least and most of the last minute
+restless_centre	maths	smooth(vary(smooth(centre(A),0.08),1.2),0.2)	level	0.00657	0.0594	scatter	how restlessly brightness changes
+trend_full	maths	smooth(mean(over(A,0.25,0.2)),1.5)-smooth(mean(over(A,0.25,0.2)),12)	signed	-0.218	0.218	build	fullness: more (+) or less (-) than the last bars
+song_full	maths	own(smooth(mean(over(A,0.25,0.2)),1),75)	level	0	0.998	drift	fullness against the least and most of the last minute
+restless_full	maths	smooth(vary(smooth(mean(over(A,0.25,0.2)),0.08),1.2),0.2)	level	0	0.147	scatter	how restlessly fullness changes
+trend_busy	maths	smooth(pace(hit(mean(rise(A,0.06)),0.1619,0.07),2)/8,1.5)-smooth(pace(hit(mean(rise(A,0.06)),0.1619,0.07),2)/8,12)	signed	-0.288	0.288	build	number of starts: more (+) or less (-) than the last bars
+song_busy	maths	own(smooth(pace(hit(mean(rise(A,0.06)),0.1619,0.07),2)/8,1),75)	level	0	1	drift	number of starts against the least and most of the last minute
+restless_busy	maths	smooth(vary(smooth(pace(hit(mean(rise(A,0.06)),0.1619,0.07),2)/8,0.08),1.2),0.2)	level	0	0.092	scatter	how restlessly number of starts changes
+trend_wide	maths	smooth(mean(wide*share(A))*32,1.5)-smooth(mean(wide*share(A))*32,12)	signed	-0.151	0.151	build	stereo width: more (+) or less (-) than the last bars
+song_wide	maths	own(smooth(mean(wide*share(A))*32,1),75)	level	0	1	drift	stereo width against the least and most of the last minute
+restless_wide	maths	smooth(vary(smooth(mean(wide*share(A))*32,0.08),1.2),0.2)	level	0	0.0931	scatter	how restlessly stereo width changes
+trend_tense	maths	smooth(pairs(smooth(chroma,0.2),1,tension),1.5)-smooth(pairs(smooth(chroma,0.2),1,tension),12)	signed	-1.46	1.46	build	tension: more (+) or less (-) than the last bars
+song_tense	maths	own(smooth(pairs(smooth(chroma,0.2),1,tension),1),75)	level	0.299	1	drift	tension against the least and most of the last minute
+restless_tense	maths	smooth(vary(smooth(pairs(smooth(chroma,0.2),1,tension),0.08),1.2),0.2)	level	0.0201	0.465	scatter	how restlessly tension changes
+trend_held	maths	smooth(ratio(mean(held),mean(sudden)*2),1.5)-smooth(ratio(mean(held),mean(sudden)*2),12)	signed	-0.1	0.1	build	held sound against hits: more (+) or less (-) than the last bars
+song_held	maths	own(smooth(ratio(mean(held),mean(sudden)*2),1),75)	level	0.0202	0.701	drift	held sound against hits against the least and most of the last minute
+restless_held	maths	smooth(vary(smooth(ratio(mean(held),mean(sudden)*2),0.08),1.2),0.2)	level	0.015	0.111	scatter	how restlessly held sound against hits changes
+trend_flat	maths	smooth(flat(A),1.5)-smooth(flat(A),12)	signed	-0.302	0.302	build	flatness: more (+) or less (-) than the last bars
+song_flat	maths	own(smooth(flat(A),1),75)	level	0	0.987	drift	flatness against the least and most of the last minute
+restless_flat	maths	smooth(vary(smooth(flat(A),0.08),1.2),0.2)	level	0	0.199	scatter	how restlessly flatness changes
+arc_peak	maths	hit(own(smooth(loud,1),60)*over(rise(smooth(loud,0.5),4),0.03,0.03),0.93,10,0)	hit	0	1	burst	the loudest moment of the last minute is reached
+calm	maths	smooth((1-map(vary(smooth(mean(A),0.05),1.5),0,0.12))*(1-map(mean(rise(A,0.06)),0,0.04)),0.6,0.2)	level	0.0399	0.487	settle	nothing starts and nothing moves
+wide_open	maths	own(smooth(mean(over(A,0.25,0.2)),1),45)*own(smooth(mean(wide*share(A))*32,1),45)	level	0	0.759	open	as full and as wide as it gets in this song

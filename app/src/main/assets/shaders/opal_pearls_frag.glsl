@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Links        long slack thin links .. short fat ones packed tight
 //   SPACE    Nearness     the whole chain from outside .. in among the pearls
 //
-// Complexity (Morph) wears the rings further down, Warp and Turbulence make the chain sway, Fractal adds the last size,
+// Morph wears the rings further down, Warp and Turbulence make the chain sway, Fractal adds the last size,
 // Spawn fattens the pearls, Front layer the solid cores, Back layer the mail in the sky.
 //
 // Written from scratch from Antoine's construction of 1921; no code was taken from any published shader.

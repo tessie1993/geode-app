@@ -23,10 +23,12 @@
 #include <utility>
 #include <vector>
 
+#include "api/geode_api.h"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/input/TouchField.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
+#include "viz/styles/catalogue/StyleNames.hpp"
 
 using namespace geode::viz;
 using catalogue::Kind;
@@ -258,8 +260,8 @@ void paramScopesMatchTheOldParamScope() {
     // Life's present is a ShaderScene on the shared block (core/viz/present): the bands, the look, Turbulence.
     check(catalogue::reaches(Scope::BassBand, "life_orbium") && catalogue::reaches(Scope::MidBand, "life_orbium") &&
               catalogue::reaches(Scope::TrebleBand, "life_orbium"),
-          "life reaches every band: a link, a route or a roll may still write a gain there");
-    // A control is SHOWN only where the style reads the band (StyleBandReads.inc); reaches() is never narrowed by it.
+          "life reaches every band: a gain may still be written there");
+    // A param shows only where the style reads the band (StyleBandReads.inc); reaches() is never narrowed by it.
     check(catalogue::shows(Scope::BassBand, "life_orbium") && !catalogue::shows(Scope::MidBand, "life_orbium") &&
               !catalogue::shows(Scope::TrebleBand, "life_orbium") && catalogue::shows(Scope::BandGains, "life_orbium"),
           "life shows the bass gain, not the mid or treble");
@@ -408,17 +410,16 @@ void textRoundTrips() {
     }
     check(styleIds == catalogue::allIds(), "style rows in picker order");
     check(pickers == static_cast<int>(catalogue::pickerFamilies().size()), "a picker row per picker family");
-    // 86 keys: the 80 of the old hand list plus the six held controls whose scope Customize kept to itself
-    // (Fluid quality and its auto switch, Progression, the two fluid layers, Water ripples on) until the
-    // params schema's meta rows carried every control's scope (#1005 PR 4a); 95 with the dive's nine
-    // tunnel controls (Customize › Dive), all on the endless zoom's scope; 85 once Pool replaced Water
+    // 86 keys: the 80 of the old hand list plus six held controls (Fluid quality and its auto switch, Progression,
+    // the two fluid layers, Water ripples on) once the params schema's meta rows carried every control's scope
+    // (#1005 PR 4a); 95 with the dive's nine tunnel controls, all on the endless zoom's scope; 85 once Pool replaced Water
     // (#1036): Water's seven controls and the ripple overlay's three are retired; 87 with Spin, which
     // took over Spin drift's field on the turning styles' own scope; 84 once the palette cleanup retired Colour map,
     // Palette 2 and Palette blend; 88 with Grow's four (Spawn, Fractal, Front layer, Back layer) on the family scope;
     // 89 with Formula on its own; 90 with Shapes on its own; 92 with Soft shadows and Escape colour, each on its own;
     // 90 once the two controls of the removed preset-script style went; 89 once the auto quality switch retired with the frame governor;
-    // 95 with the six style knobs (Pulse .. Space) on their own scope.
-    check(kinds == catalogue::kKindCount && families == 19 && keys == 95 && overrides == 8, "row counts");
+    // 95 with the six style knobs (Pulse .. Space) on their own scope; 94 once Palette 2's amount retired.
+    check(kinds == catalogue::kKindCount && families == 19 && keys == 94 && overrides == 8, "row counts");
     // The style knobs: each reaches the shader styles and 3D presents whose shaders read it, and nothing else.
     const char* const knobKeys[] = {"Pulse", "Texture", "Flow", "Tone", "Build", "Space"};
     for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
@@ -530,7 +531,7 @@ void theShellsQuestionsAgreeWithTheTables() {
     }
     check(catalogue::presetStyle("no_such_style") == "no_such_style", "an unknown id is its own shelf");
 
-    // The table's override rows are every held control, so each answer is checked against them.
+    // The table's override rows: every param a style holds.
     std::map<std::string, std::string> held;
     for (const auto& line : split(catalogue::text(), '\n')) {
         const auto f = split(line, '|');
@@ -540,13 +541,6 @@ void theShellsQuestionsAgreeWithTheTables() {
         }
     }
     check(held.count("kundt_tube") == 1 && held["kundt_tube"] == "1", "the tube is held to the second plate geometry");
-    for (const auto& id : all) {
-        const auto value = catalogue::overrideOf(id, "Geometry");
-        check(value.has_value() == (held.count(id) == 1), "whether " + id + " holds Geometry");
-        if (value && held.count(id) == 1) check(num(*value) == held[id], "the Geometry " + id + " holds");
-        check(!catalogue::overrideOf(id, "Speed"), id + " holds no other control");
-    }
-    check(!catalogue::overrideOf("no_such_style", "Geometry"), "an unknown id holds nothing");
 
     check(catalogue::valueOf("fluidTiers") == static_cast<float>(fluid::quality::kTierCount), "the value fluidTiers");
     check(catalogue::valueOf("touchPoints") == static_cast<float>(TouchField::kMaxPoints), "the value touchPoints");
@@ -558,21 +552,8 @@ void theShellsQuestionsAgreeWithTheTables() {
         check(catalogue::scopeNamed(catalogue::name(scope)) == scope, std::string("scope by name: ") + catalogue::name(scope));
     }
     check(!catalogue::scopeNamed("") && !catalogue::scopeNamed("universal"), "any other text names no scope");
-    // The scopes a screen names outright (model/StyleCatalogue.kt): a rename here would hide nothing there.
-    const std::pair<const char*, Scope> shell[] = {
-        {"UNIVERSAL", Scope::Universal},
-        {"BAND_GAINS", Scope::BandGains},
-        {"SHADER_LOOK", Scope::ShaderLook},
-        {"MARCH_DETAIL", Scope::MarchDetail},
-        {"ENDLESS_ZOOM", Scope::EndlessZoom},
-        {"FLUID_SIM", Scope::FluidSim},
-        {"EMITTERS", Scope::Emitters},
-        {"JOURNEY", Scope::Journey},
-        {"CYMATICS", Scope::Cymatics},
-    };
-    for (const auto& [text, scope] : shell) {
-        check(catalogue::scopeNamed(text) == scope, std::string("the shell's name for a scope: ") + text);
-    }
+    // The scope the thumbnail renders name outright (StyleThumbnailRenderTest.kt): a rename here would hide nothing there.
+    check(catalogue::scopeNamed("MARCH_DETAIL") == Scope::MarchDetail, "the shell's name for a scope: MARCH_DETAIL");
 }
 
 std::string readFile(const char* path) {
@@ -612,6 +593,21 @@ void valuesTheShellReads() {
           "the touch field's slots are a catalogue value");
 }
 
+// The names people read (viz/styles/catalogue/StyleNames).
+void stylesAndFamiliesHaveNames() {
+    check(catalogue::styleLabel("silk_web") == "Halvorsen Web", "a named style");
+    check(catalogue::styleLabel("neon_city") == "Neon City", "an id in words");
+    check(catalogue::familyLabel("foam") == "Sphere Foam" && catalogue::familyLabel("arbor") == "Trees" &&
+              catalogue::familyLabel("glass") == "Glass", "family names");
+    check(std::string(geode_style_label("fluid")) == "Dye", "the C ABI's style name");
+    check(std::string(geode_style_family_label("foam")) == "Sphere Foam", "the C ABI's family name");
+    // No name shows a raw family id: every family the picker lists reads as a name of its own.
+    std::set<std::string> families;
+    for (const auto& family : catalogue::pickerFamilies()) {
+        check(families.insert(catalogue::familyLabel(family.name)).second, "a family named once: " + family.name);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -631,6 +627,7 @@ int main(int argc, char** argv) {
     theShellsQuestionsAgreeWithTheTables();
     textRoundTrips();
     valuesTheShellReads();
+    stylesAndFamiliesHaveNames();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/catalogue.txt");
     if (failures == 0) std::printf("catalogue_test: all checks passed\n");
     return failures;

@@ -7,16 +7,15 @@
 
 #include "sound/OutputPolicy.hpp"
 
-// Transients: the sharp start of any sound (a pluck, a click, a consonant, a struck chord, a drum), heard
+// Transients: the sharp start of any sound (a pluck, a click, a consonant, a struck chord), heard
 // per sample in a few milliseconds. The frame's `onset` is a spectral-flux peak on the analysis hop and lands
-// ~70 ms late; the drums listen to their own bands only. This listens to every sound, at the speed of its
-// attack.
+// ~70 ms late; the ranges' rises are a hop behind. This listens to every sound, at the speed of its attack.
 //
 // Per band (the filter bank's low, middle and high, and the whole mix, each as the bank filters it), two
 // one-pole followers of the sample's power: a fast one of a few milliseconds and a slow one of tens. A steady
 // or slowly changing sound keeps them together (their ratio sits near 0 dB); an attack lifts the fast one
 // over the slow one within a millisecond. That ratio, in dB, is the detection function. A band whose sound
-// jumps fires even under a loud other band: a hi-hat under a held bass shows in the high band, not the mix.
+// jumps fires even under a loud other band: a click under a held low note shows in the high band, not the mix.
 //
 // Both followers weigh the newest sample most, the fast one by a fixed multiple of the slow one, so the ratio
 // has a ceiling: no attack, however loud, reads past that multiple (about the ratio of their time constants,
@@ -62,10 +61,10 @@ public:
     static constexpr float kSpread = 3.0f;
     // The hop peaks the threshold is read from: this long, rounded to whole hops.
     static constexpr float kHistorySeconds = 1.0f;
-    // A hat roll's spacing, the drums' shortest.
+    // The spacing of a fast roll.
     static constexpr float kRefractorySeconds = 0.03f;
     // How long after the crossing the attack is measured before it is reported.
-    static constexpr float kAttackSeconds = policy::kDrumEnvelope.attack;
+    static constexpr float kAttackSeconds = policy::kOnsetEnvelope.attack;
 
     // One hop's report: strength 0 when nothing fired; else 0.05..1, and the attack's sharpness, 0..1.
     struct Hit {

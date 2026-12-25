@@ -12,7 +12,7 @@ namespace geode::viz {
 
 // Dye, particles and the look pass over one FluidSim.
 // One instance per fluid STYLE: the style picks the display look and biases
-// the solver and emitter values the user's params arrive with.
+// the solver and emitter values the look's params arrive with.
 class FluidScene : public FluidSceneBase {
 public:
     FluidScene(const styles::FluidStyle& style, ProgramLoader loader, SceneHost host)
@@ -32,7 +32,6 @@ public:
     void release() override;
     GLuint velocityTexture() const override { return sim_.available() ? sim_.velocityTex() : 0; }
     bool isFluid() const override { return true; }
-    void setInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc) override { sim_.setInjectionShaders(forceSrc, dyeSrc); }
 
 protected:
     GeodeSoundFrame idleFeatures(float dt) override;

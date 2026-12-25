@@ -32,7 +32,7 @@ void testForgetClearsWhatWasHeard() {
     Hits hits;
     frame.bass = 2.0f;
     frame.presence = 1.0f;
-    frame.kick = 1.0f;
+    frame.rise[2] = 1.0f;
     frame.sectionId = 3.0f;
     emotion.valence = 0.7f;
     emotion.energy = 0.9f;
@@ -41,7 +41,7 @@ void testForgetClearsWhatWasHeard() {
 
     reader.forget(frame, emotion, hits);
 
-    check(frame.bass == 0.0f && frame.presence == 0.0f && frame.kick == 0.0f && frame.sectionId == 0.0f,
+    check(frame.bass == 0.0f && frame.presence == 0.0f && frame.rise[2] == 0.0f && frame.sectionId == 0.0f,
           "the frame is the silent one a fresh renderer holds");
     check(emotion.valence == 0.0f && emotion.energy == 0.0f, "the feeling starts over");
     bool none = true;

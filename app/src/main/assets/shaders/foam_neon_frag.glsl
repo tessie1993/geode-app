@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Star growth   fine threads and a round horizon .. thick membranes and far flung islands
 //   SPACE    Curvature     few great cells .. a throng of tiny ones
 //
-// Complexity (Morph) grows the lobes, Warp bends the sheet, Turbulence shakes the points, Spawn widens the discs,
+// Morph grows the lobes, Warp bends the sheet, Turbulence shakes the points, Spawn widens the discs,
 // Fractal adds a depth of them, Front and Back layer open the near and the far world, Detail sets the depth.
 //
 // Written from scratch; no code was taken from any published shader. The bisector is the plain formula of the

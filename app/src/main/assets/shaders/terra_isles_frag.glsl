@@ -58,7 +58,7 @@ out vec4 fragColor;
 //   4 Spires        flat atolls .. towers
 //   5 Corkscrew     a level sea .. a sea wound round itself
 //
-// Speed is the clock. Complexity (uMorph) mixes the two stages. Chaos (uWarp, uTurbulence, uTwist) bends the isles and winds
+// Speed is the clock. Morph mixes the two stages. Chaos (uWarp, uTurbulence, uTwist) bends the isles and winds
 // the sea. Energy scales the reactions. Spawn grows the small isles, Fractal gives the coast another fold, Front layer
 // brings the isles into the strait, Back layer clears the far air, Life sends up glass bubbles.
 

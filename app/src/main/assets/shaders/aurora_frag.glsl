@@ -71,7 +71,7 @@ out vec4 fragColor;
 // glow width and the distance to the vertical slab every curtain lives in,
 // clamped to a minimum, so empty air is crossed fast and glow is sampled
 // finely. A ray that leaves the slab heading away from it stops at once. The
-// loop bound is a constant; the user's Detail (uSteps) is the budget. The
+// loop bound is a constant; the look's Detail (uSteps) is the budget. The
 // snow is a flat plane hit analytically, its dunes only bend the normal.
 
 #define AU_MAX_STEPS 80
@@ -244,7 +244,7 @@ void main() {
     vec3 acc = vec3(0.0);
     float stretch = float(AU_MAX_STEPS) / clamp(uSteps, 1.0, float(AU_MAX_STEPS));
     for (int i = 0; i < AU_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
+        // uSteps is the look's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
         if (t > tEnd) break;
         vec3 p = ro + rd * t;

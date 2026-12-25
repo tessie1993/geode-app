@@ -87,7 +87,6 @@ struct Renderer {
         bool built = false;  // a scene's build finished in this frame
         // Guarded between frames: on disk after the quarantine's frame, before this frame arms anything again (a
         // driver compiles a staged program in the background between frames).
-        bool layerGuarded = false;
         bool heldGuarded = false;
         bool warmGuarded = false;
         float t = 0.0f;
@@ -106,9 +105,8 @@ struct Renderer {
     std::set<std::string> built;
     std::set<std::string> failed;
     std::string staging;
-    // A secondary target (the layer, Liquid's next style): staged through the same slot once the requested style is
-    // whole, as resolveLayerScene's readySecondary does (`requestedPending_` false), drawn once built.
-    std::string layer;
+    // A drop's style warmed during a build (viz/director/DropWarm): staged through the same slot once the requested
+    // style is whole, drawn only once asked.
     std::string warm;
     // Renderer::resolveActiveScene arms a style not yet proven on its switch frame (false: as before that fix).
     bool armOnSwitch = true;
@@ -143,7 +141,6 @@ struct Renderer {
         out.t = t;
         if (quarantine != nullptr) quarantine->frame(staging, t, sw.held(), warm);
         if (!quarantineDir.empty()) {
-            out.layerGuarded = armedOnDisk(quarantineDir, layer);
             out.heldGuarded = armedOnDisk(quarantineDir, asked);
             out.warmGuarded = !warm.empty() && armedOnDisk(quarantineDir, warm);
         }
@@ -169,9 +166,7 @@ struct Renderer {
             active = asked;
             out.switched = true;
         }
-        if (!layer.empty() && built.count(asked) != 0 && stage(layer) && quarantine != nullptr) quarantine->drew(layer);
-        // A drop's style warmed during a build (viz/director/DropWarm): staged as the layer is, drawn only once asked.
-        if (!warm.empty() && warm != asked && built.count(asked) != 0 && layer.empty()) stage(warm);
+        if (!warm.empty() && warm != asked && built.count(asked) != 0) stage(warm);
         if (quarantine != nullptr && !active.empty()) quarantine->drew(active);
         drawn = sw.params(askedParams);
         if (morphAsked && !sw.holdsMorph()) {
@@ -459,9 +454,9 @@ void testTheHeldStyleStaysGuarded() {
     }
 }
 
-// A secondary target staged while Auto's change waits (the layer follows the requested style, so it stages exactly
-// then) is guarded alongside the style the change waits for: both sentinels stay on disk.
-void testASecondaryStagedDuringTheHoldStaysGuarded() {
+// A drop's warm staged while Auto's change waits (it stages once the requested style is whole, so exactly then) is
+// guarded alongside the style the change waits for: both sentinels stay on disk.
+void testAWarmStagedDuringTheHoldStaysGuarded() {
     const std::string dir = freshDir();
     StyleQuarantine q;
     q.open(dir, "test", 0);
@@ -472,21 +467,21 @@ void testASecondaryStagedDuringTheHoldStaysGuarded() {
     while (r.built.count("waits") == 0) r.frame();
     check(r.sw.waiting(), "Auto's change is whole and waits for its mark");
     r.buildFrames = 12;
-    r.layer = "layer";
+    r.warm = "warm";
     r.quarantineDir = dir;
-    bool layerGuarded = true;
+    bool warmGuarded = true;
     bool heldGuarded = true;
     int staged = 0;
-    r.frame();  // the layer's first attempt arms it
-    while (r.built.count("layer") == 0 && r.t < 20.0f) {
+    r.frame();  // the warm's first attempt arms it
+    while (r.built.count("warm") == 0 && r.t < 20.0f) {
         const bool waited = r.sw.waiting();
         const auto f = r.frame();
         staged++;
-        layerGuarded = layerGuarded && f.layerGuarded;
+        warmGuarded = warmGuarded && f.warmGuarded;
         heldGuarded = heldGuarded && (!waited || f.heldGuarded);
     }
-    check(staged >= 10, "the layer stages over the hold");
-    check(layerGuarded, "the layer staged during the hold is guarded every frame it stages");
+    check(staged >= 10, "the warm stages over the hold");
+    check(warmGuarded, "the warm staged during the hold is guarded every frame it stages");
     check(heldGuarded, "and so is the style the change waits for");
     r.quarantine = nullptr;
     q.release();
@@ -579,7 +574,7 @@ void testTheDropsWarmStyleStaysGuarded() {
 }  // namespace
 
 int main() {
-    testASecondaryStagedDuringTheHoldStaysGuarded();
+    testAWarmStagedDuringTheHoldStaysGuarded();
     testTheCausePicksTheMark();
     testParamsHoldUntilTheChangeLands();
     testAHandChangeHoldsTheOldLook();

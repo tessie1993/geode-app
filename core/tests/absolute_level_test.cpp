@@ -132,7 +132,7 @@ using Signal = std::function<void(int64_t sample, float& left, float& right)>;
 
 struct Heard {
     double drive = 0, level = 0, loudnessS = 0, busy = 0, intensity = 0, beatConf = 0;
-    int kicks = 0, snares = 0, onsets = 0;
+    int rises = 0, onsets = 0;  // rises: in the lowest range
     int n = 0;
 };
 
@@ -160,8 +160,7 @@ Heard hear(const Signal& signal, double seconds, double settle, const GeodeSound
         h.busy += f.busy;
         h.intensity += f.intensity;
         h.beatConf += f.beatConf;
-        h.kicks += f.kick > 0 ? 1 : 0;
-        h.snares += f.snare > 0 ? 1 : 0;
+        h.rises += f.rise[0] > 0 ? 1 : 0;
         h.onsets += f.onset > 0 ? 1 : 0;
         h.n++;
     }
@@ -227,20 +226,20 @@ Signal scaled(const Signal& s, double gain) {
 }
 
 // The bug, pinned: a quiet, sparse pad is low drive, low level and fires nothing; a loud dense kick-and-bass is
-// high drive and fires kicks. The relative engine called both "typical".
+// high drive and its lowest range rises on every thump. The relative engine called both "typical".
 void testPadIsQuietAndFatIsNot() {
     const Heard p = hear(pad(-30.0), 12.0, 6.0);
     const Heard k = hear(fat(0.5, 1.0), 12.0, 6.0);
-    std::printf("pad: drive %.3f level %.3f loudnessS %.3f busy %.3f intensity %.3f, kicks %d onsets %d beatConf %.3f\n", p.drive, p.level,
-                p.loudnessS, p.busy, p.intensity, p.kicks, p.onsets, p.beatConf);
-    std::printf("fat: drive %.3f level %.3f loudnessS %.3f busy %.3f intensity %.3f, kicks %d onsets %d beatConf %.3f\n", k.drive, k.level,
-                k.loudnessS, k.busy, k.intensity, k.kicks, k.onsets, k.beatConf);
+    std::printf("pad: drive %.3f level %.3f loudnessS %.3f busy %.3f intensity %.3f, rises %d onsets %d beatConf %.3f\n", p.drive, p.level,
+                p.loudnessS, p.busy, p.intensity, p.rises, p.onsets, p.beatConf);
+    std::printf("fat: drive %.3f level %.3f loudnessS %.3f busy %.3f intensity %.3f, rises %d onsets %d beatConf %.3f\n", k.drive, k.level,
+                k.loudnessS, k.busy, k.intensity, k.rises, k.onsets, k.beatConf);
     CHECK(p.drive < 0.3, "pad drive %f", p.drive);
     CHECK(std::fabs(p.level - 0.5) < 0.05, "a -30 dBFS pad reads level %f, not stretched to its own peak", p.level);
-    CHECK(p.kicks <= 1, "a pad fired %d kicks", p.kicks);
+    CHECK(p.rises <= 1, "a pad fired %d rises", p.rises);
     CHECK(k.drive > 0.4, "fat drive %f", k.drive);
     CHECK(k.drive > 2.0 * p.drive, "fat %f vs pad %f", k.drive, p.drive);
-    CHECK(k.kicks >= 8, "fat kicks %d of 12", k.kicks);
+    CHECK(k.rises >= 8, "fat rises %d of 12", k.rises);
     CHECK(k.level > p.level + 0.2, "fat level %f vs pad %f", k.level, p.level);
     // Implied by the drives above (pad under 0.3, fat over 0.4 and over twice the pad): the pad spends under 0.8 of the fat.
     CHECK(geode::sound::driveGain(static_cast<float>(p.drive)) < 0.8f * geode::sound::driveGain(static_cast<float>(k.drive)),
@@ -270,10 +269,10 @@ void testDenseOutdrivesSparseAtEqualLoudness() {
     CHECK(dense.drive > sparseRaw.drive + 0.1, "drive %f vs %f", dense.drive, sparseRaw.drive);
 }
 
-// Hits need a floor: the same kicks 50 dB down sit under the gate and fire nothing.
+// Hits need a floor: the same thumps 50 dB down sit under the gate and fire nothing.
 void testNearSilenceFiresNoHits() {
     const Heard h = hear(scaled(fat(0.5, 1.0), 0.003), 10.0, 2.0);
-    CHECK(h.kicks == 0 && h.snares == 0 && h.onsets == 0, "kicks %d snares %d onsets %d under the floor", h.kicks, h.snares, h.onsets);
+    CHECK(h.rises == 0 && h.onsets == 0, "rises %d onsets %d under the floor", h.rises, h.onsets);
     CHECK(h.drive < 0.05, "drive %f", h.drive);
 }
 
@@ -295,7 +294,7 @@ void testInputTrimReachesAnalysis() {
 // Every stage reads the one gate: digital silence is no loudness, no drive, no busy, no hits.
 void testSilenceIsOneThing() {
     const Heard h = hear([](int64_t, float& l, float& r) { l = r = 0.0f; }, 5.0, 1.0);
-    CHECK(h.drive == 0.0 && h.busy == 0.0 && h.loudnessS == 0.0 && h.kicks == 0 && h.onsets == 0, "drive %f busy %f", h.drive, h.busy);
+    CHECK(h.drive == 0.0 && h.busy == 0.0 && h.loudnessS == 0.0 && h.rises == 0 && h.onsets == 0, "drive %f busy %f", h.drive, h.busy);
 }
 
 }  // namespace

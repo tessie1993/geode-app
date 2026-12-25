@@ -383,7 +383,7 @@ GeodeSoundFrame songFrame(int frame, float fps) {
     f.keyMajor = part % 2 == 0 ? 1.0f : 0.0f;
     f.densitySlow = 0.3f + 0.1f * static_cast<float>(part);
     f.bassAtt = 0.5f + 0.5f * std::sin(t * 3.0f);
-    f.kickEnv = std::fmod(t * 2.0f, 1.0f) < 0.1f ? 1.0f : 0.0f;
+    f.sudden[0] = std::fmod(t * 2.0f, 1.0f) < 0.1f ? 1.0f : 0.0f;
     f.chordHue = std::fmod(t * 0.05f, 1.0f);
     f.buildUp = part == 2 ? std::fmod(t, 20.0f) / 20.0f : 0.0f;
     const int at = frame % static_cast<int>(20.0f * fps);
@@ -876,14 +876,14 @@ void audioDriveScalesWhatTheWorldHears() {
     f.loudness = 0.3f;
     f.intensity = 0.3f;
     f.bassAtt = 0.5f;
-    f.kickEnv = 0.4f;
+    f.sudden[0] = 0.4f;
     const DriverInput at1 = DriverInput::fromSound(f);
     const DriverInput same = DriverInput::fromSound(f, 1.0f);
-    check(at1.energy == same.energy && at1.bass == same.bass && at1.kick == same.kick, "Audio drive 1 is the frame as heard");
+    check(at1.energy == same.energy && at1.bass == same.bass && at1.punch == same.punch, "Audio drive 1 is the frame as heard");
     const DriverInput loud = DriverInput::fromSound(f, 2.0f);
     const DriverInput soft = DriverInput::fromSound(f, 0.2f);
-    check(loud.energy > at1.energy && loud.bass > at1.bass && loud.kick > at1.kick, "Audio drive 2 makes the world hear more");
-    check(soft.energy < at1.energy && soft.bass < at1.bass && soft.kick < at1.kick, "Audio drive 0.2 makes it hear less");
+    check(loud.energy > at1.energy && loud.bass > at1.bass && loud.punch > at1.punch, "Audio drive 2 makes the world hear more");
+    check(soft.energy < at1.energy && soft.bass < at1.bass && soft.punch < at1.punch, "Audio drive 0.2 makes it hear less");
 }
 
 int main(int argc, char** argv) {

@@ -42,6 +42,13 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
             vertex = *own;
         }
         auto scene = std::make_unique<ShaderScene>(id, vertex, *fragment, loader_.cache, host_);
+        if (const auto sheet = loader_.assets.readAsset("sound/sheets/" + id + ".tsv")) {
+            std::string dictionaries;
+            for (const char* part : {"ranges", "combos", "maths", "notes"}) {
+                if (const auto text = loader_.assets.readAsset(std::string("sound/") + part + ".tsv")) dictionaries += *text + "\n";
+            }
+            scene->setSheet(dictionaries, *sheet);
+        }
         if (id == catalogue::kMorphWorld) {
             // Morph World's baked CC0 shapes and maps (core/viz/styles/shader/WorldAssets); without them the
             // style still draws, the mesh primitive as a sphere and no surface detail.

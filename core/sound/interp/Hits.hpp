@@ -9,10 +9,11 @@
 namespace geode::sound::interp {
 
 // Where each trigger of a read frame fired (FrameReader::read): the ring position of the hop that fired it, so a
-// reader knows its sample offset from the frame's position. Indexed by the scalar's place in GeodeSoundFrame;
+// reader knows its sample offset from the frame's position. Indexed by the float's place in GeodeSoundFrame (every
+// trigger is a scalar or one of the eight ranges' rises, which follow the scalars);
 // -1 for a trigger that did not fire this frame.
 struct Hits {
-    std::array<int64_t, GEODE_SOUND_SCALARS> at;
+    std::array<int64_t, GEODE_SOUND_SCALARS + 3 * GEODE_SOUND_RANGES> at;
 
     Hits() { clear(); }
     void clear() { at.fill(-1); }

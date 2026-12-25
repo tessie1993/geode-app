@@ -257,7 +257,7 @@ private fun SliderCard(
     val value = text.substringAfter(':', "").trim()
     val stateLabel =
         stringResource(
-            if (expanded) R.string.customize_card_expanded else R.string.customize_card_collapsed,
+            if (expanded) R.string.card_expanded else R.string.card_collapsed,
         )
     OptionSurface {
         Column {

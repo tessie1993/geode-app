@@ -107,9 +107,9 @@ public:
         dna.routes[static_cast<size_t>(dna.count++)] = {true, source, target, mode, amount, curve, attack, release};
     }
 
-    // The zoom personalities (Pulse, Lens) also zoom on the beat they hear: a fixed amount, so it draws nothing
+    // The zoom personalities (Pulse, Lens) also zoom on the start they hear: a fixed amount, so it draws nothing
     // and every other layer draws what it drew, and one more slot of room, so it takes no other layer's.
-    void addBeatZoom(ReactSource source) {
+    void addStartZoom(ReactSource source) {
         ++cap;
         add(source, LfoTarget::Zoom, ReactMode::Follow, 0.2f, 0.02f, 0.25f);
     }
@@ -136,27 +136,30 @@ public:
     }
 };
 
-// What the picture does on the beat, for one personality. Every target here moves every style (its catalogue
-// scope is Universal: the composite's lens, the rig or a flat style's flat camera, and the Look, Shape and Motion
-// controls style_reads_test holds every style to reading), but Morph, which allowed() keeps to the shader styles
-// that read it; and none turns the picture.
-void addBeat(Builder& b, Draw& d, Personality p, ReactSource s) {
-    // A hi-hat comes too often for a jump to land between hits: on the hats a jump waits for its glide.
-    const ReactMode jump = s == ReactSource::Hat ? ReactMode::JumpSettled : ReactMode::Jump;
+// What the picture does when something starts in range `range`, for one personality: it follows the range's sudden
+// part, or jumps where that rises. Every target here moves every style (its catalogue scope is Universal: the
+// composite's lens, the rig or a flat style's flat camera, and the Look, Shape and Motion controls style_reads_test
+// holds every style to reading), but Morph, which allowed() keeps to the shader styles that read it; and none turns
+// the picture.
+void addStart(Builder& b, Draw& d, Personality p, int range) {
+    const ReactSource s = ofRange(ReactSource::SuddenSub, range);
+    const ReactSource rise = ofRange(ReactSource::RiseSub, range);
+    // Starts can come too often for a jump to land between them: it waits for its glide.
+    constexpr ReactMode jump = ReactMode::JumpSettled;
     switch (p) {
         case Personality::Pulse:
             b.add(s, LfoTarget::CamPush, ReactMode::Follow, d.range(0.35f, 0.6f), 0.02f, 0.28f);
-            b.addBeatZoom(s);
+            b.addStartZoom(s);
             break;
         case Personality::Chroma:
-            b.add(s, LfoTarget::ColorShift, jump, d.range(0.25f, 0.45f), 0.08f, 0.35f);
+            b.add(ReactSource::HarmonicChange, LfoTarget::ColorShift, jump, d.range(0.25f, 0.45f), 0.08f, 0.35f);
             break;
         case Personality::Flash:
             b.add(s, LfoTarget::Bloom, ReactMode::Follow, d.range(0.45f, 0.75f), 0.08f, 0.4f);
             b.add(s, LfoTarget::Brightness, ReactMode::Follow, d.range(0.15f, 0.3f), 0.08f, 0.45f);
             break;
         case Personality::Twist:
-            b.add(s, LfoTarget::Twist, jump, d.range(0.3f, 0.6f), 0.04f, 0.4f);
+            b.add(rise, LfoTarget::Twist, jump, d.range(0.3f, 0.6f), 0.04f, 0.4f);
             break;
         case Personality::Warp:
             b.add(s, LfoTarget::Warp, ReactMode::Follow, d.range(0.45f, 0.8f), 0.03f, 0.45f, ModCurve::Smooth);
@@ -168,11 +171,11 @@ void addBeat(Builder& b, Draw& d, Personality p, ReactSource s) {
             b.add(s, LfoTarget::ChromaAb, ReactMode::Follow, d.range(0.5f, 0.9f), 0.01f, 0.2f);
             break;
         case Personality::Swing:
-            b.add(s, LfoTarget::CamYaw, jump, d.range(0.3f, 0.6f), 0.15f, 0.5f);
+            b.add(rise, LfoTarget::CamYaw, jump, d.range(0.3f, 0.6f), 0.15f, 0.5f);
             break;
         case Personality::Lens:
             b.add(s, LfoTarget::Fisheye, ReactMode::Follow, d.range(0.3f, 0.6f), 0.03f, 0.35f, ModCurve::Smooth);
-            b.addBeatZoom(s);
+            b.addStartZoom(s);
             break;
         case Personality::Morph:
             b.add(s, LfoTarget::Morph, ReactMode::Follow, d.range(0.3f, 0.5f), 0.04f, 0.4f, ModCurve::Smooth);
@@ -236,17 +239,17 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     Builder b;
     b.twistSalt = mix(fnv1a(styleId) + 0x51ed270bu * (static_cast<std::uint32_t>(seed) + 1u));
 
-    // The pulse: one personality on the kick side, one from another group on the snare side, so
-    // the two halves of a groove look different. Which kick and which snare is the style's own:
-    // every hit, every other one, or the hit's envelope; the snare's or the hats'. The owner: "make
-    // sure all styles have capacity to react to drums". So both sides always hear a drum (the kick
-    // side could hear any onset and the snare side the melody's notes, so a style that drew both had
-    // no route on a drum), and they are drawn first, so no cap ever drops them. Each source pool
-    // keeps its size, so a style that drew a kick and a snare before draws every layer as it did.
+    // The pulse: one personality on a range in the lower half of the spectrum, one from another group on a range in
+    // the upper half, so the two halves of a groove look different. Which range, and which half leads, is the style's
+    // own. They are drawn first, so no cap ever drops them.
     b.dna.lead = pickPersonality(d, traits, -1);
     b.dna.second = pickPersonality(d, traits, groupOf(b.dna.lead));
-    addBeat(b, d, b.dna.lead, pick(d, std::array{ReactSource::Kick, ReactSource::Kick, ReactSource::Kick2, ReactSource::KickEnv}));
-    addBeat(b, d, b.dna.second, pick(d, std::array{ReactSource::Snare, ReactSource::Snare2, ReactSource::Hat, ReactSource::SnareEnv}));
+    constexpr int kHalf = GEODE_SOUND_RANGES / 2;
+    const bool lowLeads = (mix(b.twistSalt ^ 0x10a5u) & 0x20000u) != 0u;
+    const int first = d.below(kHalf) + (lowLeads ? 0 : kHalf);
+    addStart(b, d, b.dna.lead, first);
+    const int second = d.below(kHalf) + (lowLeads ? kHalf : 0);
+    addStart(b, d, b.dna.second, second);
 
     // The big moment (a hard cut, or the level surging back): always a surge forward, plus one
     // look the pulse does not already use.
@@ -261,18 +264,18 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     }
 
     // No layer turns a style on a music clock (owner 2026-11-12, no style spins to the music): a turning
-    // style turns at the user's Spin dial alone.
+    // style turns at its look's Spin alone.
 
     // The body: a sustained level moves something continuous, not another hit thing. Each band against its own
     // mean, or how many partials sound: never the absolute loudness (volume is not what the picture hears).
     {
         const ReactSource body = pick(d, std::array{ReactSource::BassAtt, ReactSource::Low, ReactSource::SubAtt, ReactSource::DensitySlow,
                                                     ReactSource::MidPresence, ReactSource::BassPresence, ReactSource::MidAtt});
-        const std::array bodies = {LfoTarget::Zoom, LfoTarget::Saturation, LfoTarget::Ripple, LfoTarget::Bloom,
+        const std::array bodies = {LfoTarget::Zoom, LfoTarget::Warp, LfoTarget::Ripple, LfoTarget::Bloom,
                                    LfoTarget::Fisheye, LfoTarget::CamOrbit};
         switch (b.freeTarget(d, bodies, traits)) {
             case LfoTarget::Zoom: b.add(body, LfoTarget::Zoom, ReactMode::Follow, d.range(0.15f, 0.3f), 0.08f, 0.45f, ModCurve::Smooth); break;
-            case LfoTarget::Saturation: b.add(body, LfoTarget::Saturation, ReactMode::Follow, d.range(0.2f, 0.4f), 0.3f, 0.8f); break;
+            case LfoTarget::Warp: b.add(body, LfoTarget::Warp, ReactMode::Follow, d.range(0.2f, 0.4f), 0.3f, 0.8f, ModCurve::Smooth); break;
             case LfoTarget::Ripple: b.add(body, LfoTarget::Ripple, ReactMode::Follow, d.range(0.2f, 0.4f), 0.1f, 0.5f, ModCurve::Smooth); break;
             case LfoTarget::Bloom: b.add(body, LfoTarget::Bloom, ReactMode::Follow, d.range(0.15f, 0.3f), 0.2f, 0.6f); break;
             case LfoTarget::Fisheye: b.add(body, LfoTarget::Fisheye, ReactMode::Follow, d.range(0.15f, 0.3f), 0.08f, 0.5f, ModCurve::Smooth); break;
@@ -282,34 +285,34 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     }
 
     // Colour over the song, with no fixed driver: the melody's pitch class, a note change, every
-    // sixteenth kick, a hard cut, a per-hit random or the timbre. When the pulse already moves
-    // colour, the palette swaps or the temperature lands somewhere new every sixteen kicks instead.
+    // four bars, a hard cut, a random per note or the timbre. When the pulse already moves
+    // colour, the palette swaps or the temperature lands somewhere new every four bars instead.
     if (b.uses(LfoTarget::ColorShift)) {
-        if (traits.shaderLook) b.add(ReactSource::Kick16, LfoTarget::PaletteMix, ReactMode::Toggle, 1.0f, 0.6f, 0.6f);
-        else b.add(ReactSource::Kick16, LfoTarget::Temperature, ReactMode::Jump, d.range(0.3f, 0.5f), 0.6f, 0.6f);
+        if (traits.shaderLook) b.add(ReactSource::Bar4Pulse, LfoTarget::PaletteMix, ReactMode::Toggle, 1.0f, 0.6f, 0.6f);
+        else b.add(ReactSource::Bar4Pulse, LfoTarget::Temperature, ReactMode::Jump, d.range(0.3f, 0.5f), 0.6f, 0.6f);
     } else {
         switch (d.below(6)) {
             case 0: b.add(ReactSource::PitchClass, LfoTarget::ColorShift, ReactMode::Follow, d.range(0.4f, 0.8f), 0.4f, 0.8f); break;
             case 1: b.add(ReactSource::NoteChange, LfoTarget::ColorShift, ReactMode::Step, d.range(0.08f, 0.2f), 0.25f, 0.25f); break;
-            case 2: b.add(ReactSource::Kick16, LfoTarget::ColorShift, ReactMode::Step, d.range(0.15f, 0.3f), 0.3f, 0.3f); break;
+            case 2: b.add(ReactSource::Bar4Pulse, LfoTarget::ColorShift, ReactMode::Step, d.range(0.15f, 0.3f), 0.3f, 0.3f); break;
             case 3: b.add(ReactSource::HardCut, LfoTarget::ColorShift, ReactMode::Jump, d.range(0.3f, 0.5f), 0.4f, 0.4f); break;
-            case 4: b.add(ReactSource::KickRandom, LfoTarget::ColorShift, ReactMode::Follow, d.range(0.1f, 0.25f), 0.3f, 0.6f); break;
+            case 4: b.add(ReactSource::NoteRandom, LfoTarget::ColorShift, ReactMode::Follow, d.range(0.1f, 0.25f), 0.3f, 0.6f); break;
             default: b.add(ReactSource::Centroid, LfoTarget::ColorShift, ReactMode::Follow, d.range(0.2f, 0.4f), 0.6f, 1.2f); break;
         }
     }
 
-    // The top end gives it texture.
+    // The top end gives it texture, in the shape and the lens.
     {
-        const ReactSource top = pick(d, std::array{ReactSource::TrebleAtt, ReactSource::High, ReactSource::HatEnv, ReactSource::Flatness,
+        const ReactSource top = pick(d, std::array{ReactSource::TrebleAtt, ReactSource::HeldBright, ReactSource::SuddenAir, ReactSource::Flatness,
                                                    ReactSource::Centroid, ReactSource::DensityFast, ReactSource::TreblePresence});
         const LfoTarget target = b.freeTarget(
-            d, std::array{LfoTarget::ChromaAb, LfoTarget::Saturation, LfoTarget::Temperature, LfoTarget::PaletteMix, LfoTarget::Vignette}, traits);
+            d, std::array{LfoTarget::ChromaAb, LfoTarget::Ripple, LfoTarget::Fisheye, LfoTarget::Warp, LfoTarget::Vignette}, traits);
         if (target != LfoTarget::None) b.add(top, target, ReactMode::Follow, d.range(0.15f, 0.4f), 0.05f, 0.3f);
     }
 
-    // Some styles accent a counted hit with something of their own.
+    // Some styles accent a bar, every other bar or a note with something of their own.
     if (d.coin()) {
-        const ReactSource accent = pick(d, std::array{ReactSource::Snare2, ReactSource::Kick4, ReactSource::Snare4, ReactSource::Reattack});
+        const ReactSource accent = pick(d, std::array{ReactSource::Downbeat, ReactSource::Bar2Pulse, ReactSource::MelodyNote, ReactSource::Reattack});
         const std::array accents = {LfoTarget::Ripple, LfoTarget::ColorShift, LfoTarget::Twist, LfoTarget::CamRoll, LfoTarget::Warp};
         switch (b.freeTarget(d, accents, traits)) {
             case LfoTarget::Ripple: b.add(accent, LfoTarget::Ripple, ReactMode::Follow, d.range(0.3f, 0.5f), 0.02f, 0.3f); break;
@@ -347,7 +350,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     }
 
     // Every style hears transients (core/sound/Transient: the sharp start of any sound), so a pluck, a struck
-    // chord or a consonant moves the picture where no drum plays. The last layer drawn, so every route and draw
+    // chord or a consonant moves the picture whatever range it lies in. The last layer drawn, so every route and draw
     // above is what it was before it came; when the DNA is already full it takes the slot of the layer drawn
     // last (the style's least: a texture, accent, rise, cruise, lean or lift, never the pulse, big moment or
     // colour), so the cap holds and every style has one. Its source (the hit or its envelope) and its target, one
@@ -371,7 +374,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
 
     // The owner: react to transients "but also to longer things like 8 beats or 16, or melody lines", and "respond
     // in varied ways to musical content rather than volume". So after the groove every style has four more ordinary
-    // routes, drawn like any layer and seen and edited like any route: one on the music's bars, one on its tune, one
+    // routes, drawn like any layer: one on the music's bars, one on its tune, one
     // on its harmony and form, one on its feel and timbre. They come after every draw above.
     b.cap = StyleDna::kMaxRoutes;
 
@@ -434,7 +437,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     // a build, a drop or a breakdown. The levels are followed, or for tension, a build-up and being in a build
     // added up, so a tight passage carries the shape on rather than pushing it out and back. Onto the shape,
     // depth, field of view, turbulence, warp or the camera's look; never a colour (the owner's rule: the palette
-    // is the style's and the user's) and never a turn.
+    // is the style's and the preset's) and never a turn.
     //
     // A style that switches formulas hears its harmony or form in the formula instead: a new section or one coming
     // back lands on a new formula (settled, so a run of them cannot flicker it), a chord change or every other
@@ -532,16 +535,12 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     return b.dna;
 }
 
-// ── The user's own routes ───────────────────────────────────────────────────────────────────────────
+// ── What a route on a target can reach ───────────────────────────────────────────────────────────────
 
 namespace {
 
-void push(RouteArray& out, int& n, const ReactRoute& r) {
-    if (n < ReactionEngine::kRoutes) out[static_cast<size_t>(n++)] = r;
-}
-
-// The catalogue scope each target moves, as Kotlin's LfoTarget.scope names it: what a route on it can
-// reach. Anything not listed is applied to the finished frame or the camera rig, so every style.
+// The catalogue scope each target moves. Anything not listed is applied to the finished frame or the camera
+// rig, so every style.
 catalogue::Scope targetScope(LfoTarget t) {
     using T = LfoTarget;
     using Sc = catalogue::Scope;
@@ -564,21 +563,6 @@ catalogue::Scope targetScope(LfoTarget t) {
 }
 
 }  // namespace
-
-int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out) {
-    out = RouteArray{};
-    int n = 0;
-    if (user.user) {
-        for (int i = 0; i < user.count; ++i) push(out, n, user.routes[static_cast<size_t>(i)]);
-        return n;
-    }
-    for (int i = 0; i < dna.count; ++i) {
-        ReactRoute r = dna.routes[static_cast<size_t>(i)];
-        r.styleDefault = true;
-        push(out, n, r);
-    }
-    return n;
-}
 
 bool targetReaches(LfoTarget target, const std::string& styleId) { return catalogue::reaches(targetScope(target), styleId); }
 

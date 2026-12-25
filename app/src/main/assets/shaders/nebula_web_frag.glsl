@@ -32,7 +32,7 @@ out vec4 fragColor;
 // over you until there is nothing else, then lets you out; phrase - the field slides on through the lace.
 // Knobs: 0 PULSE "Lace pulse", 1 TEXTURE "Lace holes", 2 FLOW "Silk sway", 3 TONE "Pearl to oil",
 // 4 BUILD "Inner shells", 5 SPACE "Lace size".
-// Complexity slides the lace, Chaos and Warp make it run like wax, Energy the depth of the beat.
+// Morph slides the lace, Chaos and Warp make it run like wax, Energy the depth of the beat.
 // Cost: at most 64 steps seen and 28 mirrored, once; three gyroids in the lace, two in the cave.
 
 #define WB_STEPS 64

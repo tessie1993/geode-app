@@ -330,7 +330,7 @@ inline float soak(const GeodeSoundFrame& s) {
 }
 
 /**
- * The echo's motion per second at `time`, with the user's own Trail zoom and warp on top. Held to the silence
+ * The echo's motion per second at `time`, with the look's own Trail zoom and warp on top. Held to the silence
  * rule by sound::motionRate, scaled down whole under reduced motion.
  */
 inline motion::Motion motionFor(const WorldEcho& e, const motion::TrailAsk& ask, const GeodeSoundFrame& s, float time,

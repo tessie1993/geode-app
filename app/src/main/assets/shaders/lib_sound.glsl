@@ -6,10 +6,10 @@
 // uSound holds every scalar of GeodeSoundFrame in declaration order, four to a vec4; the SND_* names
 // below are generated from the header, and core/tests/sound_test.cpp fails if they drift.
 // What each kind of value means (relative ~1.0, shaped 0..1, clocks, one-frame triggers) is documented
-// on the struct. Nothing here is driven or clamped: shape it in the style. The drum envelopes (kick, snare, hat), the band
-// levels, the spectrum and EQ, and the bass, mid, treble and curved clocks come with weight (core/viz/modulation/SoundBody:
-// a damped spring each), so a shape can read them directly: a hit pushes, swings a little past and settles, and a flow
-// gathers speed and coasts. The beat, bar and phrase clocks are the engine's too, but where the tracker corrects one by a
+// on the struct. Nothing here is driven or clamped: shape it in the style. The band levels, the spectrum
+// and EQ, and the bass, mid, treble and curved clocks come with weight (core/viz/modulation/SoundBody: a damped spring
+// each), so a shape can read them directly: a hit pushes, swings a little past and settles, and a flow gathers speed
+// and coasts. The beat, bar and phrase clocks are the engine's too, but where the tracker corrects one by a
 // leap the leap comes in over about half a second. Everything else is the engine's own value.
 //
 // uSoundTex (R32F, 128 x 4): row 0 the 64-point log spectrum 0..1, row 1 the stabilised waveform -1..1,
@@ -18,7 +18,7 @@
 
 precision highp sampler2D;
 
-uniform vec4 uSound[29];
+uniform vec4 uSound[26];
 uniform sampler2D uSoundTex;
 /** The style's Audio drive slider (SceneParams.audioDrive): sndLevel and the band reads scale by it. */
 uniform float uSoundDrive;
@@ -36,123 +36,114 @@ uniform vec2 uSoundCounts;
  * a second; and the bars of the build so far, which unwind to 0 when it ends.
  */
 uniform vec4 uSoundForm;
+/**
+ * What moves this style: snd(0) to snd(31) are the numbers its own sheet gives it (assets/sound/sheets/<style>.tsv,
+ * core/sound/Sheet.hpp), each one entry of the dictionaries, a formula over amplitude, frequency and time.
+ */
+uniform vec4 uSheet[8];
+#define snd(i) uSheet[(i) >> 2][(i) & 3]
 
-#define SND_BASS               uSound[0].x
-#define SND_MID                uSound[0].y
-#define SND_TREBLE             uSound[0].z
-#define SND_VOL                uSound[0].w
-#define SND_BASS_ATT           uSound[1].x
-#define SND_MID_ATT            uSound[1].y
-#define SND_TREBLE_ATT         uSound[1].z
-#define SND_VOL_ATT            uSound[1].w
-#define SND_SUB                uSound[2].x
-#define SND_SUB_ATT            uSound[2].y
-#define SND_MID_HIGH           uSound[2].z
-#define SND_MID_HIGH_ATT       uSound[2].w
-#define SND_LOW                uSound[3].x
-#define SND_MIDDLE             uSound[3].y
-#define SND_HIGH               uSound[3].z
-#define SND_LEVEL              uSound[3].w
-#define SND_BASS_PRESENCE      uSound[4].x
-#define SND_MID_PRESENCE       uSound[4].y
-#define SND_TREBLE_PRESENCE    uSound[4].z
-#define SND_INTENSITY          uSound[4].w
-#define SND_BASS_TIME          uSound[5].x
-#define SND_MID_TIME           uSound[5].y
-#define SND_TREBLE_TIME        uSound[5].z
-#define SND_CURVED_TIME        uSound[5].w
-#define SND_HIT_TIME           uSound[6].x
-#define SND_NOTE_TIME          uSound[6].y
-#define SND_PRESENCE           uSound[6].z
-#define SND_RMS                uSound[6].w
-#define SND_LOUDNESS           uSound[7].x
-#define SND_CENTROID           uSound[7].y
-#define SND_ROLLOFF            uSound[7].z
-#define SND_FLATNESS           uSound[7].w
-#define SND_DENSITY_SLOW       uSound[8].x
-#define SND_DENSITY_FAST       uSound[8].y
-#define SND_FLUX               uSound[8].z
-#define SND_ENERGY_TREND       uSound[8].w
-#define SND_PEAK_FREQ          uSound[9].x
-#define SND_PEAK_MAG           uSound[9].y
-#define SND_STEREO_WIDTH       uSound[9].z
-#define SND_STEREO_PAN         uSound[9].w
-#define SND_KICK_ENV           uSound[10].x
-#define SND_SNARE_ENV          uSound[10].y
-#define SND_HAT_ENV            uSound[10].z
-#define SND_ONSET_ENV          uSound[10].w
-#define SND_KICK_TOGGLE        uSound[11].x
-#define SND_SNARE_TOGGLE       uSound[11].y
-#define SND_KICK_RANDOM        uSound[11].z
-#define SND_NOTE_RANDOM        uSound[11].w
-#define SND_KICK               uSound[12].x
-#define SND_SNARE              uSound[12].y
-#define SND_HAT                uSound[12].z
-#define SND_KICK2              uSound[12].w
-#define SND_KICK4              uSound[13].x
-#define SND_KICK8              uSound[13].y
-#define SND_KICK16             uSound[13].z
-#define SND_SNARE2             uSound[13].w
-#define SND_SNARE4             uSound[14].x
-#define SND_HARD_CUT           uSound[14].y
-#define SND_ONSET              uSound[14].z
-#define SND_SILENCE            uSound[14].w
-#define SND_RETURNED           uSound[15].x
-#define SND_SURGE              uSound[15].y
-#define SND_NOTE_CHANGE        uSound[15].z
-#define SND_LEGATO             uSound[15].w
-#define SND_REATTACK           uSound[16].x
-#define SND_PITCH              uSound[16].y
-#define SND_PITCH_CLASS        uSound[16].z
-#define SND_PITCH_HEIGHT       uSound[16].w
-#define SND_PITCH_CONFIDENCE   uSound[17].x
-#define SND_INTERVAL           uSound[17].y
-#define SND_GLIDE              uSound[17].z
-#define SND_VIBRATO            uSound[17].w
-#define SND_EVENNESS           uSound[18].x
-#define SND_RUN_DENSITY        uSound[18].y
-#define SND_BPM                    uSound[18].z
-#define SND_BEAT_PHASE             uSound[18].w
-#define SND_BEAT_CONF              uSound[19].x
-#define SND_BEAT                   uSound[19].y
-#define SND_BEAT_COUNT             uSound[19].z
-#define SND_DOWNBEAT               uSound[19].w
-#define SND_BAR_PHASE              uSound[20].x
-#define SND_BAR_COUNT              uSound[20].y
-#define SND_PHRASE                 uSound[20].z
-#define SND_PHRASE_INDEX           uSound[20].w
-#define SND_PHRASE_PHASE           uSound[21].x
-#define SND_FLUX_LOW               uSound[21].y
-#define SND_FLUX_MID               uSound[21].z
-#define SND_FLUX_HIGH              uSound[21].w
-#define SND_HFC                    uSound[22].x
-#define SND_KEY_HUE                uSound[22].y
-#define SND_KEY_ROOT               uSound[22].z
-#define SND_KEY_MAJOR              uSound[22].w
-#define SND_KEY_CLARITY            uSound[23].x
-#define SND_CHORD_HUE              uSound[23].y
-#define SND_TENSION                uSound[23].z
-#define SND_HARMONIC_CHANGE        uSound[23].w
-#define SND_SCALE                  uSound[24].x
-#define SND_SCALE_ROOT             uSound[24].y
-#define SND_SCALE_BRIGHTNESS       uSound[24].z
-#define SND_SCALE_TENSION          uSound[24].w
-#define SND_SCALE_FIT              uSound[25].x
-#define SND_NOVELTY                uSound[25].y
-#define SND_SECTION_CHANGE         uSound[25].z
-#define SND_SECTION_ID             uSound[25].w
-#define SND_SECTION_STATE          uSound[26].x
-#define SND_SECTION_BARS           uSound[26].y
-#define SND_BUILD_UP               uSound[26].z
-#define SND_DROP                   uSound[26].w
-#define SND_FADE_GAIN              uSound[27].x
-#define SND_LOUDNESS_M             uSound[27].y
-#define SND_LOUDNESS_S             uSound[27].z
-#define SND_BUSY                   uSound[27].w
-#define SND_DRIVE                  uSound[28].x
-#define SND_TRANSIENT              uSound[28].y
-#define SND_TRANSIENT_ENV          uSound[28].z
-#define SND_TRANSIENT_SHARPNESS    uSound[28].w
+#define SND_BASS                   uSound[0].x
+#define SND_MID                    uSound[0].y
+#define SND_TREBLE                 uSound[0].z
+#define SND_VOL                    uSound[0].w
+#define SND_BASS_ATT               uSound[1].x
+#define SND_MID_ATT                uSound[1].y
+#define SND_TREBLE_ATT             uSound[1].z
+#define SND_VOL_ATT                uSound[1].w
+#define SND_SUB                    uSound[2].x
+#define SND_SUB_ATT                uSound[2].y
+#define SND_MID_HIGH               uSound[2].z
+#define SND_MID_HIGH_ATT           uSound[2].w
+#define SND_LOW                    uSound[3].x
+#define SND_MIDDLE                 uSound[3].y
+#define SND_HIGH                   uSound[3].z
+#define SND_LEVEL                  uSound[3].w
+#define SND_BASS_PRESENCE          uSound[4].x
+#define SND_MID_PRESENCE           uSound[4].y
+#define SND_TREBLE_PRESENCE        uSound[4].z
+#define SND_INTENSITY              uSound[4].w
+#define SND_BASS_TIME              uSound[5].x
+#define SND_MID_TIME               uSound[5].y
+#define SND_TREBLE_TIME            uSound[5].z
+#define SND_CURVED_TIME            uSound[5].w
+#define SND_HIT_TIME               uSound[6].x
+#define SND_NOTE_TIME              uSound[6].y
+#define SND_PRESENCE               uSound[6].z
+#define SND_RMS                    uSound[6].w
+#define SND_LOUDNESS               uSound[7].x
+#define SND_CENTROID               uSound[7].y
+#define SND_ROLLOFF                uSound[7].z
+#define SND_FLATNESS               uSound[7].w
+#define SND_DENSITY_SLOW           uSound[8].x
+#define SND_DENSITY_FAST           uSound[8].y
+#define SND_FLUX                   uSound[8].z
+#define SND_ENERGY_TREND           uSound[8].w
+#define SND_PEAK_FREQ              uSound[9].x
+#define SND_PEAK_MAG               uSound[9].y
+#define SND_STEREO_WIDTH           uSound[9].z
+#define SND_STEREO_PAN             uSound[9].w
+#define SND_ONSET_ENV              uSound[10].x
+#define SND_NOTE_RANDOM            uSound[10].y
+#define SND_HARD_CUT               uSound[10].z
+#define SND_ONSET                  uSound[10].w
+#define SND_SILENCE                uSound[11].x
+#define SND_RETURNED               uSound[11].y
+#define SND_SURGE                  uSound[11].z
+#define SND_NOTE_CHANGE            uSound[11].w
+#define SND_LEGATO                 uSound[12].x
+#define SND_REATTACK               uSound[12].y
+#define SND_PITCH                  uSound[12].z
+#define SND_PITCH_CLASS            uSound[12].w
+#define SND_PITCH_HEIGHT           uSound[13].x
+#define SND_PITCH_CONFIDENCE       uSound[13].y
+#define SND_INTERVAL               uSound[13].z
+#define SND_GLIDE                  uSound[13].w
+#define SND_VIBRATO                uSound[14].x
+#define SND_EVENNESS               uSound[14].y
+#define SND_RUN_DENSITY            uSound[14].z
+#define SND_BPM                    uSound[14].w
+#define SND_BEAT_PHASE             uSound[15].x
+#define SND_BEAT_CONF              uSound[15].y
+#define SND_BEAT                   uSound[15].z
+#define SND_BEAT_COUNT             uSound[15].w
+#define SND_DOWNBEAT               uSound[16].x
+#define SND_BAR_PHASE              uSound[16].y
+#define SND_BAR_COUNT              uSound[16].z
+#define SND_PHRASE                 uSound[16].w
+#define SND_PHRASE_INDEX           uSound[17].x
+#define SND_PHRASE_PHASE           uSound[17].y
+#define SND_FLUX_LOW               uSound[17].z
+#define SND_FLUX_MID               uSound[17].w
+#define SND_FLUX_HIGH              uSound[18].x
+#define SND_HFC                    uSound[18].y
+#define SND_KEY_HUE                uSound[18].z
+#define SND_KEY_ROOT               uSound[18].w
+#define SND_KEY_MAJOR              uSound[19].x
+#define SND_KEY_CLARITY            uSound[19].y
+#define SND_CHORD_HUE              uSound[19].z
+#define SND_TENSION                uSound[19].w
+#define SND_HARMONIC_CHANGE        uSound[20].x
+#define SND_SCALE                  uSound[20].y
+#define SND_SCALE_ROOT             uSound[20].z
+#define SND_SCALE_BRIGHTNESS       uSound[20].w
+#define SND_SCALE_TENSION          uSound[21].x
+#define SND_SCALE_FIT              uSound[21].y
+#define SND_NOVELTY                uSound[21].z
+#define SND_SECTION_CHANGE         uSound[21].w
+#define SND_SECTION_ID             uSound[22].x
+#define SND_SECTION_STATE          uSound[22].y
+#define SND_SECTION_BARS           uSound[22].z
+#define SND_BUILD_UP               uSound[22].w
+#define SND_DROP                   uSound[23].x
+#define SND_FADE_GAIN              uSound[23].y
+#define SND_LOUDNESS_M             uSound[23].z
+#define SND_LOUDNESS_S             uSound[23].w
+#define SND_BUSY                   uSound[24].x
+#define SND_DRIVE                  uSound[24].y
+#define SND_TRANSIENT              uSound[24].z
+#define SND_TRANSIENT_ENV          uSound[24].w
+#define SND_TRANSIENT_SHARPNESS    uSound[25].x
 // SND_FADE_GAIN is the player's fades (pause, skip, crossfade), 0..1; 1 under the mic or capture and in an export.
 // The loudness, busy and drive scalars are absolute (core/sound/LufsMeter): loudness in LUFS -60..0 as 0..1, busy the texture,
 // drive the magnitude of the music. Scale how much a style moves by SND_DRIVE; the relative bands shape the pulse.

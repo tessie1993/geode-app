@@ -257,9 +257,6 @@ object GeodeNative {
         channels: Int,
     ): Int
 
-    /** Mirrors GEODE_HAND_ALL: the user's own route list plays. */
-    const val HAND_ALL: Int = 0x400003FF
-
     /** What to do with a track's bookmark at [positionMs] of [durationMs]: [BOOKMARK_IGNORE], [BOOKMARK_CLEAR] or [BOOKMARK_SAVE]. */
     external fun bookmarkVerdict(
         positionMs: Long,

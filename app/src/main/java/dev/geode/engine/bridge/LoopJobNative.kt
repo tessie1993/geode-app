@@ -67,33 +67,15 @@ object LoopJobNative {
         values: FloatArray,
     )
 
-    external fun loopJobSetLfos(
-        job: Long,
-        lfos: String,
-    )
-
-    external fun loopJobSetAdsrs(
-        job: Long,
-        adsrs: String,
-    )
-
     /** [saved] null: the default tuning. */
     external fun loopJobSetSoundTuning(
         job: Long,
         saved: FloatArray?,
     )
 
-    /** [reactions] null: Auto, the style's own play. */
-    external fun loopJobSetReactions(
-        job: Long,
-        reactions: String?,
-    )
-
     external fun loopJobSetMotion(
         job: Long,
         reducedMotion: Boolean,
-        transitionId: String,
-        transitionMs: Long,
     )
 
     external fun loopJobSetUnderlay(

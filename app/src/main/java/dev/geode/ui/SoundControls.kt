@@ -2,6 +2,7 @@
 
 package dev.geode.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -169,6 +171,9 @@ private fun FaderThumb(
     val latest by rememberUpdatedState(fader)
     val change by rememberUpdatedState(onChange)
     var focused by remember { mutableStateOf(false) }
+    // OK on a remote takes hold of the thumb: up and down then move it, and until then the focus.
+    var turning by remember { mutableStateOf(false) }
+    BackHandler(enabled = turning) { turning = false }
     // The finger's own place while it drags: the value comes back snapped, and must not eat the travel.
     var held by remember { mutableFloatStateOf(-1f) }
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
@@ -185,8 +190,11 @@ private fun FaderThumb(
                 .offset { IntOffset(0, ((1f - latest.fraction) * travel).roundToInt()) }
                 .size(FADER_TOUCH)
                 .draggable(drag, Orientation.Vertical, enabled = enabled, onDragStopped = { held = -1f })
-                .sliderKeys(enabled) { step -> move(latest.fraction + step) }
-                .onFocusChanged { focused = it.isFocused }
+                .faderKeys(enabled, turning, onTurning = { turning = it }) { step -> move(latest.fraction + step) }
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (!it.isFocused) turning = false
+                }
                 .focusable(enabled)
                 .sliderSemantics(fader.name, fader.spoken, fader.fraction, enabled, move),
             contentAlignment = Alignment.Center,
@@ -194,7 +202,7 @@ private fun FaderThumb(
             Box(
                 Modifier.size(thumb, THUMB_HEIGHT).litBar(RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(thumb * THUMB_LINE, if (focused) 4.dp else 2.dp).background(cs.background)) }
+            ) { Box(Modifier.size(thumb * if (turning) 1f else THUMB_LINE, if (focused) 4.dp else 2.dp).background(cs.background)) }
         }
     }
 }
@@ -234,7 +242,7 @@ internal fun RoundKnob(
                         at = (at + (by.x - by.y) / KNOB_TRAVEL.toPx()).coerceIn(0f, 1f)
                         turn(at)
                     }
-                }.sliderKeys(enabled) { step -> turn((latest + step).coerceIn(0f, 1f)) }
+                }.knobKeys(enabled) { step -> turn((latest + step).coerceIn(0f, 1f)) }
                 .onFocusChanged { focused = it.isFocused }
                 .focusable(enabled)
                 .sliderSemantics(name, valueText, fraction, enabled, onTurn),
@@ -265,20 +273,49 @@ internal fun RoundKnob(
     }
 }
 
-/** A remote's or a keyboard's arrows on a fader or a knob: up and right raise it a twentieth. */
-private fun Modifier.sliderKeys(
+/** A remote's or a keyboard's arrows on a knob: right raises it a twentieth. Up and down go on to the next control. */
+private fun Modifier.knobKeys(
     enabled: Boolean,
     onStep: (Float) -> Unit,
 ): Modifier =
     onKeyEvent { event ->
         val step =
             when (event.key) {
-                Key.DirectionUp -> KEY_STEP
-                Key.DirectionDown -> -KEY_STEP
+                Key.DirectionRight -> KEY_STEP
+                Key.DirectionLeft -> -KEY_STEP
                 else -> return@onKeyEvent false
             }
         if (enabled && event.type == KeyEventType.KeyDown) onStep(step)
         enabled
+    }
+
+/**
+ * A remote's or a keyboard's keys on a fader. OK takes hold of it ([turning]): up and down then move it a twentieth,
+ * and OK or Back lets go. Not held, every arrow moves the focus, so the faders can be left the way they were reached.
+ */
+private fun Modifier.faderKeys(
+    enabled: Boolean,
+    turning: Boolean,
+    onTurning: (Boolean) -> Unit,
+    onStep: (Float) -> Unit,
+): Modifier =
+    onKeyEvent { event ->
+        val down = event.type == KeyEventType.KeyDown
+        when (event.key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                if (enabled && down && event.nativeKeyEvent.repeatCount == 0) onTurning(!turning)
+                enabled
+            }
+            Key.Escape -> {
+                if (turning && !down) onTurning(false)
+                turning
+            }
+            Key.DirectionUp, Key.DirectionDown -> {
+                if (turning && down) onStep(if (event.key == Key.DirectionUp) KEY_STEP else -KEY_STEP)
+                turning
+            }
+            else -> false
+        }
     }
 
 private fun Modifier.sliderSemantics(

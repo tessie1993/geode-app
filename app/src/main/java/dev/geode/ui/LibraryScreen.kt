@@ -64,7 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -144,7 +144,7 @@ private val LIBRARY_COLUMN_MAX = 600.dp
  */
 @Composable
 private fun libraryLandscapeOrExpanded(): Boolean {
-    val size = currentWindowAdaptiveInfo().windowSizeClass
+    val size = currentWindowAdaptiveInfoV2().windowSizeClass
     return size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ||
         (
             size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
@@ -799,6 +799,7 @@ private fun PlaylistsTab(
         }
     val listState = rememberLazyListState()
     KeepPlaceOnEdit(listState, openPlaylist)
+    val context = LocalContext.current
     val importPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -812,7 +813,7 @@ private fun PlaylistsTab(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PanelButton(stringResource(R.string.playlist_new), onClick = { creating = true })
-            PanelButton(stringResource(R.string.playlist_import_action), onClick = { importPicker.launch(arrayOf("*/*")) })
+            PanelButton(stringResource(R.string.playlist_import_action), onClick = { importPicker.launchPicker(context, arrayOf("*/*")) })
         }
         // A wide pane puts the smart playlists beside the hand-made ones instead of on top of
         // them, so neither list is pushed below the fold of a short landscape screen.

@@ -66,7 +66,7 @@ internal fun LyricsSection(viewModel: PlayerViewModel) {
                     Text(stringResource(R.string.lyrics_search_web))
                 }
                 // */* rather than text/plain: most file managers type .lrc as nothing at all.
-                CrystalButton(filled = false, onClick = { picker.launch(arrayOf("*/*")) }) {
+                CrystalButton(filled = false, onClick = { picker.launchPicker(context, arrayOf("*/*")) }) {
                     Text(stringResource(R.string.lyrics_load_lrc))
                 }
             }

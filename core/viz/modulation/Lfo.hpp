@@ -61,6 +61,12 @@ static_assert(static_cast<int>(LfoTarget::Life) == modtable::kLegacyCount - 1, "
 // The last ordinal: the wire's range for a target.
 inline constexpr LfoTarget kLastLfoTarget = static_cast<LfoTarget>(modtable::kCount - 1);
 
+// The target that moves style knob k (uKnob[k]: 0 Pulse, 1 Texture, 2 Flow, 3 Tone, 4 Build, 5 Space).
+constexpr LfoTarget knobTarget(int k) { return static_cast<LfoTarget>(modtable::kLegacyCount + k); }
+static_assert(modtable::slotOf(static_cast<int>(knobTarget(0))) == static_cast<int>(ParamSlot::knobPulse) &&
+                  modtable::slotOf(static_cast<int>(knobTarget(5))) == static_cast<int>(ParamSlot::knobSpace),
+              "the style knobs are the first targets past the legacy table, in knob order");
+
 struct ModChain {
     int slot;
     ModChainField field;

@@ -139,7 +139,7 @@ void runPlain(Rig& rig, float seconds, float period) {
 void everyRowStartsOff() {
     static_assert(kMomentCount == 16 && kSourceMoments == 10, "six events appended to the ten with sources");
     static_assert(ReactionEngine::kRoutes >= 200, "a few hundred routes");
-    static_assert(StyleDna::kMaxRoutes == 13, "the DNA is dealt for sixteen slots whatever the matrix holds");
+    static_assert(StyleDna::kMaxRoutes == 16, "the DNA is dealt for sixteen slots whatever the matrix holds");
     resp::Config c = resp::newStyleConfig();
     bool any = false;
     for (const bool on : c.rowOn) any = any || on;

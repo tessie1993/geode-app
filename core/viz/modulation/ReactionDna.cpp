@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 
@@ -229,6 +230,75 @@ float structuralAmount(Draw& d, LfoTarget target) {
     }
 }
 
+// The style knobs the music moves (uKnob's indices, lib_scene_uniforms). Not Tone: it is the style's colour, and the
+// palette is the style's and the user's. Not Flow: in most styles it winds or turns the picture, which no music does
+// here, and a few multiply a running clock by it, so moving it would throw the picture forward.
+constexpr int kKnobPulse = 0;
+constexpr int kKnobTexture = 1;
+constexpr int kKnobBuild = 4;
+constexpr int kKnobSpace = 5;
+
+// How far the music turns a shape knob. Texture is fine detail and shows less than Build for the same turn.
+float shapeAmount(Draw& d, int knob) { return knob == kKnobTexture ? d.range(0.65f, 1.0f) : d.range(0.45f, 0.75f); }
+
+// The style's own controls. Every layer above moves what all styles share (the lens, the camera, the warp), so two
+// styles that draw the same layer move alike. A style's knobs are its own (StyleKnobNames.inc: the thickness of a
+// coral's lace, how many arms a tree grows, how wide a tunnel opens), so the shape itself hears the music, and each
+// style in its own way. Three routes, each on another knob the style reads (catalogue::readsKnob), none on a loudness:
+// a hit on its detail or its build, the tune or the harmony on the other of the two, and the form on its space or on
+// how hard its drums push. The space only ever moves slowly: pumped on a hit it would be one more zoom.
+//
+// Drawn from a stream of their own, so every route above is what it was before they came.
+void addControls(Builder& b, const std::string& styleId, std::uint32_t seed) {
+    Draw d(mix(seed ^ 0x6b6e6f62u));
+    const int before = b.dna.count;
+    b.cap = StyleDna::kMaxRoutes;
+    const auto turn = [&](ReactSource source, int knob, ReactMode mode, float amount, float rise, float fall) {
+        if (catalogue::readsKnob(styleId, knob)) b.add(source, knobTarget(knob), mode, amount, rise, fall, ModCurve::Smooth);
+    };
+
+    const bool fine = d.coin();
+    const int hitKnob = fine ? kKnobTexture : kKnobBuild;
+    const int lineKnob = fine ? kKnobBuild : kKnobTexture;
+    {
+        const ReactSource hit = pick(d, std::array{ReactSource::KickEnv, ReactSource::SnareEnv, ReactSource::HatEnv, ReactSource::TransientEnv,
+                                                   ReactSource::BassSpike, ReactSource::MidSpike, ReactSource::TrebleSpike});
+        const float sign = d.sign();
+        const float amount = shapeAmount(d, hitKnob);
+        const float fall = d.range(0.35f, 0.7f);
+        turn(hit, hitKnob, ReactMode::Follow, sign * amount, 0.08f, fall);
+    }
+    {
+        // A chord change is an event: the shape settles somewhere new and holds it. The rest are followed.
+        const ReactSource line = pick(d, std::array{ReactSource::MelodyContour, ReactSource::PitchHeight, ReactSource::ChordMotion,
+                                                    ReactSource::RunDensity, ReactSource::Tension, ReactSource::HarmonicChange});
+        const ReactMode mode = line == ReactSource::HarmonicChange ? ReactMode::JumpSettled : ReactMode::Follow;
+        const float sign = d.sign();
+        const float amount = shapeAmount(d, lineKnob);
+        const float rise = d.range(0.3f, 0.6f);
+        const float fall = d.range(0.7f, 1.4f);
+        turn(line, lineKnob, mode, sign * amount, rise, fall);
+    }
+    if (d.below(3) != 0) {
+        const ReactSource form = pick(d, std::array{ReactSource::Bar4Hold, ReactSource::PhraseHold, ReactSource::SectionProgress, ReactSource::BuildUp,
+                                                    ReactSource::InDrop, ReactSource::InBreakdown, ReactSource::SectionChange});
+        const ReactMode mode = form == ReactSource::SectionChange ? ReactMode::JumpSettled : ReactMode::Follow;
+        const float sign = d.sign();
+        const float amount = d.range(0.25f, 0.5f);
+        const float rise = d.range(1.0f, 2.0f);
+        const float fall = d.range(1.5f, 3.0f);
+        turn(form, kKnobSpace, mode, sign * amount, rise, fall);
+    } else {
+        // Only ever harder: a tight or rising passage makes the style's own drum answer bigger, never smaller.
+        const ReactSource form = pick(d, std::array{ReactSource::BuildUp, ReactSource::InDrop, ReactSource::EnergyTrend, ReactSource::Tension});
+        const float amount = d.range(0.6f, 1.0f);
+        const float rise = d.range(0.5f, 1.2f);
+        const float fall = d.range(1.5f, 3.0f);
+        turn(form, kKnobPulse, ReactMode::Follow, amount, rise, fall);
+    }
+    b.dna.controls = b.dna.count - before;
+}
+
 }  // namespace
 
 StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& traits) {
@@ -373,7 +443,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     // in varied ways to musical content rather than volume". So after the groove every style has four more ordinary
     // routes, drawn like any layer and seen and edited like any route: one on the music's bars, one on its tune, one
     // on its harmony and form, one on its feel and timbre. They come after every draw above.
-    b.cap = StyleDna::kMaxRoutes;
+    b.cap = StyleDna::kSharedRoutes;
 
     // The song's long time: every 4 bars or every phrase (Rhythm's own bars, counted only while a beat is heard),
     // the shape settles somewhere new and holds it. A hold followed, or a pulse jumping to a new value in the
@@ -529,6 +599,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
         b.add(feel, target, ReactMode::Follow, amount, rise, fall, ModCurve::Smooth);
     }
 
+    addControls(b, std::string(styleId), b.twistSalt);
     return b.dna;
 }
 
@@ -559,8 +630,13 @@ catalogue::Scope targetScope(LfoTarget t) {
         case T::FluidForce: return Sc::Emitters;
         case T::FluidCatchPull:
         case T::FluidCatchRadius: return Sc::Journey;
-        default: return Sc::Universal;
+        default: break;
     }
+    // Each style knob reaches the styles that read it, and nothing else.
+    for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+        if (t == knobTarget(k)) return static_cast<Sc>(static_cast<int>(Sc::KnobPulse) + k);
+    }
+    return Sc::Universal;
 }
 
 }  // namespace

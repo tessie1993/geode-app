@@ -1014,6 +1014,9 @@ constexpr int kStyleCount = static_cast<int>(sizeof(kStyleIds) / sizeof(kStyleId
 
 StyleTraits traitsAt(int i) { return {i % 4 == 0 ? (i % 8 == 0 ? 1.0f : -0.7f) : 0.0f, i % 3 != 2}; }
 
+// The DNA's shared layers end here: the routes on the style's own controls follow them.
+int sharedCount(const StyleDna& dna) { return dna.count - dna.controls; }
+
 bool sameRoutes(const StyleDna& a, const StyleDna& b) {
     if (a.count != b.count) return false;
     for (int i = 0; i < a.count; ++i) {
@@ -1279,7 +1282,7 @@ void dnaLeavesRoomAndStaysInRange() {
     for (int i = 0; i < kStyleCount; ++i) {
         for (int seed = 0; seed < 6; ++seed) {
             const StyleDna dna = buildStyleDna(kStyleIds[i], seed, traitsAt(i));
-            check(dna.count >= 5 && dna.count <= StyleDna::kMaxRoutes, "the DNA fills most slots and leaves three free");
+            check(dna.count >= 5 && dna.count <= StyleDna::kMaxRoutes, "the DNA fills most of its slots and no more");
             for (int r = 0; r < dna.count; ++r) {
                 const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
                 check(route.enabled && route.target != LfoTarget::None, "every route moves something");
@@ -1301,7 +1304,7 @@ void everyStyleHearsTransients() {
     const auto heard = [](const StyleDna& dna) {
         for (int r = 0; r < dna.count; ++r) {
             const ReactSource s = dna.routes[static_cast<size_t>(r)].source;
-            if (s == ReactSource::Transient || s == ReactSource::TransientEnv) return r == dna.count - 5;
+            if (s == ReactSource::Transient || s == ReactSource::TransientEnv) return r == sharedCount(dna) - 5;
         }
         return false;
     };
@@ -1320,7 +1323,7 @@ void everyStyleHearsTransients() {
     std::set<int> targets;
     for (int i = 0; i < kStyleCount; ++i) {
         const StyleDna dna = buildStyleDna(kStyleIds[i], 0, traitsAt(i));
-        targets.insert(static_cast<int>(dna.routes[static_cast<size_t>(dna.count - 5)].target));
+        targets.insert(static_cast<int>(dna.routes[static_cast<size_t>(sharedCount(dna) - 5)].target));
     }
     check(targets.size() >= 3, "the transient layer's target is the style's own, not one for every style");
 }
@@ -1350,13 +1353,13 @@ void everyStyleHearsTheSongsTime() {
             for (const StyleTraits t : {StyleTraits{0.0f, false}, StyleTraits{0.0f, true}, StyleTraits{1.0f, true}, StyleTraits{-0.7f, false}}) {
                 const StyleDna dna = buildStyleDna(id, seed, t);
                 check(dna.count >= 5 && dna.count <= StyleDna::kMaxRoutes, "the DNA stays within its cap");
-                const ReactRoute& bars = dna.routes[static_cast<size_t>(dna.count - 4)];
-                const ReactRoute& line = dna.routes[static_cast<size_t>(dna.count - 3)];
+                const ReactRoute& bars = dna.routes[static_cast<size_t>(sharedCount(dna) - 4)];
+                const ReactRoute& line = dna.routes[static_cast<size_t>(sharedCount(dna) - 3)];
                 check(bars.enabled && longTime(bars.source), "every style has a route on every 4 bars or every phrase");
                 check(line.enabled && tune(line.source), "every style has a route on the melody");
                 check(calm(bars.target) && calm(line.target), "the long and tune routes move no colour and turn nothing");
                 check(bars.attackSeconds >= 1.0f && bars.releaseSeconds >= 1.0f, "the long route glides over a second or more");
-                check(dna.count - 5 <= StyleDna::kGrooveRoutes, "the groove stays within its room");
+                check(sharedCount(dna) - 5 <= StyleDna::kGrooveRoutes, "the groove stays within its room");
                 longSources.insert(static_cast<int>(bars.source));
                 longTargets.insert(static_cast<int>(bars.target));
                 tuneSources.insert(static_cast<int>(line.source));
@@ -1398,8 +1401,8 @@ void everyStyleHearsTheMusicNotTheVolume() {
         for (const std::string& id : fam.ids) {
             ++styles;
             const StyleDna dna = buildStyleDna(id, 0, StyleTraits{0.0f, catalogue::isShaderStyle(id)});
-            const ReactRoute& form1 = dna.routes[static_cast<size_t>(dna.count - 2)];
-            const ReactRoute& feel = dna.routes[static_cast<size_t>(dna.count - 1)];
+            const ReactRoute& form1 = dna.routes[static_cast<size_t>(sharedCount(dna) - 2)];
+            const ReactRoute& feel = dna.routes[static_cast<size_t>(sharedCount(dna) - 1)];
             check(in(form1.source, harmony) || in(form1.source, form) || form1.source == S::DegreeAccent || form1.source == S::PhraseFlip,
                   "every style has a harmony or form route");
             check(in(feel.source, feeling) || in(feel.source, timbre) || in(feel.source, melody) || feel.source == S::ScaleBrightness,
@@ -1419,7 +1422,7 @@ void everyStyleHearsTheMusicNotTheVolume() {
                 uses[3] = uses[3] || in(route.source, timbre);
                 uses[4] = uses[4] || in(route.source, bars);
                 uses[5] = uses[5] || in(route.source, melody);
-                if (r >= dna.count - 4) {
+                if (r >= sharedCount(dna) - 4) {
                     key += std::to_string(static_cast<int>(route.source)) + ":" + std::to_string(static_cast<int>(route.target)) + ":" +
                            std::to_string(static_cast<int>(route.mode)) + ";";
                 }
@@ -1548,7 +1551,7 @@ void dnaDrawsInWrittenOrder() {
         for (int seed = 0; seed < 8; ++seed) {
             const StyleDna dna = buildStyleDna(kStyleIds[i], seed, traitsAt(i));
             const DnaStream s(kStyleIds[i], seed);
-            const ReactRoute& feel = dna.routes[static_cast<size_t>(dna.count - 1)];
+            const ReactRoute& feel = dna.routes[static_cast<size_t>(sharedCount(dna) - 1)];
             const Span amount = structural(feel.target);
             bool found = false;
             for (int k = 0; k + 2 < DnaStream::kLength && !found; ++k) {
@@ -1558,6 +1561,60 @@ void dnaDrawsInWrittenOrder() {
             check(found, (std::string(kStyleIds[i]) + ": the feel layer draws its amount, then its rise, then its fall").c_str());
         }
     }
+}
+
+// The music moves what makes a style itself, not only the lens and the camera every style shares: the DNA ends on routes
+// onto the style's own knobs (uKnob), each on another knob its shader reads. A style that reads none, or its colour
+// alone, has none. Never the colour (Tone) and never the turn (Flow); the space never on a hit, where it would pump;
+// the pulse only ever harder; nothing on a loudness; and which music moves which knob, which way, is the style's own.
+void theMusicMovesEachStylesOwnControls() {
+    using S = ReactSource;
+    constexpr int kPulse = 0;
+    constexpr int kTexture = 1;
+    constexpr int kFlow = 2;
+    constexpr int kTone = 3;
+    constexpr int kBuild = 4;
+    constexpr int kSpace = 5;
+    const auto knobOf = [](LfoTarget t) {
+        for (int k = 0; k < catalogue::kStyleKnobs; ++k) {
+            if (t == knobTarget(k)) return k;
+        }
+        return -1;
+    };
+    const std::set<S> loudness = {S::Level, S::Loudness, S::Vol, S::VolAtt, S::Intensity, S::FeltEnergy};
+    std::array<std::set<int>, catalogue::kStyleKnobs> sources;
+    std::array<std::set<bool>, catalogue::kStyleKnobs> ways;
+    int moved = 0;
+    for (const std::string& id : catalogue::allIds()) {
+        const bool shaped = catalogue::readsKnob(id, kTexture) || catalogue::readsKnob(id, kBuild);
+        for (int seed = 0; seed < 4; ++seed) {
+            const StyleDna dna = buildStyleDna(id, seed, StyleTraits{catalogue::spinRate(id), catalogue::isShaderStyle(id)});
+            check((dna.controls > 0) == shaped && dna.controls <= StyleDna::kControlRoutes,
+                  (id + ": the music moves its own controls when its shader reads them").c_str());
+            std::set<int> knobs;
+            for (int r = 0; r < dna.count; ++r) {
+                const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
+                const int k = knobOf(route.target);
+                check((k >= 0) == (r >= sharedCount(dna)), "the controls' routes are the DNA's last, and only theirs move a knob");
+                if (k < 0) continue;
+                check(catalogue::readsKnob(id, k) && targetReaches(route.target, id), (id + ": a control the style never reads").c_str());
+                check(knobs.insert(k).second, (id + ": each of its routes moves another control").c_str());
+                check(k != kTone && k != kFlow, "the music moves no style's colour and turns none");
+                check(loudness.count(route.source) == 0, "no control follows the absolute loudness");
+                if (k == kSpace) check(route.attackSeconds >= 1.0f && route.releaseSeconds >= 1.5f, "the space only drifts");
+                if (k == kPulse) check(route.amount > 0.0f, "the drums only ever push harder");
+                sources[static_cast<size_t>(k)].insert(static_cast<int>(route.source));
+                ways[static_cast<size_t>(k)].insert(route.amount > 0.0f);
+            }
+            if (seed == 0 && shaped) ++moved;
+        }
+    }
+    check(moved > 250, "the styles with controls of their own were checked");
+    for (const int k : {kTexture, kBuild, kSpace}) {
+        check(sources[static_cast<size_t>(k)].size() >= 6 && ways[static_cast<size_t>(k)].size() == 2,
+              "which music moves a control, and which way, is the style's own");
+    }
+    check(sources[kPulse].size() >= 3, "what makes the drums push harder is the style's own");
 }
 
 // Music playing at a steady level, for the camera's own moves.
@@ -2548,6 +2605,9 @@ void targetsReachTheirScopes() {
     check(targetReaches(LT::TrailLength, kShaderStyle) && !targetReaches(LT::TrailLength, kFluidStyle) &&
               !targetReaches(LT::Turbulence, kFluidStyle),
           "trail and turbulence scopes");
+    check(targetReaches(knobTarget(1), kShaderStyle) && !targetReaches(knobTarget(1), kFluidStyle) && !targetReaches(knobTarget(1), "pool") &&
+              targetReaches(knobTarget(3), "pool"),
+          "a style knob reaches the styles that read it");
 }
 
 // The user's list plays whole in place of the DNA; without one the DNA plays, each route marked the style's.
@@ -2818,6 +2878,7 @@ int main() {
     everyStyleHearsTheSongsTime();
     everyStyleHearsTheMusicNotTheVolume();
     formulaFamiliesHearTheMusicInTheFormula();
+    theMusicMovesEachStylesOwnControls();
     dnaDrawsInWrittenOrder();
     cameraTravelsAndStaysOrthonormal();
     cameraSpringsInsteadOfSnapping();

@@ -24,7 +24,9 @@ namespace geode::viz {
 // and their motion, tension, key, scale; sections, their return and progress,
 // the song part, builds, drops, novelty) and its feel and timbre (mood, the
 // key's character, the kind of feeling, brightness, noisiness, how the tune is
-// played), which every style hears too. No continuous layer follows the absolute loudness: volume is not
+// played), which every style hears too. After them come the style's own controls (its knobs, uKnob): the music
+// moves what makes this style itself, its detail, its build and its space, where every layer before moves what
+// all styles share. No continuous layer follows the absolute loudness: volume is not
 // what the picture hears. No layer has a
 // fixed source: each draws its own from a pool of GeodeSoundFrame sources
 // (which kick, which level, what drives hue), so styles that share a
@@ -59,23 +61,26 @@ struct StyleTraits {
 };
 
 struct StyleDna {
-    // The DNA leaves the last of its sixteen slots free, so the user can add routes
-    // without removing any. Sixteen is what the DNA was dealt for; the matrix itself has room for more
-    // (ReactionEngine::kRoutes), and a style's DNA must not grow with it.
-    static constexpr int kDnaRoutes = 16;
-    static constexpr int kMaxRoutes = kDnaRoutes - 3;
+    // The DNA is dealt for sixteen slots. The matrix itself has room for more (ReactionEngine::kRoutes), where the
+    // user adds routes without removing any, and a style's DNA must not grow with it.
+    static constexpr int kMaxRoutes = 16;
+    // The last of them are for the style's own controls: one route on a hit, one on the tune or the harmony and one
+    // on the form, each on another knob the style reads.
+    static constexpr int kControlRoutes = 3;
+    static constexpr int kSharedRoutes = kMaxRoutes - kControlRoutes;
     // The groove's layers (the pulse … the transient) fill at most this many;
     // the musical layers (bars, tune, harmony and form, feel and timbre) come
-    // after, within kMaxRoutes. The groove gave up one slot for them: a full
+    // after, within kSharedRoutes. The groove gave up one slot for them: a full
     // groove now drops its last-drawn optional layer (a texture, an accent, a
     // rise, a cruise, a lean, a lift) where it used to keep it. A zoom
     // personality's beat zoom brings one more slot of its own.
     static constexpr int kGrooveRoutes = 8;
     static constexpr int kMusicalLayers = 4;
-    static_assert(kGrooveRoutes + 1 + kMusicalLayers <= kMaxRoutes, "the beat zoom and the musical layers fit");
+    static_assert(kGrooveRoutes + 1 + kMusicalLayers <= kSharedRoutes, "the beat zoom and the musical layers fit");
 
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
     int count = 0;
+    int controls = 0;  // how many of the routes, the last ones, move the style's own controls
     Personality lead = Personality::Pulse;    // on the kick side
     Personality second = Personality::Chroma; // on the snare side
 };

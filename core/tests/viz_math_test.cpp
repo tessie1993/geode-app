@@ -1422,7 +1422,7 @@ void everyStyleHearsTheMusicNotTheVolume() {
                 uses[3] = uses[3] || in(route.source, timbre);
                 uses[4] = uses[4] || in(route.source, bars);
                 uses[5] = uses[5] || in(route.source, melody);
-                if (r >= sharedCount(dna) - 4) {
+                if (r >= sharedCount(dna) - 4 && r < sharedCount(dna)) {
                     key += std::to_string(static_cast<int>(route.source)) + ":" + std::to_string(static_cast<int>(route.target)) + ":" +
                            std::to_string(static_cast<int>(route.mode)) + ";";
                 }

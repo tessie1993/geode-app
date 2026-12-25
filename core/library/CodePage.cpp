@@ -50,19 +50,38 @@ struct Pairs {
     int shiftJisLead = 0;
     int ideographs = 0;  // gbArea from 0xB0 up, where the letters are
     int hangul = 0;      // of those, the KS X 1001 syllables' part
+    int chained = 0;     // right after another of two bytes
+    int accents = 0;     // of all(), and of lone: where a Latin word has its accents
 
     int all() const { return gbArea + lowTrail + otherTrail; }
 };
 
+constexpr bool isLatin(unsigned b) { return within(b | 0x20u, 'a', 'z'); }
+
+// Whether one or two bytes past ASCII between `before` and `after` can be accents: they follow a small letter, or
+// stand between two letters. "Constru\xE7\xE3o" and "GR\xDC\xDF" "E" have them; "MC" and one Korean syllable has not.
+constexpr bool standsAsAccent(unsigned before, unsigned after) {
+    return isLatin(before) && (before >= 'a' || isLatin(after));
+}
+
 Pairs pairsOf(const Bytes& b) {
     Pairs p;
+    unsigned before = 0;  // the ASCII byte this one follows, 0 when it follows none
+    bool afterPair = false;
     for (size_t i = 0; i < b.size();) {
         const unsigned lead = b[i], trail = b[i + 1];
         if (lead < 0x80) {
+            before = lead;
+            afterPair = false;
             ++i;
             continue;
         }
-        if (lead == 0x80 || lead == 0xFF || trail < 0x40 || trail == 0x7F) {
+        const bool lone = lead == 0x80 || lead == 0xFF || trail < 0x40 || trail == 0x7F;
+        if (standsAsAccent(before, trail < 0x80 ? trail : b[i + 2])) ++p.accents;
+        if (afterPair && !lone) ++p.chained;
+        before = 0;
+        afterPair = !lone;
+        if (lone) {
             ++p.lone;
             ++i;
             continue;
@@ -111,7 +130,9 @@ const char* codePageOf(std::string_view text) {
     if (b[0] == 0xFE && b[1] == 0xFF) return "UTF-16BE";
     if (readsAsUtf8(b)) return "UTF-8";
     const Pairs p = pairsOf(b);
-    if (p.kana * 10 >= p.all() && p.shiftJisLead * 2 > p.all()) return "windows-31j";
+    // Names in kanji alone have no kana, but their letters stand next to each other.
+    if (p.shiftJisLead * 2 > p.all() && (p.kana * 10 >= p.all() || p.chained * 2 >= p.all())) return "windows-31j";
+    if (p.accents * 2 >= p.all() + p.lone) return "windows-1252";
     if (readsAsCyrillic(b, p)) return "windows-1251";
     // Letters that stand alone among ASCII ones are accents.
     if (p.gbArea * 10 < p.all() * 3 || p.lone * 20 > p.all()) return "windows-1252";

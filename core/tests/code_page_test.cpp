@@ -60,6 +60,17 @@ void aPcsOwnCodePage() {
     reads("windows-1252", "French lyrics",
           "[00:01.00]L\xe0-bas, o\xf9 le ciel dort\n"
           "[00:05.00]Une for\xeat cr\xe9\xe9" "e d\x92\xe9t\xe9s pass\xe9s");
+    reads("windows-31j", "names in kanji alone",
+          "#EXTM3U\n"
+          "\x95\xc4\x92\xc3\x8c\xba\x8e" "t - \x8a\xb4\x93" "d.mp3\n");
+    reads("windows-1252", "accents side by side, in a Portuguese name",
+          "#EXTM3U\n"
+          "Chico Buarque - Constru\xe7\xe3o.mp3\n");
+    reads("windows-1252", "Portuguese lyrics",
+          "[00:01.00]Meu cora\xe7\xe3o n\xe3o sabe esperar\n"
+          "[00:05.00]a can\xe7\xe3o traz recorda\xe7\xf5" "es\n");
+    reads("windows-1252", "German, small and capital", "Gr\xfc\xdf" "e\nGR\xdc\xdf" "E\nS\xfc\xdf" "e Stra\xdf" "en\n");
+    reads("windows-949", "one syllable after a capital", "#EXTM3U\nMC\xb8\xf9 - \xbc\xad\xc4\xbf\xbd\xba.mp3\n");
 }
 
 void unicode() {

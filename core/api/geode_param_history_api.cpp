@@ -22,15 +22,17 @@ int geode_param_history_record(const float* before, int count, const char* style
     return s.history.state();
 }
 
-int geode_param_history_step(int count, const char* style_id, float* out) {
+const char* geode_param_history_step(int count, float* out) {
     auto& s = history::detail::shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    const std::optional<history::Look> back = s.history.step(style_id ? style_id : "");
-    if (!back) return 0;
+    std::optional<history::Look> back = s.history.step();
+    if (!back) return nullptr;
     if (out) {
         for (int i = 0; i < count; ++i) out[i] = i < static_cast<int>(back->frame.size()) ? back->frame[static_cast<size_t>(i)] : 0.0f;
     }
-    return 1;
+    thread_local std::string style;
+    style = std::move(back->styleId);
+    return style.c_str();
 }
 
 int geode_param_history_state(void) {

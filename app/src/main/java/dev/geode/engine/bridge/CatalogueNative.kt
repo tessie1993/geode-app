@@ -51,7 +51,6 @@ object CatalogueNative {
 
     /** What Auto's random step draws from. */
     const val STYLE_AUTO_DRAW: Int = 3
-    const val STYLE_FLUID: Int = 4
     const val STYLE_CYMATICS: Int = 5
 
     /**

@@ -12,7 +12,6 @@
 #include "viz/passes/TwistShape.hpp"
 #include "viz/styles/shared/SceneCommon.hpp"
 #include "viz/clock/TimeBase.hpp"
-#include "viz/gl/ProgramStager.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 #include "viz/styles/shader/StyleKnobs.hpp"
 #include "viz/styles/shader/WorldAssets.hpp"

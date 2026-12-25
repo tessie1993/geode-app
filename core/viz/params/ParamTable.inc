@@ -30,10 +30,8 @@
 //            rows of one control share it ("Palette" is the palette and its two hue overrides). "" for a field
 //            of no control.
 //   scope    the catalogue::Scope of that control: which styles it can move (Catalogue::scopeOf).
-//   flags    kMod: an LfoTarget writes the field (it has a mod row below, ModTargets). kInput: an input
-//            preference, not part of a look, so a look that replaces the live params keeps it
-//            (SceneParams::keepInputs). kRate: the field is a rate per second, so the engine integrates it into a
-//            phase (viz/params/RatePhases) and a consumer that needs a position reads that phase, never
+//   flags    kMod: an LfoTarget writes the field (it has a mod row below, ModTargets).
+//            kRate: the field is a rate per second, so the engine integrates it into a phase (viz/params/RatePhases) and a consumer that needs a position reads that phase, never
 //            `clock * value`. 0: none.
 //   rollLo, rollHi
 //            the range the Randomize roll draws a number from (ParamRandomizer); 0, 0 where the roll
@@ -489,12 +487,9 @@ GEODE_PARAM_MOD(camShake, 1.0f, 0)
 GEODE_PARAM(Float, camSmooth, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(camSmooth, "Camera smoothing", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(camSmooth, 0.5f, 0)
-// Drag to look around.
+// Retired (SceneParams::retired): dragging and tilting the phone to look around.
 GEODE_PARAM(Bool, camTouch, false, 0, 1, Hold)
-GEODE_PARAM_META(camTouch, "Drag to look", Universal, kInput, 0, 0)
-// Phone tilt steers the view (never in an export).
 GEODE_PARAM(Bool, camGyro, false, 0, 1, Hold)
-GEODE_PARAM_META(camGyro, "Tilt phone to look", Universal, kInput, 0, 0)
 // The global scale of every reaction route.
 GEODE_PARAM(Float, reactAmount, 1.0f, 0.0f, 2.0f, Fade)
 GEODE_PARAM_META(reactAmount, "Reaction strength", Universal, kMod, 0, 0)

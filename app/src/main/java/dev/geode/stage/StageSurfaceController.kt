@@ -2,16 +2,10 @@ package dev.geode.stage
 
 import android.app.Presentation
 import android.graphics.Rect
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
-import android.os.Process
 import android.view.Display
 import android.view.Gravity
 import android.view.SurfaceHolder
@@ -29,7 +23,7 @@ import dev.geode.geodeContainer
 import java.lang.ref.WeakReference
 
 /**
- * Layout/display/sensor/performance owner for GameActivity's real [SurfaceView].
+ * Layout/display/performance owner for GameActivity's real [SurfaceView].
  *
  * GameActivity's direct native callbacks own `ANativeWindow` create/resize/destroy; this controller only tells the
  * retained Stage what the View can currently show and how large its surface is, answers the system's redraw requests
@@ -39,16 +33,11 @@ import java.lang.ref.WeakReference
 class StageSurfaceController(
     val surfaceView: SurfaceView,
     val activityRoot: FrameLayout,
-) : StageSurfaceOwner,
-    SensorEventListener {
+) : StageSurfaceOwner {
     private val context = surfaceView.context
     private val holder = surfaceView.holder
-    private val sensors = context.getSystemService(SensorManager::class.java)
     private val displays = context.getSystemService(DisplayManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    // The game rotation vector, not the plain one: no magnetometer, so a speaker cannot swing the view.
-    private val tilt = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
 
     @Volatile
     private var released = false
@@ -80,16 +69,6 @@ class StageSurfaceController(
     private var observedTree: ViewTreeObserver? = null
     private var observedDisplayKey: DisplayKey? = null
 
-    @Volatile
-    private var tiltOn = false
-    private var tiltThread: HandlerThread? = null
-
-    @Volatile
-    private var tiltDisplay: Display? = null
-
-    @Volatile
-    private var tiltGeneration = 0L
-
     /** The attached Stage. Compose reads this only after `AppContent` has synchronously attached the retained Stage. */
     val stage: Stage
         get() = checkNotNull(currentStage()) { "StageSurfaceController has no attached Stage" }
@@ -102,14 +81,6 @@ class StageSurfaceController(
         set(on) {
             field = on
             syncKeepScreenOn()
-        }
-
-    /** The camera's "Tilt phone to look" setting; native says when the sensor runs. */
-    @Volatile
-    var gyroWanted: Boolean = false
-        set(on) {
-            field = on
-            if (!released) syncTilt()
         }
 
     /** The display currently showing [surfaceView], including a Presentation's display. */
@@ -230,7 +201,6 @@ class StageSurfaceController(
         if (released) return
         if (attachedStage === stage && stage.view.get() === this) {
             restate()
-            syncTilt()
             return
         }
         attachedStage?.let(::detach)
@@ -251,7 +221,6 @@ class StageSurfaceController(
         if (released || attachedStage !== stage) return
         val owned = stage.view.get() === this
         attachedStage = null
-        stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
             stage.surfaceGone()
@@ -267,7 +236,6 @@ class StageSurfaceController(
         val stage = attachedStage
         val owned = stage != null && stage.view.get() === this
         attachedStage = null
-        stopTilt()
         if (owned) {
             stage.unbindGameActivityHost()
             stage.surfaceGone()
@@ -436,7 +404,6 @@ class StageSurfaceController(
         if (released) return
         paused = true
         currentStage()?.pause()
-        syncTilt()
     }
 
     /** The host's pause and resume (the Activity's), as decided by `StageRunEffect` rather than raw `onPause`. */
@@ -444,22 +411,7 @@ class StageSurfaceController(
         if (released) return
         paused = false
         currentStage()?.resume()
-        syncTilt()
     }
-
-    override fun onSensorChanged(event: SensorEvent) {
-        val generation = tiltGeneration
-        if (!tiltOn || generation == 0L) return // one queued as the sensor stopped would start a new session
-        val stage = currentStage() ?: return
-        val values = event.values
-        if (values.size < 4 || generation != tiltGeneration || !tiltOn) return
-        stage.gyroPush(values[0], values[1], values[2], values[3], tiltDisplay?.rotation ?: 0)
-    }
-
-    override fun onAccuracyChanged(
-        sensor: Sensor?,
-        accuracy: Int,
-    ) = Unit
 
     private fun currentStage(): Stage? {
         val stage = attachedStage ?: return null
@@ -480,7 +432,6 @@ class StageSurfaceController(
         }
         sizeBuffer()
         restate()
-        syncTilt()
     }
 
     /** What the view sees of itself, as is. */
@@ -491,7 +442,6 @@ class StageSurfaceController(
                 (if (surfaceView.isShown) StageNative.STAGE_VIEW_SHOWN else 0) or
                 (if (surfaceView.alpha > 0f) StageNative.STAGE_VIEW_OPAQUE else 0)
         currentStage()?.setView(flags)
-        syncTilt()
     }
 
     private fun updateObservers() {
@@ -532,7 +482,6 @@ class StageSurfaceController(
     private fun syncDisplay() {
         if (released) return
         syncDisplayKey()
-        tiltDisplay = display
         if (display == null) return
         sizeBuffer()
         // A move to another display (a fold, a second screen) can change which rates show the stored pick.
@@ -668,37 +617,6 @@ class StageSurfaceController(
         val shown = presentation
         surfaceView.keepScreenOn = keepScreenOn || shown != null
         shown?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
-    private fun syncTilt() {
-        val sensor = tilt ?: return
-        val stage = currentStage()
-        val on = stage != null && stage.gyroListens(gyroWanted)
-        tiltDisplay = display
-        if (on == tiltOn) return
-        // Only a registration the sensor service took counts as on, so a refused one is tried again next sync.
-        if (on) {
-            val thread = HandlerThread("GeodeTilt", Process.THREAD_PRIORITY_DEFAULT).apply { start() }
-            tiltGeneration++
-            tiltThread = null
-            tiltOn = sensors?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, Handler(thread.looper)) == true
-            if (tiltOn) {
-                tiltThread = thread
-            } else {
-                thread.quitSafely()
-            }
-        } else {
-            stopTilt()
-        }
-    }
-
-    private fun stopTilt() {
-        tiltOn = false
-        tiltGeneration++
-        sensors?.unregisterListener(this)
-        tiltThread?.quitSafely()
-        tiltThread = null
-        tiltDisplay = null
     }
 
     private data class DisplayKey(

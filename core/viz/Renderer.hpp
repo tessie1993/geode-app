@@ -180,11 +180,6 @@ public:
     // Whether a take would find any, without taking: the live frame's event (geode_viz_frame).
     bool directorStyleMomentsPending() const { return directorStyleMoments_.load(std::memory_order_acquire) > 0; }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
-    // Gyro look, -1..1 per axis; read by the camera only while camGyro is on.
-    void setLook(float yaw, float pitch) {
-        lookYaw_.store(yaw, std::memory_order_relaxed);
-        lookPitch_.store(pitch, std::memory_order_relaxed);
-    }
     // W00: the full-frame underlay layer, latched here and uploaded to a GL texture at the
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
@@ -450,8 +445,6 @@ private:
     float frameInputGain_ = 1.0f;
     uint64_t emotionSeed_ = 0;
     bool emotionSeeded_ = false;
-    std::atomic<float> lookYaw_{0.0f};
-    std::atomic<float> lookPitch_{0.0f};
     Framebuffer fboA_{"sceneA"};
     // The outgoing style's target: made while a transition runs, released when none does (ensureTargets).
     Framebuffer fboB_{"sceneB"};
@@ -490,8 +483,8 @@ private:
     std::vector<float> pcmSideScratch_;
     // W00: the underlay layer. Retained (not just "pending") so a surface recreation can
     // re-arm the dirty flag and re-upload; see onSurfaceCreated() and applyUnderlayUpload(). Null =
-    // cleared. Kept as the RGBA8 bytes GL takes and shared, never copied, with the upload (#999: a 1080p image was held once here and
-    // copied twice more on every upload, as ints and again as bytes).
+    // cleared. Kept as the RGBA8 bytes GL takes and shared, never copied, with the upload (#999: a
+    // 1080p image was held once here and copied twice more on every upload, as ints and again as bytes).
     std::shared_ptr<const std::vector<uint8_t>> underlayRgba_;
     int underlayWidth_ = 0;
     int underlayHeight_ = 0;
@@ -578,8 +571,6 @@ private:
     float stillSeconds_ = 0.0f;
     GeodeSoundFrame stillSound_{};
     CameraPose stillPose_{};
-    float stillYaw_ = 0.0f;
-    float stillPitch_ = 0.0f;
     float stillMarch_ = 1.0f;
     bool stillPostFx_ = true;
     std::remove_cvref_t<decltype(std::declval<const TouchField&>().points())> stillTouch_{};

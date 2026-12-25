@@ -419,7 +419,7 @@ internal fun LooksHeader(
     }
 }
 
-/** The last change to the look's controls taken back, from any page of Looks. */
+/** The last change of the look (a style, a preset, a pinch) taken back, from any page of Looks. */
 @Composable
 internal fun UndoLookButton() {
     val visualsViewModel: VisualsViewModel = geodeViewModel()

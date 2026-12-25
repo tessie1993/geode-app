@@ -350,18 +350,11 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"paletteAmount6", "retired"},
         {"paletteAmount7", "retired"},
         {"layerMix", "retired"},
+        // Drag to look and Tilt phone to look, retired.
+        {"camTouch", "retired"},
+        {"camGyro", "retired"},
     };
-    static const std::vector<std::pair<const char*, const char*>> kNever = [] {
-        auto out = kListed;
-        // The input preferences (meta rows with kInput, Tilt phone to look and Drag to look): no look sets them.
-        for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
-            if ((SceneParams::meta(static_cast<ParamSlot>(slot)).flags & kInput) != 0) {
-                out.emplace_back(SceneParams::fieldNames()[static_cast<size_t>(slot)], "an input preference, not a look");
-            }
-        }
-        return out;
-    }();
-    return kNever;
+    return kListed;
 }
 
 bool reaches(std::string_view key, const std::string& styleId) {

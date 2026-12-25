@@ -158,8 +158,6 @@
   "reactAmount": 0.5,
   "camPath": 1,
   "reactSeed": 12345,
-  "camTouch": true,
-  "camGyro": true,
   "liquidBorn": 2,
   "liquidAge": 1,
   "liquidSurface": 1,

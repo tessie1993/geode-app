@@ -144,8 +144,7 @@ class PresetStore(
         if (folder.isEmpty()) dir else File(dir, LooksNative.fileSafeChars(folder)).apply { mkdirs() }
 
     companion object {
-        fun toJson(p: Preset): String =
-            checkNotNull(LooksNative.presetWrite(p.name, p.sceneId, p.attack, p.decay, p.params.frame()))
+        fun toJson(p: Preset): String = checkNotNull(LooksNative.presetWrite(p.name, p.sceneId, p.attack, p.decay, p.params.frame()))
 
         /**
          * A preset's text as native reads it; throws when it is no preset, or names a style this build does

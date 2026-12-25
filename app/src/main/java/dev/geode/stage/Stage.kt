@@ -277,16 +277,6 @@ class Stage(
         poll()
     }
 
-    fun gyroListens(wanted: Boolean): Boolean = StageNative.stageGyroListens(handle, wanted)
-
-    fun gyroPush(
-        x: Float,
-        y: Float,
-        z: Float,
-        w: Float,
-        displayRotation: Int,
-    ) = StageNative.stageGyroPush(handle, x, y, z, w, displayRotation)
-
     /** Opens Record's tee; when it cannot open, native stops [recorder] as failed. False when this stage is gone. */
     fun recordStart(
         recorder: Long,

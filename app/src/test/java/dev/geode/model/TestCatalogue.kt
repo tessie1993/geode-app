@@ -60,7 +60,6 @@ object TestCatalogue : StyleCatalogue.Reads {
             CatalogueNative.STYLE_SHADER -> shader
             CatalogueNative.STYLE_FAMILY_FOLLOWER -> picker.getValue("arbor") + picker.getValue("terrain") - OPENERS.toSet()
             CatalogueNative.STYLE_AUTO_DRAW -> picker.getValue("silk") + shader
-            CatalogueNative.STYLE_FLUID -> fluid
             CatalogueNative.STYLE_CYMATICS -> cymatics
             else -> emptyList()
         }

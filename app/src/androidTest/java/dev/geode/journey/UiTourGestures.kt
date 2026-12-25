@@ -208,7 +208,7 @@ private fun judge(
             GestureAction.STEP_PRESET -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
             GestureAction.STEP_PLAYLIST -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
             GestureAction.RECORD -> after.recording || after.recordSaveAsked || paywalled
-            // A new style for everyone (the roll is Pro, the style and preset are not), so no paywall.
+            // A new style, among those the user may keep, so no paywall.
             GestureAction.RANDOMIZE_ALL -> after.sceneId != before.sceneId
             GestureAction.TOUCH_PLAY -> null
             GestureAction.PLAY_PAUSE -> null

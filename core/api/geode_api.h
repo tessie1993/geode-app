@@ -86,14 +86,6 @@ GEODE_API void        geode_style_quarantine_deaths(const int* pids, const int64
 GEODE_API int         geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity);
 /* The styles every user may keep (the app's FreeTier), one id a line: a proven one stands in for a quarantined style. */
 GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
-/* The phone's tilt for the camera's "Tilt phone to look" (viz/input/GyroLook): one game rotation vector reading
-   (quaternion x, y, z, w) on a screen at display_rotation (Surface.ROTATION_*, 0..3), latched for the next
-   geode_viz_frame. The first reading after an off (or on a new handle) starts a session, whose first frame
-   recentres and takes it as the baseline; the tilt from it is the -1..1 look per axis the camera reads only
-   while camGyro is on. geode_viz_gyro_off: the sensor stopped; the next frame recentres the look to (0,0),
-   once. Any thread. */
-GEODE_API void        geode_viz_gyro_push(geode_viz*, float x, float y, float z, float w, int display_rotation);
-GEODE_API void        geode_viz_gyro_off(geode_viz*);
 /* The style a live surface draws (any thread, latched): each geode_viz_frame asks the renderer for the latest
    request until the renderer can draw it, and then not again. Also what the reaction matrix deals the DNA
    of. An export, which never calls geode_viz_frame, sets its scene with geode_viz_set_scene. */
@@ -121,7 +113,7 @@ GEODE_API void        geode_viz_set_quality(geode_viz*, float march_scale, int p
 /* One whole live frame (core/viz/frame/LiveFrame), on the GL thread with the context current, into
    framebuffer 0; the shell swaps after it. In order: paced_fps (the rate this surface's pacer draws at,
    0 = free-running) and cap_fps (the surface's own cap; the same as paced_fps where
-   only a fixed rate paces it, Cast's) to the renderer; the latched quality; the latched gyro; the requested scene; `ring` heard (geode_viz_feed_ring, NULL
+   only a fixed rate paces it, Cast's) to the renderer; the latched quality; the requested scene; `ring` heard (geode_viz_feed_ring, NULL
    hears nothing); geode_viz_render at CLOCK_MONOTONIC.
    Answers the GEODE_FRAME_* events; the shell acts on a bit only when it is set. 0 for a null handle. */
 #define GEODE_FRAME_ERROR_CHANGED   0x8  /* the error text changed, or this is the handle's first frame: geode_viz_last_error */
@@ -666,10 +658,6 @@ GEODE_API const char* geode_catalogue_presets_text(void);
  * value or a retired slot reads as the row's default, an int is held to its range and rounds, a flag is
  * value > 0.5, a float is held to its range and a circular one is left to wrap. Same wire; in and out may alias. */
 GEODE_API void        geode_params_sanitize(const float* in, float* out);
-/* A look's frame `in` (a preset, a template) as it replaces the live frame `current`: every slot whose
- * meta row has kInput (viz/params/ParamTable.inc: an input preference such as Tilt phone to look, not part of a look) keeps
- * current's value, every other slot is in's (viz/params/Params SceneParams::keepInputs). Same wire; out may alias either. */
-GEODE_API void        geode_params_keep_inputs(const float* current, const float* in, float* out);
 /* The scene params object of a preset, shared link, template look or saved live look (viz/params/ParamsJson), the
  * text the shell's org.json wrote and read. write_json: the n-float geode_viz_set_params frame (n at least
  * geode_viz_param_count) as compact JSON, valid until the calling thread's next write_json; NULL for a short frame.
@@ -900,13 +888,13 @@ GEODE_API int         geode_randomize_all_pick(uint64_t seed, const char* curren
                                                int* look_out);
 /* Looks' undo (core/viz/panel/ParamHistory), process-wide. record: the look before (count floats of the params wire) is
  * about to be replaced at now_ms (the shell's monotonic clock); edits within 700 ms fold into one entry, discrete 1 (a
- * preset) is always its own. step: the last look recorded on style_id into out (count floats) and 1, or 0 with
- * out untouched when there is none; entries recorded on another style are dropped, never applied. record and state
- * report GEODE_PARAM_HISTORY_UNDO while there is an entry. */
+ * preset, another style) is always its own. step: the last look recorded, its frame into out (count floats) and the
+ * style it was made on (valid until the calling thread's next step), or NULL with out untouched when there is none.
+ * record and state report GEODE_PARAM_HISTORY_UNDO while there is an entry. */
 #define GEODE_PARAM_HISTORY_UNDO 1
 GEODE_API int         geode_param_history_record(const float* before, int count, const char* style_id, long long now_ms,
                                                  int discrete);
-GEODE_API int         geode_param_history_step(int count, const char* style_id, float* out);
+GEODE_API const char* geode_param_history_step(int count, float* out);
 GEODE_API int         geode_param_history_state(void);
 /* Background image bake (core/viz/passes/Underlay), before geode_viz_set_underlay_rgba: pure, no viz handle, any
  * thread. The shell decodes the picture, cuts it to geode_underlay_crop_rect (out = x, y, width, height of the

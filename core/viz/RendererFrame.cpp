@@ -590,23 +590,9 @@ void Renderer::stepSmear(float dt) {
     smearWarp_ = touch::smearWarp(s, smearLinger_.fade(), frameSettings_.reducedMotion);
 }
 
-// After stepOverlays, so the look follows this frame's touch anchor.
 void Renderer::stepCamera(const SceneParams& p, float dt) {
-    CameraRig::LookInput look;
-    if (p.camGyro) {
-        look.yaw = lookYaw_.load(std::memory_order_relaxed);
-        look.pitch = lookPitch_.load(std::memory_order_relaxed);
-    }
-    if (p.camTouch) {
-        const float s = touchField_.anchorStrength();
-        look.yaw += touchField_.anchorX() * s;
-        look.pitch += touchField_.anchorY() * s;
-    }
-    look.yaw = std::clamp(look.yaw, -1.0f, 1.0f);
-    look.pitch = std::clamp(look.pitch, -1.0f, 1.0f);
     camera_.setMoves(resolver_.frame().cameraMoves);
-    camera_.step(p, look, dt, frameSettings_.reducedMotion,
-                 sceneSpin_.load(std::memory_order_relaxed) != 0.0f, &soundFrame_);
+    camera_.step(p, dt, frameSettings_.reducedMotion, sceneSpin_.load(std::memory_order_relaxed) != 0.0f, &soundFrame_);
 }
 
 void Renderer::render(double timeSeconds, GLuint targetFbo) {
@@ -746,10 +732,7 @@ static_assert(kRepeatAfterSeconds > kFeedbackIdleSeconds && kRepeatAfterSeconds 
 // scene, the blur and the edge glow, the recording, cast and still taps, an offscreen target). Only a shader style, a
 // function of its clock; the others keep their own hold.
 bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo) {
-    const auto lookYaw = lookYaw_.load(std::memory_order_relaxed);
-    const auto lookPitch = lookPitch_.load(std::memory_order_relaxed);
     const bool inputsSame = stillDrawn_ && stillTouch_ == touchField_.points() && stillPose_ == camera_.pose() &&
-                            stillYaw_ == lookYaw && stillPitch_ == lookPitch &&
                             stillMarch_ == marchScale_.load(std::memory_order_relaxed) &&
                             stillPostFx_ == userPostFx_.load(std::memory_order_relaxed) &&
                             std::memcmp(&stillSound_, &soundFrame_, sizeof soundFrame_) == 0;
@@ -770,8 +753,6 @@ void Renderer::noteStillDrawn() {
     stillSound_ = soundFrame_;
     stillTouch_ = touchField_.points();
     stillPose_ = camera_.pose();
-    stillYaw_ = lookYaw_.load(std::memory_order_relaxed);
-    stillPitch_ = lookPitch_.load(std::memory_order_relaxed);
     stillMarch_ = marchScale_.load(std::memory_order_relaxed);
     stillPostFx_ = userPostFx_.load(std::memory_order_relaxed);
 }

@@ -134,7 +134,6 @@ struct Stage {
     // What the view last said, for the tilt sensor's rule.
     std::atomic<uint32_t> viewFlags{0};
     std::atomic<bool> paused{false};
-    std::atomic<bool> gyroOn{false};
 };
 
 // Handles are ids, never addresses: a call on a stage already destroyed finds nothing and does nothing.
@@ -272,20 +271,6 @@ void geode_stage_set_size(geode_stage* s, int width, int height) {
 void geode_stage_set_view(geode_stage* s, unsigned view_flags) {
     if (const std::shared_ptr<Stage> stage = find(s)) stage->viewFlags.store(view_flags);
     onThread(s, "geode_stage_set_view", [&](StageThread& t) { t.setMode(stage::viewMode(view_flags)); });
-}
-
-int geode_stage_gyro_listens(geode_stage* s, int wanted) {
-    const std::shared_ptr<Stage> stage = find(s);
-    if (!stage) return 0;
-    const bool on = stage::gyroListens(stage->viewFlags.load(), stage->paused.load(), wanted != 0);
-    if (stage->gyroOn.exchange(on) != on) {
-        // Unlock only a hold this call took: an unlock after a failed lock would pop an outer caller's.
-        if (geode_viz* viz = geode_stage_viz_lock(s)) {
-            geode_viz_gyro_off(viz);
-            geode_stage_viz_unlock();
-        }
-    }
-    return on ? 1 : 0;
 }
 
 void geode_stage_pause(geode_stage* s) {

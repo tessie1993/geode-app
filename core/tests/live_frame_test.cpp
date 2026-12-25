@@ -1,10 +1,9 @@
 // Host-side checks for core/viz/frame/LiveFrame: one live frame as one call (geode_viz_frame). Built and run by
 // CI ("Native host tests" in .github/workflows/native-host-tests.yml) with the system compiler; no GL.
 //
-// What is pinned: the stages run in one order (paced rate, quality, gyro, scene, ring, render, then the events);
+// What is pinned: the stages run in one order (paced rate, quality, scene, ring, render, then the events);
 // a new surface's first frame clears and runs nothing else; a scene the renderer refuses is asked again every
-// frame until it takes it, and then not again; the gyro resets once per session (each switch on, and once when
-// it goes off), never once a frame; quality is applied once per change and again on a new surface; and each
+// frame until it takes it, and then not again; quality is applied once per change and again on a new surface; and each
 // event bit is set exactly when it is due and matches the ABI.
 #include <cstdint>
 #include <cstdio>
@@ -41,7 +40,6 @@ struct Recorder : LiveStages {
     bool repeated = false;
     std::string scene;
     UserQuality quality;
-    GyroReading gyro;
     float paced = 0.0f;
     float cap = 0.0f;
 
@@ -53,11 +51,6 @@ struct Recorder : LiveStages {
     void applyQuality(const UserQuality& q) override {
         log.push_back("quality");
         quality = q;
-    }
-    void gyroReset() override { log.push_back("gyroReset"); }
-    void gyroSample(const GyroReading& r) override {
-        log.push_back("gyro");
-        gyro = r;
     }
     bool setScene(const std::string& id) override {
         log.push_back("scene");
@@ -100,15 +93,14 @@ void stageOrder() {
     f.surfaceCreated();
     f.setQuality(UserQuality{1.0f, true});
     f.requestScene("a");
-    f.gyroPush(GyroReading{0.1f, 0.2f, 0.3f, 0.9f, 1});
     // A new surface's first frame is a whole frame: every stage runs, in this one order.
     frame(f, r);
-    const std::vector<std::string> want = {"paced", "quality", "gyroReset", "gyro", "scene",
+    const std::vector<std::string> want = {"paced", "quality", "scene",
                                            "ring", "render", "error", "director", "still"};
     check(r.log == want, "the stages run in their one order");
     frame(f, r, 90.0f, 120.0f);
     check(r.paced == 90.0f && r.cap == 120.0f, "the paced rate and the cap reach the renderer apart");
-    const std::vector<std::string> next = {"paced", "gyro", "ring", "render", "error", "director", "still"};
+    const std::vector<std::string> next = {"paced", "ring", "render", "error", "director", "still"};
     check(r.log == next, "and the next frame runs only what is still due");
 }
 
@@ -118,10 +110,9 @@ void aNewSurfaceDrawsItsFirstFrameLikeAnyOther() {
     LiveFrame f;
     Recorder r;
     f.requestScene("a");
-    f.gyroPush(GyroReading{});
     f.surfaceCreated();
     const uint32_t events = frame(f, r);
-    check(r.count("render") == 1 && r.count("scene") == 1 && r.count("gyro") == 1, "a new surface's first frame draws");
+    check(r.count("render") == 1 && r.count("scene") == 1, "a new surface's first frame draws");
     check((events & kEventErrorChanged) != 0, "and tells what it found");
     f.surfaceCreated();
     frame(f, r);
@@ -175,36 +166,6 @@ void sceneRetriedUntilAccepted() {
     check(r.count("scene") == 1 && r.scene == "b", "only the latest of two requests is applied");
 }
 
-void gyroResetsOncePerSession() {
-    LiveFrame f;
-    Recorder r;
-    frame(f, r);
-    check(r.count("gyroReset") == 0 && r.count("gyro") == 0, "off from the start: no reset, no sample");
-    f.gyroPush(GyroReading{0.0f, 0.0f, 0.0f, 1.0f, 0});
-    frame(f, r);
-    check(r.count("gyroReset") == 1 && r.count("gyro") == 1, "the first reading of a session resets, then samples");
-    f.gyroPush(GyroReading{0.5f, 0.0f, 0.0f, 0.8f, 3});
-    frame(f, r);
-    check(r.count("gyroReset") == 0 && r.count("gyro") == 1 && r.gyro.x == 0.5f && r.gyro.rotation == 3,
-          "later readings only sample, the newest one");
-    frame(f, r);
-    check(r.count("gyroReset") == 0 && r.count("gyro") == 1, "with no new reading the last one is sampled again");
-    f.gyroOff();
-    frame(f, r);
-    check(r.count("gyroReset") == 1 && r.count("gyro") == 0, "off recentres once");
-    frame(f, r);
-    check(r.count("gyroReset") == 0, "not once a frame");
-    f.gyroPush(GyroReading{});
-    f.gyroOff();
-    f.gyroPush(GyroReading{});
-    frame(f, r);
-    check(r.count("gyroReset") == 1 && r.count("gyro") == 1, "off and on again between frames is one new session");
-    f.gyroOff();
-    f.gyroPush(GyroReading{});
-    frame(f, r);
-    check(r.count("gyroReset") == 1, "a switch on no frame saw off still recaptures");
-}
-
 void eventBits() {
     LiveFrame f;
     Recorder r;
@@ -240,7 +201,6 @@ int main() {
     aNewSurfaceDrawsItsFirstFrameLikeAnyOther();
     qualityOncePerChange();
     sceneRetriedUntilAccepted();
-    gyroResetsOncePerSession();
     eventBits();
     if (failures) {
         std::fprintf(stderr, "live_frame_test: %d failure(s)\n", failures);

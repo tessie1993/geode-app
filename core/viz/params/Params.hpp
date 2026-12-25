@@ -88,7 +88,10 @@ inline constexpr ParamSlot kRetiredParams[] = {ParamSlot::pulse,
                                                ParamSlot::paletteAmount5,
                                                ParamSlot::paletteAmount6,
                                                ParamSlot::paletteAmount7,
-                                               ParamSlot::layerMix};
+                                               ParamSlot::layerMix,
+                                               // Drag to look and Tilt phone to look.
+                                               ParamSlot::camTouch,
+                                               ParamSlot::camGyro};
 
 // How many labels a picker's GEODE_PARAM_CHOICES row gives it; 0 for a field with no row. Compile time, so
 // an owner of the values (CameraRig's paths, the fluid tiers) can assert its count against the labels.
@@ -107,8 +110,6 @@ enum class Scope;
 
 // A meta row's flags (ParamTable.inc): kMod, an LfoTarget writes the field.
 inline constexpr unsigned kMod = 1u << 0;
-// kInput, an input preference, not part of a look: a look that replaces the live params keeps it (SceneParams::keepInputs).
-inline constexpr unsigned kInput = 1u << 1;
 // kRate, the field is a rate per second: the engine keeps its running phase (viz/params/RatePhases) beside its value.
 inline constexpr unsigned kRate = 1u << 2;
 
@@ -253,9 +254,6 @@ struct SceneParams {
     // it is not): what a value read from a saved look or a shared link may become (geode_params_sanitize).
     static SceneParams sanitized(const float* values);
     void toWire(float* out) const;
-    // A look's frame `incoming` as it replaces the live frame `current`: every slot whose meta row has kInput is
-    // current's, every other incoming's. Wire frames; out may be either input.
-    static void keepInputs(const float* current, const float* incoming, float* out);
 };
 
 // Glides every Fade field from `from` toward `to` by k; every Hold field takes `to`'s value.

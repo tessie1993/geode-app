@@ -103,11 +103,11 @@ class GeodeContainer(
     /** What the app remembers about this install (onboarding, the tour); not a preference. */
     val appState: AppStateRepository = PrefsSettingsRepository(prefsFiles.general, AppStateCodec, appScope)
 
-    // The process-wide engine configuration: each hands its saved value to native as soon as the
-    // read is back, so the app and an export both start from it.
-
     /** The saved look. */
     val looks = LookStore(prefsFiles, context.applicationContext.contentResolver)
+
+    // The process-wide engine configuration: each hands its saved value to native as soon as the
+    // read is back, so the app and an export both start from it.
 
     val autoDirector = AutoDirectorStore(PrefsSettingsRepository(prefsFiles.general, AutoDirectorCodec, appScope), appScope)
 

@@ -29,8 +29,7 @@ outside the app and the store page does not list it.
 
 Not requested: camera, location, contacts, phone, SMS, storage beyond audio, exact alarms,
 all-files access, query-all-packages, advertising ID, body sensors or activity recognition. The
-motion sensors the app reads (accelerometer for the shake screenshot, `ui/EasterEggs.kt`;
-game rotation vector, `stage/StageSurfaceController.kt`) need no permission.
+motion sensor the app reads (accelerometer for the shake screenshot, `ui/EasterEggs.kt`) needs no permission.
 Screenshots and recordings are written through MediaStore rows the app inserts itself
 (`data/StillFiles.kt`, `data/RecordFiles.kt`), which needs no storage permission on Android 13+. None of the permissions above is on
 Play's restricted list that needs a Permissions Declaration Form.

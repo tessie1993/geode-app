@@ -12,7 +12,6 @@ constexpr const char* kTag = "FluidSim";
 
 const char* FluidSim::progAsset(int prog) {
     switch (prog) {
-        case kSplat: return "fluid_splat_frag.glsl";
         case kSplatBatch: return "fluid_splat_batch_frag.glsl";
         case kAdvect: return "fluid_advect_frag.glsl";
         case kMacCormack: return "fluid_maccormack_frag.glsl";

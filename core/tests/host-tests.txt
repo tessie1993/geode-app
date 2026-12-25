@@ -267,8 +267,6 @@ director_style_test | stub | core/tests/director_style_test.cpp core/viz/directo
     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 # Settings › Audio's saved tuning as the engine hears it: clamped, an older save without the trim, any other length the defaults.
 sound_tuning_test | stub | core/tests/sound_tuning_test.cpp core/api/geode_sound_api.cpp core/sound/Tuning.cpp |
-# Phone tilt to camera look (#755): baseline capture and recapture, the yaw wrap at +-pi, the clamp, the recentre.
-gyro_look_test | core | core/tests/gyro_look_test.cpp |
 # An export segment's style schedule: every later style is gated by the entitlement (#357), and it holds in silence (#999 F3).
 style_schedule_test | core | core/tests/style_schedule_test.cpp core/viz/styles/catalogue/StyleSchedule.cpp |
 # No hidden hit reactions (owner, 2026-11-12): no core source reads the retired beatResponse, and under
@@ -417,7 +415,7 @@ gltf_import_test | gltf | core/tests/gltf_import_test.cpp core/scene/object/Gltf
     core/scene/object/ModelTextures.cpp third_party/meshoptimizer/src/simplifier.cpp \
     third_party/meshoptimizer/src/vertexcodec.cpp third_party/meshoptimizer/src/indexcodec.cpp \
     third_party/meshoptimizer/src/vertexfilter.cpp basisu_obj/*.o |
-# One live frame as one call: the stage order, the clear-only frame, the scene retry, gyro sessions, the events.
+# One live frame as one call: the stage order, the clear-only frame, the scene retry, the events.
 live_frame_test | stub-mt | core/tests/live_frame_test.cpp |
 # The loop seam driver (#603): stash or present, the PTS, the dissolve weight and the 192 MB budget.
 loop_seam_test | core | core/tests/loop_seam_test.cpp |

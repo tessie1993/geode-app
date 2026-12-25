@@ -99,7 +99,6 @@ void migration() {
                                             {{"prefs/geode-prefs.json", kOldPrefs}, {"prefs/geode-viz.json", kOldViz}});
         check(r.failure.ok(), "an old backup opens, its retired files unread" + at);
         check(r.manifest.version == 2 && r.manifest.entries == entries, "walks up to the current version, its files as they were" + at);
-        check(r.writes.empty(), "nothing is rewritten" + at);
         check(r.sections == std::vector<std::string>({"settings", "creative"}) && r.createdAtMs == 5 && r.appVersionCode == 20,
               "the preview" + at);
     }

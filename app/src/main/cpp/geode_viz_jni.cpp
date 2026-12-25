@@ -475,13 +475,6 @@ Java_dev_geode_engine_bridge_ParamsNative_paramsPaletteStops(JNIEnv* env, jobjec
     return out;
 }
 
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsKeepInputs(JNIEnv* env, jobject, jfloatArray current, jfloatArray look) {
-    FloatElements live(env, current);
-    if (!live.get() || live.length() < geode_viz_param_count()) return look;
-    return editedFrame(env, look, [&](const float* in, float* out) { geode_params_keep_inputs(live.get(), in, out); });
-}
-
 JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_paramsWriteJson(JNIEnv* env, jobject, jfloatArray frame) {
     FloatElements values(env, frame);
@@ -761,15 +754,15 @@ Java_dev_geode_engine_bridge_ParamsNative_paramHistoryRecord(JNIEnv* env, jobjec
     return geode_param_history_record(was.get(), geode_viz_param_count(), id.get(), nowMs, discrete ? 1 : 0);
 }
 
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramHistoryStep(JNIEnv* env, jobject, jstring style, jfloatArray out) {
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_ParamsNative_paramHistoryStep(JNIEnv* env, jobject, jfloatArray out) {
     const jsize count = static_cast<jsize>(geode_viz_param_count());
-    if (!out || env->GetArrayLength(out) < count) return JNI_FALSE;
-    Utf8Chars id(env, style);
+    if (!out || env->GetArrayLength(out) < count) return nullptr;
     std::vector<float> back(static_cast<size_t>(count));
-    if (!geode_param_history_step(count, id.get(), back.data())) return JNI_FALSE;
+    const char* style = geode_param_history_step(count, back.data());
+    if (!style) return nullptr;
     env->SetFloatArrayRegion(out, 0, count, back.data());
-    return JNI_TRUE;
+    return geode::jni::utf8String(env, style);
 }
 
 JNIEXPORT jint JNICALL

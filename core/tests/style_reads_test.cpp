@@ -642,7 +642,6 @@ const std::set<std::string>& sharedStageFields() {
         // The dive's tunnel: DivePass draws it over every style kind's finished picture.
         "diveSpacing", "diveTwist", "diveAimX", "diveAimY", "diveShape", "diveBlend", "diveFog", "diveLens", "diveFollow",
         "camPath", "camFly", "camOrbit", "camFov", "camShake", "camPush", "camYaw", "camPitch", "camRoll", "camSmooth",
-        "camTouch", "camGyro",
         "reactAmount", "reactSeed", "paramFadeSec",
         // Camera shake (motionAmount) scales the camera rig's shake, which the rig applies to every style's view.
         "motionAmount",

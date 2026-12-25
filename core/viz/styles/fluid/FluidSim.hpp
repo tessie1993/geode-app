@@ -96,7 +96,6 @@ private:
     void stepOnce(float dtStep);
 
     enum Prog {
-        kSplat,
         kSplatBatch,
         kAdvect,
         kMacCormack,

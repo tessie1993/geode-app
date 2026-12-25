@@ -55,9 +55,11 @@ class PickedOutputTest {
         document("new.mp4", "")
         document("holiday.mp4", "the user's video")
 
-        for (name in listOf("new.mp4", "holiday.mp4")) PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri(name))
+        PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri("holiday.mp4"))
+        assertTrue("a file that holds something stays", RecordingProvider.calls.isEmpty())
 
-        assertEquals(listOf(RecordingProvider.uri("new.mp4")), RecordingProvider.deleted.toList())
+        PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri("new.mp4"))
+        assertEquals("the empty one goes", 1, RecordingProvider.calls.size)
     }
 
     @Test

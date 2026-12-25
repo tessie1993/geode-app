@@ -121,6 +121,8 @@ std::string Sheet::link(int entry, std::string_view move) {
     const char* at = std::from_chars(move.data(), end, l.slot).ptr;
     if (l.slot < 0 || l.slot >= kSlots) return "there is no slot " + std::string(move);
     if (at == end) {
+        // A start stands for one hop: read as a value, a frame drawn between two hops would miss it.
+        if (book_.entry(entry).gives == Dictionary::Gives::kHit) return "a start has to end in +, #, ~, ! or @";
         links_.push_back(l);
         return {};
     }

@@ -211,6 +211,7 @@ void aWrongSheetSaysWhy() {
     refuses(line("a", "hit(note, .1)", "hit", "3@7"), "which place");
     refuses(line("a", "hit(note, .1)", "hit", "28@7") + line("b", "loud", "fixed", "28@"), "no room");
     refuses(line("a", "loud", "fixed", "3x"), "does not end");
+    refuses(line("a", "hit(note, .1)", "hit", "3"), "has to end in");
     refuses(line("a", "nothing_like_it", "fixed", "3"), "a: ");
 }
 

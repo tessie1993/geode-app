@@ -365,10 +365,12 @@ internal class MusicLibraryRepository(
     fun trackOverride(uri: String): LibraryTrack? = _library.value.tracks.firstOrNull { it.uri == uri }
 
     override suspend fun trackInfoFor(uriStr: String): LibraryTrack =
-        trackOverride(uriStr) ?: withContext(Dispatchers.IO) {
-            libraryTracksFor(listOf(rawFor(Uri.parse(uriStr)))).firstOrNull()
-                ?: LibraryTrack(uri = uriStr, title = application.getString(dev.geode.R.string.library_untitled_track))
-        }
+        trackOverride(uriStr) ?: withContext(Dispatchers.IO) { readTrack(uriStr) }
+
+    /** The track as its file has it now, whatever the library holds. */
+    private fun readTrack(uri: String): LibraryTrack =
+        libraryTracksFor(listOf(rawFor(Uri.parse(uri)))).firstOrNull()
+            ?: LibraryTrack(uri = uri, title = application.getString(dev.geode.R.string.library_untitled_track))
 
     override fun saveTrackInfo(
         uri: String,
@@ -413,22 +415,22 @@ internal class MusicLibraryRepository(
         comment: String,
     ): TagWriteOutcome =
         withContext(Dispatchers.IO) {
-            val target = Uri.parse(uri)
-            val resolver = application.contentResolver
-            val inFile = libraryTracksFor(listOf(rawFor(target))).first()
-            val held = trackOverride(uri) ?: inFile
-            val edit =
-                TrackTagEdit(
-                    title = title.takeUnless { it.isBlank() || it == inFile.title },
-                    artist = changed(artist, held.artist, inFile.artist),
-                    album = changed(album, held.album, inFile.album),
-                    genre = changed(genre, held.genre, inFile.genre),
-                    // No reader here gives the comment: native compares it with the file's.
-                    comment = comment.takeUnless { it.isBlank() && held.comment.isBlank() },
-                    year = year.takeUnless { it == inFile.year || (it <= 0 && held.year <= 0) },
-                    track = trackNo.takeUnless { it == inFile.trackNo || (it <= 0 && held.trackNo <= 0) },
-                )
-            tagWrites.withLock { NativeTags.write(resolver, target, edit) }
+            tagWrites.withLock {
+                val inFile = readTrack(uri)
+                val held = trackOverride(uri) ?: inFile
+                val edit =
+                    TrackTagEdit(
+                        title = title.takeUnless { it.isBlank() || it == inFile.title },
+                        artist = changed(artist, held.artist, inFile.artist),
+                        album = changed(album, held.album, inFile.album),
+                        genre = changed(genre, held.genre, inFile.genre),
+                        // No reader here gives the comment: native compares it with the file's.
+                        comment = comment.takeUnless { it.isBlank() && held.comment.isBlank() },
+                        year = year.takeUnless { it == inFile.year || (it <= 0 && held.year <= 0) },
+                        track = trackNo.takeUnless { it == inFile.trackNo || (it <= 0 && held.trackNo <= 0) },
+                    )
+                NativeTags.write(application.contentResolver, Uri.parse(uri), edit)
+            }
         }
 
     private fun changed(

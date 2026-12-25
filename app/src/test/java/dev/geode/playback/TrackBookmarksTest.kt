@@ -117,6 +117,19 @@ class TrackBookmarksTest {
         }
 
     @Test
+    fun `a track that followed another by itself is saved when it is skipped before the first tick`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPlaying(true)
+            uri = "content://b"
+            bookmarks.onTrackStarted()
+            val left = uri
+            uri = "content://c"
+            bookmarks.onPositionDiscontinuity(at(left, 1, 15_000), at(uri, 2, 0), Player.DISCONTINUITY_REASON_SEEK)
+            assertEquals(15_000L, store.positionFor(left))
+        }
+
+    @Test
     fun `a track whose queue another one replaced is saved where it was left`() =
         runTest {
             val bookmarks = bookmarks()

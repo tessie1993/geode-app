@@ -72,6 +72,8 @@ internal class TrackBookmarks(
 
     fun onTrackStarted() {
         val uri = currentUri() ?: return
+        // Playing on from the track before, nothing says that this one plays.
+        noteLength()
         if (uri == resumedUri) return
         resumedUri = uri
         if (!enabled()) return

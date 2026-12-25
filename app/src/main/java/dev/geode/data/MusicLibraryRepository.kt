@@ -397,9 +397,10 @@ internal class MusicLibraryRepository(
     private val tagWrites = Mutex()
 
     /**
-     * Writes the edit into the audio file itself; see [TagWriteOutcome] for the result. Native leaves what the file
-     * already holds. A field blank both here and in the library is one the library never had, not one the user
-     * cleared, so the file keeps its own.
+     * Writes the edit into the audio file itself; see [TagWriteOutcome] for the result. Only what differs from the
+     * file as Android's reader shows it is handed on: that reader gives one artist or genre of a file that holds
+     * several, and writing it back would drop the rest. A field blank both here and in the library is one the library
+     * never had, not one the user cleared, so the file keeps its own.
      */
     override suspend fun writeTrackInfo(
         uri: String,
@@ -414,19 +415,27 @@ internal class MusicLibraryRepository(
         withContext(Dispatchers.IO) {
             val target = Uri.parse(uri)
             val resolver = application.contentResolver
-            val held = trackInfoFor(uri)
+            val inFile = libraryTracksFor(listOf(rawFor(target))).first()
+            val held = trackOverride(uri) ?: inFile
             val edit =
                 TrackTagEdit(
-                    title = title.ifBlank { null },
-                    artist = artist.takeUnless { it.isBlank() && held.artist.isBlank() },
-                    album = album.takeUnless { it.isBlank() && held.album.isBlank() },
-                    genre = genre.takeUnless { it.isBlank() && held.genre.isBlank() },
+                    title = title.takeUnless { it.isBlank() || it == inFile.title },
+                    artist = changed(artist, held.artist, inFile.artist),
+                    album = changed(album, held.album, inFile.album),
+                    genre = changed(genre, held.genre, inFile.genre),
+                    // No reader here gives the comment: native compares it with the file's.
                     comment = comment.takeUnless { it.isBlank() && held.comment.isBlank() },
-                    year = year.takeUnless { it <= 0 && held.year <= 0 },
-                    track = trackNo.takeUnless { it <= 0 && held.trackNo <= 0 },
+                    year = year.takeUnless { it == inFile.year || (it <= 0 && held.year <= 0) },
+                    track = trackNo.takeUnless { it == inFile.trackNo || (it <= 0 && held.trackNo <= 0) },
                 )
             tagWrites.withLock { NativeTags.write(resolver, target, edit) }
         }
+
+    private fun changed(
+        text: String,
+        held: String,
+        inFile: String,
+    ): String? = text.takeUnless { it == inFile || (it.isBlank() && held.isBlank()) }
 
     /** Reads the files whose saved title looks like an id again, each until its file has no better one ([SettledTitles]). */
     fun refreshNumericTitles() {

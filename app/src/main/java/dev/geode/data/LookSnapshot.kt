@@ -11,28 +11,18 @@ import dev.geode.model.SceneParams
  * the host hands it whole to native (`geode_viz_set_look`, `geode_stage_set_look`), which passes on only the
  * parts that changed. Before this, each host rebuilt it field by field and they drifted.
  *
- * Being a value is what pins an export: a render takes one look when it starts, and later edits never reach
- * it. The waves, the envelopes and the routes are their saved texts, read by native alone.
+ * Being a value is what pins an export: a render takes one look when it starts, and later changes never reach it.
  *
- * Not here, being process-wide native state: the macro bank, the director and the hand mask
- * (`EngineSettings`, pinned natively by an export), the layer (#602) and custom shader code (#498).
+ * Not here, being process-wide native state: the director (`EngineSettings`, pinned natively by an export).
  */
 data class LookSnapshot(
     /** Until a look is pushed, native's first one (`core/viz/LookSnapshot.hpp`): the app's first style, not a Pro one. */
     val sceneId: String = NativeLookDefaults.sceneId,
     val params: SceneParams = SceneParams.DEFAULT,
-    /** The waves and the envelopes as saved; empty is nothing saved, which native reads as every slot off. */
-    val lfos: String = "",
-    val adsrs: String = "",
-    /** The user's own reaction routes, or null to play the style's DNA (native merges under the hand mask). */
-    val reactions: String? = null,
     /** Settings › Audio's saved tuning, null for the engine's defaults. */
     val soundTuning: List<Float>? = null,
     /** Vestibular accessibility; the flash clamp is native and unconditional. */
     val reducedMotion: Boolean = false,
-    /** Native's id (core/viz/Transition); a requested cut becomes a fade natively (core/viz/VisualSafety). */
-    val transitionId: String = NativeLookDefaults.transitionId,
-    val transitionMs: Long = NativeLookDefaults.transitionMs,
     val underlay: LookUnderlay? = null,
 )
 
@@ -55,13 +45,11 @@ object NativeLookDefaults {
     private fun line(i: Int): String = (lines ?: read().lines().also { lines = it })[i]
 
     val sceneId: String get() = line(0)
-    val transitionId: String get() = line(1)
-    val transitionMs: Long get() = line(2).toLong()
-    val attack: Float get() = line(3).toFloat()
-    val decay: Float get() = line(4).toFloat()
-    val styleTimerSec: Int get() = line(5).toInt()
-    val playlistTimerSec: Int get() = line(6).toInt()
-    val presetMorphSecondsMax: Float get() = line(7).toFloat()
+    val attack: Float get() = line(1).toFloat()
+    val decay: Float get() = line(2).toFloat()
+    val styleTimerSec: Int get() = line(3).toInt()
+    val playlistTimerSec: Int get() = line(4).toInt()
+    val presetMorphSecondsMax: Float get() = line(5).toFloat()
 }
 
 /**

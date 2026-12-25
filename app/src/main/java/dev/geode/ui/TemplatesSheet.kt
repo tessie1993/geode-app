@@ -41,7 +41,6 @@ import dev.geode.R
 import dev.geode.data.TemplateImport
 import dev.geode.data.TemplateWrite
 import dev.geode.data.VideoTemplate
-import dev.geode.stage.StageView
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.StoneIconArt
 import kotlinx.coroutines.launch
@@ -53,13 +52,8 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TemplatesSheet(
-    viewModel: PlayerViewModel,
-    visualizerView: StageView,
-    onDismiss: () -> Unit,
-) {
+fun TemplatesSheet(onDismiss: () -> Unit) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
-    val viz by viewModel.vizState.collectAsStateWithLifecycle()
     val library by visualsViewModel.templates.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Resolved here rather than inside the click lambda: lint (LocalContextGetResourceValueCall)
@@ -128,8 +122,7 @@ fun TemplatesSheet(
                     CrystalButton(onClick = {
                         val trimmed = saveName.trim()
                         if (trimmed.isNotEmpty()) {
-                            val shader = visualizerView.stage.customShaderFor(viz.sceneId)
-                            visualsViewModel.saveCurrentAsTemplate(trimmed, shader) { result ->
+                            visualsViewModel.saveCurrentAsTemplate(trimmed) { result ->
                                 note =
                                     when (result) {
                                         TemplateWrite.Written -> resources.getString(R.string.template_saved, trimmed)

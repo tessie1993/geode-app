@@ -304,7 +304,7 @@ private fun AppContent(
     VisualizerEngineBindings(viewModel, visualizerView)
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     // The accent follows the visual: the middle of its palette's hues.
-    // Derived, so the root recomposes when the accent changes, not on every Customize slider tick.
+    // Derived, so the root recomposes when the accent changes, not on every step of a pinch.
     val accentTarget by remember {
         derivedStateOf {
             val viz = vizState.value

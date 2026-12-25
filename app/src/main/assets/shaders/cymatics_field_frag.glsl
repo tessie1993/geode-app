@@ -287,7 +287,7 @@ void main() {
     float aspect = uResolution.x / max(uResolution.y, 1.0);
     uv.x *= aspect;
     // Whole-field rotation from an INTEGRATED phase: scrubbing Swirl or Speed
-    // (a preset fade, an LFO) changes how fast the field turns from here on,
+    // (a preset fade, the auto-director) changes how fast the field turns from here on,
     // never where it currently points.
     float sw = sin(uSwirlPhase);
     float cw = cos(uSwirlPhase);
@@ -414,7 +414,7 @@ void main() {
     // colour rings (hue is cyclic, so the wrap is seamless) instead of
     // painting the whole figure one tint with a slight gradient. uBaseHue
     // already carries the substyle's own offset and the chroma nudge, so
-    // every variant sits at its own point on the user's palette.
+    // every variant sits at its own point on the look's palette.
     float hue = uBaseHue + uHueSpan * h;
     vec3 body =
         vec3(

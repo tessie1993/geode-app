@@ -47,16 +47,12 @@ EXPORT_SRCS="core/api/geode_export_api.cpp core/output/FrameClock.cpp core/outpu
     core/output/LoudnessAdvice.cpp core/output/EncodePlan.cpp core/output/RecordPlan.cpp core/output/Chapters.cpp \
     core/audio/dsp/PcmConvert.cpp core/audio/dsp/PcmTiming.cpp"
 EXPORT_RUN_SRCS="core/api/geode_export_run_api.cpp core/output/RenderEta.cpp"
-ROWS_SRC="core/viz/panel/CustomizeRows.cpp core/viz/panel/CustomizeControls.cpp core/viz/CameraRig.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/PanelText.cpp core/viz/styles/catalogue/StyleNames.cpp \
-    core/viz/panel/PalettePanel.cpp core/viz/colour/Palette.cpp core/api/geode_customize_rows_api.cpp \
-    core/api/geode_palette_api.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp"
 
 # --- Native host tests
 viz_math_test | stub | core/tests/viz_math_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/VisualSafety.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
-# Every analysis output (GeodeSoundFrame) is a reaction source the user can route, or is listed with the reason it is not.
+# Every analysis output (GeodeSoundFrame) is a reaction source, or is listed with the reason it is not.
 sound_sources_test | stub | core/tests/sound_sources_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
 # The beat-grid waves and band spikes; every earlier source held to main's catalogue row and values.
@@ -75,20 +71,11 @@ slew_test | stub | core/tests/slew_test.cpp |
 sound_body_test | stub | core/tests/sound_body_test.cpp |
 # The picture clock's wrap (core/viz/clock/TimeBase.hpp): a seam takes away whole periods, none pops mid-phrase.
 time_base_test | stub | core/tests/time_base_test.cpp |
-# The envelope and the beat-timed wave smooth in seconds: equal levels at equal times at 30/60/120 fps, a stage's leftover frame carried on.
-smoothing_rate_test | stub | core/tests/smoothing_rate_test.cpp core/viz/modulation/Adsr.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
-# Your colours (Customize › Colour): HSV and hex, the eyedropper's average, the stops' seamless loop, the stops as params.
+# A look's own colours: HSV and hex, the average of a picture's pixels, the stops' seamless loop, the stops as params.
 colour_test | stub | core/tests/colour_test.cpp core/api/geode_colour_api.cpp core/viz/panel/ParamRandomizer.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
-# The palette stack (Customize › Colour): each gradient option, the 16-colour and 8-palette caps, Share and Mix, one colour's drawings, the codec and edits, old looks as they drew, recent colours, the library text.
-palette_test | stub | core/tests/palette_test.cpp core/viz/colour/Palette.cpp core/api/geode_palette_api.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp | core/tests/palettes.txt
 # The pinch and twist on the visual (#654): Zoom and Rotation clamped to their schema ranges.
 touch_transform_test | stub | core/tests/touch_transform_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
-# A Customize slider's range (core/viz/panel/ControlRange): the schema's, cut short by the flash clamp's depth and Fly's stop.
-control_range_test | stub | core/tests/control_range_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
 # The fingers on the visual: touch play's points in NDC, the two-finger pan, zoom, twist and pinch step, the stir,
 # the gesture reader (tap, double tap, swipe, swirl, hold, pair kind, the strips), the gesture map and the keys.
@@ -117,27 +104,27 @@ shape_graph_test | stub | core/tests/shape_graph_test.cpp core/viz/styles/shared
 feedback_motion_test | stub | core/tests/feedback_motion_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
 # The scene params resolver (#344): the chain's order, reduced motion once, pinned settings, an export's pin (#350), determinism, safety last.
-resolver_test | stub | core/tests/resolver_test.cpp core/viz/resolver/Resolver.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
+resolver_test | stub | core/tests/resolver_test.cpp core/viz/resolver/Resolver.cpp core/viz/resolver/EngineSettings.cpp \
     core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
-    core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
-    core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp core/viz/modulation/ModTargets.cpp \
+    core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
+    core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp |
+    core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # A new play starts the reaction matrix over (Resolver::newPlay): the last song's smoothed routes and followers never reach the next song's first frame.
-new_play_reactions_test | stub | core/tests/new_play_reactions_test.cpp core/viz/resolver/Resolver.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
+new_play_reactions_test | stub | core/tests/new_play_reactions_test.cpp core/viz/resolver/Resolver.cpp core/viz/resolver/EngineSettings.cpp \
     core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
-    core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
-    core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp core/viz/modulation/ModTargets.cpp \
+    core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
+    core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp |
-# The director's reach: the shuffle and its modulators over the user's params (seeded, kept controls, scope,
+    core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
+# The director's reach: the shuffle and its modulators over the look's params (seeded, scope,
 # ranges, glides at 30/60/120 fps, offsets over the base, Look bit-identical, the export pin, no tempo).
-director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolver/Resolver.cpp core/viz/modulation/Responder.cpp \
+director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolver/Resolver.cpp \
     core/viz/resolver/EngineSettings.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
-    core/viz/director/DirectorReach.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp \
+    core/viz/director/DirectorReach.cpp core/viz/panel/ParamRandomizer.cpp \
+    core/viz/modulation/Lfo.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
     core/viz/modulation/ModTargets.cpp core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp |
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # Which built scenes stay on the GPU (#378): a bounded LRU with pins, a spare budget, lazy resize.
 scene_residency_test | core | core/tests/scene_residency_test.cpp |
 # The program-binary cache's crash sentinel, shared by every renderer in the process (#381).
@@ -272,14 +259,6 @@ output_fifo_test | mt | core/tests/output_fifo_test.cpp core/audio/output/Output
 retry_backoff_test | core | core/tests/retry_backoff_test.cpp |
 # Which of Media3's output configs the native output plays (plain 16-bit or float mono or stereo media).
 output_choice_test | core | core/tests/output_choice_test.cpp core/audio/output/OutputFifo.cpp |
-# The process-wide Customize layer every renderer draws (#364): set, clamp, generation, follow, export pin.
-layer_state_test | core | core/tests/layer_state_test.cpp core/viz/LayerState.cpp |
-# Customize › Layers' blends: one native label each, in wire order, Screen first on, and a layerBlend case for every one.
-layer_blend_test | stub | core/tests/layer_blend_test.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp |
-# Customize › Layers' style: the user's pick, Auto Director's at its moments or a knob's, never the style on screen.
-layer_pick_test | core | core/tests/layer_pick_test.cpp core/viz/LayerPick.cpp core/viz/LayerState.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 # Auto Director's style at its moments: a return's own family stepped on, the next along the catalogue, a drop's leap, stay; never random.
 # With the music's energy, a step or a leap leans toward it (a breakdown calmer, a drop intense); without, as before.
 director_style_test | stub | core/tests/director_style_test.cpp core/viz/director/DirectorStyle.cpp core/viz/director/StyleEnergy.cpp \
@@ -291,20 +270,14 @@ gyro_look_test | core | core/tests/gyro_look_test.cpp |
 # An export segment's style schedule: every later style is gated by the entitlement (#357), and it holds in silence (#999 F3).
 style_schedule_test | core | core/tests/style_schedule_test.cpp core/viz/styles/catalogue/StyleSchedule.cpp |
 # No hidden hit reactions (owner, 2026-11-12): no core source reads the retired beatResponse, and under
-# core/viz a hit is read only behind a control the user sets (the scenes still listed are known gaps).
+# core/viz a hit is read only behind a param of the look (the scenes still listed are known gaps).
 hidden_hits_test | bare | core/tests/hidden_hits_test.cpp | core/
 # Cast's frame clock (#572): steady slots, a stall drops frames instead of bursting, monotonic PTS, the audio cut.
 cast_clock_test | stub | core/tests/cast_clock_test.cpp core/api/geode_frame_api.cpp |
-# The look the cast's own renderer draws, handed from the shell to its render thread (core/cast/CastLook): applied once per set, a deep copy, a null text kept null, whole on a new renderer.
+# The look the cast's own renderer draws, handed from the shell to its render thread (core/cast/CastLook): applied once per set, a deep copy, a null part kept null, whole on a new renderer.
 cast_look_test | stub | core/tests/cast_look_test.cpp |
 # The export post-passes' maths: watermark tiling, seam weights (#442).
 export_passes_test | core | core/tests/export_passes_test.cpp |
-# Fronts (core/viz/fronts): spawn, step, expire, the oldest slot reused when eight are alive, the same place at 30/60/90/144 fps, the packed uniform array, no pass when idle.
-fronts_test | core | core/tests/fronts_test.cpp |
-# Things (core/viz/things): spawn, expire, bad input, slot reuse, the same place at 30/60/90/144 fps, edge crossing, one Collide event per contact, the bounce, chain depth and its per-step cap, bounded gravity, morph, melt, packing, no pass when idle.
-things_test | core | core/tests/things_test.cpp |
-# Fields (core/viz/fields): spawn, expire, bad input, slot reuse, force direction for Attract, Repel and Swirl, no force past the radius, a clamped finite force at the centre, aspect, the envelope, a Thing pulled to the same place at 30/60/90/144 fps, no pass when idle.
-fields_test | core | core/tests/fields_test.cpp |
 # Who deletes a GL name (core/viz/gl/GlHandle.hpp) over the faked GL: no GL owner can be copied, a moved
 # compute program or triangle leaves nothing behind to delete, and every name is deleted exactly once.
 gl_ownership_test | fakegl | core/tests/gl_ownership_test.cpp core/viz/gl/Compute.cpp core/viz/gl/Quad.cpp \
@@ -314,22 +287,19 @@ gl_ownership_test | fakegl | core/tests/gl_ownership_test.cpp core/viz/gl/Comput
 liquid_pass_test | fakegl | core/tests/liquid_pass_test.cpp core/viz/liquid/LiquidPass.cpp core/viz/liquid/LiquidMath.cpp \
     core/viz/gl/Framebuffer.cpp core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/viz/gl/StagedPrograms.cpp \
     core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp |
-# The GL Transitions library parse the renderer and the shell share, and the shell's table (#438).
-transition_library_test | core | core/tests/transition_library_test.cpp core/util/Json.cpp |
-# The transition programs over a faked GL context: a library transition compiles in stager steps, never on the frame
-# that asks for it (an export builds inline), each step within the slice the frame has left; the scenes' and the
-# transitions' stagers take turns, one blocking compile a frame and none on a switch frame; one that fails to build
-# is tried once per context, a rebuilt one gets its params again. The build-to-drop show through the real director and
+# The composite's programs over a faked GL context: the steady one compiles in stager steps, never on the frame that
+# asks for it (an export builds inline); the scenes' and the composite's stagers take turns, one blocking compile a
+# frame and none on a switch frame; one that fails to build is tried once per context. The build-to-drop show through the real director and
 # Auto's pick: the drop's style warmed during the build lands on the drop's beat building nothing; a breakdown calmer.
 transition_programs_test | fakegl | core/tests/transition_programs_test.cpp core/viz/passes/Transition.cpp \
     core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/viz/gl/StagedPrograms.cpp core/util/Sha256.cpp core/viz/glsl/ShaderSource.cpp \
     core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp \
-    core/util/Json.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorStyle.cpp \
+    core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorStyle.cpp \
     core/viz/director/StyleEnergy.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # Morph World's part variants over a faked GL (ShaderScene::specializeWorld): a live frame never waits for a variant's
 # link, the every-part program draws until it is whole, an export builds on the frame, a failed variant is asked once,
-# only the opening world's variant is cached, every name is deleted; the same for a user's edit of the style's shader (compilePendingIfAny); and the
-# silk's drift clock late in a session (SilkScene::stepDrift).
+# only the opening world's variant is cached, every name is deleted; and the silk's drift clock late in a session
+# (SilkScene::stepDrift).
 long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/shader/ShaderScene.cpp \
     core/viz/gl/Program.cpp core/viz/gl/ProgramStager.cpp core/util/Sha256.cpp core/viz/styles/shader/MorphDriver.cpp \
     core/viz/styles/shader/WorldGenome.cpp core/viz/styles/shader/WorldAssets.cpp core/viz/styles/shader/PoolMath.cpp \
@@ -338,8 +308,8 @@ long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/sh
     core/viz/modulation/VisualSafety.cpp core/viz/modulation/Lfo.cpp core/viz/styles/catalogue/Catalogue.cpp \
     core/viz/styles/catalogue/StyleCatalog.cpp |
 # What a user can switch on while a style plays, over a faked GL and the real shaders: Liquid mode's and Smear's flow
-# field, the physics layers, a fluid style's quality and its injection shaders never make a live frame wait for more
-# than one program, a layer that comes back links nothing, an export has them on its first frame, and every GL name is
+# field, the physics layers and a fluid style's quality never make a live frame wait for
+# more than one program, a layer that comes back links nothing, an export has them on its first frame, and every GL name is
 # given back.
 live_builds_test | fakegl | core/tests/live_builds_test.cpp core/viz/passes/Overlays.cpp core/viz/physics/PhysicsLayers.cpp \
     core/viz/physics/PhysicsPlan.cpp core/viz/styles/fluid/*.cpp core/viz/styles/shared/FlowField.cpp \
@@ -374,14 +344,13 @@ cache_touch_policy_test | core | core/tests/cache_touch_policy_test.cpp |
 auto_timer_test | stub | core/tests/auto_timer_test.cpp core/api/geode_auto_api.cpp |
 # Auto visuals' decisions: the playlist's steps and holds, the timed draw, a director moment the user's or Auto's, the draw's pool and the interval's range.
 auto_plan_test | stub | core/tests/auto_plan_test.cpp core/api/geode_auto_api.cpp |
-# Customize's undo: a drag folds into one entry, a discrete write is its own, 64 deep, the palette id travels; the dice's #PRO lock and when the waves roll.
-param_history_test | stub-mt | core/tests/param_history_test.cpp core/api/geode_param_history_api.cpp \
-    core/viz/modulation/ModState.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp core/util/Json.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp |
+# The look's undo: a drag folds into one entry, a discrete write is its own, 64 deep, never another style's look.
+param_history_test | stub | core/tests/param_history_test.cpp core/api/geode_param_history_api.cpp |
 # What the stage's next/previous style steps: the open tab's list (saved looks on Presets, styles elsewhere), the walk's wrap and locks.
 stage_step_test | stub | core/tests/stage_step_test.cpp core/api/geode_stage_step_api.cpp |
 # Visuals › Styles: Random over every family (or the on-screen family alone), never the style on screen, a kept style first; every list leads with what is on screen.
 style_pick_test | stub | core/tests/style_pick_test.cpp core/api/geode_style_pick_api.cpp |
-# A style change's transition: "random" draws one per change, never twice running; Auto's change fades for its own time, read once per renderer.
+# How long a style change fades: by hand, Auto's, a drop's, an ease back's; Auto's mark read once per renderer.
 transition_choice_test | core | core/tests/transition_choice_test.cpp |
 # The times a frame is read and shown at: the cap a surface runs at, where the sound is read, the swap's stamp.
 present_time_test | core | core/tests/present_time_test.cpp |
@@ -395,7 +364,7 @@ stage_core_test | core | core/tests/stage_core_test.cpp core/stage/StageCore.cpp
 frame_recorder_test | core | core/tests/frame_recorder_test.cpp |
 # The look snapshot a renderer is handed whole: only the parts that differ reach it, all on a new one; its defaults.
 look_snapshot_test | core | core/tests/look_snapshot_test.cpp |
-# A live stage's client: the ring a frame hears, what a frame reported kept until polled, a warm-up waiting for a context, Record's tee opened, failed and closed exactly once, the release.
+# A live stage's client: the ring a frame hears, what a frame reported kept until polled, Record's tee opened, failed and closed exactly once, the release.
 live_client_test | mt | core/tests/live_client_test.cpp core/stage/LiveClient.cpp |
 # A live stage's ring at teardown: a frame slower than destroy's wait keeps the ring its owner destroyed until it ends.
 live_ring_teardown_test | stub-mt | core/tests/live_ring_teardown_test.cpp core/stage/LiveClient.cpp $INGEST_SRCS |
@@ -407,10 +376,8 @@ thread_nice_test | mt | core/tests/thread_nice_test.cpp |
 command_queue_test | mt | core/tests/command_queue_test.cpp |
 # How the stage paces its swaps: the frame-rate hint for the window, the swap interval for a cap, the frame's length in refresh periods (Swappy's rounding), the presentation time each frame is drawn for.
 swap_pace_test | core | core/tests/swap_pace_test.cpp |
-# What a live frame owes the shell (#604): the first-frame clear, the quality dedupe, the Liquid bit.
+# What a live frame owes the shell (#604): the quality dedupe and the error bit.
 renderer_cadence_test | stub | core/tests/renderer_cadence_test.cpp |
-# The process-wide shader overrides every renderer draws (#364): set, replace, clear, generation, copies.
-shader_overrides_test | mt | core/tests/shader_overrides_test.cpp core/viz/glsl/ShaderOverrides.cpp |
 # The library's one match (Library screen, Android Auto, voice "play X", #382): folding, ranking, order, the index.
 library_search_test | stub | core/tests/library_search_test.cpp core/library/Search.cpp core/api/geode_library_api.cpp |
 # The lyrics parse and the line sung at a position (Player's Lyrics panel).
@@ -492,12 +459,10 @@ live_http_test | stub | core/tests/live_http_test.cpp core/cast/LiveHttp.cpp cor
 # Its QR code: the standard's vectors (RS, format and version bits, capacities) and every symbol read back by an independent reader.
 qr_code_test | stub | core/tests/qr_code_test.cpp core/api/geode_link_api.cpp core/viz/frame/LinkShare.cpp \
     core/util/QrCode.cpp |
-# The config params schema (#423): LFO, envelope, palette, look and morph rows; Lfo and Adsr clamp as before; the store conversions equal Kotlin's; the text.
-config_schema_test | stub | core/tests/config_schema_test.cpp core/viz/params/ConfigFields.cpp core/viz/modulation/Adsr.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/CameraRig.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp |
-# The renderer's reaction resolve (#750): DNA, or the user's routes under the hand mask, as the old Kotlin path; resolved exactly on a change of scene, seed, routes or mask.
+# The config params schema (#423): the wave, look and morph rows; Lfo clamps as before; the text.
+config_schema_test | stub | core/tests/config_schema_test.cpp core/viz/params/ConfigFields.cpp \
+    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
+# The renderer's reaction resolve (#750): the style's DNA, resolved exactly on a change of scene or seed.
 reaction_resolve_test | stub | core/tests/reaction_resolve_test.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/VisualSafety.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
@@ -517,13 +482,14 @@ composite_terms_test | fakegl | core/tests/composite_terms_test.cpp |
 # went unseen for days. Each fixture below is what the JVM tests read as "what native emits".
 # The scene and style catalogue (core/viz/styles/catalogue/Catalogue): ids, families, param scopes (the params schema's
 # meta rows, hence Params), ranges, the answers the shell asks for one at a time, and
-# its text table byte-equal to core/tests/catalogue.txt, the copy the tools read.
-catalogue_test | core | core/tests/catalogue_test.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp | core/tests/catalogue.txt
+# its text table byte-equal to core/tests/catalogue.txt, the copy the tools read; and the names people read (StyleNames).
+catalogue_test | stub | core/tests/catalogue_test.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
+    core/viz/styles/catalogue/CataloguePresets.cpp core/viz/styles/catalogue/StyleNames.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/api/geode_catalogue_api.cpp | core/tests/catalogue.txt
 # Shader truth: each shader style's camera rig and march facts against what its assembled shader reads,
-# and every Customize control a style shows moves it (known gaps: core/tests/style_param_gaps.txt, only shrinks).
+# and every param that reaches a style moves it (known gaps: core/tests/style_param_gaps.txt, only shrinks).
 style_reads_test | fakegl | core/tests/style_reads_test.cpp core/viz/glsl/ShaderSource.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp \
+    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp \
     core/viz/params/ParamsFields.cpp | app/src/main/assets/ --gaps core/tests/style_param_gaps.txt --core core/
 # The visual gate's judge (#470): compiled so it keeps building; its render jobs left CI in #786, it runs by hand (tools/glslcheck README).
 visual_gate | core | core/tests/visual_gate.cpp | -
@@ -532,88 +498,18 @@ presets_test | stub | core/tests/presets_test.cpp core/viz/styles/catalogue/Cata
     core/viz/styles/catalogue/StyleCatalog.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
 
 # --- Modulation target host tests
-# The modulation-target table (core/viz/modulation/ModTargets, #642): each target's scope and chained slot, the
-# slot defaults, each source's natural polarity, and its text byte-equal to core/tests/mod_targets.txt.
+# The modulation-target table (core/viz/modulation/ModTargets, #642): each target's name, scope and the field it
+# writes, and its text byte-equal to core/tests/mod_targets.txt.
 mod_targets_test | stub | core/tests/mod_targets_test.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/Lfo.cpp \
+    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Lfo.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp | core/tests/mod_targets.txt
 
-# --- Reaction text host tests
-# The saved text of the user's reaction routes (core/viz/modulation/ReactionText).
-reaction_text_test | stub | core/tests/reaction_text_test.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-
-# --- Modulation document host tests
-# The user's modulation (core/viz/modulation/ModDocument, ModCatalog): saved waves, envelopes and routes still read,
-# a forgiving read lands on a default or inside a range, every edit clamps, the pickers list what runs,
-# and the "On a moment" picker's moment rows equal core/tests/mod_catalog_music.txt.
-mod_document_test | stub | core/tests/mod_document_test.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp \
-    core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp | core/tests/mod_catalog_music.txt
-# The Event Responder (core/viz/modulation/Responder, ReactionText's response lines, api/geode_responder_api): every row
-# starts off, a parameter response fades in, holds and fades out through the matrix, every Nth, chance and cooldown,
-# a seeded chance that replays, Beat and Bar only with a beat heard, beat-unit envelopes idle at tempo 0, the five new
-# moments, the typed hook for later kinds, the compile into the matrix's free slots, the cost budget, saved text.
-responder_test | stub | core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/tests/responder_test.cpp core/viz/modulation/Responder.cpp core/viz/modulation/Adsr.cpp \
-    core/api/geode_responder_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp \
-    core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-# Clock control (core/viz/clock/SceneClock, ClockResponse): a freeze eases the scene clock to 0 and back at 30, 60, 90 and
-# 144 fps, a stutter loops the last L seconds R times then resumes where real time is, a beat-length stutter idles at
-# tempo 0, a reverse goes negative and eases home, the last fired wins, reset, export determinism, and a Response of
-# kind Clock played by the bank drives the clock.
-scene_clock_test | stub | core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/tests/scene_clock_test.cpp core/viz/modulation/Responder.cpp core/viz/modulation/Adsr.cpp     core/api/geode_responder_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp     core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp     core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-# The Event Responder's picture kinds (core/viz/things/ThingResponse, fronts/FrontResponse, fields/FieldResponse) played by the bank:
-# one item (or N) per firing and nothing on a row that is off, the six kind-params, seeded places that repeat and the middle for a
-# pitch not heard, Follow's rate and its cap, a freeze holding and a reverse never running Things, Fronts and Fields back, the flow
-# clocks on the scene step, and Collide events returning to the bank as the last Moment, off by default, without feeding themselves.
-response_kinds_test | stub | core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/tests/response_kinds_test.cpp core/viz/modulation/Responder.cpp core/viz/modulation/Adsr.cpp \
-    core/api/geode_responder_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp \
-    core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-# The Song events page's catalogue (core/viz/modulation/ResponseCatalog, api/geode_responder_catalog_api.cpp): the families, tiles,
-# kind controls, envelope presets and row names as text, every tile making a response the bank accepts, an amount as a percentage
-# of the style's own value, the chips' titles, and the edits that add a tile and apply a preset.
-response_catalog_test | stub | core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/tests/response_catalog_test.cpp core/viz/modulation/ResponseCatalog.cpp core/api/geode_responder_catalog_api.cpp     core/viz/panel/ParamText.cpp core/viz/modulation/Responder.cpp core/viz/modulation/Adsr.cpp     core/api/geode_responder_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp     core/api/geode_modulation_api.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp     core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp     core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-# The modulation the app holds (core/viz/modulation/ModState, geode_mod_state_*): an event is the document's own edit,
-# no route of the user's is Auto with no mask, the keep set is normalised and toggled, and the hand mask and
-# keep set reach their process-wide setters.
-mod_state_test | stub-mt | core/tests/mod_state_test.cpp core/viz/modulation/ModState.cpp core/api/geode_mod_state_api.cpp \
-    core/api/geode_modulation_api.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp core/util/Json.cpp \
-    core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp |
-
-# The mappable modulators (core/viz/modulation/ModMatrix): LFOs and envelopes as sources, rows onto many parameters.
-mod_matrix_test | stub | core/tests/mod_matrix_test.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/Reactions.cpp \
-    core/viz/modulation/ReactionDna.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
-    core/viz/modulation/VisualSafety.cpp |
-# The matrix's saved text and edits, and the waves and envelopes saved before it (core/viz/modulation/ModMatrixDocument).
-mod_matrix_document_test | stub | core/tests/mod_matrix_document_test.cpp core/viz/modulation/ModMatrixDocument.cpp \
-    core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp core/util/Json.cpp \
-    core/viz/modulation/ReactionText.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp \
-    core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
-    core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
 
 # --- Random waves host tests
-# Random on waves: the two random wave shapes (a value per cycle, the same at 30/60/120 fps, per slot and seed,
-# a tempo only once the music gives one) and the roll of a set of waves (core/viz/modulation/WaveRandomizer).
-lfo_random_test | stub | core/tests/lfo_random_test.cpp core/viz/modulation/WaveRandomizer.cpp core/viz/modulation/ModTargets.cpp \
-    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp \
+# The random wave (core/viz/modulation/Lfo): a glide from value to value with no step, the same at 30/60/120 fps, its
+# own per slot, and every wave on light or colour held to the flash rate.
+lfo_random_test | stub | core/tests/lfo_random_test.cpp \
     core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/VisualSafety.cpp |
-
-# --- Macro bank host tests
-# The macro bank (core/viz/modulation/MacroBank): the user's knobs as weighted offsets on scene params. Centre is
-# the identity, both ways move, the range and the safety clamp hold, edits validate, the text round trips,
-# the process-wide bank (geode_macro_bank_set).
-macro_bank_test | stub | core/tests/macro_bank_test.cpp core/viz/modulation/MacroBank.cpp core/viz/modulation/MacroControls.cpp \
-    core/api/geode_macro_bank_api.cpp core/viz/modulation/ModTargets.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
-    core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/Lfo.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
-    core/viz/modulation/VisualSafety.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp |
 
 # --- Native export DSP tests
 # The export DSP (resampler, BS.1770 loudness meter), ported from Kotlin, the playback DSP's hand-off and its gain.
@@ -707,13 +603,13 @@ video_export_test | stub | core/tests/video_export_test.cpp core/output/VideoExp
 loop_mux_test | stub | core/tests/loop_mux_test.cpp core/output/LoopMux.cpp core/output/LoopExtend.cpp     core/output/LoopPlan.cpp |
 
 # --- Params host tests
-# The Customize randomizer, Reset tab and params wire (core/viz/panel/ParamRandomizer, core/viz/params/Params).
+# The randomizer and the params wire (core/viz/panel/ParamRandomizer, core/viz/params/Params).
 params_test | core | core/tests/params_test.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp \
     core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 # The params object of a preset, link, template look and saved look (core/viz/params/ParamsJson), with the app's preset fixtures.
 params_json_test | stub | core/tests/params_json_test.cpp core/viz/params/ParamsJson.cpp core/api/geode_params_json_api.cpp \
     core/util/Json.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp | app/src/test/resources/presets
-# The look's own palette in its params, saved palettes, preset files and the template library (core/viz/params/ParamsPalette, LookFiles).
+# The look's own palette in its params, preset files and the template library (core/viz/params/ParamsPalette, LookFiles).
 look_files_test | stub | core/tests/look_files_test.cpp core/viz/params/ParamsPalette.cpp core/viz/looks/LookFiles.cpp \
     core/viz/params/ParamsJson.cpp core/util/Sha256.cpp core/util/Json.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp | app/src/test/resources/presets
@@ -722,32 +618,15 @@ template_file_test | stub | core/tests/template_file_test.cpp core/viz/looks/Tem
     core/viz/looks/LookFiles.cpp core/viz/params/ParamsPalette.cpp core/viz/params/ParamsJson.cpp core/util/Sha256.cpp core/util/Json.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp core/viz/styles/catalogue/Catalogue.cpp \
     core/viz/styles/catalogue/StyleCatalog.cpp |
-# The text a Customize control shows for its value and the unit it reads in (core/viz/panel/ParamText).
-param_text_test | stub | core/tests/param_text_test.cpp core/viz/panel/ParamText.cpp core/api/geode_param_text_api.cpp |
-# A Customize slider's Reset offer, whole-number snap and log track (core/viz/panel/SliderMap).
-slider_map_test | stub | core/tests/slider_map_test.cpp core/api/geode_slider_api.cpp |
-
-# --- Customize map host tests
-# The Customize panel's nine categories, their sections and per-category roll and reset (core/viz/panel/CustomizeMap).
-customize_test | core | core/tests/customize_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp | core/tests/customize.txt
-customize_keep_basics_test | core | core/tests/customize_keep_basics_test.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
-    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
-
-# --- Customize rows host tests
-# What Customize draws (core/viz/panel/CustomizeRows, PanelText, StyleNames, PalettePanel): each control's widget, words,
-# range and when it hides, the ids of the panel's words (core/tests/panel_words.txt), the style names, Your colours' editor, the stack card and the palette list.
-customize_rows_test | stub | core/tests/customize_rows_test.cpp $ROWS_SRC | core/tests/panel_words.txt
-palette_panel_test | stub | core/tests/palette_panel_test.cpp $ROWS_SRC |
 
 # --- Randomize everything host tests
-# The two-circle gesture's Randomize everything (core/viz/panel/RandomizeAll): a seeded style and look, never a locked style, every category rolled, Keep held.
+# The two-circle gesture's Randomize everything (core/viz/panel/RandomizeAll): a seeded style and look, never a locked style.
 randomize_all_test | stub | core/tests/randomize_all_test.cpp core/viz/panel/RandomizeAll.cpp \
-    core/api/geode_randomize_all_api.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/params/Params.cpp \
-    core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
+    core/api/geode_randomize_all_api.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
+    core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp |
 
 # --- Easter egg host tests
-# The hidden Visuals gestures: shake to screenshot's detector (core/viz/input/Shake) and tap along's beat matcher (core/viz/input/TapAlong).
+# The hidden Visuals gesture: shake to screenshot's detector (core/viz/input/Shake).
 easter_eggs_test | stub | core/tests/easter_eggs_test.cpp core/api/geode_shake_api.cpp |
 
 # --- Artwork palette
@@ -826,9 +705,7 @@ cast_audio_asan | asan-stub | @cast_audio_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN
 cast_encoder_asan | asan-stub | @cast_encoder_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 recorder_asan | asan-stub | @recorder_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 encode_sink_asan | asan-stub | @encode_sink_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
-mod_state_asan | asan-stub | @mod_state_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 touch_field_asan | asan | @touch_field_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
-shader_overrides_asan | asan | @shader_overrides_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 @pre basisu
 gltf_import_asan | asan-gltf | @gltf_import_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 

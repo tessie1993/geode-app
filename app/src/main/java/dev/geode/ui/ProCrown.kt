@@ -19,7 +19,7 @@ import dev.geode.ui.theme.StoneIconArt
 internal fun ProCrown(modifier: Modifier = Modifier) {
     StoneIconArt(
         StoneIcon.CROWN,
-        contentDescription = stringResource(R.string.customize_a11y_pro),
+        contentDescription = stringResource(R.string.a11y_pro),
         modifier = modifier.padding(horizontal = 4.dp).size(18.dp),
         tint = accentTextColor(),
     )

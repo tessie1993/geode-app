@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   BUILD    Fullness      bare boughs in bud .. one heavy cloud of flowers
 //   SPACE    Tree height   a low bush seen close .. a tall tree seen from afar
 //
-// Complexity (Morph) and Fractal grow the next round, Warp and Turbulence blow, Spawn fills the wind with petals, Front
+// Morph and Fractal grow the next round, Warp and Turbulence blow, Spawn fills the wind with petals, Front
 // layer swells blossoms and flying petals, Back layer bends the sky, Detail the steps.
 //
 // Written from the geometry; no code was taken from any published shader.
@@ -212,7 +212,7 @@ void main() {
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(SA_TAU * (vec3(0.02, 0.37, 0.70) + t));
-        gInk[i] = mix(mix(c, c * c, 0.6), pal(t), mix(0.35, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(mix(c, c * c, 0.6), pal(t), 0.35);
     }
 
     float up = smoothstep(0.0, 2.6, climb);

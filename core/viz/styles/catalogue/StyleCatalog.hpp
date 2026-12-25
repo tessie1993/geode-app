@@ -8,7 +8,7 @@ namespace geode::viz::styles {
 struct CymaticsStyle {
     const char* id;
     int shaderStyle;
-    int geometryOverride;  // -1 = the user's cymaticsGeometry
+    int geometryOverride;  // -1 = the look's cymaticsGeometry
     float scale = 1.0f;
     float fill = 1.0f;
     float line = 1.0f;
@@ -106,8 +106,8 @@ struct MycoStyle {
 };
 
 // A profile over the FluidScene engine. Every scalar is a MULTIPLIER on the
-// user's own Customize value for that quantity rather than a replacement, so
-// the Fluid tab's controls keep working on every style; `look` selects the
+// look's own value for that quantity rather than a replacement, so
+// the fluid params keep working on every style; `look` selects the
 // display-shader branch (fluid_display_frag's LOOK keyword) and `hueOffset`
 // turns the emitters' base hue.
 struct FluidStyle {

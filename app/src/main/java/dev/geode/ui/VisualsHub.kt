@@ -89,7 +89,8 @@ internal class LooksNav(
  * this screen so the gestures, the TV remote's focus and the recording go on through the change.
  *
  * By default a tap on the band opens full screen; there a tap shows or hides the controls. Everywhere a double tap
- * goes into and out of full screen, a sideways swipe steps the style, a hold records a video, a swirl randomizes and two fingers play with the visual.
+ * goes into and out of full screen, a sideways swipe steps the style, a hold records a video, a swirl randomizes and
+ * two fingers play with the visual.
  *
  * Back leaves full screen first, then retraces the pages. No per-entry ViewModel decorator: every ViewModel here
  * stays in the Activity's store, which `PlayerSessionProvider` depends on.
@@ -132,7 +133,7 @@ private fun LooksContent(
     onRequestedPageShown: () -> Unit,
     behaviour: BehaviourPrefs,
 ) {
-    // Held as a State and read only inside derived values: a slider tick or pinch moves vizState, and only what
+    // Held as a State and read only inside derived values: a pinch moves vizState, and only what
     // actually changed (scene, shader error, step target) recomposes this screen.
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     val gate by viewModel.gate.collectAsStateWithLifecycle()
@@ -277,7 +278,7 @@ private fun LooksContent(
                         kept.SaveableStateProvider("pages") {
                             SidewaysPages(VisualsTabs.size, pages.selectedTab, { pages.swipeTo(VisualsTabs[it]) }, Modifier.fillMaxSize()) {
                                 when (VisualsTabs[it]) {
-                                    VisualsPage.PRESETS -> PresetsTab(viewModel, visualizerView)
+                                    VisualsPage.PRESETS -> PresetsTab(viewModel)
                                     else -> StylesTab(viewModel, families, nav.style)
                                 }
                             }

@@ -54,7 +54,7 @@ out vec4 fragColor;
 //   k3 TONE     Lantern Glow  from pale paper lit from the front to neon paper lit from behind
 //   k4 BUILD    Paper Bloom   from a plain table mountain to the fractal flower wide open
 //   k5 SPACE    Box Depth     from a flat print to a deep tunnel of sheets
-// Complexity (uMorph) prints finer lace on every sheet, Fractal cuts the mountain through with it; Chaos (uWarp, uTurbulence, uTwist) waves and wrings; Energy
+// Morph prints finer lace on every sheet, Fractal cuts the mountain through with it; Chaos (uWarp, uTurbulence, uTwist) waves and wrings; Energy
 // (uIntensity) scales every reaction; Spawn opens the flower; Front and Back layer pull the arch and the rose
 // windows; a birth is a paper lantern let go. Detail sets the lace's folds and the shadows.
 
@@ -407,7 +407,7 @@ float sheetAt(vec2 p, int k, bool fine) {
     return d;
 }
 
-/** A paper's colour: a deep gouache wheel with the user's palette in it. */
+/** A paper's colour: a deep gouache wheel with the look's palette in it. */
 vec3 stock(float t) {
     // Eight stocks round a wheel that goes through ink, plum and vermilion to turquoise and never through acid green.
     const vec3 S[8] = vec3[8](vec3(0.09, 0.07, 0.34), vec3(0.42, 0.07, 0.48), vec3(0.88, 0.12, 0.42), vec3(0.96, 0.33, 0.13),

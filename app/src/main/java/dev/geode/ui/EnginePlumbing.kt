@@ -10,7 +10,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.audio.AudioBus
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
-import dev.geode.data.NativeLookDefaults
 import dev.geode.data.VizUiState
 import dev.geode.geodeContainer
 import dev.geode.stage.StageView
@@ -37,7 +36,6 @@ internal fun liveLook(
     LookSnapshot(
         sceneId = viz.sceneId,
         params = viz.params,
-        lfos = viz.modulation,
         soundTuning = soundTuning,
         reducedMotion = reducedMotion,
         underlay = underlay,
@@ -116,10 +114,6 @@ fun VisualizerEngineBindings(
     }
     LaunchedEffect(playerPrefs.keepScreenOn) {
         visualizerView.keepScreenOn = playerPrefs.keepScreenOn
-    }
-    LaunchedEffect(Unit) {
-        // The look carries the transition; this only compiles it ahead of the next style change.
-        visualizerView.stage.warmTransition(NativeLookDefaults.transitionId)
     }
     LaunchedEffect(performance) {
         visualizerView.applyPerformance(performance)

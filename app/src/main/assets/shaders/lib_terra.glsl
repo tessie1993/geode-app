@@ -139,12 +139,12 @@
 /** The octave matrix (2, 1; -1, 2): integer, so it keeps the lattice's tile. Scales by sqrt(5) and turns 26.6 degrees. */
 const mat2 TERRA_OCT = mat2(2.0, -1.0, 1.0, 2.0);
 
-// ---- the Customize macros ---------------------------------------------------
+// ---- the shared controls ----------------------------------------------------
 //
 // As in every family, neutral at their defaults: Speed scales
-// animation time, Complexity (uMorph) adds an octave (terraOctaves), Chaos
+// animation time, Morph (uMorph) adds an octave (terraOctaves), Chaos
 // (uWarp, uTurbulence, uTwist) warps the ground plane before the field reads
-// it (terraChaos), Energy (uIntensity) scales how far the music moves the
+// it (terraChaos), Intensity (uIntensity) scales how far the music moves the
 // land, Colour is pal(), Space is the rig.
 //
 // The style knobs (uKnob), with the roles lib_flame, lib_opal and lib_hollow
@@ -203,7 +203,7 @@ TerraIn terraIn() {
     n.grain = terraKnobN(1);
     n.detail = clamp(uMorph, 0.0, 1.0);
     // Warp's share (FLOW added, never below none), Turbulence's and Twist's, as one amount: at most
-    // 0.9 * 1.25 + 0.6 * 1.5 + 0.4 = 2.425 over the sliders' ranges.
+    // 0.9 * 1.25 + 0.6 * 1.5 + 0.4 = 2.425 over the params' ranges.
     n.warp = clamp((0.9 * max(uWarp + 0.5 * (terraKnobN(2) - 0.5), 0.0) + 0.6 * uTurbulence + 0.4 * abs(uTwist)) / 2.425, 0.0, 1.0);
     n.twist = clamp(uTwist, -1.0, 1.0);
     n.width = terraKnobN(1);
@@ -303,26 +303,26 @@ void terraSetup() {
     terraSongSetup();
 }
 
-/** The user's palette at t, moved along by TONE: pal(t) itself at rest. */
+/** The look's palette at t, moved along by TONE: pal(t) itself at rest. */
 vec3 terraPal(float t) {
     return pal(t + gTerraTone);
 }
 
-/** Animation time under the Speed macro. */
+/** Animation time under Speed. */
 float terraTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
 }
 
-/** The Energy macro as a gain on in-shader reaction, clamped so a high setting cannot lift a peak through the eye. */
+/** Intensity as a gain on in-shader reaction, clamped so a high setting cannot lift a peak through the eye. */
 float terraEnergy() {
     return clamp(uIntensity, 0.0, 2.0);
 }
 
 /**
  * Octaves for this frame, fractional: `hi` at normal Detail, up to one more
- * with Complexity, one fewer when the march budget is low (uSteps < 80).
+ * with Morph, one fewer when the march budget is low (uSteps < 80).
  * Fractional because the last octave FADES in (terraFbm weights it by the
- * fraction), so dragging Complexity grows detail instead of popping it.
+ * fraction), so a rising Morph grows detail instead of popping it.
  * Call once in main(): a uniform-only decision.
  */
 float terraOctaves(float hi) {
@@ -412,7 +412,7 @@ float terraRidged(vec2 xz, float oct) {
 
 // ---- Chaos: a warp of the ground plane --------------------------------------
 
-/** Warp amplitude in world units for the Chaos macro: the warp input (terraSetup), k2 FLOW in it. */
+/** Warp amplitude in world units for Chaos: the warp input (terraSetup), k2 FLOW in it. */
 float terraChaosAmp() {
     return gTerraWarp;
 }

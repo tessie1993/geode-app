@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Customize › Quick knobs › Make your own knobs (ui/MacroEditor.kt): the macro bank's knob editor. -->
-    <string name="mod_moment_free">Never, runs free</string>
-    <string name="mod_moment_note_start">A note start</string>
-</resources>

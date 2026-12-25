@@ -12,29 +12,14 @@ out vec4 fragColor;
 
 uniform sampler2D uTexA;
 uniform sampler2D uTexB;
-/**
- * Customize › Layers: the layer style's own target, drawn over whatever the
- * transition stage shows (so a style change runs under a layer as it does
- * without one). Only read when uHasLayer is 1.
- */
-uniform sampler2D uTexL;
-uniform int uHasLayer;
 // Blue-noise dither mask, sampled 1:1 with output pixels. See BlueNoise.kt for
 // why the tile is blue rather than white noise and why it must not animate.
 uniform sampler2D uNoise;
 uniform float uDither;
-/** width / height of the output, the `ratio` a spliced gl-transition reads. */
+/** width / height of the output. */
 uniform float uRatio;
 uniform float uProgress;
-uniform int uStyle;
-/**
- * Layers: how much the TOP layer (uTexL) contributes, 0..1. Photoshop's layer
- * opacity, not a crossfade position - at 0 you see the active style alone (the
- * base), at 1 the full blend.
- */
-uniform float uLayerMix;
-/** Layers: which blend function, matching BlendMode's ordinals. */
-uniform int uBlendMode;
+uniform int uStyle;  // 0: uTexA alone; 1: uTexB fades to it by uProgress
 uniform float uTime;
 // The shared camera rig (core/viz/CameraRig.cpp) seen through a flat image:
 // every scene that does not march the rig's 3D pose itself is viewed as a
@@ -59,8 +44,8 @@ uniform float uPostContrast;
 // sampler is always valid.
 uniform highp sampler2D uFlow;   // half-float velocities exceed lowp range
 // Underlay (W00): a full-frame RGBA8 background layer, blended into the finished composite
-// colour in main() below, just before the dither - so it applies once, identically, regardless
-// of transitions or Layers. uUnderlayBlend selects the function (0 = screen: shows through where
+// colour in main() below, just before the dither - so it applies once, identically, whether or
+// not a transition runs. uUnderlayBlend selects the function (0 = screen: shows through where
 // the scene is black while leaving bright scene pixels alone; 1 = multiply; 2 = add) and
 // uUnderlayAmount (0..1) is how much of that blend result replaces the plain scene colour.
 // uUnderlayAmount is 0 by default (GL's uniform default for a value never uploaded), so a program
@@ -78,11 +63,9 @@ float compHash12(vec2 p) {
 
 // What each stage reads that depends only on the params, the camera and the clock, and which stages run:
 // derived once a frame on the CPU (core/viz/passes/CompositeTerms.hpp, the flags' bits are its constants).
-uniform int uFxA;      // per texture: uTexA, uTexB, uTexL
+uniform int uFxA;      // per texture: uTexA, uTexB
 uniform int uFxB;
-uniform int uFxL;
 uniform vec4 uRotAB;   // cos, sin of A's rotation, then B's
-uniform vec2 uRotL;
 uniform int uFxFrame;  // the lens stages every texture shares
 uniform vec4 uCamTiltCS;  // cos, sin of yaw, then of pitch
 uniform vec4 uCamRoll;    // cos, sin of roll, 1 / max(zoom, 0.05)
@@ -162,7 +145,7 @@ vec2 camFlat(vec2 c) {
 // Identity inside 0..1.
 vec2 mirrorUv(vec2 p) { return 1.0 - abs(1.0 - mod(p, 2.0)); }
 
-// Customize › Life on a scene with no shader of its own to run births in (the simulations, the fluids):
+// Life on a scene with no shader of its own to run births in (the simulations, the fluids):
 // core/viz/Births's births, laid over the finished picture the way lib_grow's growBirths2 lays
 // them over a 2D style's (the composite does not include lib_grow, so this is its own copy of that law:
 // birth units 0.3 of the half-height, a ball of 2 units, Implode's shrink, Fold back's reflection, Cave
@@ -214,8 +197,8 @@ vec3 edgeGlow(sampler2D tex, vec2 q) {
     return max(hueRotate(brightest, uPostScreen[1].xy), 0.0) * (e * uPostScreen[0].z);
 }
 
-// Halftone: a dot per cell of a turned grid laid on the output's own pixels (gl_FragCoord, so every texture, transition
-// and layer shares it). Worked in linear light so the frame's mean light holds: the dot covers as much of its cell as
+// Halftone: a dot per cell of a turned grid laid on the output's own pixels (gl_FragCoord, so both textures of a
+// transition share it). Worked in linear light so the frame's mean light holds: the dot covers as much of its cell as
 // the pixel's brightest channel's linear light (radius sqrt(a / pi), grown past the inscribed circle so white fills
 // it), each channel inked at its own share of that light, then encoded again for the screen. A one-pixel rim; the
 // amount mixes in linear light (squared). No fetch.
@@ -292,7 +275,7 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
         c = uPostTwistCentre + mat2(cos(tr), -sin(tr), sin(tr), cos(tr)) * tc;
     }
     // Warp and Ripple as lib_scene_uniforms' view() draws them, in its space (-1..1 up the frame, square), so one
-    // slider looks alike on every style.
+    // value looks alike on every style.
     if (on(fx, kWarp)) {
         vec2 q = c * vec2(2.0 * uRatio, 2.0);
         q += uPostGeo.z * vec2(sin(q.y * 3.0 + uTime * 1.1), cos(q.x * 3.0 + uTime * 0.9));
@@ -308,8 +291,7 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
     if (on(fx, kDrift)) p = fract(p + uPostGeo2.xy);
     if (on(fx, kTile)) {
         // Mirrored repeats about the centre: fract() cracked the frame along every
-        // tile boundary (one sat exactly on the centre line at Tile 2), and the
-        // Clean macro moves uPostTile live.
+        // tile boundary (one sat exactly on the centre line at Tile 2).
         p = 1.0 - abs(1.0 - mod((p - 0.5) * uPostTile + 0.5, 2.0));
     }
     if (on(fx, kCameraFold)) p = mirrorUv(p);
@@ -360,7 +342,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
     if (on(uFxFrame, kEdgeGlow)) col += edgeGlow(tex, mirrorUv(p));
     // Colour grade: identical chain and order to plasma_frag's grade()
     // (hue -> saturation -> contrast -> gamma, brightness last,
-    // just before invert), so a slider value lands the same on every style.
+    // just before invert), so a value lands the same on every style.
     if (on(fx, kHue)) col = hueRotate(col, uPostHueCS);
     if (on(fx, kSaturation)) {
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -394,77 +376,9 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
 // sampling uTexB raw made the whole FX chain (vignette, chroma, scanlines,
 // kaleido, bloom...) pop off on the old scene for the entire transition and
 // snap back at the end - perceived as a flash on every preset/scene switch.
-// SLIDE/ZOOM previously resampled BOTH textures raw, dropping FX everywhere.
 // Each texture carries its OWN gate: uTexA is the incoming scene, uTexB the
 // outgoing one, and a cross-family switch (julia -> fluid) must not grade the
 // outgoing frame under the incoming scene's rule.
-// ---------------------------------------------------------------------------
-// gl-transitions splice point. VisualizerRenderer/FxCompositor build a variant
-// of this shader per selected transition: `#define MV_TRANSITION 1` after the
-// #version line, and the transition's own source substituted for the marker
-// below. The base program (built-in styles only) compiles with neither, so
-// nothing here costs anything until a library transition is chosen.
-//
-// The gl-transitions contract is `vec4 transition(vec2 uv)` reading `progress`,
-// `ratio`, `getFromColor()` and `getToColor()`. Those two samplers are wired to
-// postFx rather than to raw texture fetches ON PURPOSE: every transition then
-// blends frames that already carry the FX chain and the per-texture grade
-// gates, exactly as the built-in styles do. Sampling raw would make the whole
-// FX chain pop off for the length of every switch.
-//
-// NOTE the direction. In gl-transitions, `from` is the OUTGOING image and `to`
-// the incoming one; here uTexA is the ACTIVE (incoming) scene and uTexB the
-// outgoing one, so from -> B and to -> A. Getting this backwards plays every
-// transition in reverse, which reads as "the new scene wipes away to reveal
-// the old one".
-#ifdef MV_TRANSITION
-#define progress uProgress
-#define ratio uRatio
-vec4 getFromColor(vec2 uv) { return vec4(postFx(uTexB, clamp(uv, 0.0, 1.0), uFxB, uRotAB.zw), 1.0); }
-vec4 getToColor(vec2 uv) { return vec4(postFx(uTexA, clamp(uv, 0.0, 1.0), uFxA, uRotAB.xy), 1.0); }
-// __GL_TRANSITION_SOURCE__
-#endif
-
-/**
- * The separable blend functions for Layers, on two already-graded layers.
- *
- * `base` is the bottom layer and `top` the one being laid over it. Both are
- * opaque, so these are pure per-channel functions of two colours and not
- * Porter-Duff compositing.
- *
- * Every one of them clamps. The scenes upstream are emissive and routinely
- * exceed 1 before the composite grades them down, so ADD in particular would
- * otherwise hand values well over 1 to the dither below, where
- * they stop behaving like colours. The switch order is BlendMode's ordinals.
- */
-vec3 layerBlend(vec3 base, vec3 top, int mode) {
-    vec3 b = max(base, vec3(0.0));
-    vec3 t = max(top, vec3(0.0));
-    vec3 r;
-    if (mode == 1) {
-        r = vec3(1.0) - (vec3(1.0) - b) * (vec3(1.0) - t);
-    } else if (mode == 2) {
-        r = b + t;
-    } else if (mode == 3) {
-        r = b * t;
-    } else if (mode == 4) {
-        r = abs(b - t);
-    } else if (mode == 5) {
-        // Overlay: multiply where the BASE is dark, screen where it is light,
-        // which is what preserves the base's own contrast rather than the top's.
-        vec3 lo = 2.0 * b * t;
-        vec3 hi = vec3(1.0) - 2.0 * (vec3(1.0) - b) * (vec3(1.0) - t);
-        r = mix(lo, hi, step(vec3(0.5), b));
-    } else if (mode == 6) {
-        r = max(b, t);
-    } else if (mode == 7) {
-        r = min(b, t);
-    } else {
-        r = t;
-    }
-    return clamp(r, 0.0, 1.0);
-}
-
 /**
  * The transition stage: the incoming scene, or a blend of it with the outgoing
  * one. Split out of main() so every path returns a colour rather than writing
@@ -473,59 +387,22 @@ vec3 layerBlend(vec3 base, vec3 top, int mode) {
  */
 vec3 blended() {
 #ifdef MV_STEADY
-    // The steady variant (TransitionPrograms::steady): no transition, layer or underlay runs, so none is compiled in.
+    // The steady variant (TransitionPrograms::steady): no transition or underlay runs, so neither is compiled in.
     return postFx(uTexA, vUv, uFxA, uRotAB.xy);
 #else
-#ifdef MV_TRANSITION
-    // uStyle 5 is "a spliced library transition is running". The variant stays
-    // bound outside transitions too - swapping programs per frame would cost
-    // more than the branch - so it must still render a plain CUT at uStyle 0.
-    if (uStyle == 5 && uProgress < 1.0) {
-        return transition(vUv).rgb;
-    }
-#endif
     if (uStyle == 0 || uProgress >= 1.0) {
         return postFx(uTexA, vUv, uFxA, uRotAB.xy);
     }
-    if (uStyle == 1) {
-        vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
-        vec3 b = postFx(uTexB, vUv, uFxB, uRotAB.zw);
-        return mix(b, a, uProgress);
-    } else if (uStyle == 3) {
-        float sh = smoothstep(0.0, 1.0, uProgress);
-        vec3 aSlide = postFx(uTexA, clamp(vUv + vec2(1.0 - sh, 0.0), 0.0, 1.0), uFxA, uRotAB.xy);
-        vec3 bSlide = postFx(uTexB, clamp(vUv - vec2(sh, 0.0), 0.0, 1.0), uFxB, uRotAB.zw);
-        return vUv.x < sh ? aSlide : bSlide;
-    } else if (uStyle == 4) {
-        float sh = smoothstep(0.0, 1.0, uProgress);
-        vec2 zUv = (vUv - 0.5) / (1.0 + sh * 2.5) + 0.5;
-        vec3 bZoom = postFx(uTexB, clamp(zUv, 0.0, 1.0), uFxB, uRotAB.zw);
-        vec2 aUv = (vUv - 0.5) * (1.0 + (1.0 - sh) * 0.35) + 0.5;
-        vec3 aZoom = postFx(uTexA, mirrorUv(aUv), uFxA, uRotAB.xy);
-        return mix(bZoom, aZoom, sh);
-    } else {
-        vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
-        float lumB = dot(texture(uTexB, vUv).rgb, vec3(0.299, 0.587, 0.114));
-        vec2 melted = vUv + vec2(0.0, uProgress * (0.25 + lumB * 0.6));
-        vec3 bMelt = postFx(uTexB, clamp(melted, 0.0, 1.0), uFxB, uRotAB.zw);
-        float reveal = smoothstep(0.0, 1.0, uProgress * 1.4 - lumB * 0.4);
-        return mix(bMelt, a, clamp(reveal, 0.0, 1.0));
-    }
+    vec3 a = postFx(uTexA, vUv, uFxA, uRotAB.xy);
+    vec3 b = postFx(uTexB, vUv, uFxB, uRotAB.zw);
+    return mix(b, a, uProgress);
 #endif
 }
 
 void main() {
     vec3 col = blended();
-    // Layers: the layer style over the active one (or over the transition while
-    // the style changes), the active style the base. Its own uniform, not a
-    // uStyle value: a layer is a setting, a transition a timer, and the two run
-    // at once. uLayerMix 0 is the active style alone, 1 the full blend.
 #ifndef MV_STEADY
-    if (uHasLayer == 1) {
-        vec3 l = postFx(uTexL, vUv, uFxL, uRotL);
-        col = mix(col, layerBlend(col, l, uBlendMode), clamp(uLayerMix, 0.0, 1.0));
-    }
-    // Underlay (W00): folded in here, after every transition/Layers/postFx blend above and
+    // Underlay (W00): folded in here, after the transition and postFx above and
     // before the dither, so it is the one place both the live composite and the offscreen export
     // apply it - see the uUnderlay* declarations above and CompositePass.hpp.
     if (uUnderlayAmount > 0.0001) {

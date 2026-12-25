@@ -32,7 +32,7 @@ internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.PRESETS)
  * One step of the route through Looks: a page. Each has exactly one key, so the route
  * ([VisualsNavState.route]) says where the user is and back can undo each step in turn.
  *
- * A route saved by an older build with a page that is gone (`CUSTOMIZE`) restores without it.
+ * A route saved by an older build with a page that is gone restores without it.
  *
  * [id] is how a key is saved: a page's bare name, the format of the old page-only back stack, so
  * a route saved by an older build restores as it was.

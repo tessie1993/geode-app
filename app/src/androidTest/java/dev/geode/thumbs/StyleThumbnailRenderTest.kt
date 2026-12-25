@@ -12,7 +12,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.services.storage.TestStorage
-import dev.geode.model.ParamScope
+import dev.geode.engine.bridge.CatalogueNative
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
 import dev.geode.viz.NativeViz
@@ -37,7 +37,7 @@ import kotlin.math.abs
  * turns the output into a bot PR.
  *
  * Each style gets a fresh [NativeViz], prepared the way the native export job (`core/output/ExportFrame`)
- * prepares an export (offscreen tier, cut transition, the style's own reaction DNA from
+ * prepares an export (offscreen tier, the style's own reaction DNA
  * resolved natively), hears [SyntheticGroove] frame by frame and runs [WARMUP_SECONDS] of
  * frames before the one that is kept, so simulations have grown and reactions are mid-groove
  * rather than at their silent rest pose. NativeViz is driven directly rather than through
@@ -55,7 +55,7 @@ import kotlin.math.abs
  * Arguments: `thumbsOnly=<id,id>` renders a subset; `thumbsSkip=<id,id>` leaves styles out;
  * `thumbsFps=<n>` sets the warm-up frame rate (default [DEFAULT_WARMUP_FPS]; the emulator renders
  * in software, so frames are the cost) and `thumbsMarchFps=<n>` the rate for the raymarched styles
- * ([ParamScope.MARCH_DETAIL], default [DEFAULT_MARCH_WARMUP_FPS]). A marched frame costs seconds
+ * (the `MARCH_DETAIL` scope, default [DEFAULT_MARCH_WARMUP_FPS]). A marched frame costs seconds
  * on the emulator (vanishing took 228-311 s at 15 fps in #331's runs) and there are 88 of them,
  * which at 15 fps alone outlasts the workflow's timeout; they are stateless raymarches, so fewer
  * warm-up frames still land mid-groove.
@@ -159,7 +159,7 @@ class StyleThumbnailRenderTest {
         for (id in ids) {
             val started = SystemClock.elapsedRealtime()
             Log.i(TAG, "$id start")
-            val styleFps = if (ParamScope.MARCH_DETAIL.appliesTo(id)) marchFps else fps
+            val styleFps = if (CatalogueNative.catalogueReaches("MARCH_DETAIL", id)) marchFps else fps
             val result = runCatching { renderStyle(id, styleFps) }
             result
                 .onSuccess { pixels ->
@@ -198,11 +198,10 @@ class StyleThumbnailRenderTest {
             viz.surfaceCreated()
             viz.surfaceChanged(RENDER_SIZE, RENDER_SIZE)
             check(viz.setScene(id)) { "native renderer cannot draw it" }
-            viz.setTransition("cut", 0L)
             viz.setSoundTuning(null)
-            // Default Customize values: the thumb shows the style as a new user first meets it.
+            // The style as it is built: the thumb shows it as a new user first meets it.
             val params = SceneParams.DEFAULT
-            // No user routes: native resolves the style's DNA for this scene and reactSeed before the first render.
+            // Native resolves the style's DNA for this scene and reactSeed before the first render.
             viz.setParams(params)
 
             val groove = SyntheticGroove()

@@ -33,7 +33,7 @@ out vec4 fragColor;
 // and wind round each other, opening and shutting, stone by turns and bark; drop - they spring apart and every strand opens at once; phrase - the tide turns.
 // Knobs: 0 PULSE "Climbing swell", 1 TEXTURE "Strand gaps", 2 FLOW "Plait twist", 3 TONE "Bark to neon",
 // 4 BUILD "Round to square", 5 SPACE "Branch spread".
-// Complexity winds the pair, Chaos and Warp sway them, Energy the size of the swelling.
+// Morph winds the pair, Chaos and Warp sway them, Energy the size of the swelling.
 // Cost: at most 64 steps inside the pair's own cylinder; a strand's own circle ends the descent early.
 
 #define PL_STEPS 64

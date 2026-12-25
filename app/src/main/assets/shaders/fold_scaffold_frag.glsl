@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   BUILD    from solid stone to nothing but light
 //   SPACE    from close, a great temple nearly filling its hall, to far, a small one deep in a vast hall
 //
-// Complexity (Morph) sends it on through its plans, Formula picks the sponge or the blocks held apart, Warp bends the
+// Morph sends it on through its plans, Formula picks the sponge or the blocks held apart, Warp bends the
 // halls, Turbulence roughens them. Spawn hangs a second temple in the hall, Fractal cuts the blocks finer, Front layer
 // swells the glass, Back layer scales the liquid, Soft shadows the lamp's shade, Escape colour a second hue in the
 // stone; Detail the steps. Written from scratch; no code was taken from any published shader.

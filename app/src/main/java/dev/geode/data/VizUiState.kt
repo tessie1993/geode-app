@@ -12,8 +12,6 @@ data class VizUiState(
     val shaderError: String? = null,
     val presets: List<Preset> = emptyList(),
     val params: SceneParams = SceneParams.DEFAULT,
-    /** The modulation matrix of the look on screen, a preset's own; "" for none. */
-    val modulation: String = "",
     val vizPlaylist: List<VizPlaylistEntry> = emptyList(),
     val vizPlaylistEnabled: Boolean = false,
     val vizPlaylistIntervalSec: Int = NativeLookDefaults.playlistTimerSec,
@@ -33,7 +31,6 @@ data class VizUiState(
             copy(
                 sceneId = id,
                 params = SceneParams.DEFAULT,
-                modulation = "",
                 attack = NativeLookDefaults.attack,
                 decay = NativeLookDefaults.decay,
             )
@@ -44,7 +41,6 @@ data class VizUiState(
         copy(
             sceneId = other.sceneId,
             params = other.params,
-            modulation = other.modulation,
             attack = other.attack,
             decay = other.decay,
         )

@@ -1,4 +1,4 @@
-// Host-side checks for the Customize randomizer, Reset tab and the params wire
+// Host-side checks for the randomizer and the params wire
 // (core/viz/panel/ParamRandomizer, core/viz/params/Params). Built and run by CI
 // (.github/workflows/android.yml, "Params host tests") with the system compiler; no GL.
 #include <algorithm>
@@ -91,13 +91,13 @@ void sameSeedSameLook() {
     check(wire(a) != wire(kDefaults), "a roll changes something");
 }
 
-void lockedControlsNeverChange() {
+void heldControlsNeverChange() {
     const SceneParams base = everythingChanged();
     for (const auto& roll : randomizer::rolledKeys()) {
         for (uint64_t seed = 1; seed <= 20; ++seed) {
             const SceneParams out = randomizer::randomize(base, seed, std::nullopt, "", {roll.key});
             for (const char* f : roll.fields) {
-                if (f) check(out.get(f) == base.get(f), std::string(roll.key) + " is locked, so " + f + " holds");
+                if (f) check(out.get(f) == base.get(f), std::string(roll.key) + " is held, so " + f + " holds");
             }
         }
     }
@@ -135,24 +135,13 @@ void aTabRollTouchesOnlyThatTab() {
     const SceneParams base = everythingChanged();
     for (Tab tab : {Tab::Shape, Tab::Color, Tab::Motion, Tab::Fx, Tab::Reactivity, Tab::Fluid, Tab::Cymatics}) {
         const auto owned = fieldsOf(tab);
-        check(!owned.empty(), std::string(randomizer::name(tab)) + " owns fields");
+        const std::string name = "tab " + std::to_string(static_cast<int>(tab));
+        check(!owned.empty(), name + " owns fields");
         for (uint64_t seed = 1; seed <= 20; ++seed) {
             const SceneParams out = randomizer::randomize(base, seed, tab, "", {});
             for (const char* f : SceneParams::fieldNames()) {
-                if (!owned.count(f)) check(out.get(f) == base.get(f), std::string(randomizer::name(tab)) + " leaves " + f);
+                if (!owned.count(f)) check(out.get(f) == base.get(f), name + " leaves " + f);
             }
-        }
-    }
-}
-
-void resetTabRestoresExactlyItsFields() {
-    const SceneParams base = everythingChanged();
-    for (Tab tab : {Tab::Shape, Tab::Color, Tab::Motion, Tab::Fx, Tab::Reactivity, Tab::Fluid, Tab::Cymatics}) {
-        const auto owned = fieldsOf(tab);
-        const SceneParams out = randomizer::resetTab(base, tab);
-        for (const char* f : SceneParams::fieldNames()) {
-            const float want = owned.count(f) ? kDefaults.get(f) : base.get(f);
-            check(out.get(f) == want, std::string("reset ") + randomizer::name(tab) + ": " + f);
         }
     }
 }
@@ -171,7 +160,7 @@ void rollsStayUnderTheFlashClamp() {
 }
 
 // Every roll lands inside the field's own range in the schema (core/viz/params/ParamTable.inc), so a rolled
-// look is one the controls can show and set back.
+// look saves and reads back as it is.
 void rollsStayInsideTheSchemasRanges() {
     for (uint64_t seed = 0; seed < 300; ++seed) {
         const SceneParams p = randomizer::randomize(kDefaults, seed, std::nullopt, "", {});
@@ -237,7 +226,7 @@ SceneParams sanitizedOver(std::initializer_list<std::pair<const char*, float>> v
 }
 
 // presets/hostile.json as the shell reads it (an int through optInt, so 2.75 is 2; "abc" and NaN as NaN;
-// 1e39 overflows to infinity as a float): held to the schema's ranges, not the narrower slider stops.
+// 1e39 overflows to infinity as a float): held to the schema's ranges, not a control's narrower ones.
 void aHostilePresetIsClampedToTheSchemaRanges() {
     const SceneParams p = sanitizedOver({
         {"speed", 99.0f},
@@ -264,7 +253,7 @@ void aHostilePresetIsClampedToTheSchemaRanges() {
     check(p.trails, "hostile: a flag over 0.5 is on");
     check(p.palette == 0 && p.particleShape == 2, "hostile: ints held to their ranges");
     check(p.reactSeed == 16777215, "hostile: wide ints held to their ranges");
-    check(p.brightness == 1.875f && p.bloom == 0.625f && p.intensity == 2.0f, "hostile: the schema's range, not the slider's");
+    check(p.brightness == 1.875f && p.bloom == 0.625f && p.intensity == 2.0f, "hostile: the schema's range, not a narrower one");
     check(p.cymaticsFundamental == 40.0f && p.flowCurl == 50.0f && p.kaleidoFolds == 16.0f, "hostile: floats held to their ranges");
     check(p.colorShift == 1.5f, "hostile: a circular value wraps where it is drawn and is not clamped");
     const auto once = wire(p);
@@ -319,11 +308,10 @@ void aWireFloatReadsAsAnIntOrAFlag() {
 int main() {
     everyFieldIsRolledOnceOrSaysWhyNot();
     sameSeedSameLook();
-    lockedControlsNeverChange();
+    heldControlsNeverChange();
     neverRolledFieldsNeverChange();
     aRollOnAStyleTouchesOnlyWhatItCanShow();
     aTabRollTouchesOnlyThatTab();
-    resetTabRestoresExactlyItsFields();
     rollsStayUnderTheFlashClamp();
     rollsStayInsideTheSchemasRanges();
     choiceRollsReachEverySchemaValue();

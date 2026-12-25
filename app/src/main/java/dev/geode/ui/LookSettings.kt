@@ -53,7 +53,7 @@ internal fun LookTextSection(viewModel: SettingsViewModel) {
     TextGroup(viewModel, gui)
 }
 
-/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
+/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation and the boot animation. */
 @Composable
 internal fun LookLayoutSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()

@@ -16,15 +16,15 @@ namespace geode::viz {
 // in their own consumers for now and are not flagged.
 //
 // A rate is a speed per second. A consumer that needs a position from it must integrate it: `clock * rate` is elapsed
-// time times the live dial, so every move of the dial (a slider, a wave, a macro, a route) shifts the position by
+// time times the live dial, so every move of the dial (a new look, a wave, a route) shifts the position by
 // uptime * change in one frame. Here the phase takes `phase += value * dt` each frame, `value` being the effective
 // one (the params as they are drawn: modulation added to the base, then the single clamp), so a change of rate
 // changes how fast the phase runs and never where it is. The plain value stays in the params for whoever wants the rate.
 //
 // Pure, single-threaded, one step a frame on the dt the picture's clock runs on, so a live frame and an exported
-// one given the same inputs give the same bits. dt is used as given (no clamp here): a zero or non-finite dt,
-// or a non-finite rate, adds nothing; a negative dt (Clock control's reverse) runs the phase back. Phases are doubles and are not wrapped (a float clock past 4096 s stalls at a
-// slow rate, a double does not); the consumer wraps what it reads for its own period (wrapped()).
+// one given the same inputs give the same bits. dt is used as given (no clamp here): a dt that is not a time
+// forward, or a non-finite rate, adds nothing. Phases are doubles and are not wrapped (a float clock past 4096 s stalls
+// at a slow rate, a double does not); the consumer wraps what it reads for its own period (wrapped()).
 inline constexpr ParamSlot kReadRates[] = {ParamSlot::speed, ParamSlot::rotation};
 
 class RatePhases {
@@ -44,7 +44,7 @@ public:
     void reset() { phase_.fill(0.0); }
 
     void step(const SceneParams& effective, float dt) {
-        if (dt == 0.0f || !std::isfinite(dt)) return;
+        if (!(dt > 0.0f) || !std::isfinite(dt)) return;
         for (ParamSlot slot : slots()) {
             const float rate = effective.getSlot(static_cast<int>(slot));
             if (std::isfinite(rate)) phase_[static_cast<size_t>(slot)] += static_cast<double>(rate) * static_cast<double>(dt);

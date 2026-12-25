@@ -9,13 +9,10 @@ import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.BuildConfig
 import dev.geode.RingLog
-import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.RestoreGate
-import dev.geode.data.SavedCustomization
 import dev.geode.di.IoDispatcher
 import dev.geode.engine.bridge.BackupNative
 import dev.geode.export.StudioClips
-import dev.geode.model.ImportLimits
 import dev.geode.util.bestEffort
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -405,7 +402,7 @@ class BackupRepository
         private fun restorePrefs(plan: PrefsPlan) {
             val editor = prefsFile(plan.file).edit()
             plan.remove.forEach(editor::remove)
-            for ((key, value) in restorablePrefs(plan.file, plan.put)) {
+            for ((key, value) in plan.put) {
                 if (value == null || !BackupFormat.hasDeclaredType(plan.file, key, value)) continue
                 when (value) {
                     is String -> editor.putString(key, value)
@@ -455,18 +452,5 @@ class BackupRepository
                         section.prefs.any { (_, path) -> File(stagedDir, path).isFile } ||
                             section.roots.any { root -> File(stagedDir, root).walkTopDown().any { it.isFile } }
                     }.mapTo(HashSet()) { it.id }
-
-            /** [put] as a restore writes it to [file]: reaction routes past [ImportLimits] are left out, the rest is kept as saved. */
-            fun restorablePrefs(
-                file: String,
-                put: List<Pair<String, Any?>>,
-            ): List<Pair<String, Any?>> {
-                if (file != GeodePrefsFiles.GENERAL) return put
-                return put.filterNot { (key, value) ->
-                    key in REACTION_TEXT_KEYS && value is String && !ImportLimits.acceptsReactionText(value)
-                }
-            }
-
-            private val REACTION_TEXT_KEYS = setOf(SavedCustomization.KEY_REACTIONS, SavedCustomization.KEY_REACTIONS_UNREAD)
         }
     }

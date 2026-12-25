@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   BUILD    Lobes         a smooth ball to a deep-lobed flower
 //   SPACE    Cage          the cage tight about the core to so wide that we stand in it
 //
-// Speed runs the clocks. Complexity (Morph) slides the axes, Warp and Turbulence bend the wave, Intensity the light.
+// Speed runs the clocks. Morph slides the axes, Warp and Turbulence bend the wave, Intensity the light.
 // Spawn grows a second orb, Fractal the lesser orbs, Front layer the cage, Back layer the sky.
 //
 // Written from scratch; no code was taken from any published shader.

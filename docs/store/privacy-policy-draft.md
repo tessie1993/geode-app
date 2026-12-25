@@ -132,7 +132,7 @@ Recordings and screenshots stay on your device unless *you* share them.
 
 If Android backup is on, your BeatRealms settings, presets, playlists and listening history may be included in your Google account backup, handled by Google. **The Pro purchase record, your free-trial start time and the paywall's counters are excluded**, both from the cloud backup and from a phone-to-phone transfer, because a backup can be restored under another Google account; Google Play hands your purchase back to you when you start the app. The crash file is excluded too; recordings are saved as videos, like exports, outside the backup. The key used in the purchase check (see above) stays in the Android Keystore and is never part of a backup, so a restored or reinstalled app makes a new one. You can turn backup off in your device settings.
 
-Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, palettes, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
+Settings › Backup can also save one zip file, only when you ask it to, to a place you choose with the system file picker. It holds your settings, presets, templates, editor projects, playlists, library list and listening history, and your MilkDrop presets. BeatRealms never sends it anywhere; restoring reads it back from where you saved it.
 
 ## Children
 

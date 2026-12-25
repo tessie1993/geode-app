@@ -11,8 +11,6 @@
 #include <vector>
 
 #include "api/geode_api.h"
-#include "api/geode_modulation_api.h"
-#include "api/geode_responder_api.h"
 #include "jni_util.hpp"
 
 namespace {
@@ -143,46 +141,6 @@ Java_dev_geode_engine_bridge_VizNative_vizSetReducedMotion(JNIEnv*, jobject, jlo
     geode_viz_set_reduced_motion(vizOf(handle), on == JNI_TRUE);
 }
 
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_layerSet(JNIEnv* env, jobject, jstring layer) {
-    Utf8Chars text(env, layer);
-    geode_layer_set(text.get() ? text.get() : "");
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_VizNative_layerEdit(JNIEnv* env, jobject, jint field, jfloat value, jstring styleId) {
-    Utf8Chars id(env, styleId);
-    return geode::jni::utf8String(env, geode_layer_edit(field, value, id.get()));
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_VizNative_layerValues(JNIEnv* env, jobject, jstring activeStyle, jint family) {
-    Utf8Chars active(env, activeStyle);
-    float values[GEODE_LAYER_VALUES] = {};
-    geode_layer_values(active.get(), family, values, GEODE_LAYER_VALUES);
-    jfloatArray out = env->NewFloatArray(GEODE_LAYER_VALUES);
-    if (out) env->SetFloatArrayRegion(out, 0, GEODE_LAYER_VALUES, values);
-    return out;
-}
-
-JNIEXPORT jobjectArray JNICALL
-Java_dev_geode_engine_bridge_VizNative_layerList(JNIEnv* env, jobject, jint list, jstring activeStyle, jint family) {
-    Utf8Chars active(env, activeStyle);
-    return geode::jni::utf8Lines(env, geode_layer_list(list, active.get(), family));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_VizNative_layerShown(JNIEnv* env, jobject, jstring activeStyle) {
-    Utf8Chars active(env, activeStyle);
-    return geode::jni::utf8String(env, geode_layer_shown(active.get()));
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_vizSetTransition(JNIEnv* env, jobject, jlong handle, jstring id, jlong durationMs) {
-    Utf8Chars name(env, id);
-    geode_viz_set_transition(vizOf(handle), name.get(), durationMs);
-}
-
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizTakeDirectorStyleMoments(JNIEnv*, jobject, jlong handle) {
     return geode_viz_take_director_style_moments(vizOf(handle));
@@ -207,178 +165,6 @@ Java_dev_geode_engine_bridge_VizNative_vizSetSoundTuning(JNIEnv* env, jobject, j
     std::vector<float> in(saved ? static_cast<size_t>(env->GetArrayLength(saved)) : 0);
     if (!in.empty()) env->GetFloatArrayRegion(saved, 0, static_cast<jsize>(in.size()), in.data());
     geode_viz_set_sound_tuning(vizOf(handle), saved ? in.data() : nullptr, static_cast<int>(in.size()));
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankSet(JNIEnv* env, jobject, jstring bank) {
-    Utf8Chars text(env, bank);
-    geode_macro_bank_set(text.get());
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankDefault(JNIEnv* env, jobject) {
-    return geode::jni::utf8String(env, geode_macro_bank_default());
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankNormalize(JNIEnv* env, jobject, jstring bank) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_normalize(text.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankSetValue(JNIEnv* env, jobject, jstring bank, jint knobId, jfloat value) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_set_value(text.get(), knobId, value));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankRename(JNIEnv* env, jobject, jstring bank, jint knobId, jstring name) {
-    Utf8Chars text(env, bank);
-    Utf8Chars label(env, name);
-    return geode::jni::utf8String(env, geode_macro_bank_rename(text.get(), knobId, label.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankAddKnob(JNIEnv* env, jobject, jstring bank, jstring name) {
-    Utf8Chars text(env, bank);
-    Utf8Chars label(env, name);
-    return geode::jni::utf8String(env, geode_macro_bank_add_knob(text.get(), label.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankRemoveKnob(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_remove_knob(text.get(), knobId));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankDuplicateKnob(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_duplicate_knob(text.get(), knobId));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankResetKnob(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_reset_knob(text.get(), knobId));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankResetAll(JNIEnv* env, jobject, jstring bank) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_reset_all(text.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankMoveKnob(JNIEnv* env, jobject, jstring bank, jint knobId, jint delta) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_move_knob(text.get(), knobId, delta));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankSetLink(JNIEnv* env, jobject, jstring bank, jint knobId, jstring target, jfloat up,
-                                                          jfloat down) {
-    Utf8Chars text(env, bank);
-    Utf8Chars name(env, target);
-    return geode::jni::utf8String(env, geode_macro_bank_set_link(text.get(), knobId, name.get(), up, down));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankAddLink(JNIEnv* env, jobject, jstring bank, jint knobId, jstring target) {
-    Utf8Chars text(env, bank);
-    Utf8Chars name(env, target);
-    return geode::jni::utf8String(env, geode_macro_bank_add_link(text.get(), knobId, name.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankRemoveLink(JNIEnv* env, jobject, jstring bank, jint knobId, jstring target) {
-    Utf8Chars text(env, bank);
-    Utf8Chars name(env, target);
-    return geode::jni::utf8String(env, geode_macro_bank_remove_link(text.get(), knobId, name.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankEditor(JNIEnv* env, jobject, jstring bank, jstring styleId) {
-    Utf8Chars text(env, bank);
-    Utf8Chars style(env, styleId);
-    return geode::jni::utf8String(env, geode_macro_bank_editor(text.get(), style.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankSetCurve(JNIEnv* env, jobject, jstring bank, jint knobId, jstring target, jstring curve) {
-    Utf8Chars text(env, bank);
-    Utf8Chars name(env, target);
-    Utf8Chars shape(env, curve);
-    return geode::jni::utf8String(env, geode_macro_bank_set_curve(text.get(), knobId, name.get(), shape.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankAddKnobFor(JNIEnv* env, jobject, jstring bank, jstring control) {
-    Utf8Chars text(env, bank);
-    Utf8Chars key(env, control);
-    return geode::jni::utf8String(env, geode_macro_bank_add_knob_for(text.get(), key.get()));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankControls(JNIEnv* env, jobject, jstring bank) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_controls(text.get()));
-}
-
-JNIEXPORT jfloat JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankModulated(JNIEnv*, jobject, jfloat turn, jfloat add) {
-    return geode_macro_bank_modulated(turn, add);
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankLiveMods(JNIEnv* env, jobject) {
-    constexpr int kRows = 16;   // core/viz/MacroBank kMaxKnobs
-    constexpr int kFloats = 5;  // core/viz/MacroBank kLiveModFloats
-    float rows[kRows * kFloats];
-    const int count = geode_macro_bank_live_mods(rows, kRows);
-    jfloatArray out = env->NewFloatArray(count * kFloats);
-    if (out && count > 0) env->SetFloatArrayRegion(out, 0, count * kFloats, rows);
-    return out;
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankRollRanges(JNIEnv* env, jobject, jstring bank, jint knobId, jlong seed) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_roll_ranges(text.get(), knobId, static_cast<long long>(seed)));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankAddRandom(JNIEnv* env, jobject, jstring bank, jint knobId, jstring styleId, jint count,
-                                                           jlong seed) {
-    Utf8Chars text(env, bank);
-    Utf8Chars style(env, styleId);
-    return geode::jni::utf8String(env, geode_macro_bank_add_random(text.get(), knobId, style.get(), count, static_cast<long long>(seed)));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankRollValues(JNIEnv* env, jobject, jstring bank, jstring styleId, jlong seed) {
-    Utf8Chars text(env, bank);
-    Utf8Chars style(env, styleId);
-    return geode::jni::utf8String(env, geode_macro_bank_roll_values(text.get(), style.get(), static_cast<long long>(seed)));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankHideKnob(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_hide_knob(text.get(), knobId));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankShowKnob(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_show_knob(text.get(), knobId));
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_MacroNative_macroBankAutoName(JNIEnv* env, jobject, jstring bank, jint knobId) {
-    Utf8Chars text(env, bank);
-    return geode::jni::utf8String(env, geode_macro_bank_auto_name(text.get(), knobId));
 }
 
 JNIEXPORT void JNICALL
@@ -447,14 +233,6 @@ Java_dev_geode_engine_bridge_DirectorNative_directorTuningWith(JNIEnv* env, jobj
 }
 
 JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_shaderOverrideSet(JNIEnv* env, jobject, jstring styleId,
-                                                           jstring fragmentSource) {
-    Utf8Chars id(env, styleId);
-    Utf8Chars source(env, fragmentSource);
-    geode_shader_override_set(id.get(), source.get());
-}
-
-JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_styleQuarantineDeaths(JNIEnv* env, jobject, jintArray pids, jlongArray timesMs,
                                                              jintArray verdicts) {
     if (!pids || !timesMs || !verdicts) return;
@@ -486,57 +264,6 @@ Java_dev_geode_engine_bridge_VizNative_styleQuarantineFreeStyles(JNIEnv* env, jo
     geode_style_quarantine_free_styles(text.get());
 }
 
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_shaderOverride(JNIEnv* env, jobject, jstring styleId) {
-    Utf8Chars id(env, styleId);
-    const size_t length = geode_shader_override(id.get(), nullptr, 0);
-    if (length == 0) return nullptr;
-    std::vector<char> buffer(length + 1, '\0');
-    geode_shader_override(id.get(), buffer.data(), buffer.size());
-    return geode::jni::utf8String(env, buffer.data());
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_vizSetLfos(JNIEnv* env, jobject, jlong handle, jstring lfos) {
-    Utf8Chars text(env, lfos);
-    if (text.get()) geode_viz_set_lfos(vizOf(handle), text.get());
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_vizSetAdsrs(JNIEnv* env, jobject, jlong handle, jstring adsrs) {
-    Utf8Chars text(env, adsrs);
-    if (text.get()) geode_viz_set_adsrs(vizOf(handle), text.get());
-}
-
-// A null text is Auto: the style's own routes play.
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_VizNative_vizSetReactions(JNIEnv* env, jobject, jlong handle, jstring reactions) {
-    Utf8Chars text(env, reactions);
-    if (reactions && !text.get()) return;  // could not read the text: keep the last one
-    geode_viz_set_reactions(vizOf(handle), text.get());
-}
-
-// The Event Responder's two calls that need a renderer (the rest are geode_responder_jni.cpp's).
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_ResponderNative_responderPreview(JNIEnv* env, jobject, jlong handle, jfloatArray values) {
-    FloatElements data(env, values);
-    if (data.get()) geode_viz_response_preview(vizOf(handle), data.get(), data.length());
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ResponderNative_responderStatus(JNIEnv* env, jobject, jlong handle) {
-    float out[GEODE_RESP_STATUS_VALUES] = {};
-    const int n = geode_viz_responder_status(vizOf(handle), out, GEODE_RESP_STATUS_VALUES);
-    jfloatArray result = env->NewFloatArray(n);
-    if (result && n > 0) env->SetFloatArrayRegion(result, 0, n, out);
-    return result;
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_DirectorNative_handSet(JNIEnv*, jobject, jint mask, jboolean hasUser) {
-    geode_hand_set(static_cast<unsigned>(mask), hasUser ? 1 : 0);
-}
-
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizRequestScene(JNIEnv* env, jobject, jlong handle, jstring sceneId) {
     Utf8Chars id(env, sceneId);
@@ -545,9 +272,8 @@ Java_dev_geode_engine_bridge_VizNative_vizRequestScene(JNIEnv* env, jobject, jlo
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizSetLook(JNIEnv* env, jobject, jlong handle, jstring sceneId, jfloatArray params,
-                                                    jstring lfos, jstring adsrs, jfloatArray tuning, jstring reactions,
-                                                    jboolean reducedMotion, jstring transitionId, jlong transitionMs) {
-    geode::jni::LookArgs look(env, sceneId, params, lfos, adsrs, tuning, reactions, reducedMotion, transitionId, transitionMs);
+                                                    jfloatArray tuning, jboolean reducedMotion) {
+    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion);
     if (look.ok()) geode_viz_set_look(vizOf(handle), look.get());
 }
 
@@ -645,12 +371,6 @@ Java_dev_geode_engine_bridge_CatalogueNative_cataloguePresetStyle(JNIEnv* env, j
     return geode::jni::utf8String(env, geode_catalogue_preset_style(style.get()));
 }
 
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_CatalogueNative_catalogueScopeOf(JNIEnv* env, jobject, jstring paramKey) {
-    Utf8Chars key(env, paramKey);
-    return geode::jni::utf8String(env, geode_catalogue_scope_of(key.get()));
-}
-
 JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_CatalogueNative_catalogueReaches(JNIEnv* env, jobject, jstring scope, jstring styleId) {
     Utf8Chars name(env, scope);
@@ -658,30 +378,22 @@ Java_dev_geode_engine_bridge_CatalogueNative_catalogueReaches(JNIEnv* env, jobje
     return geode_catalogue_reaches(name.get(), style.get()) != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_CatalogueNative_catalogueStyleHas(JNIEnv* env, jobject, jint trait, jstring styleId) {
-    Utf8Chars style(env, styleId);
-    return geode_catalogue_style_has(trait, style.get()) != 0 ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_CatalogueNative_catalogueHasOverride(JNIEnv* env, jobject, jstring styleId, jstring paramKey) {
-    Utf8Chars style(env, styleId);
-    Utf8Chars key(env, paramKey);
-    return geode_catalogue_has_override(style.get(), key.get()) != 0 ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT jfloat JNICALL
-Java_dev_geode_engine_bridge_CatalogueNative_catalogueOverride(JNIEnv* env, jobject, jstring styleId, jstring paramKey) {
-    Utf8Chars style(env, styleId);
-    Utf8Chars key(env, paramKey);
-    return geode_catalogue_override(style.get(), key.get());
-}
-
 JNIEXPORT jfloat JNICALL
 Java_dev_geode_engine_bridge_CatalogueNative_catalogueValue(JNIEnv* env, jobject, jstring name) {
     Utf8Chars chars(env, name);
     return geode_catalogue_value(chars.get());
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_CatalogueNative_styleLabel(JNIEnv* env, jobject, jstring styleId) {
+    Utf8Chars style(env, styleId);
+    return geode::jni::utf8String(env, geode_style_label(style.get()));
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_CatalogueNative_styleFamilyLabel(JNIEnv* env, jobject, jstring family) {
+    Utf8Chars name(env, family);
+    return geode::jni::utf8String(env, geode_style_family_label(name.get()));
 }
 
 JNIEXPORT jstring JNICALL
@@ -736,39 +448,6 @@ Java_dev_geode_engine_bridge_ParamsNative_paramsSet(JNIEnv* env, jobject, jfloat
     return out;
 }
 
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramText(JNIEnv* env, jobject, jstring key, jint unit, jfloat value, jfloat lo,
-                                                   jfloat hi, jfloat def) {
-    Utf8Chars name(env, key);
-    char text[96];
-    geode_param_text(name.get(), unit, value, lo, hi, def, text, sizeof text);
-    return geode::jni::utf8String(env, text);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_sliderOffDefault(JNIEnv*, jobject, jfloat value, jfloat def) {
-    return geode_slider_off_default(value, def) ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_ParamsNative_sliderIntSteps(JNIEnv*, jobject, jint first, jint last) {
-    return geode_slider_int_steps(first, last);
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_sliderIntValue(JNIEnv*, jobject, jfloat position, jint first, jint last) {
-    return geode_slider_int_value(position, first, last);
-}
-
-JNIEXPORT jfloat JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_sliderLogPosition(JNIEnv*, jobject, jfloat value, jfloat lo, jfloat hi) {
-    return geode_slider_log_position(value, lo, hi);
-}
-
-JNIEXPORT jfloat JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_sliderLogValue(JNIEnv*, jobject, jfloat position, jfloat lo, jfloat hi) {
-    return geode_slider_log_value(position, lo, hi);
-}
-
 JNIEXPORT jfloat JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_paramsPaletteBase(JNIEnv*, jobject, jint palette, jfloat override) {
     return geode_params_palette_base(palette, override);
@@ -789,31 +468,11 @@ Java_dev_geode_engine_bridge_ParamsNative_paramsUsesCustomPalette(JNIEnv* env, j
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_paramsPaletteStops(JNIEnv* env, jobject, jfloatArray frame) {
     FloatElements values(env, frame);
-    std::vector<int> stops(static_cast<size_t>(geode_saved_palette_max_stops()));
+    std::vector<int> stops(static_cast<size_t>(geode_palette_max_stops()));
     const int n = values.get() && values.length() >= geode_viz_param_count() ? geode_params_palette_stops(values.get(), stops.data()) : 0;
     jintArray out = env->NewIntArray(n);
     if (out && n > 0) env->SetIntArrayRegion(out, 0, n, reinterpret_cast<const jint*>(stops.data()));
     return out;
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsClearCustomPalette(JNIEnv* env, jobject, jfloatArray frame) {
-    return editedFrame(env, frame, [](const float* in, float* out) { geode_params_clear_custom_palette(in, out); });
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsApplyStops(JNIEnv* env, jobject, jfloatArray frame, jintArray stops) {
-    const jsize n = stops ? std::min<jsize>(env->GetArrayLength(stops), geode_saved_palette_max_stops()) : 0;
-    std::vector<jint> rgb(static_cast<size_t>(std::max<jsize>(n, 1)));
-    if (n > 0) env->GetIntArrayRegion(stops, 0, n, rgb.data());
-    return editedFrame(env, frame, [&](const float* in, float* out) {
-        geode_params_apply_stops(in, reinterpret_cast<const int*>(rgb.data()), static_cast<int>(n), out);
-    });
-}
-
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsApplyGradient(JNIEnv* env, jobject, jfloatArray frame, jfloat base, jfloat span) {
-    return editedFrame(env, frame, [&](const float* in, float* out) { geode_params_apply_gradient(in, base, span, out); });
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -823,46 +482,24 @@ Java_dev_geode_engine_bridge_ParamsNative_paramsKeepInputs(JNIEnv* env, jobject,
     return editedFrame(env, look, [&](const float* in, float* out) { geode_params_keep_inputs(live.get(), in, out); });
 }
 
-JNIEXPORT jfloatArray JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsKeepBasics(JNIEnv* env, jobject, jfloatArray current, jfloatArray look) {
-    FloatElements from(env, look);
-    // A frame that cannot be merged leaves the live one: this is what holds a look to Basics.
-    if (!from.get() || from.length() < geode_viz_param_count()) return current;
-    return editedFrame(env, current, [&](const float* in, float* out) { geode_customize_keep_basics(in, from.get(), out); });
-}
-
 JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsWriteJson(JNIEnv* env, jobject, jfloatArray frame, jstring customPaletteId,
-                                                         jstring customPalette2Id) {
+Java_dev_geode_engine_bridge_ParamsNative_paramsWriteJson(JNIEnv* env, jobject, jfloatArray frame) {
     FloatElements values(env, frame);
-    Utf8Chars idA(env, customPaletteId);
-    Utf8Chars idB(env, customPalette2Id);
     if (!values.get()) return nullptr;
-    return geode::jni::utf8String(env, geode_params_write_json(values.get(), values.length(), idA.get(), idB.get()));
+    return geode::jni::utf8String(env, geode_params_write_json(values.get(), values.length()));
 }
 
 JNIEXPORT jboolean JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_paramsReadJson(JNIEnv* env, jobject, jstring document, jstring path, jstring fallback,
-                                                        jfloatArray out, jobjectArray ids) {
+                                                        jfloatArray out) {
     const jsize count = static_cast<jsize>(geode_viz_param_count());
-    if (!out || env->GetArrayLength(out) < count || !ids || env->GetArrayLength(ids) < 2) return JNI_FALSE;
+    if (!out || env->GetArrayLength(out) < count) return JNI_FALSE;
     Utf8Chars documentText(env, document);
     Utf8Chars pathText(env, path);
     Utf8Chars fallbackText(env, fallback);
     std::vector<float> frame(static_cast<size_t>(count));
-    const char* idA = nullptr;
-    const char* idB = nullptr;
-    if (!geode_params_read_json(documentText.get(), pathText.get(), fallbackText.get(), frame.data(), count, &idA, &idB)) {
-        return JNI_FALSE;
-    }
+    if (!geode_params_read_json(documentText.get(), pathText.get(), fallbackText.get(), frame.data(), count)) return JNI_FALSE;
     env->SetFloatArrayRegion(out, 0, count, frame.data());
-    const char* read[2] = {idA, idB};
-    for (jsize i = 0; i < 2; ++i) {
-        jstring id = geode::jni::utf8String(env, read[i]);
-        if (!id || env->ExceptionCheck()) return JNI_FALSE;
-        env->SetObjectArrayElement(ids, i, id);
-        env->DeleteLocalRef(id);
-    }
     return JNI_TRUE;
 }
 
@@ -929,7 +566,7 @@ Java_dev_geode_engine_bridge_PaletteNative_widgetGlow(JNIEnv* env, jobject, jflo
 
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_PaletteNative_paletteRamp(JNIEnv* env, jobject, jintArray stops, jint samples) {
-    const jsize n = stops ? std::min<jsize>(env->GetArrayLength(stops), geode_saved_palette_max_stops()) : 0;
+    const jsize n = stops ? std::min<jsize>(env->GetArrayLength(stops), geode_palette_max_stops()) : 0;
     std::vector<int> in(static_cast<size_t>(std::max<jsize>(n, 1)), -1);
     if (n > 0) env->GetIntArrayRegion(stops, 0, n, reinterpret_cast<jint*>(in.data()));
     std::vector<int> out(static_cast<size_t>(std::clamp<jint>(samples, 0, kMaxSwatch)));
@@ -939,7 +576,7 @@ Java_dev_geode_engine_bridge_PaletteNative_paletteRamp(JNIEnv* env, jobject, jin
 
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_PaletteNative_paletteStopsFromHues(JNIEnv* env, jobject, jfloat base, jfloat range, jint count) {
-    std::vector<int> out(static_cast<size_t>(std::clamp<jint>(count, 0, geode_saved_palette_max_stops())));
+    std::vector<int> out(static_cast<size_t>(std::clamp<jint>(count, 0, geode_palette_max_stops())));
     geode_palette_stops_from_hues(base, range, static_cast<int>(out.size()), out.data());
     return toJava(env, out);
 }
@@ -962,16 +599,6 @@ Java_dev_geode_engine_bridge_TouchNative_touchZoom(JNIEnv*, jobject, jfloat curr
 JNIEXPORT jfloat JNICALL
 Java_dev_geode_engine_bridge_TouchNative_touchRotation(JNIEnv*, jobject, jfloat current, jfloat degrees) {
     return geode_touch_rotation(current, degrees);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_dev_geode_engine_bridge_ParamsNative_paramsControlRange(JNIEnv* env, jobject, jstring name, jfloatArray out) {
-    if (!out || env->GetArrayLength(out) < 2) return JNI_FALSE;
-    Utf8Chars key(env, name);
-    float range[2];
-    if (!geode_params_control_range(key.get(), range)) return JNI_FALSE;
-    env->SetFloatArrayRegion(out, 0, 2, range);
-    return JNI_TRUE;
 }
 
 JNIEXPORT void JNICALL
@@ -1110,58 +737,6 @@ Java_dev_geode_engine_bridge_TouchNative_gestureSecondMove(JNIEnv*, jobject, jlo
 }
 
 JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeText(JNIEnv* env, jobject) {
-    return geode::jni::utf8String(env, geode_customize_text());
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeLockableKeys(JNIEnv* env, jobject) {
-    return geode::jni::utf8String(env, geode_customize_lockable_keys());
-}
-
-JNIEXPORT jstring JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeShown(JNIEnv* env, jobject, jstring styleId) {
-    Utf8Chars style(env, styleId);
-    return geode::jni::utf8String(env, geode_customize_shown(style.get()));
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeReset(JNIEnv* env, jobject, jstring category, jfloatArray in, jfloatArray out) {
-    if (!in || !out || env->GetArrayLength(in) < geode_viz_param_count() || env->GetArrayLength(out) < geode_viz_param_count()) return;
-    Utf8Chars categoryName(env, category);
-    std::vector<float> input(static_cast<size_t>(geode_viz_param_count()));
-    std::vector<float> output(input.size());
-    env->GetFloatArrayRegion(in, 0, static_cast<jsize>(input.size()), input.data());
-    geode_customize_reset(categoryName.get(), input.data(), output.data());
-    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(output.size()), output.data());
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeChangedCount(JNIEnv* env, jobject, jfloatArray in) {
-    if (!in || env->GetArrayLength(in) < geode_viz_param_count()) return 0;
-    std::vector<float> input(static_cast<size_t>(geode_viz_param_count()));
-    env->GetFloatArrayRegion(in, 0, static_cast<jsize>(input.size()), input.data());
-    return geode_customize_changed_count(input.data());
-}
-
-JNIEXPORT void JNICALL
-Java_dev_geode_engine_bridge_CustomizeNative_customizeBorrow(JNIEnv* env, jobject, jstring category, jfloatArray in, jfloatArray from,
-                                                         jfloatArray out) {
-    const jsize count = static_cast<jsize>(geode_viz_param_count());
-    if (!in || !from || !out || env->GetArrayLength(in) < count || env->GetArrayLength(from) < count || env->GetArrayLength(out) < count) {
-        return;
-    }
-    Utf8Chars categoryName(env, category);
-    std::vector<float> input(static_cast<size_t>(count));
-    std::vector<float> source(input.size());
-    std::vector<float> output(input.size());
-    env->GetFloatArrayRegion(in, 0, count, input.data());
-    env->GetFloatArrayRegion(from, 0, count, source.data());
-    geode_customize_borrow(categoryName.get(), input.data(), source.data(), output.data());
-    env->SetFloatArrayRegion(out, 0, count, output.data());
-}
-
-JNIEXPORT jstring JNICALL
 Java_dev_geode_engine_bridge_ParamsNative_randomizeAllPick(JNIEnv* env, jobject, jlong seed, jstring current, jstring lockedStyles,
                                                           jstring lookStyles, jintArray picks) {
     if (!picks || env->GetArrayLength(picks) < 1) return nullptr;
@@ -1175,6 +750,31 @@ Java_dev_geode_engine_bridge_ParamsNative_randomizeAllPick(JNIEnv* env, jobject,
     const jint out[1] = {look};
     env->SetIntArrayRegion(picks, 0, 1, out);
     return ok ? geode::jni::utf8String(env, picked) : nullptr;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_geode_engine_bridge_ParamsNative_paramHistoryRecord(JNIEnv* env, jobject, jfloatArray before, jstring style, jlong nowMs,
+                                                             jboolean discrete) {
+    FloatElements was(env, before);
+    if (!was.get() || was.length() < geode_viz_param_count()) return geode_param_history_state();
+    Utf8Chars id(env, style);
+    return geode_param_history_record(was.get(), geode_viz_param_count(), id.get(), nowMs, discrete ? 1 : 0);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_geode_engine_bridge_ParamsNative_paramHistoryStep(JNIEnv* env, jobject, jstring style, jfloatArray out) {
+    const jsize count = static_cast<jsize>(geode_viz_param_count());
+    if (!out || env->GetArrayLength(out) < count) return JNI_FALSE;
+    Utf8Chars id(env, style);
+    std::vector<float> back(static_cast<size_t>(count));
+    if (!geode_param_history_step(count, id.get(), back.data())) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, count, back.data());
+    return JNI_TRUE;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_geode_engine_bridge_ParamsNative_paramHistoryState(JNIEnv*, jobject) {
+    return geode_param_history_state();
 }
 
 JNIEXPORT jstring JNICALL
@@ -1240,18 +840,6 @@ JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_ExportNative_exportWatermarkDraw(JNIEnv*, jobject, jlong handle, jint frameWidth, jint frameHeight,
                                                             jlong timeMs) {
     geode_export_watermark_draw(passOf(handle), frameWidth, frameHeight, timeMs);
-}
-
-JNIEXPORT jbyteArray JNICALL
-Java_dev_geode_engine_bridge_CatalogueNative_transitionPicker(JNIEnv* env, jobject, jobject assetManager) {
-    // Bytes, not a jstring: NewStringUTF takes modified UTF-8, and the library's names are plain UTF-8.
-    AAssetManager* assets = assetManager ? AAssetManager_fromJava(env, assetManager) : nullptr;
-    const char* table = geode_transition_picker(assets);
-    if (!table) return nullptr;
-    const auto n = static_cast<jsize>(std::strlen(table));
-    jbyteArray out = env->NewByteArray(n);
-    if (out) env->SetByteArrayRegion(out, 0, n, reinterpret_cast<const jbyte*>(table));
-    return out;
 }
 
 JNIEXPORT jboolean JNICALL

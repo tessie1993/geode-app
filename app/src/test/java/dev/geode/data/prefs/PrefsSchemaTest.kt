@@ -38,8 +38,8 @@ import dev.geode.data.PlayerPrefsStore
 import dev.geode.data.RecordPrefs
 import dev.geode.data.RecordPrefsStore
 import dev.geode.data.RecordSaveStore
-import dev.geode.data.SavedCustomization
 import dev.geode.data.RenderListing
+import dev.geode.data.RetiredPrefs
 import dev.geode.data.SaveTarget
 import dev.geode.data.SoundInputSettings
 import dev.geode.data.SoundInputSettingsCodec
@@ -181,7 +181,7 @@ class PrefsSchemaTest {
             Owner("$DATA/PerformanceStore.kt", PerformanceStore.PREF_KEYS),
             Owner("$DATA/LookStore.kt", LookStore.PREF_KEYS),
             Owner("$DATA/MusicLibraryRepository.kt", MEDIA_ROOTS_PREF_KEYS),
-            Owner("$DATA/SavedCustomization.kt", SavedCustomization.PREF_KEYS),
+            Owner("$DATA/RetiredPrefs.kt", RetiredPrefs.PREF_KEYS),
             Owner("$DATA/GeodePrefsFiles.kt", GeodePrefsFiles.RETIRED_WALLPAPER_KEYS),
         )
 
@@ -194,7 +194,7 @@ class PrefsSchemaTest {
             "$DATA/PerformanceStore.kt" to "its first load and its fallback read the native tier table",
             "$DATA/LookStore.kt" to "VizStateStore writes these, and builds on the native bundled presets",
             "$DATA/MusicLibraryRepository.kt" to "needs an Application, MediaStore and a folder scan",
-            "$DATA/SavedCustomization.kt" to "the retired Customize module's saves: nothing writes them any more",
+            "$DATA/RetiredPrefs.kt" to "retired keys: nothing writes them any more",
             "$DATA/GeodePrefsFiles.kt" to "the live wallpaper's retired file: nothing writes it any more",
         )
 
@@ -298,6 +298,14 @@ class PrefsSchemaTest {
     }
 
     @Test
+    fun aKeyNothingReadsAnyMoreStaysOnThePhone() {
+        for (key in RetiredPrefs.PREF_KEYS) {
+            assertTrue("${key.name} is retired", key.retired)
+            assertEquals(key.name, BackupClass.DEVICE, key.backup)
+        }
+    }
+
+    @Test
     fun theOlderKeySetsStillMatchTheSchema() {
         assertEquals(RecordPrefsStore.KEYS, RecordPrefsStore.PREF_KEYS.map { it.name }.toSet())
         assertEquals(PerformanceStore.KEYS, PerformanceStore.PREF_KEYS.map { it.name }.toSet())
@@ -321,8 +329,8 @@ class PrefsSchemaTest {
                 .filter { touches.containsMatchIn(it.readText()) }
                 .map { it.relativeTo(root).invariantSeparatorsPath }
                 .toSet()
-        // LookStore reaches its file through GeodePrefsFiles, so it is an owner the scan does not see. SavedCustomization only lists keys.
-        assertEquals(owners.map { it.source }.toSet() + passThrough - "$DATA/LookStore.kt" - "$DATA/SavedCustomization.kt", found)
+        // RetiredPrefs only lists keys.
+        assertEquals(owners.map { it.source }.toSet() + passThrough - "$DATA/RetiredPrefs.kt", found)
     }
 
     /** Writes every field of [value], as a repository's first update or a whole write does. */

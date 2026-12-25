@@ -38,7 +38,7 @@ out vec4 fragColor;
 // the inks and the storms move on, over its last bar.
 // Knobs: 0 PULSE "Ink drops", 1 TEXTURE "Paint relief", 2 FLOW "Storm winding", 3 TONE "Ink colours",
 // 4 BUILD "Comb feathers", 5 SPACE "World curl".
-// Complexity combs finer, Chaos and Warp stir the bath, Energy the drops' size. Spawn adds satellites round the
+// Morph combs finer, Chaos and Warp stir the bath, Energy the drops' size. Spawn adds satellites round the
 // storms, Fractal a second finer comb, the layers bend near and far, Life's births are baths within the bath.
 // Cost: no march; 14 drops, 4 combs and 3 storms undone once a pixel, the pixel's own footprint carried through
 // every stroke, so the edges and the relief need no second read.

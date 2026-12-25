@@ -46,7 +46,6 @@ import dev.geode.data.persistGrant
 import dev.geode.data.prefs.PrefsSettingsRepository
 import dev.geode.data.releaseGrant
 import dev.geode.editor.ProjectId
-import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.SoundNative
@@ -62,7 +61,6 @@ import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
 import dev.geode.model.QueueUiState
-import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
 import dev.geode.playback.PlaybackEngine
 import dev.geode.playback.PlaybackErrors
@@ -211,10 +209,7 @@ class PlayerSession internal constructor(
             vizStateStore,
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds: Float get() = container.visuals.value.value.presetMorphSeconds
-
-                override val customShadersAllowed: Boolean get() = allowsCustomShaders()
             },
-            ::basicsOfLook,
         )
 
     val player: Player = playback.player
@@ -567,16 +562,6 @@ class PlayerSession internal constructor(
     internal var onStyleLocked: () -> Unit = {}
 
     /**
-     * The Pro gate for a preset's custom shader, the shader code editor's, set by the provider like
-     * [allowsStyle]; open until set. Asked where the shader is handed to the stage, so every way a
-     * preset is applied (a tap, a template, Auto, Randomize) passes it.
-     */
-    internal var allowsCustomShaders: () -> Boolean = { true }
-
-    /** What a preset applied without its shader does: the provider opens the paywall. */
-    internal var onCustomShaderLocked: () -> Unit = {}
-
-    /**
      * The entitlement's export limits for a recording (Record's cap), set by the provider like
      * [allowsStyle]; open until set.
      */
@@ -623,18 +608,11 @@ class PlayerSession internal constructor(
     /** The chosen style, which a preview on the stage does not change (see [previewScene]). */
     val chosenSceneId: String get() = visual.chosenSceneId
 
-    fun applyPreset(preset: Preset) = applyPreset(preset, shaderUpsell = true)
-
-    private fun applyPreset(
-        preset: Preset,
-        shaderUpsell: Boolean,
-    ) {
+    fun applyPreset(preset: Preset) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
             visual.applyPreset(preset)
             autoVisuals.noteHandPick(preset.sceneId)
-            // The look is applied with the style's own shader; the paywall says what was left out.
-            if (shaderUpsell && preset.customShader != null && !allowsCustomShaders()) onCustomShaderLocked()
         } else {
             onStyleLocked()
         }
@@ -662,8 +640,7 @@ class PlayerSession internal constructor(
                 picks,
             ) ?: return
         val preset = viz.presets.getOrNull(picks[0])
-        // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
-        if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
+        if (preset != null) applyPreset(preset) else selectScene(style)
         application.geodeContainer.notes.show(
             AppNote(
                 application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),
@@ -688,9 +665,8 @@ class PlayerSession internal constructor(
 
     fun saveCurrentAsTemplate(
         name: String,
-        customShader: String?,
         onResult: (TemplateWrite) -> Unit,
-    ) = templateLibrary.saveCurrentAsTemplate(name, customShader, onResult)
+    ) = templateLibrary.saveCurrentAsTemplate(name, onResult)
 
     fun adoptTemplate(
         starter: VideoTemplate,
@@ -869,11 +845,6 @@ class PlayerSession internal constructor(
         presetLibrary.refreshInitial()
         templateLibrary.refreshInitial()
         musicLibrary.refresh()
-        // The saved look's own shader comes back with it; noted, so a lapsed entitlement still takes it away.
-        vizStateStore.savedShader?.let { (sceneId, source) ->
-            DirectorNative.shaderOverrideSet(sceneId, source)
-            PresetShaders.process.note(VizApply(customShader = source, sceneId = sceneId))
-        }
         // The home-screen widget shows the chosen style, and its style buttons step it like the stage swipe.
         // Only the style a burst of changes lands on: each publish is a prefs write and a widget redraw.
         scope.launch {

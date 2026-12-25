@@ -20,8 +20,6 @@
 // The bits mirror GEODE_FRAME_* in core/api/geode_api.h.
 namespace geode::viz::frame {
 
-// What Liquid mode ran changed since the last frame that said so: LiveFrame::liquidMode() holds it.
-inline constexpr uint32_t kEventLiquidChanged = kFrameLiquidChanged;
 // The renderer's error text changed (a handle's first drawing frame always says so): read it.
 inline constexpr uint32_t kEventErrorChanged = kFrameErrorChanged;
 // The director committed a look at a new section or a drop: take the count.
@@ -112,8 +110,6 @@ public:
     virtual void setPacedFps(float pacedFps, float capFps) = 0;
     // Settings › Performance, only when it changed (or on a new surface).
     virtual void applyQuality(const UserQuality& q) = 0;
-    // The Liquid mode when it changed since the last take, else -1.
-    virtual int takeLiquidMode() = 0;
     virtual void gyroReset() = 0;
     virtual void gyroSample(const GyroReading& r) = 0;
     // False when the renderer cannot draw `id` (yet): the next frame asks again.
@@ -143,21 +139,12 @@ public:
         qualitySeen_ = 0;
     }
 
-    // The Liquid mode the last kEventLiquidChanged said. Any thread.
-    int liquidMode() const { return liquidMode_.load(std::memory_order_relaxed); }
-
     uint32_t run(LiveStages& s, float pacedFps, float capFps) {
         s.setPacedFps(pacedFps, capFps);
         if (const uint64_t g = quality_.generation(); g != qualitySeen_) {
             UserQuality q;
             qualitySeen_ = quality_.copy(q);
             if (cadence_.offerQuality(q)) s.applyQuality(q);
-        }
-        const uint32_t due = cadence_.step([&s] { return s.takeLiquidMode(); });
-        uint32_t events = 0;
-        if (due & kFrameLiquidChanged) {
-            liquidMode_.store(FrameCadence::liquidModeOf(due), std::memory_order_relaxed);
-            events |= kEventLiquidChanged;
         }
         GyroReading reading;
         const int64_t session = gyro_.take(reading);
@@ -173,6 +160,7 @@ public:
         }
         s.feedRing();
         s.render();
+        uint32_t events = 0;
         // An error raised while this frame drew is told on this frame.
         if (cadence_.offerError(s.lastError())) events |= kEventErrorChanged;
         if (s.directorMomentsPending()) events |= kEventDirectorMoment;
@@ -191,7 +179,6 @@ private:
     std::string sceneId_;
     GyroLatch gyro_;
     int64_t gyroApplied_ = GyroLatch::kOff;
-    std::atomic<int> liquidMode_{0};
 };
 
 }  // namespace geode::viz::frame

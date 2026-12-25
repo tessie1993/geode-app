@@ -1,6 +1,6 @@
 // Host-side checks for an export's render order (core/output/ExportFrame) against a recording renderer: the
-// prepare order up to the look (offscreen pin, frame rate, surface, scene, settings pin and its
-// hand mask; a scene it cannot draw stops before the pin), the pre-roll (output/PreRoll's plan: the decode from
+// prepare order up to the look (offscreen pin, frame rate, surface, scene, settings pin; a scene it cannot draw
+// stops before the pin), the pre-roll (output/PreRoll's plan: the decode from
 // fromMs heard for heardMs, then its end, then the range's decode opened from the range start; a track that does
 // not open or is not heard fails), and each frame (the audio up to FrameClock::samplesThrough, then a draw at
 // floor(n * 1e9 / fps) ns, still drawn once the track has run out, which trackEnded tells from a frame never
@@ -110,9 +110,8 @@ public:
         log.push_back("scene " + sceneId);
         return drawable;
     }
-    uint32_t pinEngineSettings(bool entitled, int64_t durationMs) override {
+    void pinEngineSettings(bool entitled, int64_t durationMs) override {
         log.push_back("pin " + std::to_string(entitled ? 1 : 0) + " " + std::to_string(durationMs));
-        return 0x5u;
     }
     bool endPreRoll(int64_t rangeStartMs) override {
         log.push_back("end " + std::to_string(rangeStartMs) + " after " + std::to_string(heard.size()));
@@ -157,7 +156,7 @@ void beginOrder() {
     start.sceneId = "neon";
     start.entitled = true;
     start.pinDurationMs = 77000;
-    check(frames.begin(start, r) == 5, "begin returns the pinned hand mask");
+    check(frames.begin(start, r), "begin sets the renderer up");
     const std::vector<std::string> order = {"offscreen", "fps 30", "surface 1280x720", "scene neon",
                                             "pin 1 77000"};
     check(r.log == order, "the prepare order up to the look");
@@ -170,7 +169,7 @@ void beginOrder() {
 
     Recorder cannot;
     cannot.drawable = false;
-    check(frames.begin(start, cannot) == -1, "a scene the renderer cannot draw fails begin");
+    check(!frames.begin(start, cannot), "a scene the renderer cannot draw fails begin");
     check(cannot.log.back() == "scene neon", "nothing is pinned after a scene it cannot draw");
 }
 

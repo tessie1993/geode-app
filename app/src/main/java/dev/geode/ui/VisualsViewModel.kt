@@ -64,20 +64,15 @@ sealed interface SharedLinkOffer {
     val link: String
     val name: String
 
-    /** Whether the look carries custom shader code, which the confirm dialog says before anything is imported. */
-    val hasShader: Boolean
-
     data class Preset(
         override val link: String,
         override val name: String,
-        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 
     data class Template(
         override val link: String,
         override val name: String,
         val replaces: String?,
-        override val hasShader: Boolean = false,
     ) : SharedLinkOffer
 }
 
@@ -140,9 +135,8 @@ class VisualsViewModel
 
         fun savePreset(
             name: String,
-            customShader: String?,
             folder: String = "",
-        ) = session.presetLibrary.savePreset(name, customShader, folder)
+        ) = session.presetLibrary.savePreset(name, folder)
 
         fun deletePreset(name: String) = session.presetLibrary.deletePreset(name)
 
@@ -197,9 +191,8 @@ class VisualsViewModel
 
         fun saveCurrentAsTemplate(
             name: String,
-            customShader: String?,
             onResult: (TemplateWrite) -> Unit,
-        ) = session.saveCurrentAsTemplate(name, customShader, onResult)
+        ) = session.saveCurrentAsTemplate(name, onResult)
 
         fun adoptTemplate(
             starter: VideoTemplate,
@@ -233,20 +226,14 @@ class VisualsViewModel
         fun offerFor(data: String): SharedLinkOffer? {
             if (PresetLink.isPresetLink(data)) {
                 val preset = PresetLink.decode(data)?.let(::readImported) ?: return null
-                return SharedLinkOffer.Preset(data, presetLineLabel(preset.name, preset.sceneId), hasShader = preset.customShader != null)
+                return SharedLinkOffer.Preset(data, presetLineLabel(preset.name, preset.sceneId))
             }
             if (!TemplateCodec.hasLink(data)) return null
             val template = (TemplateCodec.read(data) as? TemplateParse.Parsed)?.template ?: return null
-            if (!ImportLimits.acceptsShader(template.look.customShader)) return null
             // From the folder, not the library's list: at a cold start the link arrives before the list's first read.
             val replaces = session.templateLibrary.savedName(template.id)
             offeredTemplate = data to (replaces != null)
-            return SharedLinkOffer.Template(
-                data,
-                ImportLimits.boundedName(template.name),
-                replaces,
-                hasShader = template.look.customShader != null,
-            )
+            return SharedLinkOffer.Template(data, ImportLimits.boundedName(template.name), replaces)
         }
 
         /** Whether [data] carries a template link at all, before the async import runs. */

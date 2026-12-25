@@ -16,15 +16,6 @@ typedef struct geode_pcm_ring geode_pcm_ring;   /* the audio ring (declared agai
 
 /* Native visualizer: one renderer per GL surface. Setters may be called from any thread and are latched
  * for the next frame; the calls under "GL thread" need the surface's context current. */
-#define GEODE_LFO_SLOTS 3
-#define GEODE_LFO_CONFIG_FLOATS 11  /* enabled, source, target, wave, rate_seconds, depth, polarity, curve, beats (0 = free; a shorter array of 8 stays free),
-                                       knob (the macro knob's id a MACRO target turns; 0 none), moment (-1 free, else the Moment that restarts it) */
-#define GEODE_ADSR_SLOTS 2
-#define GEODE_REACT_ROUTES 256 /* the matrix's slots: the style's routes, the user's and the Event Responder's compiled responses */
-#define GEODE_REACT_ROUTE_FLOATS 8  /* enabled, source, target, mode, amount, curve, attack_seconds, release_seconds */
-#define GEODE_ADSR_CONFIG_FLOATS 12 /* enabled, attack, decay, sustain, release, amount, band, gate_threshold,
-                                       sustain_track, retrigger, knob (as the LFO's), moment (-1 a note start, else the
-                                       Moment that fires it); followed by the target ordinals */
 
 GEODE_API geode_viz*  geode_viz_create(AAssetManager* assets, const char* cache_dir);
 GEODE_API void        geode_viz_destroy(geode_viz*);
@@ -33,14 +24,11 @@ GEODE_API const char* geode_viz_param_name(int index);   /* NULL past the end */
 /* Every scene parameter in geode_viz_param_name order; ints and flags travel as floats. */
 GEODE_API void        geode_viz_set_params(geode_viz*, const float* values, int count);
 GEODE_API void        geode_viz_set_reduced_motion(geode_viz*, int on);
-GEODE_API void        geode_viz_set_transition(geode_viz*, const char* id, int64_t duration_ms);
 GEODE_API void        geode_viz_begin_param_morph(geode_viz*, float seconds);
 GEODE_API void        geode_viz_set_touch(geode_viz*, const float* xy_ndc, int points);   /* 0 points = all lifted */
 /* Settings › Gestures & controls › Touch › Smear (core/viz/input/TouchSmear): on, the fingers touch play holds bend the
  * picture through the flow field, at strength 0.2..2 (clamped; a broken value is 1). Live renderers only. Any thread. */
 GEODE_API void        geode_viz_set_touch_smear(geode_viz*, int on, float strength);
-/* GLSL for the fluid style's force and dye injection; "" restores the built-in splat. */
-GEODE_API void        geode_viz_set_fluid_injection(geode_viz*, const char* force_source, const char* dye_source);
 /* Section changes and drops the auto-director committed a look at since the last call; handed out once. */
 GEODE_API int         geode_viz_take_director_style_moments(geode_viz*);
 /* The auto-director (core/viz/director/Director): the music's feeling deciding behaviour (its axes, camera moves,
@@ -56,12 +44,9 @@ GEODE_API void        geode_director_set(int on, float amount, long long seed);
  * Pass the result to geode_director_set. */
 GEODE_API float       geode_director_live_amount(int on, int entitled, long long position_ms, int playing);
 /* The director's reach past its look (core/viz/director/DirectorReach), process-wide like geode_director_set and pinned
- * with it by an export. level: 0 the look alone, 1 + it shuffles Customize categories at a new section or a
- * drop, 2 + its own slow modulators on sliders; anything else is 0. Nothing happens while the director is off. */
+ * with it by an export. level: 0 the look alone, 1 + it shuffles the look's details at a new section or a
+ * drop, 2 + its own slow modulators on them; anything else is 0. Nothing happens while the director is off. */
 GEODE_API void        geode_director_reach_set(int level);
-/* Customize's keep set, which nothing of the director moves: one control key or "#CATEGORY" per line (the lock set
- * geode_params_randomize takes). Null or "" keeps nothing. */
-GEODE_API void        geode_director_keep_set(const char* keys);
 /* The Auto Director's settings (core/viz/director/DirectorTuning): every number it tunes itself by, as a table native
  * lists. The shell stores the text native gives it and draws the rows as given. set: process-wide like
  * geode_director_set and pinned with it by an export (null or "" is every default). count: the rows; label,
@@ -84,60 +69,10 @@ GEODE_API const char* geode_director_tuning_with(const char* text, int index, fl
  * keep the style on screen. Without one (or with no intent waiting) Auto's no-repeat draw (core/viz/director/StyleBag):
  * a style not played this round; a moment's step along the catalogue passes the played ones too. */
 GEODE_API int         geode_auto_pick_among(const char* ids, int on_screen, int director_moment);
-/* Customize › Advanced › Layers (core/viz/LayerState, core/viz/LayerPick): a second style over the main one,
- * process-wide like geode_director_set, so live and export both draw it. Native keeps the
- * layer; the shell only saves the line edit hands back ("layer|1|<on 0/1>|<SOURCE>|<style id>|<knob id>|<blend>|
- * <mix>") and hands it to set at the next start. Where its style comes from (GEODE_LAYER_SOURCE_USER, the user's
- * pick or one native picks to suit the style on screen; _DIRECTOR, Auto Director's pick at its style moments;
- * _MACRO, a knob's turn) is turned into a style by each renderer.
- * set: the saved line (any other text is the default layer, off); every renderer draws it from its next frame,
- *   and an export pins the layer it started with (geode_viz_set_offscreen).
- * edit: one field of the layer changed, `field` GEODE_LAYER_ON..GEODE_LAYER_STYLE: ON 0/1, SOURCE a
- *   GEODE_LAYER_SOURCE_*, KNOB a place in the KNOBS list, BLEND a place in the BLENDS list (Screen,
- *   GEODE_LAYER_BLEND_DEFAULT, for a new layer), MIX 0..1, STYLE `style_id` ("" for native's pick). Returns the
- *   line to save, "" when nothing changed.
- * values: what Customize › Layers draws over active_style, out[GEODE_LAYER_VALUES] by GEODE_LAYER_*: ON, SOURCE,
- *   KNOB, BLEND and MIX as edit takes them; FAMILY the style picker's family, a place in the FAMILIES list (`family`
- *   as the page holds it, or -1 for the one holding the style drawn now); STYLE the picked style's place in that
- *   family's STYLES (-1 none); PICKED 1 when the user picked a style. Returns the count written, 0 when it cannot.
- * list: a GEODE_LAYER_LIST_* list over active_style, each entry followed by '\n': the sources' labels, the blends'
- *   labels, the Styles page families with a style other than active_style (by name), `family`'s styles but
- *   active_style (by id; `family` as values takes it), the knobs on screen (by name).
- * shown: the style the layer draws now over active_style, "" for none.
- * The returned texts are valid until this thread's next layer call. */
-#define GEODE_LAYER_ON 0
-#define GEODE_LAYER_SOURCE 1
-#define GEODE_LAYER_KNOB 2
-#define GEODE_LAYER_BLEND 3
-#define GEODE_LAYER_MIX 4
-#define GEODE_LAYER_STYLE 5
-#define GEODE_LAYER_FAMILY 6
-#define GEODE_LAYER_PICKED 7
-#define GEODE_LAYER_VALUES 8
-#define GEODE_LAYER_SOURCE_USER 0
-#define GEODE_LAYER_SOURCE_DIRECTOR 1
-#define GEODE_LAYER_SOURCE_MACRO 2
-#define GEODE_LAYER_LIST_SOURCES 0
-#define GEODE_LAYER_LIST_BLENDS 1
-#define GEODE_LAYER_LIST_FAMILIES 2
-#define GEODE_LAYER_LIST_STYLES 3
-#define GEODE_LAYER_LIST_KNOBS 4
-#define GEODE_LAYER_BLEND_DEFAULT 1 /* Screen, the blend a new layer starts on (core/viz/modulation/VisualSafety) */
-GEODE_API void        geode_layer_set(const char* layer);
-GEODE_API const char* geode_layer_edit(int field, float value, const char* style_id);
-GEODE_API int         geode_layer_values(const char* active_style, int family, float* out, int capacity);
-GEODE_API const char* geode_layer_list(int list, const char* active_style, int family);
-GEODE_API const char* geode_layer_shown(const char* active_style);
 /* The renderer's own sound engine: interleaved PCM in play order, every sample once, written on the render
  * thread before geode_viz_render; the next render steps it with that frame's dt. */
 GEODE_API void        geode_viz_write_audio(geode_viz*, const float* interleaved, int frames, int channels, int sample_rate);
 GEODE_API void        geode_viz_set_sound_tuning(geode_viz*, const float* saved, int count);  /* a saved tuning, resolved as geode_sound_tuning_resolve */
-/* Customize › Advanced › Shader code (core/viz/glsl/ShaderOverrides): the user's fragment source for a style, process-wide
- * like geode_director_set, so live and export both draw it. A null or empty source clears it
- * (the built-in style again). Every renderer applies it at scene build and to its resident scenes on the next frame. */
-GEODE_API void        geode_shader_override_set(const char* style_id, const char* fragment_source);
-/* The style's override; returns its full length, 0 when it draws the built-in style. */
-GEODE_API size_t      geode_shader_override(const char* style_id, char* out, size_t capacity);
 /* How the app's recent processes died, from Android's exit records, for the style quarantine
  * (core/viz/gl/StyleQuarantine): per record its pid, its time (ms since the epoch) and a GEODE_DEATH_* verdict.
  * Crash is a crash in the graphics driver or an ANR waiting on the stage; Unknown (a tombstone not written yet)
@@ -151,15 +86,6 @@ GEODE_API void        geode_style_quarantine_deaths(const int* pids, const int64
 GEODE_API int         geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity);
 /* The styles every user may keep (the app's FreeTier), one id a line: a proven one stands in for a quarantined style. */
 GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
-/* The hand mask saved beside the user's reaction routes (core/viz/modulation/Reactions.hpp hand::): GEODE_HAND_ALL while
-   the user's own list (Customize › Music › Reactions) plays in place of the style's DNA, 0 while the DNA plays. A mask
-   without GEODE_HAND_UNCLAIMED (one the retired Moments page saved, a bit per moment) counts as 0. The routes
-   themselves, and every read and edit of them, are api/geode_modulation_api.h's. geode_hand_set is process-wide like
-   geode_director_set: every renderer's director keeps off the user's list. has_user 0 (no list of the user's: the DNA
-   plays) makes the mask count as 0, whatever its bits. */
-#define GEODE_HAND_UNCLAIMED 0x40000000u
-#define GEODE_HAND_ALL 0x400003FFu
-GEODE_API void        geode_hand_set(unsigned mask, int has_user);
 /* The phone's tilt for the camera's "Tilt phone to look" (viz/input/GyroLook): one game rotation vector reading
    (quaternion x, y, z, w) on a screen at display_rotation (Surface.ROTATION_*, 0..3), latched for the next
    geode_viz_frame. The first reading after an off (or on a new handle) starts a session, whose first frame
@@ -172,28 +98,21 @@ GEODE_API void        geode_viz_gyro_off(geode_viz*);
    request until the renderer can draw it, and then not again. Also what the reaction matrix deals the DNA
    of. An export, which never calls geode_viz_frame, sets its scene with geode_viz_set_scene. */
 GEODE_API void        geode_viz_request_scene(geode_viz*, const char* scene_id);
-/* The user's look as the shell hands it, whole (core/viz/looks/LookSnapshot). lfos, adsrs and reactions are the saved
-   texts geode_viz_set_lfos, _set_adsrs and _set_reactions read (NULL lfos or adsrs: none saved; NULL reactions:
-   the style's own routes); tuning is the saved sound tuning, none for the engine's defaults. */
+/* The user's look as the shell hands it, whole (core/viz/looks/LookSnapshot); tuning is the saved sound tuning, none
+   for the engine's defaults. */
 typedef struct geode_viz_look {
     const char*  scene_id;
     const float* params;
     int          param_count;
-    const char*  lfos;
-    const char*  adsrs;
     const float* tuning;
     int          tuning_count;
-    const char*  reactions;
     int          reduced_motion;
-    const char*  transition_id;
-    long long    transition_ms;
 } geode_viz_look;
 /* Any thread. Only the parts that differ from the look set last on this renderer reach it (all of them on a new
-   renderer), so a transition or a scene set again restarts nothing. The scene is a request, as above. */
+   renderer), so a scene set again restarts nothing. The scene is a request, as above. */
 GEODE_API void        geode_viz_set_look(geode_viz*, const geode_viz_look* look);
-/* The look a renderer starts on before one is set: "<scene id>\n<transition id>\n<transition ms>\n", then the
-   shell's visual defaults a line each: attack, decay, style timer s, playlist interval s, preset morph max s.
-   Static. geode_viz_set_look holds transition_ms to 300..5000 (viz/looks/LookSnapshot). */
+/* The look a renderer starts on before one is set: its scene id, then the shell's visual defaults, a line each:
+   attack, decay, style timer s, playlist interval s, preset morph max s. Static. */
 GEODE_API const char* geode_viz_look_defaults(void);
 /* Settings › Performance for a live surface (any thread, latched; the next geode_viz_frame applies it when it
    changed, and again on a new surface): march_scale 0..1, post_fx 0 or 1. Never set, the renderer keeps full
@@ -205,19 +124,14 @@ GEODE_API void        geode_viz_set_quality(geode_viz*, float march_scale, int p
    only a fixed rate paces it, Cast's) to the renderer; the latched quality; the latched gyro; the requested scene; `ring` heard (geode_viz_feed_ring, NULL
    hears nothing); geode_viz_render at CLOCK_MONOTONIC.
    Answers the GEODE_FRAME_* events; the shell acts on a bit only when it is set. 0 for a null handle. */
-#define GEODE_FRAME_LIQUID_CHANGED  0x4  /* Liquid mode changed: geode_viz_liquid_mode */
 #define GEODE_FRAME_ERROR_CHANGED   0x8  /* the error text changed, or this is the handle's first frame: geode_viz_last_error */
 #define GEODE_FRAME_DIRECTOR_MOMENT 0x20 /* director moments wait: geode_viz_take_director_style_moments */
 #define GEODE_FRAME_STILL_READY     0x40 /* the still asked for is ready: geode_viz_still_size / _read */
 #define GEODE_FRAME_REDRAWN         0x100 /* from a stage only: a redraw was answered, geode_stage_redrawn_sequence */
 GEODE_API int         geode_viz_frame(geode_viz*, const geode_pcm_ring* ring, float paced_fps, float cap_fps);
-/* What Liquid mode ran when a frame last said GEODE_FRAME_LIQUID_CHANGED: 0 off, 1 full (liquid::Mode). Any thread. */
-GEODE_API int         geode_viz_liquid_mode(geode_viz*);
 GEODE_API void        geode_viz_set_offscreen(geode_viz*, int on);
 /* Export: step every frame by exactly 1/fps instead of measuring the time between frames (#377); 0 = live. */
 GEODE_API void        geode_viz_set_frame_rate(geode_viz*, int fps);
-/* Export: where in the song the render's time 0 sits, in seconds; the modulators read their phase from it. */
-GEODE_API void        geode_viz_set_song_origin(geode_viz*, double seconds);
 /* Frosted glass under the app's sheet (core/viz/passes/UiBlurPass): blurs the finished frame inside one rounded
  * rect, after the composite. The rect is normalised to the viewport with y DOWN (a view's left/top/right/
  * bottom in pixels over the visual's width/height); strength 0..1 mixes the blur in, 0 turns it off and
@@ -226,13 +140,10 @@ GEODE_API void        geode_viz_set_song_origin(geode_viz*, double seconds);
 GEODE_API void        geode_viz_set_ui_blur_region(geode_viz*, float left, float top, float right, float bottom,
                                                    float strength, float corner_px);
 /* An export's engine settings (signal::SettingsLatch, #350), once at prepare: from now on this renderer never
- * reads geode_macro_bank_set, geode_hand_set or geode_director_set again, so live
- * edits, the player's next track and its free taste never reach the render. The macro bank
- * and the hand mask are copied as they are now; the director is the user's switch and the play's seed, full for the
- * whole export when entitled (Pro or the trial, 1/0) or when duration_ms fits the free taste, else off
- * (director::forExport). Returns the pinned hand mask,
- * the one the export's reactions (geode_viz_set_reactions) then play under; 0 for a null handle. */
-GEODE_API unsigned    geode_viz_pin_engine_settings(geode_viz*, int entitled, long long duration_ms);
+ * reads geode_director_set again, so live edits, the player's next track and its free taste never reach the render.
+ * The director is the user's switch and the play's seed, full for the whole export when entitled (Pro or the trial,
+ * 1/0) or when duration_ms fits the free taste, else off (director::forExport). */
+GEODE_API void        geode_viz_pin_engine_settings(geode_viz*, int entitled, long long duration_ms);
 GEODE_API int         geode_viz_knows(geode_viz*, const char* scene_id);
 GEODE_API size_t      geode_viz_scene_ids(geode_viz*, char* out, size_t capacity);   /* newline-joined; returns the full length */
 GEODE_API const char* geode_viz_last_error(geode_viz*);   /* "" when clean */
@@ -248,7 +159,6 @@ GEODE_API void        geode_viz_set_underlay_mix(geode_viz*, int blend, float am
 GEODE_API void        geode_viz_surface_created(geode_viz*);
 GEODE_API void        geode_viz_surface_changed(geode_viz*, int width, int height);
 GEODE_API int         geode_viz_set_scene(geode_viz*, const char* scene_id);   /* 0 = native cannot draw it */
-GEODE_API void        geode_viz_warm_transition(geode_viz*, const char* id);
 /* Forgets the drawn scene so the next frame cuts instead of transitioning from it. */
 GEODE_API void        geode_viz_cut(geode_viz*);
 /* Export (Studio 2D): the styles this segment switches to. `count` timed cues (render ms since the
@@ -298,10 +208,6 @@ GEODE_API int             geode_cast_tee_await_stage(int stage_draws, int fallba
 GEODE_API void        geode_viz_still_request(geode_viz*);
 GEODE_API int         geode_viz_still_size(geode_viz*, int* width, int* height);
 GEODE_API int         geode_viz_still_read(geode_viz*, void* out, size_t capacity);
-/* Tap along (core/viz/input/TapAlong): a tap's touch-down at uptime_ns (CLOCK_MONOTONIC, MotionEvent's clock) against
- * the beat this renderer's sound engine heard on its last frame. 1 on the tap that completes kTaps on the beat in
- * a row. Read only: the beat tracking never hears the taps. Any thread. */
-GEODE_API int         geode_viz_tap_along(geode_viz*, int64_t uptime_ns);
 /* Shake to screenshot's detector (core/viz/input/Shake): one per listener. geode_shake_sample takes one
  * TYPE_ACCELEROMETER event (its timestamp in ns, x, y, z in m/s²) and is 1 on the sample that completes a
  * shake. geode_shake_reset forgets the motion (the sensor was off). One thread per handle. */
@@ -311,12 +217,12 @@ GEODE_API void         geode_shake_destroy(geode_shake*);
 GEODE_API void         geode_shake_reset(geode_shake*);
 GEODE_API int          geode_shake_sample(geode_shake*, int64_t time_ns, float x, float y, float z);
 /* Offline (export) render: prepare pins the renderer for it, any thread: the offscreen tier
- * (geode_viz_set_offscreen(1)), cut transitions, and fixed fluid quality on every later set_params. */
+ * (geode_viz_set_offscreen(1)), style changes that cut, and fixed fluid quality on every later set_params. */
 GEODE_API void        geode_viz_prepare_offscreen(geode_viz*);
 GEODE_API void        geode_viz_release_scenes(geode_viz*);
 /* The surface is about to stop drawing (the host pauses it): sheds this renderer's spare
  * scenes now, exactly as a TRIM_MEMORY_UI_HIDDEN trim does (geode_memory_trim), because that signal is only read
- * by a frame and a paused surface draws none. What is drawn, the layer, the born and the requested style stay.
+ * by a frame and a paused surface draws none. What is drawn, the born and the requested style stay.
  * GL thread, while the context is still current; without one it does nothing. */
 GEODE_API void        geode_viz_trim_spares(geode_viz*);
 
@@ -726,15 +632,12 @@ GEODE_API const char* geode_backup_file_name(int year, int month, int day);
 
 /* Scene and style catalogue (core/viz/styles/catalogue/Catalogue), one question per call; the shell keeps the answers. A list
  * is its items each followed by '\n'. _style_ids and _picker_names are static; every other string is valid
- * until the next catalogue call on the same thread. NULL arguments read as "". Display labels and the Pro
- * rule are not here.
+ * until the next catalogue call on the same thread. NULL arguments read as "". The Pro rule is not here.
  * _style_ids: the styles with a trait, in the order the picker lists them ("" for an unknown trait).
  * _picker_names / _picker_ids: the Styles page's families in order, then one family's styles.
  * _resolve: the style a saved id opens on (a retired id's replacement; any other id is itself).
  * _preset_style: the style a saved look of this one is filed under (Fluid's and Cymatics' looks share one).
- * _scope_of: the name of the scope a Customize control (its Customize key) has; "UNIVERSAL" if none.
  * _reaches: 1 when a control of a scope, by that name, is shown for the style (catalogue::shows; an unknown name shows everywhere).
- * _override: the value a style holds a control at, NaN when the control is the user's.
  * _value: a size the shell's controls quote, by name: "fluidTiers" (the Fluid quality tiers), "touchPoints"
  *   (the fingers geode_viz_set_touch takes), "touchRotationPerDegree"; NaN for any other name. */
 #define GEODE_STYLE_ANY 0
@@ -744,53 +647,39 @@ GEODE_API const char* geode_backup_file_name(int year, int month, int day);
 #define GEODE_STYLE_FLUID 4
 #define GEODE_STYLE_CYMATICS 5
 GEODE_API const char* geode_catalogue_style_ids(int trait);
-/* 1 when the style has the trait; 0 for an unknown trait or id. */
-GEODE_API int         geode_catalogue_style_has(int trait, const char* style_id);
 GEODE_API const char* geode_catalogue_picker_names(void);
 GEODE_API const char* geode_catalogue_picker_ids(const char* family);
 GEODE_API const char* geode_catalogue_resolve(const char* style_id);
 GEODE_API const char* geode_catalogue_preset_style(const char* style_id);
-GEODE_API const char* geode_catalogue_scope_of(const char* param_key);
 GEODE_API int         geode_catalogue_reaches(const char* scope_name, const char* style_id);
-/* 1 when the style holds the control at a value of its own (geode_catalogue_override then gives it), 0 when it is the user's. */
-GEODE_API int         geode_catalogue_has_override(const char* style_id, const char* param_key);
-GEODE_API float       geode_catalogue_override(const char* style_id, const char* param_key);
 GEODE_API float       geode_catalogue_value(const char* name);
+/* A style's display name, and a Styles page family's (core/viz/styles/catalogue/StyleNames). Valid until this thread's next call. */
+GEODE_API const char* geode_style_label(const char* style_id);
+GEODE_API const char* geode_style_family_label(const char* family);
 
 /* The catalogue's presets section (core/viz/styles/catalogue/CataloguePresets, #648): the bundled looks, each a named set of
  * param values by #346's param name, and every bundled preset (name, style id, look), as one versioned
  * '|'-separated line table (see CataloguePresets.hpp for the rows). Static: the pointer stays valid for the process. */
 GEODE_API const char* geode_catalogue_presets_text(void);
 
-/* Customize randomizer and Reset tab (core/viz/panel/ParamRandomizer) over SceneParams
- * in the geode_viz_param_name wire order: geode_viz_param_count floats, ints and flags as floats. Pure: no viz
- * handle; the same arguments always give the same result. Controls are named by their Customize keys, tabs
- * by their CustomizeTab names (a tab the engine does not know rolls and resets nothing). in and out may alias.
- * style_id NULL or empty = any style; tab NULL = every tab; locked = newline-joined control names, NULL = none.
- * Returns 1 when the roll changed something, 0 when out is a copy of in. */
-GEODE_API int         geode_params_randomize(const char* style_id, const char* tab, const char* locked, uint64_t seed,
-                                             const float* in, float* out);
-GEODE_API void        geode_params_reset_tab(const char* tab, const float* in, float* out);
 /* A frame read from a saved look or a shared link, made safe (viz/params/Params SceneParams::sanitized): a non-finite
  * value or a retired slot reads as the row's default, an int is held to its range and rounds, a flag is
  * value > 0.5, a float is held to its range and a circular one is left to wrap. Same wire; in and out may alias. */
 GEODE_API void        geode_params_sanitize(const float* in, float* out);
-/* A look's frame `in` (a preset, a template, Reset all) as it replaces the live frame `current`: every slot whose
+/* A look's frame `in` (a preset, a template) as it replaces the live frame `current`: every slot whose
  * meta row has kInput (viz/params/ParamTable.inc: an input preference such as Tilt phone to look, not part of a look) keeps
  * current's value, every other slot is in's (viz/params/Params SceneParams::keepInputs). Same wire; out may alias either. */
 GEODE_API void        geode_params_keep_inputs(const float* current, const float* in, float* out);
 /* The scene params object of a preset, shared link, template look or saved live look (viz/params/ParamsJson), the
  * text the shell's org.json wrote and read. write_json: the n-float geode_viz_set_params frame (n at least
- * geode_viz_param_count) and the two palette slot ids (NULL as "") as compact JSON, valid until the calling
- * thread's next write_json; NULL for a short frame. read_json: the object at `path` (nested keys, newline-separated,
- * NULL or "" for the top) of `document`, the text org.json parsed, when that is standard JSON, else `fallback`, the
- * object as org.json printed it (either may be NULL), read as org.json's opt* read it and sanitized
- * (geode_params_sanitize) into out_frame, and the ids into *id_a and *id_b ("" when missing; each may be NULL),
- * valid until the calling thread's next read_json; 1, or 0 with nothing written when neither holds an object or
- * the frame is short. Pure, any thread. */
-GEODE_API const char* geode_params_write_json(const float* frame, int n, const char* id_a, const char* id_b);
+ * geode_viz_param_count) as compact JSON, valid until the calling thread's next write_json; NULL for a short frame.
+ * read_json: the object at `path` (nested keys, newline-separated, NULL or "" for the top) of `document`, the text
+ * org.json parsed, when that is standard JSON, else `fallback`, the object as org.json printed it (either may be
+ * NULL), read as org.json's opt* read it and sanitized (geode_params_sanitize) into out_frame; 1, or 0 with nothing
+ * written when neither holds an object or the frame is short. Pure, any thread. */
+GEODE_API const char* geode_params_write_json(const float* frame, int n);
 GEODE_API int         geode_params_read_json(const char* document, const char* path, const char* fallback,
-                                             float* out_frame, int n, const char** id_a, const char** id_b);
+                                             float* out_frame, int n);
 /* The scene params schema (core/viz/params/ParamTable.inc): one row per geode_viz_param_name slot, giving the field's
  * name, kind, default, control range and whether a fade glides it, as a versioned '|'-separated line table:
  *   params|<version>|<count>
@@ -800,66 +689,31 @@ GEODE_API int         geode_params_read_json(const char* document, const char* p
  * process. The shell does not read it (it asks geode_params_get and _set by name); its JVM tests read the
  * checked-in copy, core/tests/params_schema.txt. */
 GEODE_API const char* geode_params_schema_text(void);
-/* The text a Customize control shows for `value` (viz/panel/ParamText): "35 %", "1.8×", "2.5 s" or "35 ms",
- * "110 Hz", "90°", and "Default" at `def` (NaN for a control with none). `unit` is 0 percent, 1 times,
- * 2 seconds, 3 hertz, 4 turn degrees, 5 plain; any other value takes the control's own, by its `key` and then
- * its range lo..hi. A range below zero signs a percentage. UTF-8 into `out`, NUL-terminated; returns the
- * length the whole text needs. Pure, any thread. */
-GEODE_API int         geode_param_text(const char* key, int unit, float value, float lo, float hi, float def,
-                                       char* out, int capacity);
 /* The hue base and span a palette slot draws (viz/params/Params paletteBase, paletteRange): the override when it is
  * >= 0, else built-in palette `palette`, clamped into the table. The same for slot 2. Pure, any thread. */
 GEODE_API float       geode_params_palette_base(int palette, float base_override);
 GEODE_API float       geode_params_palette_range(int palette, float range_override);
-/* The look's own palette in a geode_viz_set_params frame (viz/params/ParamsPalette): its hue overrides and your colours'
- * stops. uses_custom_palette: 1 when an override or the first stop is set (a saved palette's id means something only
- * then). palette_stops: how many stops are set from the first, into out (room for geode_saved_palette_max_stops()). clear_custom_palette: both overrides
- * and every stop unset. apply_stops: cleared, then the first `count` (at most geode_saved_palette_max_stops()) of `stops`. apply_gradient: no
- * stops, base and span held to 0..1 as the overrides. Same wire in and out; in and out may alias. Pure, any thread. */
+/* The look's own palette in a geode_viz_set_params frame (viz/params/ParamsPalette): its hue overrides and its colour
+ * stops. uses_custom_palette: 1 when an override or the first stop is set. palette_stops: how many stops are set from
+ * the first, into out (room for geode_palette_max_stops()). Pure, any thread. */
 GEODE_API int         geode_params_uses_custom_palette(const float* frame);
 GEODE_API int         geode_params_palette_stops(const float* frame, int* out);
-GEODE_API void        geode_params_clear_custom_palette(const float* in, float* out);
-GEODE_API void        geode_params_apply_stops(const float* in, const int* stops, int count, float* out);
-GEODE_API void        geode_params_apply_gradient(const float* in, float base, float span, float* out);
 /* The look files (viz/looks/LookFiles): the shell reads and writes the bytes, every rule is here. Text out is valid until
  * the calling thread's next call of the same function. Pure, any thread.
  * file_safe_name: a name as a file stem (A-Z a-z 0-9 - _ space kept, anything else '_', and a changed or blank name
  * gets '-' and four SHA-256 bytes in hex); file_safe_chars the same without the hash (a preset folder). looks_order: the indices of `names` in list order into out (count ints),
- * caseless or by code point, ties kept; returns count.
- * Saved palettes (files/palettes/<id>.json): read gives the file's text as this build writes it, or NULL when it is
- * no palette; sanitize the same, the id, name, hues and colours made safe; create a new palette's text (a hue
- * gradient, or your colours when count > 0); migrate the text the file should hold under its current id; id_for a
- * name's id (its file stem); string its "id" or "name"; hues writes base and span to out[2]; stops writes its colours
- * to out (at most max_stops) and returns how many; apply makes it the params frame's own palette (1, or 0 and a copy
- * when the text is no palette); kept_id the saved palette id a look keeps once deleted_id is deleted. */
+ * caseless or by code point, ties kept; returns count. */
 GEODE_API const char* geode_file_safe_name(const char* name);
 GEODE_API const char* geode_file_safe_chars(const char* name);
 GEODE_API int         geode_looks_order(const char* const* names, int count, int caseless, int* out);
-GEODE_API const char* geode_saved_palette_read(const char* text);
-GEODE_API const char* geode_saved_palette_sanitize(const char* text);
-GEODE_API const char* geode_saved_palette_create(const char* name, float base, float span, const int* stops, int count);
-GEODE_API const char* geode_saved_palette_migrate(const char* text);
-GEODE_API const char* geode_saved_palette_id_for(const char* name);
-GEODE_API const char* geode_saved_palette_string(const char* text, const char* key);
-GEODE_API int         geode_saved_palette_hues(const char* text, float* out);
-GEODE_API int         geode_saved_palette_stops(const char* text, int* out);
-GEODE_API int         geode_saved_palette_max_stops(void);
-GEODE_API int         geode_saved_palette_apply(const char* text, const float* in, float* out);
-GEODE_API const char* geode_saved_palette_kept_id(const char* look_id, const char* deleted_id);
-/* The saved palette id a look keeps on a params frame native wrote (a roll, a reset): `look_id` while the frame
- * still draws its own palette, "" once it does not. Thread-local text. */
-GEODE_API const char* geode_saved_palette_frame_id(const char* look_id, const float* frame);
 /* Presets (files/presets/..., a geode://preset link's body, the saved live look; viz/looks/LookFiles). read: the text as
- * org.json read it, the params into out_frame (n at least geode_viz_param_count), out_text[5] = name, scene id (a
- * retired style resolved), custom shader (NULL when absent), saved palette id, modulation matrix (NULL when absent), and out_envelope[2] =
- * attack and decay held to the sliders' ranges; 1, or 0 with nothing written when it is no preset. The strings stay
- * valid until the calling thread's next read. write: the file text org.json wrote (toString(2)); custom_shader
- * and modulation
- * NULL to leave them out; NULL for a short frame. A look on a style this build does not have is no preset (0). */
+ * org.json read it, the params into out_frame (n at least geode_viz_param_count), out_text[2] = name, scene id (a
+ * retired style resolved), and out_envelope[2] = attack and decay held to their ranges; 1, or 0 with nothing written
+ * when it is no preset. The strings stay valid until the calling thread's next read. write: the file text org.json
+ * wrote (toString(2)); NULL for a short frame. A look on a style this build does not have is no preset (0). */
 GEODE_API int         geode_preset_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope);
 GEODE_API const char* geode_preset_write(const char* name, const char* scene_id, float attack, float decay,
-                                         const char* custom_shader, const float* frame, int n,
-                                         const char* custom_palette_id, const char* modulation);
+                                         const float* frame, int n);
 /* Preset names (viz/looks/LookFiles). is_built_in: 1 when the name holds the built-ins' " · ". display_name: the name
  * people read, a built-in's look alone ("Chill" of "julia · Chill"), followed by `style_label` in brackets when it is
  * not NULL; a user's name as it is. clean_name: the separator
@@ -906,10 +760,9 @@ GEODE_API int         geode_template_starter_count(void);
 GEODE_API const char* geode_template_starter(int index);
 GEODE_API int         geode_template_is_starter(const char* id);
 /* The template file (viz/looks/TemplateFile): the shell hands the text in and keeps the text out. read: 1 when `text` is a
- * template, out_text[6] = the file text this build writes for it, id, name, scene id, custom shader
- * (NULL when absent), saved palette id, the params into out_frame (n at least geode_viz_param_count) and attack and
- * decay into out_envelope[2]; 0 when it is JSON but no template and -1 when it cannot be read, out_text[0] the reason
- * either way. create: a new template's text (fresh id, every other section at its default) for the look given;
+ * template, out_text[4] = the file text this build writes for it, id, name, scene id, the params into out_frame (n
+ * at least geode_viz_param_count) and attack and decay into out_envelope[2]; 0 when it is JSON but no template and -1
+ * when it cannot be read, out_text[0] the reason either way. create: a new template's text (fresh id, every other section at its default) for the look given;
  * NULL for a short frame. renamed: the text with `name`; new_copy: with a fresh id, `name`, no author and
  * created_at_ms (NULL when `text` is no template). link_in: the geode://template link in `text` as the
  * geode://preset link of the same payload, or NULL; link_of: a geode://preset link as the template link, NULL when
@@ -917,17 +770,16 @@ GEODE_API int         geode_template_is_starter(const char* id);
  * valid until the calling thread's next call of the same function. Pure, any thread. */
 GEODE_API int         geode_template_read(const char* text, float* out_frame, int n, const char** out_text, float* out_envelope);
 GEODE_API const char* geode_template_create(const char* name, long long created_at_ms, const char* scene_id, float attack,
-                                            float decay, const char* custom_shader,
-                                            const float* frame, int n, const char* custom_palette_id);
+                                            float decay, const float* frame, int n);
 GEODE_API const char* geode_template_renamed(const char* text, const char* name);
 GEODE_API const char* geode_template_new_copy(const char* text, const char* name, long long created_at_ms);
 GEODE_API const char* geode_template_link_in(const char* text);
 GEODE_API const char* geode_template_link_of(const char* preset_link, int max_length);
 GEODE_API const char* geode_template_share_name(const char* name);
-/* Your colours (viz/colour/Colour.hpp): a colour is a packed 0xRRGGBB int, -1 for none. Pure, any thread.
+/* Colours (viz/colour/Colour.hpp): a colour is a packed 0xRRGGBB int, -1 for none. Pure, any thread.
  * from_hsv: hue wraps, saturation and value clamp to 0..1. to_hsv writes hue, saturation, value (0..1) to out[3].
  * parse_hex: "#RRGGBB", "RRGGBB", "#RGB" or "RGB", or -1. hex: "#RRGGBB" ("" for -1), valid until the
- * calling thread's next call. average_argb: the mean of n 0xAARRGGBB pixels, alpha ignored (the eyedropper).
+ * calling thread's next call. average_argb: the mean of n 0xAARRGGBB pixels, alpha ignored.
  * palette_accent: the shell's accent for a palette of hue base and range (0..1 of a turn each): the middle of its
  * hue span, bright enough to read on black; -1 for a non-finite input. */
 GEODE_API int         geode_colour_from_hsv(float h, float s, float v);
@@ -940,92 +792,27 @@ GEODE_API int         geode_colour_palette_accent(float base, float range);
  * Returns 1 and writes out[3] = base hue (0..1), span (0.06..1 of a turn) and confidence (the share of coloured
  * pixels); 0, out untouched, when no pixel is coloured (greys, near-blacks, blown highlights) or n <= 0. */
 GEODE_API int         geode_art_palette_extract(const int32_t* argb, int n, float* out);
-/* `samples` colours along a palette, for the swatches the shell draws. ramp: your colours' loop through the
- * first `count` of `stops` (lib_palette's palStops). stops_from_hues: `count` (<= 5) stops of a hue gradient,
- * placed where ramp() puts them. params_palette_preview: what the look's own palette in the
+/* `samples` colours along a palette, for the swatches the shell draws. max_stops: the most stops a look's palette
+ * holds. ramp: the loop through the first `count` of `stops` (lib_palette's palStops). stops_from_hues: `count`
+ * (<= 5) stops of a hue gradient, placed where ramp() puts them. params_palette_preview: what the look's own palette in the
  * geode_viz_set_params frame `params` paints before Hue shift and Hue range: its stops when set, else the
  * cosine ramp of its hue base and span. */
+GEODE_API int         geode_palette_max_stops(void);
 GEODE_API void        geode_palette_ramp(const int* stops, int count, int samples, int* out);
 GEODE_API void        geode_palette_stops_from_hues(float base, float range, int count, int* out);
 GEODE_API void        geode_params_palette_preview(const float* params, int samples, int* out);
-/* The palette stack (viz/colour/Palette.hpp, Customize › Colour): the look's palettes, the primary first, up to 8, each
- * up to 16 colours with its options (SMOOTH|STEPS, MIRROR|LOOP, RGB|HUE|OKLAB, a position per stop, and for one
- * colour SHADES|FLAT|TO_BLACK), shared by blend SHARE (each its amount's part of the ramp) or MIX, meeting at a
- * SOFT edge (a bounded cross-fade; the default) or a HARD one under SHARE, and fullRange (0: colour moves stay
- * in the stack). set_edge and set_blend change nothing for a name they do not know. The shell keeps a stack and a palette as opaque text and hands it back;
- * every edit returns the edited text, valid until the calling thread's next palette call. Pure, any thread.
- * library_text: "library|<version>|<count>" then "entry|<index>|<id>|<SOURCE>|<name>|<INTERP>|<WRAP>|<SPACE>|<SINGLE>|<stops>"
- * (static); entries 0..20 are the old `palette` ramps, 21..25 the old colour maps. library_entry: that entry as
- * a palette line ("" out of range); library_index: an id's index or -1. colour_map_name: colour map i's name
- * (`paletteLut` i), "" past the last (static). stack_unset: the stack that draws the
- * style's own palette; stack_resolve_default puts style_default in as the only layer of an unset stack.
- * stack_layer: a layer as a palette line, "" out of range. stack_set_layer at layer_count appends.
- * from_colours: a palette of `count` 0xRRGGBB colours (invalid skipped, 16 kept) from source BUILT_IN,
- * COLOUR_MAP, STYLE (ref = style id), ARTWORK or YOURS. Palette edits return ""
- * for a line that is not a palette; set_stop and add_stop keep or append the place when pos < 0.
- * swatch: `samples` colours of a palette's own run, first stop to last; stack_ramp: the stack's composed ramp
- * at texel centres under amounts[8] (NULL: 1 for the primary, 0.5 for the rest). stack_from_params: an old
- * look's colours (the geode_viz_set_params frame's palette rows) as a stack that draws as it did, and its
- * amounts into amounts_out[8]. recent_push: the recent colours text with rgb first, no repeats, at most 24;
- * recent_read: its colours into out (at most max), the count; out NULL counts them all.
- * stack_set: the look's stack for every renderer of the process (an export keeps the one it pinned,
- * geode_viz_pin_engine_settings). While it is set, shader styles draw its ramp under the look's
- * paletteAmount0..7 rows, moved along by paletteShift; unset or unreadable, the look's old colour params draw. */
-GEODE_API const char* geode_palette_library_text(void);
-GEODE_API const char* geode_palette_library_entry(int index);
-GEODE_API int         geode_palette_library_index(const char* id);
-GEODE_API const char* geode_palette_colour_map_name(int index);
-GEODE_API const char* geode_palette_stack_normalize(const char* stack);
-GEODE_API const char* geode_palette_stack_unset(void);
-GEODE_API int         geode_palette_stack_is_unset(const char* stack);
-GEODE_API int         geode_palette_stack_layer_count(const char* stack);
-GEODE_API const char* geode_palette_stack_layer(const char* stack, int layer);
-GEODE_API const char* geode_palette_stack_resolve_default(const char* stack, const char* style_default);
-GEODE_API const char* geode_palette_stack_add(const char* stack, const char* palette_line);
-GEODE_API const char* geode_palette_stack_set_layer(const char* stack, int layer, const char* palette_line);
-GEODE_API const char* geode_palette_stack_remove(const char* stack, int layer);
-GEODE_API const char* geode_palette_stack_move(const char* stack, int layer, int delta);
-GEODE_API const char* geode_palette_stack_set_blend(const char* stack, const char* blend);
-GEODE_API const char* geode_palette_stack_set_edge(const char* stack, const char* edge);
-GEODE_API const char* geode_palette_stack_set_full_range(const char* stack, int on);
-GEODE_API void        geode_palette_stack_set(const char* stack);
-/* The stack as Customize › Colour draws it: "palettestack|1|<layers>|<room>|<BLEND>", a "layer|<i>|<name>" per
- * layer and a "pick|<index>|<name>" per library palette. add_library appends library palette `index` (the
- * stack unchanged out of range or when full). layer_swatch and library_swatch: `samples` colours of that
- * palette's own run, zeros out of range. Pure, any thread. */
-GEODE_API const char* geode_palette_stack_editor(const char* stack);
-GEODE_API const char* geode_palette_stack_add_library(const char* stack, int index);
-/* The stack with the user's own colours added last as one palette named `name`. */
-GEODE_API const char* geode_palette_stack_add_colours(const char* stack, const char* name, const int* rgb, int count);
-GEODE_API void        geode_palette_stack_layer_swatch(const char* stack, int layer, int samples, int* out);
-GEODE_API void        geode_palette_library_swatch(int index, int samples, int* out);
-GEODE_API const char* geode_palette_from_colours(const char* source, const char* ref, const char* name, const int* rgb, int count);
-GEODE_API const char* geode_palette_set_stop(const char* palette_line, int stop, int rgb, float pos);
-GEODE_API const char* geode_palette_add_stop(const char* palette_line, int rgb, float pos);
-GEODE_API const char* geode_palette_remove_stop(const char* palette_line, int stop);
-GEODE_API const char* geode_palette_set_option(const char* palette_line, const char* option);
-GEODE_API const char* geode_palette_rename(const char* palette_line, const char* name);
-GEODE_API const char* geode_palette_spread(const char* palette_line);
-GEODE_API void        geode_palette_swatch(const char* palette_line, int samples, int* out);
-GEODE_API void        geode_palette_stack_ramp(const char* stack, const float* amounts, int samples, int* out);
-GEODE_API const char* geode_palette_stack_from_params(const float* params, float* amounts_out);
-GEODE_API const char* geode_colour_recent_push(const char* recent, int rgb);
-GEODE_API int         geode_colour_recent_read(const char* recent, int* out, int max);
 /* The config params schema (core/viz/params/ConfigTable.inc): the values the data stores hold beside the scene params
- * (LFO and envelope slots, the palette maker's gradient, the look's envelope, the Studio clip edit,
- * the preset morph), one row each, as a versioned '|'-separated line table:
+ * (a slow wave's period and depth, the look's envelope, the preset morph), one row each, as a versioned '|'-separated
+ * line table:
  *   configs|<version>|<count>
- *   config|<group>|<index>|<name>|<FLOAT|INT|BOOL>|<default>|<min>|<max>|<NONE|SECONDS|FRACTION|TURNS|DEGREES|POINTS|TIMES>
- * index = the row's place in its group (for lfo and adsr the field's place in the slot's wire, viz/params/Config.hpp). A sibling of geode_params_schema_text, whose format it leaves alone. Static; parse once. */
+ *   config|<group>|<index>|<name>|<FLOAT|INT|BOOL>|<default>|<min>|<max>|<NONE|SECONDS|FRACTION|DEGREES|POINTS|TIMES>
+ * index = the row's place in its group (viz/params/Config.hpp). A sibling of geode_params_schema_text, whose format it
+ * leaves alone. Static; parse once. */
 GEODE_API const char* geode_config_schema_text(void);
 /* The two-finger transform on the visual (core/viz/input/TouchTransform): a pinch's scale factor times Zoom, a twist in
  * degrees added to Rotation, each clamped to its schema range; a broken gesture value returns current unchanged. */
 GEODE_API float       geode_touch_zoom(float current, float scale_factor);
 GEODE_API float       geode_touch_rotation(float current, float degrees);
-/* The range Customize's slider offers for the scene param `name` (core/viz/panel/ControlRange): its schema range, cut
- * short where the control stops early (Brightness and Intensity at 1 + the flash clamp's depth, Bloom at the
- * depth, Fly at -2..2). Writes min and max to out[2] and returns 1; 0, out untouched, for an unknown name. Pure. */
-GEODE_API int         geode_params_control_range(const char* name, float* out);
 /* One scene param by its name in a geode_viz_set_params frame (viz/params/Params SceneParams::get and ::set), so the shell
  * keeps no slot, kind or default of its own. defaults: every row at its default, geode_viz_param_count floats into
  * out. get: the param's value, an int or a flag as a float; NaN for a NULL frame or a name with no live row (unknown
@@ -1054,8 +841,8 @@ GEODE_API int         geode_touch_pulse(int step, float* xy);
  * the stage, -1 for none (the key is someone else's); a sideways step's direction (+1 next, -1 previous, else 0)
  * into step_out. */
 #define GEODE_GESTURE_COUNT 10
-#define GEODE_GESTURE_ACTION_COUNT 12
-#define GEODE_GESTURE_MAX_CHOICES 8
+#define GEODE_GESTURE_ACTION_COUNT 11
+#define GEODE_GESTURE_MAX_CHOICES 7
 GEODE_API int         geode_gesture_default_action(int gesture);
 GEODE_API int         geode_gesture_choices(int gesture, int current, int* out, int capacity);
 GEODE_API int         geode_gesture_for_key(int key_code, int options_shown, int* step_out);
@@ -1101,177 +888,26 @@ GEODE_API int         geode_gesture_end(geode_gesture*, float split_y, int* out)
 GEODE_API int         geode_gesture_second_down(geode_gesture*, float x, float y, long long t_ms);
 GEODE_API int         geode_gesture_second_move(geode_gesture*, int present, float x, float y, int pressed);
 
-/* Customize panel map (core/viz/panel/CustomizeMap): eleven categories, each a Basics section and folding ones,
- * which control lives in which, and which controls are free. geode_customize_text is its versioned '|'-separated line table (rows in
- * CustomizeMap.hpp). Static: the pointer stays valid for the process. geode_customize_shown lists what the panel
- * offers on style_id ("CATEGORY" and "CATEGORY/section" lines, plus "CATEGORY:roll" where the category's roll has
- * something to move); the pointer stays valid until this thread's next call.
- * geode_customize_randomize rolls one category's controls (named by its CustomizeMap name; an unknown one rolls
- * nothing), holding every other control and the newline-joined Customize keys in locked; 1 when it changed something.
- * In locked, here and in geode_params_randomize, a line "#CATEGORY" keeps every control of that category and
- * "#PRO" every control that is not free (the roll without Pro). With tab NULL geode_params_randomize rolls what the
- * panel offers on the style, as every category's roll does.
- * geode_customize_reset puts back every field the category's controls write. Wire as geode_params_randomize. */
-GEODE_API const char* geode_customize_text(void);
-/* 1 when the control named key (a Customize key) can be kept: a param the panel shows, or the steady waves. */
-GEODE_API int         geode_customize_lockable(const char* key);
-/* Every such key, one per line, each once: the panel asks once for all its rows instead of once per row. Static. */
-GEODE_API const char* geode_customize_lockable_keys(void);
-GEODE_API const char* geode_customize_shown(const char* style_id);
-GEODE_API int         geode_customize_randomize(const char* style_id, const char* category, const char* locked, uint64_t seed,
-                                                const float* in, float* out);
-GEODE_API void        geode_customize_reset(const char* category, const float* in, float* out);
-/* How many fields of the look in (same wire) differ from the defaults: the Customize header's "changed" count. */
-GEODE_API int         geode_customize_changed_count(const float* in);
-/* in with every field the category's controls write taken from the look in from (same wire); an unknown category
- * copies in. */
-GEODE_API void        geode_customize_borrow(const char* category, const float* in, const float* from, float* out);
-/* current with every field a free control writes taken from look (same wire): what a preset load applies without
- * Advanced Customization. On failure out is current, so nothing of a Pro control is ever taken. */
-GEODE_API void        geode_customize_keep_basics(const float* current, const float* look, float* out);
-/* Customize's rows (core/viz/panel/CustomizeRows): what each control in keys (one CustomizeMap key a line, a section's order)
- * draws as on the look params (the geode_viz_set_params wire) and style_id: the widget, field, words, value, range,
- * default, unit, steps, or nothing where it does not draw. query is the panel's search text, transition 1 while a style
- * transition is chosen, liquid_mode the renderer's Liquid mode. Rows in CustomizeRows.hpp. Valid until this thread's
- * next customize rows call. */
-GEODE_API const char* geode_customize_rows(const char* style_id, const char* keys, const char* query, int transition, int liquid_mode,
-                                           const float* params);
-/* 1 when the panel search query matches text (core/viz/panel/CustomizeRows matches): blank matches all, else a case-blind substring
- * of the trimmed query. */
-GEODE_API int geode_customize_matches(const char* query, const char* text);
-/* 1 when the panel search query has nothing in it (only spaces and tabs), so whole sections show. */
-GEODE_API int geode_customize_query_blank(const char* query);
-/* A style's display name, and a Styles page family's (core/viz/styles/catalogue/StyleNames). Valid until this thread's next call. */
-GEODE_API const char* geode_style_label(const char* style_id);
-/* What style knob knob (0..5) is called on a style that names it (core/viz/styles/catalogue/StyleKnobNames.inc); "" where
- * the general name stands. Valid until this thread's next call. */
-GEODE_API const char* geode_style_knob_label(const char* style_id, int knob);
-GEODE_API const char* geode_style_family_label(const char* family);
-/* Your colours' editor (core/viz/panel/PalettePanel): the editor's text state in, text state out. _start opens the look
- * params' own colours (its stops, else its hue ramp), _from_look the same, for the editor to start over from them, _open a saved palette's stops
- * (else its base and span as a ramp). _edit applies op (0 select arg, 1 set the selected stop to colour arg, 2 add a
- * copy of the selected stop, 3 remove the selected stop). _stops writes the state's colours to out (up to capacity)
- * and returns how many; _view is the editor as the panel draws it. Each text is valid until this thread's next
- * palette panel call. */
-GEODE_API const char* geode_palette_maker_start(const float* params);
-GEODE_API const char* geode_palette_maker_from_look(const float* params);
-GEODE_API const char* geode_palette_maker_open(const int* stops, int count, float base, float span);
-GEODE_API const char* geode_palette_maker_edit(const char* state, int op, int arg);
-GEODE_API int         geode_palette_maker_stops(const char* state, int* out, int capacity);
-GEODE_API const char* geode_palette_maker_view(const char* state);
-/* A saved palette's colours as a stack layer (its stops, else its ramp) into out; returns how many. */
-GEODE_API int         geode_palette_saved_colours(const int* stops, int count, float base, float span, int* out, int capacity);
-/* A saved palette's strip in Your palettes: "RRGGBB" joined by ','. */
-GEODE_API const char* geode_palette_saved_swatch(const int* stops, int count, float base, float span);
-/* Look's palette list on a style the stack does not draw: saved_ids and saved_names one a line, the shell's order. */
-GEODE_API const char* geode_palette_list_view(const float* params, const char* custom_id, const char* saved_ids,
-                                              const char* saved_names);
-/* The palette stack card on the look params: its rows (core/viz/panel/PalettePanel.hpp). saved_count is how many palettes
- * the user has saved. */
-GEODE_API const char* geode_palette_stack_card(const char* stack, const float* params, int saved_count);
-/* Randomize everything (core/viz/panel/RandomizeAll): the two-circle gesture's new style, look and every Customize category
- * rolled. Pure, seeded: the same arguments always give the same result; pass one seed to both calls.
+/* Randomize everything (core/viz/panel/RandomizeAll): the two-circle gesture's new style and look. Pure, seeded: the
+ * same arguments always give the same result.
  * geode_randomize_all_pick chooses among every catalogue style not in locked_styles (newline-joined ids the entitlement
  * locks), not current_style while another is open; then a look for it:
  * look_styles is the style id of each of the shell's presets, one per line, and *look_out the index of one made for
  * the chosen style (-1 when none).
- * Writes the style id into style_out (NUL-terminated, truncated to style_capacity); 1 when a style was picked.
- * geode_randomize_all_roll is base with every control locked keeps (keys and "#CATEGORY" lines) put back to its value in
- * before, then, when roll_categories is 1, every category's other controls that reach style_id rolled (0: the kept
- * controls alone). A "#PRO" line is the dice's free rule: the roll moves the free controls only, and the Pro ones
- * keep base's values (it is not Keep, so nothing it names is put back). Wire as geode_params_randomize; 1 when
- * out differs from base. */
+ * Writes the style id into style_out (NUL-terminated, truncated to style_capacity); 1 when a style was picked. */
 GEODE_API int         geode_randomize_all_pick(uint64_t seed, const char* current_style, const char* locked_styles,
                                                const char* look_styles, char* style_out, int style_capacity,
                                                int* look_out);
-GEODE_API int         geode_randomize_all_roll(const char* style_id, const char* locked, uint64_t seed, int roll_categories,
-                                               const float* before, const float* base, float* out);
-/* Customize's dice (core/viz/panel/PanelRoll), seeded natively per roll. kept is the user's lock set (keys and "#CATEGORY"
- * lines); basics_only is the roll without Pro. geode_panel_roll rolls category (a CustomizeMap name), or with NULL
- * everything, as geode_customize_randomize / geode_params_randomize. geode_panel_roll_all is geode_randomize_all_roll
- * with roll_categories 1 and the gesture's seed. Both return GEODE_PANEL_ROLL_* bits: CHANGED when out differs from
- * the look, WAVES when the steady waves are to roll next (geode_mod_waves_roll with all 0). */
-#define GEODE_PANEL_ROLL_CHANGED 1
-#define GEODE_PANEL_ROLL_WAVES   2
-GEODE_API int         geode_panel_roll(const char* style_id, const char* category, const char* kept, int basics_only,
-                                       const float* in, float* out);
-GEODE_API int         geode_panel_roll_all(const char* style_id, const char* kept, int basics_only, uint64_t seed,
-                                           const float* before, const float* base, float* out);
-/* Music's "new personality": in with the reaction DNA's seed one further, into out. */
-GEODE_API void        geode_params_reroll_reactions(const float* in, float* out);
-/* Customize's undo and redo (core/viz/panel/ParamHistory), process-wide. record: the look before (count floats of the
- * params wire and its saved palette id, NULL as "") is about to be replaced at now_ms (the shell's monotonic clock);
- * edits within 700 ms fold into one entry, discrete 1 (a preset, a roll, a reset) is always its own. step: the look to
- * put up instead of current (redo 1: the last undone; entries recorded on another style_id are dropped, never applied), its frame into out (count floats) and its palette id returned,
- * valid until this thread's next step; NULL when there is none. An entry also holds the modulation matrix the app
- * held (geode_mod_state_*) when it was recorded: record takes it, step puts it back. Both report GEODE_PARAM_HISTORY_* bits through state
- * (record returns them too). */
+/* Looks' undo (core/viz/panel/ParamHistory), process-wide. record: the look before (count floats of the params wire) is
+ * about to be replaced at now_ms (the shell's monotonic clock); edits within 700 ms fold into one entry, discrete 1 (a
+ * preset) is always its own. step: the last look recorded on style_id into out (count floats) and 1, or 0 with
+ * out untouched when there is none; entries recorded on another style are dropped, never applied. record and state
+ * report GEODE_PARAM_HISTORY_UNDO while there is an entry. */
 #define GEODE_PARAM_HISTORY_UNDO 1
-#define GEODE_PARAM_HISTORY_REDO 2
-GEODE_API int         geode_param_history_record(const float* before, int count, const char* before_palette, const char* style_id,
-                                                 long long now_ms, int discrete);
-GEODE_API const char* geode_param_history_step(int redo, const float* current, int count, const char* current_palette,
-                                               const char* style_id, float* out);
+GEODE_API int         geode_param_history_record(const float* before, int count, const char* style_id, long long now_ms,
+                                                 int discrete);
+GEODE_API int         geode_param_history_step(int count, const char* style_id, float* out);
 GEODE_API int         geode_param_history_state(void);
-/* The macro bank (core/viz/modulation/MacroBank): the user's knobs, each a name, a value -1..1 and the links that say which
- * scene params it moves and how far each way. Pure: no viz handle, any thread. A bank travels as the versioned
- * '|'-separated line table MacroBank.hpp documents; the shell stores that string and decides nothing about it.
- * Every call that takes a bank reads any text (NULL, empty or unreadable = the default bank) and every edit
- * returns the whole new bank, normalized but otherwise unchanged when the edit is refused (an unknown knob or
- * target, a non-finite number, a full bank, removing a built-in knob, resetting one that is not). geode_macro_bank_default (the four built-in knobs, also Reset) and
- * geode_macro_bank_targets_text (what a link may name: target, param, range, default, scope, and the caps) are
- * static; every other pointer stays valid until this thread's next macro bank call.
- * target is a link's wire name (a ModTargets name, or the schema name of a param no modulation target writes); up and down are the offsets at a full turn each way, as signed fractions of
- * the target's range; geode_macro_bank_add_link links a target the knob does not move yet at the starting weights. geode_macro_bank_live lists "knob|<id>|<up 0/1>|<down 0/1>" per knob: whether turning it
- * that way moves anything on style_id. geode_macro_bank_editor is the knob editor's one read (MacroBank.hpp's
- * editorText: the caps, what each knob offers, its links and every target, with what reaches style_id).
- * geode_macro_bank_move_knob steps a knob delta places along the screen. geode_macro_bank_set_curve sets how a link
- * follows the knob (curve: LINEAR, EASE_IN, EASE_OUT or S_CURVE; up and down stay its range). geode_macro_bank_add_knob_for
- * makes a knob that moves one Customize control (a Customize key), named by native after it; geode_macro_bank_controls
- * lists every control a knob can move, its category and the knobs that move it (MacroBank.hpp's controlsText).
- * geode_macro_bank_roll gives a knob a random set of links (the same seed, the same set); geode_macro_bank_roll_values
- * gives every knob on screen that moves something on style_id a new turn (the same seed, the same turns).
- * geode_macro_bank_roll_ranges gives the knob's links a new direction, range and curve each, keeping their params;
- * geode_macro_bank_add_random links up to count more params, picked at random among those style_id reaches that
- * Customize does not keep (the process-wide keep set, geode_director_keep_set), each at a random range.
- * geode_macro_bank_hide_knob takes a knob off screen into the bank's library and geode_macro_bank_show_knob puts one
- * back (a built-in knob too, as built, when the bank lacks it). geode_macro_bank_auto_name
- * is the name native offers when a knob is saved (not a bank: the name alone). geode_macro_bank_set makes a bank the process-wide one every renderer
- * adds to its params each frame, after the director and before the LFOs. geode_macro_bank_live_mods is
- * what the waves and envelopes on a knob (LfoTarget MACRO) add to its turn on the on-screen surface's last frame, one row
- * 5 floats per knob (id, add, sources: 1 wave, 2 envelope, 3 both, lowest add, highest add) written to out, at most
- * capacity rows, the row count returned, for the knob's second arc; poll it from the UI. */
-GEODE_API void        geode_macro_bank_set(const char* bank);
-GEODE_API const char* geode_macro_bank_default(void);
-GEODE_API const char* geode_macro_bank_targets_text(void);
-GEODE_API const char* geode_macro_bank_normalize(const char* bank);
-GEODE_API const char* geode_macro_bank_set_value(const char* bank, int knob_id, float value);
-GEODE_API const char* geode_macro_bank_rename(const char* bank, int knob_id, const char* name);
-GEODE_API const char* geode_macro_bank_add_knob(const char* bank, const char* name);
-GEODE_API const char* geode_macro_bank_remove_knob(const char* bank, int knob_id);
-GEODE_API const char* geode_macro_bank_duplicate_knob(const char* bank, int knob_id);
-GEODE_API const char* geode_macro_bank_move_knob(const char* bank, int knob_id, int delta);
-GEODE_API const char* geode_macro_bank_reset_knob(const char* bank, int knob_id);
-/* The default bank, keeping the ids the given bank already spent. */
-GEODE_API const char* geode_macro_bank_reset_all(const char* bank);
-GEODE_API const char* geode_macro_bank_set_link(const char* bank, int knob_id, const char* target, float up, float down);
-GEODE_API const char* geode_macro_bank_add_link(const char* bank, int knob_id, const char* target);
-GEODE_API const char* geode_macro_bank_remove_link(const char* bank, int knob_id, const char* target);
-GEODE_API const char* geode_macro_bank_set_curve(const char* bank, int knob_id, const char* target, const char* curve);
-GEODE_API const char* geode_macro_bank_add_knob_for(const char* bank, const char* control);
-GEODE_API const char* geode_macro_bank_controls(const char* bank);
-GEODE_API const char* geode_macro_bank_roll(const char* bank, int knob_id, long long seed);
-GEODE_API const char* geode_macro_bank_roll_values(const char* bank, const char* style_id, long long seed);
-GEODE_API const char* geode_macro_bank_roll_ranges(const char* bank, int knob_id, long long seed);
-GEODE_API const char* geode_macro_bank_add_random(const char* bank, int knob_id, const char* style_id, int count, long long seed);
-GEODE_API const char* geode_macro_bank_hide_knob(const char* bank, int knob_id);
-GEODE_API const char* geode_macro_bank_show_knob(const char* bank, int knob_id);
-GEODE_API const char* geode_macro_bank_auto_name(const char* bank, int knob_id);
-GEODE_API const char* geode_macro_bank_live(const char* bank, const char* style_id);
-GEODE_API const char* geode_macro_bank_editor(const char* bank, const char* style_id);
-GEODE_API int         geode_macro_bank_live_mods(float* out, int capacity);
-/* A knob's turn plus what modulation adds to it, held to -1..1: what the engine draws it at. */
-GEODE_API float       geode_macro_bank_modulated(float turn, float add);
 /* Background image bake (core/viz/passes/Underlay), before geode_viz_set_underlay_rgba: pure, no viz handle, any
  * thread. The shell decodes the picture, cuts it to geode_underlay_crop_rect (out = x, y, width, height of the
  * centred crop of src to the target's aspect) and scales it to the render size, then geode_underlay_finish
@@ -1457,11 +1093,6 @@ GEODE_API int64_t         geode_frame_clock_audio_until_us(const int64_t* state)
  * video bit rate, out[5] the audio bit rate (bit/s). out holds GEODE_CAST_FORMAT_INTS ints. */
 #define GEODE_CAST_FORMAT_INTS 6
 GEODE_API void            geode_cast_format(int* out);
-/* What Customize's transition picker lists (core/viz/passes/TransitionLibrary, encodeTransitionPicker): the built-in
-   ids it offers (TransitionChoice's pickerIds: no "cut", then "random"), RS, then the GL Transitions library's
-   names (gl_transitions.json, read from the APK once per process), each list's entries separated by US. UTF-8.
-   Without assets, or with the asset missing, the library list is empty. The pointer stays valid for the process. */
-GEODE_API const char*     geode_transition_picker(AAssetManager* assets);
 /* Settings › Performance (core/viz/frame/Quality): mode 0 Saver, 1 Balanced, 2 High. A resolution is the
    picture's short side in pixels when it fills the screen (1080 is 1080 x 2400 on a 20:9 phone), or
    GEODE_PERF_NATIVE for the panel's own. The panel is what geode_perf_panel_set last said (below). */
@@ -1533,12 +1164,12 @@ GEODE_API void            geode_auto_mark_change(const char* key, int cause);
  * never on_screen (the entry on screen, -1 for none) while count > 1. -1 for an empty pool. */
 GEODE_API int             geode_auto_pick(int count, int on_screen);
 /* Auto visuals' decisions (core/viz/director/AutoPlan), process-wide over the two timers above. now_ms as above; playing 0
- * (nothing plays) and Customize open (editing_set 1) hold every change.
- * interval_s: a timer interval held to its range. editing_set: Customize opened (1) or closed (0, both waits start
- * over). hand_pick: a style or a look picked by hand (both waits start over). playlist_tick: the playlist
- * entry (of count) to put up now, or -1; it runs while enabled with two entries or more. playlist_step: a step by
- * hand or a moment's (step < 0 back): the entry, or -1 with fewer than two. random_tick: 1 when the timed draw is due.
- * moment: a director moment on the look on screen (style, count floats of its params, its saved palette id): a
+ * (nothing plays) holds every change.
+ * interval_s: a timer interval held to its range. hand_pick: a style or a look picked by hand (both waits start over).
+ * playlist_tick: the playlist entry (of count) to put up now, or -1; it runs while enabled with two entries or more.
+ * playlist_step: a step by hand or a moment's (step < 0 back): the entry, or -1 with fewer than two. random_tick: 1 when
+ * the timed draw is due.
+ * moment: a director moment on the look on screen (style, count floats of its params): a
  * GEODE_AUTO_MOMENT_*; NONE when the user changed the look since Auto's last change. left_as: Auto's own change is on
  * screen now (after the shell put it up).
  * draw: Auto's draw (restarting the timed wait) among the sources (GEODE_AUTO_DRAW_* bits): the AutoDraw styles,
@@ -1559,7 +1190,6 @@ GEODE_API int             geode_auto_pick(int count, int on_screen);
 #define GEODE_AUTO_INTERVAL_MIN_S 5
 #define GEODE_AUTO_INTERVAL_MAX_S 300
 GEODE_API int             geode_auto_interval_s(int requested_s);
-GEODE_API void            geode_auto_editing_set(int on, long long now_ms);
 /* A style (or a saved look of it, scene_id its style) picked by hand: both waits start over, and a renderer holding
  * Auto's change of that style for its beat lands it now; of another, holds it off the screen until the hand's own
  * request arrives (core/viz/director/AutoSwitch). */
@@ -1567,9 +1197,9 @@ GEODE_API void            geode_auto_hand_pick(long long now_ms, const char* sce
 GEODE_API int             geode_auto_playlist_tick(int count, int enabled, int playing, int interval_s, long long now_ms);
 GEODE_API int             geode_auto_playlist_step(int count, int step, long long now_ms);
 GEODE_API int             geode_auto_random_tick(int enabled, int playing, int interval_s, long long now_ms);
-GEODE_API int             geode_auto_moment(const char* style, const float* frame, int count, const char* palette_id,
-                                            int playing, int playlist_enabled);
-GEODE_API void            geode_auto_left_as(const char* style, const float* frame, int count, const char* palette_id);
+GEODE_API int             geode_auto_moment(const char* style, const float* frame, int count, int playing,
+                                            int playlist_enabled);
+GEODE_API void            geode_auto_left_as(const char* style, const float* frame, int count);
 GEODE_API const char*     geode_auto_draw(const char* locked_styles, const char* current_style, const char* preset_styles,
                                           int preset_on_screen,
                                           int sources, long long now_ms, int* out2);
@@ -1636,7 +1266,6 @@ GEODE_API int             geode_stage_presents(unsigned flags);
  * step (+1 next, -1 previous) places from here among count items, wrapping, skipping here and every open[i] == 0
  * (open null: all open), from an end when here is outside the list; -1 when nothing else is open. */
 #define GEODE_STAGE_STEP_PAGE_STYLES         0
-#define GEODE_STAGE_STEP_PAGE_CUSTOMIZE      1
 #define GEODE_STAGE_STEP_PAGE_PRESETS        2
 #define GEODE_STAGE_STEP_PAGE_TEXTURES       4
 #define GEODE_STAGE_STEP_PAGE_SETTINGS       5
@@ -1649,7 +1278,7 @@ GEODE_API int             geode_stage_step_index(const unsigned char* open, int 
 
 /* Memory pressure (#854): Android's onTrimMemory level, forwarded as is. Native acts on TRIM_MEMORY_UI_HIDDEN (20)
    and TRIM_MEMORY_BACKGROUND (40) only and ignores every other level. Every renderer in the process then sheds its
-   spare scenes on its own GL thread at its next frame; what it draws, the layer and the requested style stay. A surface
+   spare scenes on its own GL thread at its next frame; what it draws and the requested style stay. A surface
    that is paused draws no frame: it sheds them at its pause instead (geode_viz_trim_spares). Any thread. */
 GEODE_API void            geode_memory_trim(int android_level);
 /* ── Export planning and PCM maths (core/output; ports) ──────────────────────────────────
@@ -2423,18 +2052,6 @@ GEODE_API void            geode_cast_render_set_stage_flags(unsigned flags);
 #define GEODE_QR_MAX_SIDE 57
 #define GEODE_QR_MAX_MODULES (GEODE_QR_MAX_SIDE * GEODE_QR_MAX_SIDE)
 GEODE_API int             geode_qr_encode(const uint8_t* data, int size, uint8_t* out, int cap);
-
-/* A Customize slider's maths (viz/panel/SliderMap). Pure, any thread.
- * off_default: 1 when value is more than 1e-4 from def (NaN: no default, 0), so Reset would move it.
- * int_steps: the ticks between first and last of a whole-number slider. int_value: the whole number a
- * stepped position means, rounded to the nearest and clamped into first..last.
- * log_position: value's 0..1 place on a log track over lo..hi (0 < lo < hi); log_value: its inverse,
- * lo * (hi / lo)^position. A track that is not 0 < lo < hi pins to position 0 and value lo. */
-GEODE_API int             geode_slider_off_default(float value, float def);
-GEODE_API int             geode_slider_int_steps(int first, int last);
-GEODE_API int             geode_slider_int_value(float position, int first, int last);
-GEODE_API float           geode_slider_log_position(float value, float lo, float hi);
-GEODE_API float           geode_slider_log_value(float position, float lo, float hi);
 
 /* The widget's generated glow (viz/WidgetGlow), for a style with no thumbnail: writes 3 lights x 6 floats into
  * out[18] (x and y as shares of the bitmap's width and height, radius as a share of its width, hue in degrees,

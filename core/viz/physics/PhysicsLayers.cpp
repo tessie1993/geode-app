@@ -37,8 +37,8 @@ GLuint PhysicsLayers::run(const Plan& plan, const Frame& f) {
     drew_ = false;
     fluidShown_ = false;
     particlesShown_ = false;
-    // Each part's memory outlives its layer going off by the idle window, then goes. Its programs stay, so a mix a
-    // macro or a wave takes to zero and back builds nothing.
+    // Each part's memory outlives its layer going off by the idle window, then goes. Its programs stay, so a mix
+    // that goes to zero and back builds nothing.
     const bool keepFluid = fluidKeep_.step(plan.fluid, f.wallDt);
     const bool keepParticles = particleKeep_.step(plan.particles, f.wallDt);
     if (!keepFluid && fluidBuilt_.ready) fluid_.releaseGrids();
@@ -192,7 +192,6 @@ void PhysicsLayers::stepFluid(const Plan& plan, const Frame& f) {
     sim.curlStrength = curlStrength(plan.force);
     sim.pressureIterations = plan.pressureIterations;
     sim.macCormack = false;
-    sim.timeSeconds = f.time;
     // The picture stirs the velocity along its contours, then pours its colour into the ink (physics_seed_frag).
     sim.applyField(fluid::FluidSim::Field::Velocity, seed_, [&](UniformCache& u) {
         bindTexture(u, "uStyle", f.styleTex, 1);

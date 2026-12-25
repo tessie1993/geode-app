@@ -1,12 +1,11 @@
 // Host-side checks for core/viz/frame/LiveFrame: one live frame as one call (geode_viz_frame). Built and run by
 // CI ("Native host tests" in .github/workflows/native-host-tests.yml) with the system compiler; no GL.
 //
-// What is pinned: the stages run in one order (paced rate, quality, Liquid, gyro, scene, ring, render, then the
-// events); a new surface's first frame clears and runs nothing else; a scene the renderer refuses is asked again
-// every frame until it takes it, and then not again; the gyro resets once per session (each switch on, and once
-// when it goes off), never once a frame; quality is
-// applied once per change and again on a new surface; and each event bit is set exactly when it is due and
-// matches the ABI.
+// What is pinned: the stages run in one order (paced rate, quality, gyro, scene, ring, render, then the events);
+// a new surface's first frame clears and runs nothing else; a scene the renderer refuses is asked again every
+// frame until it takes it, and then not again; the gyro resets once per session (each switch on, and once when
+// it goes off), never once a frame; quality is applied once per change and again on a new surface; and each
+// event bit is set exactly when it is due and matches the ABI.
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -28,7 +27,6 @@ void check(bool ok, const char* what) {
     }
 }
 
-static_assert(kEventLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(kEventErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(kEventDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT);
 static_assert(kEventStillReady == GEODE_FRAME_STILL_READY);
@@ -36,7 +34,6 @@ static_assert(kEventStillReady == GEODE_FRAME_STILL_READY);
 // Records every stage it is asked for, by name, and answers what the test sets.
 struct Recorder : LiveStages {
     std::vector<std::string> log;
-    int liquid = -1;
     std::string knownScene = "a";
     std::string error;
     bool moments = false;
@@ -56,10 +53,6 @@ struct Recorder : LiveStages {
     void applyQuality(const UserQuality& q) override {
         log.push_back("quality");
         quality = q;
-    }
-    int takeLiquidMode() override {
-        log.push_back("liquid");
-        return liquid;
     }
     void gyroReset() override { log.push_back("gyroReset"); }
     void gyroSample(const GyroReading& r) override {
@@ -110,13 +103,12 @@ void stageOrder() {
     f.gyroPush(GyroReading{0.1f, 0.2f, 0.3f, 0.9f, 1});
     // A new surface's first frame is a whole frame: every stage runs, in this one order.
     frame(f, r);
-    const std::vector<std::string> want = {"paced", "quality", "liquid", "gyroReset", "gyro", "scene",
+    const std::vector<std::string> want = {"paced", "quality", "gyroReset", "gyro", "scene",
                                            "ring", "render", "error", "director", "still"};
     check(r.log == want, "the stages run in their one order");
-    r.liquid = 1;
     frame(f, r, 90.0f, 120.0f);
     check(r.paced == 90.0f && r.cap == 120.0f, "the paced rate and the cap reach the renderer apart");
-    const std::vector<std::string> next = {"paced", "liquid", "gyro", "ring", "render", "error", "director", "still"};
+    const std::vector<std::string> next = {"paced", "gyro", "ring", "render", "error", "director", "still"};
     check(r.log == next, "and the next frame runs only what is still due");
 }
 
@@ -128,10 +120,9 @@ void aNewSurfaceDrawsItsFirstFrameLikeAnyOther() {
     f.requestScene("a");
     f.gyroPush(GyroReading{});
     f.surfaceCreated();
-    r.liquid = 1;
     const uint32_t events = frame(f, r);
     check(r.count("render") == 1 && r.count("scene") == 1 && r.count("gyro") == 1, "a new surface's first frame draws");
-    check((events & kEventLiquidChanged) != 0 && (events & kEventErrorChanged) != 0, "and tells what it found");
+    check((events & kEventErrorChanged) != 0, "and tells what it found");
     f.surfaceCreated();
     frame(f, r);
     check(r.count("render") == 1, "every new surface does");
@@ -220,13 +211,6 @@ void eventBits() {
     f.surfaceCreated();
     check(frame(f, r) == kEventErrorChanged, "a handle's first drawing frame reports its error text, even a clean one");
     check(frame(f, r) == 0, "a quiet frame says nothing");
-    r.liquid = 1;
-    check(frame(f, r) == kEventLiquidChanged && f.liquidMode() == 1, "a new Liquid mode is told, and readable");
-    r.liquid = -1;
-    check(frame(f, r) == 0 && f.liquidMode() == 1, "an unchanged one is not, and the mode stays");
-    r.liquid = 0;
-    check(frame(f, r) == kEventLiquidChanged && f.liquidMode() == 0, "off is a change too");
-    r.liquid = -1;
     r.error = "shader failed";
     check(frame(f, r) == kEventErrorChanged, "a new error is told");
     check(frame(f, r) == 0, "once");
@@ -239,8 +223,7 @@ void eventBits() {
     r.repeated = true;
     check(frame(f, r) == kEventNothingNew, "a frame that repeated the one on screen says nothing is new");
     r.repeated = false;
-    const uint32_t all[] = {kEventLiquidChanged, kEventErrorChanged, kEventDirectorMoment,
-                            kEventStillReady, kEventNothingNew};
+    const uint32_t all[] = {kEventErrorChanged, kEventDirectorMoment, kEventStillReady, kEventNothingNew};
     uint32_t seen = 0;
     bool apart = true;
     for (uint32_t bit : all) {

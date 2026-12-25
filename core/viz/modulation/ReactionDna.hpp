@@ -8,8 +8,7 @@
 
 namespace geode::viz {
 
-// Style DNA: the reaction routes a style plays until the user edits them,
-// built from the style id and a seed.
+// Style DNA: the reaction routes a style plays, built from the style id and a seed.
 //
 // Each style draws a personality: what its picture does on the pulse. A Chroma
 // style changes hue, a Flash style blooms, a Swing style looks somewhere new, a
@@ -54,14 +53,15 @@ struct StyleTraits {
     // SceneRegistry::spinRate: 0 for a style that holds still. Rotation and
     // camera roll routes go only to styles that turn.
     float spinRate = 0.0f;
-    // A shader style reads morph and the second palette (ParamScope.SHADER_LOOK).
+    // A shader style reads morph (ParamScope.SHADER_LOOK).
     bool shaderLook = false;
 };
 
+using RouteArray = std::array<ReactRoute, ReactionEngine::kRoutes>;
+
 struct StyleDna {
-    // The DNA leaves the last of its sixteen slots free, so the user can add routes
-    // without removing any. Sixteen is what the DNA was dealt for; the matrix itself has room for more
-    // (ReactionEngine::kRoutes), and a style's DNA must not grow with it.
+    // The DNA leaves the last of its sixteen slots free. Sixteen is what the DNA was dealt for; the matrix
+    // itself has room for more (ReactionEngine::kRoutes), and a style's DNA must not grow with it.
     static constexpr int kDnaRoutes = 16;
     static constexpr int kMaxRoutes = kDnaRoutes - 3;
     // The groove's layers (the pulse … the transient) fill at most this many;
@@ -74,29 +74,13 @@ struct StyleDna {
     static constexpr int kMusicalLayers = 4;
     static_assert(kGrooveRoutes + 1 + kMusicalLayers <= kMaxRoutes, "the beat zoom and the musical layers fit");
 
-    std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
+    RouteArray routes{};
     int count = 0;
     Personality lead = Personality::Pulse;    // on the kick side
     Personality second = Personality::Chroma; // on the snare side
 };
 
 StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& traits);
-
-// ── The user's own routes ───────────────────────────────────────────────────────────────────────────
-
-using RouteArray = std::array<ReactRoute, ReactionEngine::kRoutes>;
-
-// The user's side of the matrix (Customize › Music › Reactions): their own list, which plays in place of the DNA.
-// `user` false is Auto (no list of their own): the style's DNA plays.
-struct HandRoutes {
-    RouteArray routes{};
-    int count = 0;
-    bool user = false;
-};
-
-// What plays: the user's list when there is one, else the DNA (each route marked styleDefault). Returns the count;
-// slots past it are disabled.
-int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out);
 
 // Whether a route on `target` can move the style `styleId` (the target's catalogue::Scope reaches it).
 bool targetReaches(LfoTarget target, const std::string& styleId);

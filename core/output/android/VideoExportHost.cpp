@@ -48,7 +48,6 @@ public:
     const char* openSurface(void* window) override { return gl_.open(window, /*lowPriority=*/true); }
 
     // The export's prepare order: the renderer, the job on the track, its begin, the look, then the warm-up.
-    // Native merges the look's reactions under the hand mask the begin pins, so the look goes in between.
     const char* prepareScene(const Scene& scene) override {
         viz_ = geode_viz_create(setup_.assets, setup_.cacheDir.c_str());
         if (!viz_) return "native renderer could not be created";
@@ -59,11 +58,7 @@ public:
                                        setup_.rangeStartMs);
         if (!job_) return "export job not created";
         const std::string& sceneId = setup_.take ? setup_.take->events.front().state[take::kScene] : setup_.sceneId;
-        const int64_t handMask =
-            geode_export_job_begin(job_, setup_.width, setup_.height, sceneId.c_str(),
-                                   setup_.entitled ? 1 : 0,
-                                   scene.durationMs);
-        if (handMask < 0) {
+        if (!geode_export_job_begin(job_, setup_.width, setup_.height, sceneId.c_str(), setup_.entitled ? 1 : 0, scene.durationMs)) {
             error_ = "native renderer cannot draw \"" + sceneId + "\"";
             return error_.c_str();
         }
@@ -135,14 +130,9 @@ private:
             look.scene_id = setup_.sceneId.c_str();
             look.params = setup_.params.empty() ? nullptr : setup_.params.data();
             look.param_count = static_cast<int>(setup_.params.size());
-            look.lfos = setup_.lfos.c_str();
-            look.adsrs = setup_.adsrs.c_str();
             look.tuning = setup_.soundTuning.empty() ? nullptr : setup_.soundTuning.data();
             look.tuning_count = static_cast<int>(setup_.soundTuning.size());
-            look.reactions = setup_.hasReactions ? setup_.reactions.c_str() : nullptr;
             look.reduced_motion = setup_.reducedMotion ? 1 : 0;
-            look.transition_id = setup_.transitionId.c_str();
-            look.transition_ms = setup_.transitionMs;
             geode_viz_set_look(viz_, &look);
         }
         if (setup_.underlay.empty()) {

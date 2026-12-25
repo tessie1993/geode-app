@@ -2,10 +2,10 @@
 // run by CI ("Native host tests" in .github/workflows/native-host-tests.yml); no GL.
 //
 // Pinned: the caustics' whole swing fits one safety step and nothing on the surface repeats faster than
-// the flash limit, at any control, finger or sound gain; the slope and curvature pool_frag reads are the
+// the flash limit, at any param, finger or sound gain; the slope and curvature pool_frag reads are the
 // height's true derivatives; silence holds the water still and a touch in it leaves nothing; 30, 60 and
 // 120 fps give the same water; a wake rises once and then only falls; reduced motion slows it; every
-// control Customize offers moves something.
+// param Pool reads moves something.
 //
 // `pool_test --dump` prints the uniforms of a frame mid-song for tools/glslcheck (--set).
 #include <algorithm>

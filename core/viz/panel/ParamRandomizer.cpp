@@ -1,13 +1,14 @@
 #include "viz/panel/ParamRandomizer.hpp"
 
 #include <cstring>
-#include <iterator>
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 
 namespace geode::viz::randomizer {
 
 namespace {
+
+using catalogue::Kind;
 
 // splitmix64: tiny, fast, and the same stream on every platform, which the standard
 // distributions are not (libc++ and libstdc++ map engine bits to floats differently).
@@ -105,7 +106,7 @@ const std::vector<Roll>& rolls() {
         {T::Reactivity, "Mid gain", [](SceneParams& p, Rng& r) { p.midGain = drawn(r, ParamSlot::midGain); }},
         {T::Reactivity, "Treble gain", [](SceneParams& p, Rng& r) { p.trebGain = drawn(r, ParamSlot::trebGain); }},
 
-        // A rolled palette replaces a user-made one: the custom hue overrides and your colours go back to unset.
+        // A rolled palette replaces a look's own: the hue overrides and the colour stops go back to unset.
         // It deals the listed built-ins only, never a retired row (SceneParams::kListedPalettes).
         {T::Color, "Palette",
          [](SceneParams& p, Rng& r) {
@@ -207,8 +208,6 @@ const std::vector<Roll>& rolls() {
     return kRolls;
 }
 
-constexpr const char* kTabNames[] = {"SHAPE", "COLOR", "MOTION", "FX", "REACTIVITY", "FLUID", "CYMATICS"};
-
 bool sameWire(const SceneParams& a, const SceneParams& b) {
     float x[SceneParams::kFieldCount];
     float y[SceneParams::kFieldCount];
@@ -250,47 +249,37 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"fluidDyeEnabled", "the fluid ink layer's master switch"},
         {"flowEnabled", "the FlowField's master switch"},
         {"marchDetail", "a performance budget, not a look"},
-        {"camFlat", "how much the user wants flat styles to travel with the camera"},
-        {"diveAimX", "where the user points the dive"},
-        {"diveAimY", "where the user points the dive"},
-        {"diveFollow", "how much the user wants the music to move things"},
-        // The palette stack's amounts and position: the stack's own roll deals them with its palettes.
-        {"paletteAmount0", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount1", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount2", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount3", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount4", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount5", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount6", "a palette stack amount, rolled with the stack"},
-        {"paletteAmount7", "a palette stack amount, rolled with the stack"},
-        {"paletteShift", "where along the palette stack, rolled with the stack"},
-        {"layerMix", "a modulation offset on Customize › Layers' mix, which is the user's"},
-        // The physics layers (viz/physics): off in every look; the user's modulation turns them on.
-        {"simFluid", "a physics layer's mix, which the user's waves, routes and knobs move"},
-        {"simParticles", "a physics layer's mix, which the user's waves, routes and knobs move"},
-        {"simForce", "how hard the user wants the physics layers stirred"},
-        {"simLayerOrder", "where the user wants the fluid layer, behind or over the style"},
+        {"camFlat", "how much flat styles travel with the camera, not a look"},
+        {"diveAimX", "where the dive points: a rolled one would hold it off centre"},
+        {"diveAimY", "where the dive points: a rolled one would hold it off centre"},
+        {"diveFollow", "how much the music moves things"},
+        {"paletteShift", "where along the palette, which the waves and routes walk"},
+        // The physics layers (viz/physics): off in every look; only modulation turns them on.
+        {"simFluid", "a physics layer's mix, which the waves and routes move"},
+        {"simParticles", "a physics layer's mix, which the waves and routes move"},
+        {"simForce", "how hard the physics layers are stirred, which the waves and routes move"},
+        {"simLayerOrder", "where the fluid layer sits, which the waves and routes move"},
         {"camPush", "a modulation offset the reaction routes drive"},
         {"camYaw", "a modulation offset the reaction routes drive"},
         {"camPitch", "a modulation offset the reaction routes drive"},
         {"camRoll", "a modulation offset the reaction routes drive"},
         {"camSmooth", "a comfort preference, not a look"},
-        {"reactAmount", "how much the user wants the music to move things"},
-        {"motionDrift", "Spin: whether a turning style spins is the user's choice"},
-        // Grow and layers: shapes the music drives through the reaction routes, waves and knobs; a roll that set
+        {"reactAmount", "how much the music moves things"},
+        {"motionDrift", "Spin: how fast a turning style turns is a look's own choice"},
+        // Grow and layers: shapes the music drives through the reaction routes and waves; a roll that set
         // one would hold the subject swollen or doubled for good, so they start as designed.
         {"spawn", "a shape the music drives through the routes"},
         {"fractal", "a shape the music drives through the routes"},
         {"frontLayer", "a shape the music drives through the routes"},
         {"backLayer", "a shape the music drives through the routes"},
         {"formula", "which of a style's formulas draws it: the music steps it through the routes"},
-        {"shapes", "how far the shape graph melts into the form: off until the user, a knob or a route raises it"},
-        // The shading pass (lib_shade): the user's light and colour on the raymarched families, which the routes drive.
-        {"shadow", "how dark the soft shadows fall: the user's, which the routes, waves and knobs move"},
-        {"escapeColor", "how far the escape moves the palette: the user's, which the routes, waves and knobs move"},
+        {"shapes", "how far the shape graph melts into the form: off until a wave or a route raises it"},
+        // The shading pass (lib_shade): light and colour on the raymarched families, which the routes drive.
+        {"shadow", "how dark the soft shadows fall, which the routes and waves move"},
+        {"escapeColor", "how far the escape moves the palette, which the routes and waves move"},
         // Births (viz/passes/Births): 0 draws every style as before, so a roll never brings them in.
-        {"life", "how much the picture is born and dies: off until the user, a knob or a route raises it"},
-        // The style knobs: 0.5 is each style as tuned, which the user, the routes, waves and knobs move from.
+        {"life", "how much the picture is born and dies: off until a wave or a route raises it"},
+        // The style knobs: 0.5 is each style as tuned, which the routes and waves move from.
         {"knobPulse", "a style knob the music drives through the routes"},
         {"knobTexture", "a style knob the music drives through the routes"},
         {"knobFlow", "a style knob the music drives through the routes"},
@@ -299,11 +288,11 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"knobSpace", "a style knob the music drives through the routes"},
         // The screen effects: 0 draws every style as before, so a roll never lays outlines or dots over a look.
         {"exposure", "a finishing control: the roll's Brightness already moves the light"},
-        {"edgeGlow", "a screen effect: off until the user, a knob or a route raises it"},
-        {"edgeHue", "the outlines' colour, which the user, the routes, waves and knobs turn"},
-        {"halftone", "a screen effect: off until the user, a knob or a route raises it"},
-        {"halftoneSize", "the halftone's dot size, which the user, the routes, waves and knobs move"},
-        // Liquid mode's pickers: the user's choice of what the liquid is, not a look to roll.
+        {"edgeGlow", "a screen effect: off until a wave or a route raises it"},
+        {"edgeHue", "the outlines' colour, which the routes and waves turn"},
+        {"halftone", "a screen effect: off until a wave or a route raises it"},
+        {"halftoneSize", "the halftone's dot size, which the routes and waves move"},
+        // Liquid mode's pickers: what the liquid is, not a look to roll.
         {"liquidBorn", "a Liquid mode pick"},
         {"liquidAge", "a Liquid mode pick"},
         {"liquidSurface", "a Liquid mode pick"},
@@ -341,7 +330,7 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         // The Kaleidoscope switch and its count, retired for kaleidoFolds (rolled under Kaleidoscope).
         {"symmetry", "retired"},
         {"kaleidoscope", "retired"},
-        // Palette 2 and Palette blend, retired: the palette stack draws more than one palette.
+        // Palette 2 and Palette blend, retired: a look draws one palette.
         {"palette2", "retired"},
         {"paletteMix", "retired"},
         {"palette2BaseOverride", "retired"},
@@ -349,8 +338,18 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         // Color cycle and Cycle speed, retired: the old hue cycle.
         {"colorCycle", "retired"},
         {"cycleSpeed", "retired"},
-        // Colour map, retired: the colour maps are palettes of the stack.
+        // Colour map, retired.
         {"paletteLut", "retired"},
+        // The palette stack's amounts and the second layer's mix, retired with both.
+        {"paletteAmount0", "retired"},
+        {"paletteAmount1", "retired"},
+        {"paletteAmount2", "retired"},
+        {"paletteAmount3", "retired"},
+        {"paletteAmount4", "retired"},
+        {"paletteAmount5", "retired"},
+        {"paletteAmount6", "retired"},
+        {"paletteAmount7", "retired"},
+        {"layerMix", "retired"},
     };
     static const std::vector<std::pair<const char*, const char*>> kNever = [] {
         auto out = kListed;
@@ -365,17 +364,24 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
     return kNever;
 }
 
-std::optional<Tab> tabNamed(std::string_view tabName) {
-    for (int i = 0; i < static_cast<int>(std::size(kTabNames)); ++i) {
-        if (tabName == kTabNames[i]) return static_cast<Tab>(i);
+bool reaches(std::string_view key, const std::string& styleId) {
+    if (styleId.empty()) return true;
+    // The composite grades the fluid family with brightness * intensity and nothing there reads Intensity alone: a
+    // second Brightness. The param still holds, modulates and glides.
+    if (key == "Intensity") {
+        const Kind kind = catalogue::kindOf(styleId);
+        if (kind == Kind::Fluid || kind == Kind::CurlFlow) return false;
     }
-    return std::nullopt;
+    // Both work on a flat picture only: Travel zoom scales one as the camera flies (CameraRig::flatDive), and Born
+    // inside picks what forms at the centre of Liquid's zoom, which a style that flies the camera itself never draws.
+    if ((key == "Travel zoom" || key == "Born inside") && catalogue::fliesCamera(styleId)) return false;
+    // Two styles draw their own shape and leave out one control the rest of their family reads.
+    if ((key == "Turbulence" && styleId == "loom_rope") || (key == "Morph" && styleId == "shard_spires")) return false;
+    return catalogue::shows(catalogue::scopeOf(std::string(key)), styleId);
 }
 
-const char* name(Tab tab) { return kTabNames[static_cast<int>(tab)]; }
-
 SceneParams randomize(const SceneParams& current, uint64_t seed, std::optional<Tab> tab, const std::string& styleId,
-                      const std::set<std::string>& locked) {
+                      const std::set<std::string>& held) {
     constexpr int kRerolls = 8;
     Rng rng{seed};
     for (int attempt = 0; attempt < kRerolls; ++attempt) {
@@ -383,24 +389,12 @@ SceneParams randomize(const SceneParams& current, uint64_t seed, std::optional<T
         for (const auto& roll : rolls()) {
             if (tab && roll.tab != *tab) continue;
             if (!styleId.empty() && !catalogue::reaches(catalogue::scopeOf(roll.key), styleId)) continue;
-            if (locked.count(roll.key)) continue;
+            if (held.count(roll.key)) continue;
             roll.roll(out, rng);
         }
         if (!sameWire(out, current)) return out;
     }
     return current;
-}
-
-SceneParams resetTab(const SceneParams& current, Tab tab) {
-    const SceneParams defaults{};
-    SceneParams out = current;
-    for (const auto& roll : rolledKeys()) {
-        if (roll.tab != tab) continue;
-        for (const char* field : roll.fields) {
-            if (field) out.set(field, defaults.get(field));
-        }
-    }
-    return out;
 }
 
 }  // namespace geode::viz::randomizer

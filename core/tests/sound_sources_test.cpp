@@ -1,5 +1,5 @@
-// Host test: every value the sound analysis puts in a GeodeSoundFrame is a reaction source the user can pick in
-// a route, or is named below with the reason it is not. A field added to SoundFrame.h with neither fails here, and
+// Host test: every value the sound analysis puts in a GeodeSoundFrame is a reaction source
+// a route can read, or is named below with the reason it is not. A field added to SoundFrame.h with neither fails here, and
 // so does a reason left behind once its field has a source.
 // Built with the runner's own compiler in CI (core/tests/host-tests.txt: sound_sources_test).
 #include <cstddef>

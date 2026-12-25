@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   BUILD    Quills       flat buttons to beads to tall quills
 //   SPACE    Relief       a deep well, a plain, a steep hill
 //
-// Speed runs the clocks. Complexity (Morph) tilts the florets, Warp and Turbulence roll the land, Intensity the light. Spawn
+// Speed runs the clocks. Morph tilts the florets, Warp and Turbulence roll the land, Intensity the light. Spawn
 // opens some florets early, Fractal carries the seeds a generation deeper, Front layer the florets' size, Back layer the sky.
 //
 // Written from scratch; no code was taken from any published shader. The lattice is reduced as Gauss did it.

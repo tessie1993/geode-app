@@ -17,26 +17,22 @@
 // it is found wherever the video was moved to. Pure but for that file; host-tested in core/tests/take_test.cpp.
 namespace geode::output::take {
 
-// What a look is made of here. Each is kept as bytes the owner of that part writes and reads. Wire order; append only.
+// What a look is made of here. Each is kept as bytes the owner of that part writes and reads. Wire numbers; append only.
+// The numbers between are retired: decode() skips what an old take holds under them.
 enum Field : int {
-    kScene,         // the style drawn, not the one asked for: a switch counts from the frame it lands on
-    kParams,        // floats, the shell's wire
-    kLfos,
-    kAdsrs,
-    kTuning,        // floats; empty: the engine's defaults
-    kReactions,     // '1' and the routes, or empty for the style's own
-    kReducedMotion, // '1' or '0'
-    kTransition,    // milliseconds, a space, the transition's id, both as the last change of style played
-    kBank,          // macrobank::encode
-    kPalettes,      // palette::encode, empty for none
-    kDirector,      // the amount the director drove with, a space, its reach
-    kDirectorTuning,
-    kKept,          // a control key a line
-    kLayer,         // layer_state::encode
-    kHand,          // the hand mask
-    kMorph,         // the preset glides asked for so far, a space, the last one's seconds
-    kFields,
+    kScene = 0,           // the style drawn, not the one asked for: a switch counts from the frame it lands on
+    kParams = 1,          // floats, the shell's wire
+    kTuning = 4,          // floats; empty: the engine's defaults
+    kReducedMotion = 6,   // '1' or '0'
+    kTransition = 7,      // how long the last change of style faded, in milliseconds (an old take's goes on: only these are read)
+    kDirector = 10,       // the amount the director drove with, a space, its reach
+    kDirectorTuning = 11,
+    kMorph = 15,          // the preset glides asked for so far, a space, the last one's seconds
+    kFields = 16,
 };
+// The fields this version keeps, 1 << Field: what the first event changes. The rest of a file's are read past.
+inline constexpr uint32_t kKnown = 1u << kScene | 1u << kParams | 1u << kTuning | 1u << kReducedMotion | 1u << kTransition |
+                                   1u << kDirector | 1u << kDirectorTuning | 1u << kMorph;
 using State = std::array<std::string, kFields>;
 
 std::string floats(const std::vector<float>& values);
@@ -75,7 +71,7 @@ class Log {
 public:
     // How far the song may stray from the video's time: a player's clock is corrected by less, a seek is more.
     static constexpr double kStrayMs = 250.0;
-    // A dragged slider moves on every frame; more often than this is not told apart by eye.
+    // A pinch moves the look on every frame; more often than this is not told apart by eye.
     static constexpr int64_t kLeastGapMs = 50;
 
     // A frame the video keeps at `ptsNs`, `version` naming the look it is drawn with. True when that look is to be add()ed.

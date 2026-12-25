@@ -10,12 +10,10 @@
 namespace geode::viz {
 
 const std::array<SceneParams::Palette, 21>& SceneParams::palettes() {
-    // The classic rows of the palette library (viz/colour/PaletteTable.inc), so the two cannot drift.
+    // The rows of viz/colour/PaletteTable.inc, in `palette` index order.
     static const std::array<Palette, 21> kPalettes = {{
 #define GEODE_CLASSIC(id, name, base, range) {name, base, range},
-#define GEODE_COLOURS(...)
 #include "viz/colour/PaletteTable.inc"
-#undef GEODE_COLOURS
 #undef GEODE_CLASSIC
     }};
     return kPalettes;
@@ -33,7 +31,7 @@ int SceneParams::paletteStopCount() const {
     return colour::count(stops.data(), static_cast<int>(stops.size()));
 }
 
-// Your colours win over a saved hue gradient and the built-in: the first stop's hue, the stops' span.
+// A look's own colours win over a saved hue gradient and the built-in: the first stop's hue, the stops' span.
 float SceneParams::paletteBase() const {
     const auto stops = paletteStops();
     if (paletteStopCount() > 0) return colour::baseHue(stops.data(), static_cast<int>(stops.size()));

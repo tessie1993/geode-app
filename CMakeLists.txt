@@ -94,7 +94,6 @@ add_library(geode SHARED
     app/src/main/cpp/geode_game_activity.cpp
     app/src/main/cpp/geode_jni.cpp
     app/src/main/cpp/geode_viz_jni.cpp
-    app/src/main/cpp/geode_customize_jni.cpp
     app/src/main/cpp/geode_tags_jni.cpp
     app/src/main/cpp/geode_library_jni.cpp
     app/src/main/cpp/geode_backup_jni.cpp
@@ -108,16 +107,12 @@ add_library(geode SHARED
     app/src/main/cpp/geode_ingest_jni.cpp
     app/src/main/cpp/geode_audio_out_jni.cpp
     app/src/main/cpp/geode_webrtc_jni.cpp
-    app/src/main/cpp/geode_modulation_jni.cpp
-    app/src/main/cpp/geode_responder_jni.cpp
-    app/src/main/cpp/geode_panel_jni.cpp
     app/src/main/cpp/geode_auto_jni.cpp
     app/src/main/cpp/geode_cast_jni.cpp
     app/src/main/cpp/geode_stage_jni.cpp
     app/src/main/cpp/geode_render_plan_jni.cpp
     app/src/main/cpp/geode_export_audio_jni.cpp
     app/src/main/cpp/geode_song_map_jni.cpp
-    app/src/main/cpp/geode_palette_jni.cpp
     app/src/main/cpp/geode_looks_jni.cpp
     app/src/main/cpp/geode_shell_jni.cpp)
 target_compile_options(geode PRIVATE ${GEODE_COMPILE_OPTIONS})

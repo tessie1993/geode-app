@@ -15,7 +15,6 @@ enum class StoreFile(
     TRACKS(48L * MIB),
     PLAYLIST(16L * MIB),
     SMART_PLAYLIST(1L * MIB),
-    PALETTE(1L * MIB),
     TEMPLATE(4L * MIB),
     ;
 

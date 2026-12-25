@@ -60,7 +60,7 @@ std::string_view trimmed(std::string_view s) {
     return s;
 }
 
-// strtof, not from_chars: the NDK's libc++ has no float from_chars on older API levels (as LayerState).
+// strtof, not from_chars: the NDK's libc++ has no float from_chars on older API levels.
 std::optional<float> floatOf(std::string_view s) {
     if (s.empty()) return std::nullopt;
     const std::string text(s);

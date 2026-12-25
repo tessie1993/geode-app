@@ -2,9 +2,6 @@ package dev.geode.data.backup
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.geode.data.GeodePrefsFiles
-import dev.geode.data.SavedCustomization
-import dev.geode.model.ImportLimits
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,25 +73,15 @@ class BackupRestoreRulesTest {
         assertTrue("creative" in BackupRepository.stagedSections(staged, sections))
     }
 
-    private fun restorable(vararg put: Pair<String, Any?>) = BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put.toList())
-
-    /** #1539, #1572: routes past the caps are never stored. */
+    /** An older backup may hold a folder no section has any more; it restores without it. */
     @Test
-    fun `reaction routes past the caps are not restored`() {
-        val huge = "reactions/2\n" + "x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES)
-        val kept = restorable("lfos" to "waves", SavedCustomization.KEY_REACTIONS to huge)
-        assertEquals(listOf<Pair<String, Any?>>("lfos" to "waves"), kept)
+    fun `a folder of an old backup that no section names is left behind`() {
+        write(File(staged, "presets/theirs.json"), "theirs")
+        write(File(staged, "palettes/old.json"), "old")
 
-        val manyLines = "reactions/2" + "\n".repeat(ImportLimits.MAX_REACTION_LINES + 1)
-        assertEquals(emptyList<Pair<String, Any?>>(), restorable(SavedCustomization.KEY_REACTIONS to manyLines))
-        assertEquals(emptyList<Pair<String, Any?>>(), restorable(SavedCustomization.KEY_REACTIONS_UNREAD to huge))
-    }
+        repository.swapFiles(creative(listOf("presets", "projects")))
 
-    @Test
-    fun `saved routes and other files' values pass as they are`() {
-        val put = listOf<Pair<String, Any?>>(SavedCustomization.KEY_REACTIONS to "reactions/2\nbass|glow", "reactions_hand" to 3)
-        assertEquals(put, BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put))
-        val other = listOf<Pair<String, Any?>>(SavedCustomization.KEY_REACTIONS to "x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES + 1))
-        assertEquals(other, BackupRepository.restorablePrefs("geode-player", other))
+        assertEquals("theirs", File(context.filesDir, "presets/theirs.json").readText())
+        assertFalse(File(context.filesDir, "palettes").exists())
     }
 }

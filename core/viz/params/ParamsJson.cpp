@@ -32,13 +32,14 @@ float javaFloat(double d) {
 
 }  // namespace
 
-std::string writeParamsJson(const float* wire, std::string_view customPaletteId, std::string_view customPalette2Id) {
+std::string writeParamsJson(const float* wire) {
     std::string out = "{";
     const auto& rows = SceneParams::schema();
     for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
         if (SceneParams::retired(static_cast<ParamSlot>(slot))) continue;
         const ParamSpec& row = rows[static_cast<size_t>(slot)];
         const float v = wire[slot];
+        if (out.size() > 1) out += ',';
         out += json::quoted(row.name);
         out += ':';
         switch (row.kind) {
@@ -49,22 +50,19 @@ std::string writeParamsJson(const float* wire, std::string_view customPaletteId,
                 out += json::numberText(static_cast<double>(std::isfinite(v) ? v : row.defaultValue));
                 break;
         }
-        out += ',';
     }
-    out += json::quoted(kCustomPaletteIdKey) + ':' + json::quoted(customPaletteId) + ',';
-    out += json::quoted(kCustomPalette2IdKey) + ':' + json::quoted(customPalette2Id) + '}';
-    return out;
+    return out + '}';
 }
 
-std::string writeParamsJson(const SceneParams& params, std::string_view customPaletteId, std::string_view customPalette2Id) {
+std::string writeParamsJson(const SceneParams& params) {
     float wire[SceneParams::kFieldCount];
     params.toWire(wire);
-    return writeParamsJson(wire, customPaletteId, customPalette2Id);
+    return writeParamsJson(wire);
 }
 
 namespace {
 
-bool readObject(const json::Value& doc, SceneParams& out, std::string& customPaletteId, std::string& customPalette2Id) {
+bool readObject(const json::Value& doc, SceneParams& out) {
     if (doc.kind() != json::Value::Kind::Object) return false;
     float wire[SceneParams::kFieldCount] = {};
     const auto& rows = SceneParams::schema();
@@ -99,24 +97,17 @@ bool readObject(const json::Value& doc, SceneParams& out, std::string& customPal
             SceneParams::kaleidoFoldsOf(wire[static_cast<int>(ParamSlot::kaleidoscope)] > 0.5f, static_cast<int>(count));
     }
     out = SceneParams::sanitized(wire);
-    const auto idOf = [&doc](const char* key) {
-        const json::Value* v = doc.get(key);
-        return (v ? json::asString(*v) : std::nullopt).value_or(std::string());
-    };
-    customPaletteId = idOf(kCustomPaletteIdKey);
-    customPalette2Id = idOf(kCustomPalette2IdKey);
     return true;
 }
 
 }  // namespace
 
-bool readParamsJson(std::string_view text, SceneParams& out, std::string& customPaletteId, std::string& customPalette2Id) {
+bool readParamsJson(std::string_view text, SceneParams& out) {
     const std::optional<json::Value> doc = json::parse(std::string(text), kLookLimits);
-    return doc && readObject(*doc, out, customPaletteId, customPalette2Id);
+    return doc && readObject(*doc, out);
 }
 
-bool readParamsJson(std::string_view document, std::string_view path, std::string_view fallback, SceneParams& out,
-                    std::string& customPaletteId, std::string& customPalette2Id) {
+bool readParamsJson(std::string_view document, std::string_view path, std::string_view fallback, SceneParams& out) {
     if (const std::optional<json::Value> doc = json::parseStandard(std::string(document), kLookLimits)) {
         const json::Value* at = &*doc;
         for (size_t from = 0; at && !path.empty() && from <= path.size();) {
@@ -124,9 +115,9 @@ bool readParamsJson(std::string_view document, std::string_view path, std::strin
             at = at->get(std::string(path.substr(from, end - from)));
             from = end + 1;
         }
-        if (at && readObject(*at, out, customPaletteId, customPalette2Id)) return true;
+        if (at && readObject(*at, out)) return true;
     }
-    return readParamsJson(fallback, out, customPaletteId, customPalette2Id);
+    return readParamsJson(fallback, out);
 }
 
 }  // namespace geode::viz

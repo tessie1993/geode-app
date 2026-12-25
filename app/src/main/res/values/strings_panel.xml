@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The Customize panel's words that are not one control's label, by the id core names them with
-         (core/viz/panel/PanelText; ui/PanelWords.kt maps each id to its string here). A row's numbers arrive
-         as text, so every placeholder is %s. -->
-</resources>

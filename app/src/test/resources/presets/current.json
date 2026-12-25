@@ -58,8 +58,6 @@
   "particleSize": 1.40625,
   "paletteBaseOverride": 0.25,
   "paletteRangeOverride": 0.25,
-  "customPaletteId": "palette-a",
-  "customPalette2Id": "palette-b",
   "duotone": true,
   "bloom": 0.5,
   "driftX": -0.5,
@@ -144,16 +142,7 @@
   "diveFog": 0.5,
   "diveLens": 0.5,
   "diveFollow": 0.5,
-  "paletteAmount0": 0.75,
-  "paletteAmount1": 0.25,
-  "paletteAmount2": 0.25,
-  "paletteAmount3": 0.25,
-  "paletteAmount4": 0.25,
-  "paletteAmount5": 0.25,
-  "paletteAmount6": 0.25,
-  "paletteAmount7": 0.25,
   "paletteShift": 0.25,
-  "layerMix": 0.25,
   "simFluid": 0.25,
   "simParticles": 0.5,
   "simForce": 0.5,
@@ -181,6 +170,5 @@
   "paletteStop4": 0,
   "paletteStop5": 65280,
   "paletteStop6": 255,
-  "paletteStop7": 16711935,
-  "customShader": "void main() {}"
+  "paletteStop7": 16711935
 }

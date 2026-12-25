@@ -41,7 +41,7 @@ out vec4 fragColor;
 //
 //   PULSE Surge, TEXTURE Skin pattern, FLOW Current, TONE Flesh and glow, BUILD Frill, SPACE Winding
 //
-// Speed runs the clocks. Complexity (Morph) moves the pattern on from spots to labyrinth, Warp and Turbulence bend the
+// Speed runs the clocks. Morph moves the pattern on from spots to labyrinth, Warp and Turbulence bend the
 // current, Intensity the light. Spawn grows a second reef beside the first, Fractal deepens the small patterns, Front
 // layer opens the cups, Back layer the domes on the sea bed, Detail the steps.
 //
@@ -87,7 +87,7 @@ void coMix() {
         float h = gHue + 0.11 * sin(CO_TAU * t) + 0.40 * smoothstep(0.52, 0.62, t) * smoothstep(0.98, 0.88, t);
         vec3 c = 0.5 + 0.5 * cos(CO_TAU * (vec3(0.0, 0.35, 0.66) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.75);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

@@ -1,6 +1,5 @@
 #include "api/geode_stage_api.h"
 #include "api/geode_ingest_handles.hpp"
-#include "api/geode_modulation_api.h"
 #include "api/geode_viz_internal.hpp"
 
 #include <algorithm>
@@ -32,7 +31,6 @@ static_assert(stage::kStateVsync == GEODE_STAGE_STATE_VSYNC && stage::kStatePaus
 static_assert(stage::kStateRefused == GEODE_STAGE_STATE_REFUSED && stage::kStateSurfaceBad == GEODE_STAGE_STATE_SURFACE_BAD);
 static_assert(stage::kStateReleased == GEODE_STAGE_STATE_RELEASED && stage::kStateModeShift == GEODE_STAGE_STATE_MODE_SHIFT);
 static_assert(static_cast<int>(stage::Kind::View) == GEODE_STAGE_KIND_VIEW && static_cast<int>(stage::Kind::Surface) == GEODE_STAGE_KIND_SURFACE);
-static_assert(stage::kFrameLiquidChanged == GEODE_FRAME_LIQUID_CHANGED);
 static_assert(stage::kFrameErrorChanged == GEODE_FRAME_ERROR_CHANGED);
 static_assert(stage::kFrameDirectorMoment == GEODE_FRAME_DIRECTOR_MOMENT && stage::kFrameStillReady == GEODE_FRAME_STILL_READY);
 static_assert(stage::kFrameRedrawn == GEODE_FRAME_REDRAWN);
@@ -81,7 +79,6 @@ public:
     // again. Other surfaces hearing the ring keep their own hold, so its thread stops only with the last.
     void letSoundGo() override { geode_viz_feed_ring(v_, nullptr); }
     void releaseScenes() override { geode_viz_release_scenes(v_); }
-    void warmTransition(const std::string& id) override { geode_viz_warm_transition(v_, id.c_str()); }
     bool recordStart(const stage::RecordAsk& ask) override {
         dropMark();
         // A recording that owes a mark never rolls without it.
@@ -110,7 +107,6 @@ public:
         return text ? text : "";
     }
     int takeDirectorMoments() override { return geode_viz_take_director_style_moments(v_); }
-    int liquidMode() override { return geode_viz_liquid_mode(v_); }
     bool readStill(stage::Still& out) override {
         // The renderer's buffer itself, not a copy of the whole frame into a second one.
         return geode::api::takeVizStill(v_, out.width, out.height, out.rgba);
@@ -397,16 +393,6 @@ void geode_stage_set_look(geode_stage* s, const geode_viz_look* look) {
     }
 }
 
-void geode_stage_warm_transition(geode_stage* s, const char* id) {
-    if (!id) return;
-    try {
-        const std::shared_ptr<Stage> stage = find(s);
-        if (stage && stage->live && stage->live->warm(id)) stage->thread->service();
-    } catch (...) {
-        GEODE_LOGE(kTag, "geode_stage_warm_transition failed");
-    }
-}
-
 int geode_stage_record_start(geode_stage* s, geode_recorder* recorder, geode_record_session* session, const uint8_t* tile,
                              int tile_width, int tile_height, int placement, int corner) {
     bool taken = false;
@@ -466,11 +452,6 @@ size_t geode_stage_error(const geode_stage* s, char* out, size_t capacity) {
 int geode_stage_take_director_moments(geode_stage* s) {
     const std::shared_ptr<stage::LiveClient> live = liveOf(s);
     return live ? live->takeDirectorMoments() : 0;
-}
-
-int geode_stage_liquid_mode(const geode_stage* s) {
-    const std::shared_ptr<stage::LiveClient> live = liveOf(s);
-    return live ? live->liquidMode() : 0;
 }
 
 int geode_stage_still_size(geode_stage* s, int* width, int* height) {

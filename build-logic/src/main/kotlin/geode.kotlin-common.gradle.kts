@@ -58,13 +58,5 @@ tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configure
 // of the native params schema table instead. core/tests/params_schema_test proves that copy equal to
 // what C++ emits.
 tasks.withType<Test>().configureEach {
-    // The same for Customize's map (core/viz/CustomizeMap), which core/tests/customize_test proves equal.
-    systemProperty("geode.customize", rootProject.file("core/tests/customize.txt").absolutePath)
     systemProperty("geode.paramsSchema", rootProject.file("core/tests/params_schema.txt").absolutePath)
-    // The knob editor's read of a sample bank (core/viz/MacroBank's editorText), proven by core/tests/macro_bank_test.
-    systemProperty("geode.macroEditor", rootProject.file("core/tests/macro_editor.txt").absolutePath)
-    // The "On a moment" picker's rows of the modulation catalog, proven by core/tests/mod_document_test.
-    systemProperty("geode.modCatalog", rootProject.file("core/tests/mod_catalog_music.txt").absolutePath)
-    // The ids of the Customize panel's words (core/viz/panel/PanelText), proven by core/tests/customize_rows_test.
-    systemProperty("geode.panelWords", rootProject.file("core/tests/panel_words.txt").absolutePath)
 }

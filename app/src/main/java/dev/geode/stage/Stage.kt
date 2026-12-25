@@ -13,7 +13,6 @@ import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
 import dev.geode.data.RenderPlay
-import dev.geode.engine.bridge.DirectorNative
 import dev.geode.engine.bridge.StageNative
 import dev.geode.export.SceneFactory
 import java.lang.ref.Cleaner
@@ -181,15 +180,6 @@ class Stage(
 
     fun availableSceneIds(): List<String> = StageNative.stageSceneIds(handle).split('\n').filter { it.isNotEmpty() }
 
-    fun customShaderFor(sceneId: String): String? = DirectorNative.shaderOverride(sceneId)
-
-    fun submitFluidInjectionShaders(
-        force: String?,
-        dye: String?,
-    ) = StageNative.stageSetFluidInjection(handle, force, dye)
-
-    fun warmTransition(id: String) = StageNative.stageWarmTransition(handle, id)
-
     /** The pointers that are down right now, in y-up NDC; `n = 0` says every finger has lifted. */
     fun submitTouchPoints(
         xy: FloatArray,
@@ -332,18 +322,7 @@ class Stage(
 
     @Synchronized
     private fun pushLook(l: LookSnapshot) {
-        StageNative.stageSetLook(
-            handle,
-            l.sceneId,
-            l.params.frame(),
-            l.lfos,
-            l.adsrs,
-            l.soundTuning?.toFloatArray(),
-            l.reactions,
-            l.reducedMotion,
-            l.transitionId,
-            l.transitionMs,
-        )
+        StageNative.stageSetLook(handle, l.sceneId, l.params.frame(), l.soundTuning?.toFloatArray(), l.reducedMotion)
         // The picture is megabytes, so it crosses only when its pixels are a new array; a drag of its blend or amount
         // is a new object over the same pixels and sends those two values alone.
         val u = l.underlay

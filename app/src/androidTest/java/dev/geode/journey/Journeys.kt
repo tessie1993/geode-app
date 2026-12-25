@@ -204,8 +204,7 @@ fun ComposeTestRule.tap(label: String) = tap(hasText(label) or hasContentDescrip
 
 /**
  * Holds only for a node with a place on screen. A lazy list composes its next items ahead of a scroll; until they are
- * placed they sit in the tree at the list's own start, and a tap on one lands on whatever is drawn there: "Effects",
- * next in Customize's strip, opened Quick knobs, its first.
+ * placed they sit in the tree at the list's own start, and a tap on one lands on whatever is drawn there.
  */
 val isLaidOut = SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
 

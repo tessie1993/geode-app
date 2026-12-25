@@ -4,21 +4,21 @@
 // Include after lib_scene_uniforms and lib_sdf3 (it calls rot2() and hash11()).
 // The style then defines ArborHit arborMap(vec3 p), its world at p, and after it
 // includes lib_arbor_field, which routes it through the family's one field.
-// The tree functions read no uniform at all. The macro helpers at the bottom
+// The tree functions read no uniform at all. The control helpers at the bottom
 // read uSteps, uMorph, uTurbulence and uWarp, the style knobs (arbKnob) and the
 // mid band (arbMidBow), and arbView() the view controls, each only inside the
 // helper that needs it, so a style that never calls one leaves that uniform to
 // the linker.
 //
-// ---- the Customize macros --------------------------------------------------------
+// ---- the shared controls ---------------------------------------------------------
 //
-// Every Arbor style answers the same six macros through standard scene params,
+// Every Arbor style answers the standard scene params the same way,
 // neutral at their defaults: Speed scales animation time (uTime, which already integrates Speed),
-// Complexity (uMorph) adds fold levels within the march budget (arbLevels),
-// Chaos (uTurbulence + uWarp, arbChaos) adds per-branch jitter and sway noise
-// and uTwist a spiral twist, Colour is pal(), Energy (uIntensity) scales the
+// Morph adds fold levels within the march budget (arbLevels),
+// Turbulence and Warp (arbChaos) add per-branch jitter and sway noise
+// and Twist a spiral twist, Colour is pal(), Intensity scales the
 // in-shader audio amounts, Space is the camera rig or the zoom. They live
-// here so "Complexity" adds levels the same way in all twelve. arbView()
+// here so Morph adds levels the same way in all twelve. arbView()
 // replaces view() so those four uniforms are not ALSO applied as screen warps.
 // arbView() reads vUv, so include this file only in a fragment style that
 // declares `in vec2 vUv` (every style does).
@@ -35,7 +35,7 @@
 //
 // Every shape variable of the family is read once, normalized, in arborIn():
 // one field of ArborIn each, 0 at rest, -1..1 from a knob (its offset from 0.5,
-// doubled) or the Twist slider, 0..1 from the other params (0 their default).
+// doubled) or Twist, 0..1 from the other params (0 their default).
 // Each is then mapped to its own range in one place: the tree's form in
 // arborShape() (arborShape2() for a flat tree), the rest in the style's setup
 // block through arbSpan(), once, into a named value the shading reads. The
@@ -381,13 +381,12 @@ ArborHit arborDendrite2(vec2 p, float side, float mainRatio, float sideRatio, fl
  * view() without its four screen warps: Morph's polar remap, Turbulence,
  * Twist and Warp. Every Arbor style reads its uv from this instead.
  *
- * Those four uniforms are the Complexity and Chaos macros here, and they
- * already mean something inside the tree (more levels, per-branch jitter, a
- * spiral in the forks). view() would ALSO bend the finished picture with
- * them, and a marched style's rays with it, so a Complexity of 1 turned the
+ * Those four uniforms already mean something inside the tree (more levels,
+ * per-branch jitter, a spiral in the forks). view() would ALSO bend the
+ * finished picture with them, and a marched style's rays with it, so a Morph of 1 turned the
  * scene into a polar smear instead of a denser tree. Everything else view()
  * does (aspect, mirror, kaleidoscope, drift, rotation and sway, the
- * beat pulse and zoom, ripple) is kept line for line, so those sliders mean
+ * beat pulse and zoom, ripple) is kept line for line, so those params mean
  * what they mean on every other style.
  */
 vec2 arbView() {
@@ -425,19 +424,19 @@ float arbMidBow() {
     return 0.08 * sndShaped(SND_MIDDLE) * clamp(SND_DRIVE, 0.0, 1.0);
 }
 
-/** The Complexity macro, 0..1 (uMorph; neutral 0). */
+/** Morph, 0..1 (neutral 0). */
 float arbMorph() {
     return clamp(uMorph, 0.0, 1.0);
 }
 
-/** The Chaos macro, 0..2.5: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
+/** Chaos, 0..2.5: uTurbulence plus uWarp, both neutral at 0. Scale per-branch jitter and sway noise by it. */
 float arbChaos() {
     return clamp(uTurbulence, 0.0, 1.5) + clamp(uWarp, 0.0, 1.0);
 }
 
 /**
  * Fold depth for a marched style: `full` levels at default, up to `extra` more
- * with Complexity, then cut for the Detail control. The march budget is the
+ * with Morph, then cut for the Detail control. The march budget is the
  * only quality signal a style gets, so the fold depth follows it: two levels
  * fewer on the cheapest budget, one fewer in the middle. Levels are the twigs,
  * the part of the tree least missed. Never past the loop ceiling.
@@ -448,7 +447,7 @@ float arbLevels(float full, float extra) {
     return clamp(n, 1.0, float(ARB_MAX_LEVELS) + 1.0);
 }
 
-/** The same for a flat style: no march budget to answer to, so only Complexity moves it. */
+/** The same for a flat style: no march budget to answer to, so only Morph moves it. */
 float arbLevels2(float full, float extra) {
     return clamp(full + extra * arbMorph(), 1.0, float(ARB_MAX_LEVELS) + 1.0);
 }
@@ -479,7 +478,7 @@ ArborIn arborIn() {
     float kSpace = 2.0 * arbKnob(5);
     ArborIn n;
     n.levels = arbMorph();
-    // Half the Chaos macro (0..2.5, held to 1 here) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
+    // Half of Chaos (0..2.5, held to 1 here) plus FLOW's share, so arbSpan(n.chaos, 0.0, 0.0, 2.0) is the old
     // arbChaos() + 0.5 * FLOW's offset, floored at none.
     n.chaos = clamp(0.5 * arbChaos() + 0.125 * kFlow, -1.0, 1.0);
     n.twist = clamp(uTwist, -1.0, 1.0);

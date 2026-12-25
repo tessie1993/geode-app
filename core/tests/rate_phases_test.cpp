@@ -133,10 +133,8 @@ void badInputsAddNothing() {
     p.speed = 1.0f;
     r.step(p, 0.0f);
     r.step(p, NAN);
-    check(r.phase(ParamSlot::speed) == 0.0, "a zero or non-finite dt adds nothing");
     r.step(p, -0.5f);
-    check(std::fabs(r.phase(ParamSlot::speed) + 0.5) < 1e-9, "a negative dt (Clock control's reverse) runs the phase back");
-    r.reset();
+    check(r.phase(ParamSlot::speed) == 0.0, "a zero, negative or non-finite dt adds nothing");
     p.speed = NAN;
     r.step(p, 0.1f);
     check(r.phase(ParamSlot::speed) == 0.0, "a non-finite rate adds nothing");

@@ -35,7 +35,7 @@
 //
 // Every shape variable of the family is read once, normalized, in chrysIn():
 // one field of ChrysIn each, 0 at rest, -1..1 from a knob (its offset from
-// 0.5, doubled) or the Twist slider, 0..1 from the other params (0 their
+// 0.5, doubled) or Twist, 0..1 from the other params (0 their
 // default). Each style maps the ones it has to its own range in its setup
 // block, through chrysSpan, once, into a named value the map and the shading
 // read. The drivers are params and knobs only, every one a target of the
@@ -147,7 +147,7 @@ float chrysNoise(vec2 p) {
 
 // ---- chaos ----------------------------------------------------------------
 //
-// The Customize "Chaos" macro moves uTurbulence and uWarp. view() already
+// Chaos is uTurbulence and uWarp. view() already
 // turns both into a domain warp of the whole frame; these two give a flower
 // its OWN irregularity on top, the kind a real bloom has: petals that are not
 // all the same length and edges that are not clean. Both return exactly 0 at
@@ -343,7 +343,7 @@ float chrysKnob(int i) {
 ChrysIn chrysIn() {
     ChrysIn n;
     n.rings = clamp(uMorph, 0.0, 1.0);
-    // The Chaos pair, 0..2 on their sliders, as 0..1.
+    // The Chaos pair, 0..2 at their ranges, as 0..1.
     n.chaos = 0.5 * clamp(uTurbulence + uWarp, 0.0, 2.0);
     n.bend = clamp(uWarp, 0.0, 1.0);
     n.curl = clamp(uTwist, -1.0, 1.0);

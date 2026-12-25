@@ -18,7 +18,7 @@ import dev.geode.data.MEDIA_ROOTS_PREF_KEYS
 import dev.geode.data.PerformanceStore
 import dev.geode.data.PlayerPrefsCodec
 import dev.geode.data.RecordPrefsStore
-import dev.geode.data.SavedCustomization
+import dev.geode.data.RetiredPrefs
 import dev.geode.data.SoundInputSettingsCodec
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.StyleShelfCodec
@@ -75,7 +75,7 @@ object BackupFormat {
     internal val declaredKeys: List<PrefKey> by lazy {
         GeneralSettingsCodec.keys + SoundInputSettingsCodec.keys + VisualsSettingsCodec.keys + LibrarySettingsCodec.keys +
             AppStateCodec.keys + BehaviourCodec.keys + ExportPrefsStore.PREF_KEYS + StudioPrefsStore.PREF_KEYS +
-            BootAnimationStore.PREF_KEYS + SavedCustomization.PREF_KEYS + AutoDirectorCodec.keys + RecordPrefsStore.PREF_KEYS +
+            BootAnimationStore.PREF_KEYS + RetiredPrefs.PREF_KEYS + AutoDirectorCodec.keys + RecordPrefsStore.PREF_KEYS +
             WatermarkPrefsCodec.keys + PerformanceStore.PREF_KEYS + LookStore.PREF_KEYS + AutoVisualsPrefsStore.PREF_KEYS +
             StyleShelfCodec.keys + PlayerPrefsCodec.keys + BookmarkStore.PREF_KEYS +
             AudioFxController.PREF_KEYS + LibraryPrefsStore.PREF_KEYS + MEDIA_ROOTS_PREF_KEYS + BackgroundPrefsStore.PREF_KEYS +

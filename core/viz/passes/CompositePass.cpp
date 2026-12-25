@@ -83,18 +83,12 @@ GLuint CompositePass::createNoiseTexture() { return blue_noise::createTexture(as
 
 void CompositePass::draw(const Inputs& inputs) {
     glDisable(GL_BLEND);
-    // Asked for on every frame, steady ones too: the ask is what builds a library transition ahead of its switch.
-    UniformCache& full = transitions_.programFor(inputs.transitionId);
-    const bool steady = !inputs.hasOutgoing && !inputs.hasLayer && !(inputs.underlayAmount > kUnderlayOff);
-    UniformCache& program = steady ? transitions_.steady(full) : full;
-    // The base program crossfades a library transition still compiling or that failed (uStyle 5 is its melt).
-    const TransitionCatalog::Def* definition =
-        &program != &full || transitions_.isBase(program) ? nullptr : transitions_.definition(inputs.transitionId);
+    const bool steady = !inputs.hasOutgoing && !(inputs.underlayAmount > kUnderlayOff);
+    UniformCache& program = steady ? transitions_.steady() : transitions_.base();
     glUseProgram(program.program());
-    transitions_.uploadParamsIfNeeded(program, definition);
 
     bindTextures(program, inputs);
-    uploadFrameUniforms(program, inputs, definition);
+    uploadFrameUniforms(program, inputs);
     uploadGradeUniforms(program, inputs);
 
     program.setFloats(Uniform::uCamFlat, 4, 1, inputs.terms.camFlat.data());
@@ -120,19 +114,11 @@ void CompositePass::bindTextures(UniformCache& p, const Inputs& inputs) {
     bind(composite_unit::kUnderlay, inputs.underlayTex);
     p.set1i(Uniform::uUnderlayBlend, inputs.underlayBlend);
     p.set1f(Uniform::uUnderlayAmount, inputs.underlayAmount);
-    bind(composite_unit::kTexL, inputs.texL != 0 ? inputs.texL : zeroTex_.get());
 }
 
-void CompositePass::uploadFrameUniforms(UniformCache& p, const Inputs& inputs, const TransitionCatalog::Def* definition) {
+void CompositePass::uploadFrameUniforms(UniformCache& p, const Inputs& inputs) {
     p.set1f(Uniform::uProgress, inputs.progress);
-    p.set1f(Uniform::uLayerMix, inputs.layerMix);
-    p.set1i(Uniform::uBlendMode, inputs.blendOrdinal);
-    // The layer goes over whatever the transition shows, so a style change runs under a layer as it does without.
-    p.set1i(Uniform::uHasLayer, inputs.hasLayer ? 1 : 0);
-    const int styleValue = !inputs.hasOutgoing ? static_cast<int>(TransitionStyle::Cut)
-                           : definition ? TransitionCatalog::kStyleLibrary
-                                        : static_cast<int>(inputs.transitionStyle);
-    p.set1i(Uniform::uStyle, styleValue);
+    p.set1i(Uniform::uStyle, inputs.hasOutgoing ? 1 : 0);
     p.set1f(Uniform::uRatio, inputs.ratio);
     p.set1f(Uniform::uTime, inputs.timeSeconds);
 }
@@ -141,9 +127,7 @@ void CompositePass::uploadGradeUniforms(UniformCache& p, const Inputs& inputs) {
     const composite::Descriptor& d = inputs.terms;
     p.set1i(Uniform::uFxA, d.a.flags);
     p.set1i(Uniform::uFxB, d.b.flags);
-    p.set1i(Uniform::uFxL, d.l.flags);
     p.set4f(Uniform::uRotAB, d.a.rotCos, d.a.rotSin, d.b.rotCos, d.b.rotSin);
-    p.set2f(Uniform::uRotL, d.l.rotCos, d.l.rotSin);
     p.set1i(Uniform::uFxFrame, d.frame.frameFlags);
     p.setFloats(Uniform::uCamTiltCS, 4, 1, d.frame.camTiltCS.data());
     p.setFloats(Uniform::uCamRoll, 4, 1, d.frame.camRoll.data());

@@ -38,7 +38,7 @@ out vec4 fragColor;
 //
 //   PULSE Ripple, TEXTURE Inlay, FLOW Flight, TONE Dusk to neon, BUILD Cage to crystal, SPACE Lens
 //
-// Speed runs the clocks. Complexity (Morph) opens the crystals, Warp and Turbulence stir the inlay, Intensity the light.
+// Speed runs the clocks. Morph opens the crystals, Warp and Turbulence stir the inlay, Intensity the light.
 // Spawn makes the crystals larger, Fractal adds a size to them, Front layer the roses in the windows, Back layer the
 // light at the far end, Detail (steps) how far one sees.
 //
@@ -90,7 +90,7 @@ void shMix() {
         float h = gHue + 0.10 * sin(SH_TAU * 2.0 * t) + 0.31 * smoothstep(0.28, 0.38, t) * smoothstep(1.0, 0.94, t) + 0.20 * smoothstep(0.66, 0.74, t) * smoothstep(1.0, 0.94, t);
         vec3 c = 0.5 + 0.5 * cos(SH_TAU * (vec3(0.0, 0.34, 0.66) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.75);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

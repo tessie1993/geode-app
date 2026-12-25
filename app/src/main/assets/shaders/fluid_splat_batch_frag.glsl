@@ -1,7 +1,6 @@
 #version 300 es
 // Every splat of a frame in ONE pass. The capsule maths is fluid_splat_frag's
-// (which stays the single-splat template the Customize injection editors start
-// from); what changed is that the splats arrive as uniform arrays and are
+// (the single-splat form); what changed is that the splats arrive as uniform arrays and are
 // applied in a loop, in the order the emitters queued them.
 //
 // Why: each splat used to be its own full-grid pass, on the velocity AND on

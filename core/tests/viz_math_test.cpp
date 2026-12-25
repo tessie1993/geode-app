@@ -1195,9 +1195,8 @@ void kickAndSnareSidesAnswerDifferently() {
 
 // The owner: "make sure all styles have capacity to react to drums", beside the musical layers. Every catalogue
 // style's DNA, with its real traits and on every seed, holds a route on the kick and one on the snare or the hats
-// (kickSide, snareSide: each the drum's own row on Customize › Music), each onto a target the style reads (its
-// catalogue scope reaches it, and style_reads_test holds every style to reading what Customize shows it) and never a
-// turn (the owner took sound-driven spin out). Across the catalogue the drums move many different things, in
+// (kickSide, snareSide), each onto a target the style reads (its catalogue scope reaches it, and style_reads_test
+// holds every style to reading what its scopes reach) and never a turn (the owner took sound-driven spin out). Across the catalogue the drums move many different things, in
 // different ways, so no drum reaction is the same for every style.
 void everyStyleAnswersTheDrums() {
     using S = ReactSource;
@@ -1245,7 +1244,7 @@ void everyStyleAnswersTheDrums() {
 }
 
 void dnaSourcesVaryAcrossStyles() {
-    // The user asked for no fixed default reaction: no layer may listen to the same source in
+    // The owner asked for no fixed default reaction: no layer may listen to the same source in
     // every style. Count the distinct sources the thirty styles use, layer by layer (route index).
     std::set<int> sources;
     std::set<int> hues;
@@ -1292,9 +1291,8 @@ void dnaLeavesRoomAndStaysInRange() {
 }
 
 // The owner: "make all styles use transient detection", inside "no hardcoded reactions". So every style's DNA
-// (what plays until the user edits it, and what the user sees and edits in the matrix) holds a route from the
-// transient detector, whatever its traits and seed, within the cap, and the layer comes last: without it the
-// routes before it are what they were.
+// holds a route from the transient detector, whatever its traits and seed, within the cap, and the layer comes last:
+// without it the routes before it are what they were.
 void everyStyleHearsTransients() {
     // The transient layer is the groove's last; the four musical layers follow it (everyStyleHearsTheSongsTime and
     // everyStyleHearsTheMusicNotTheVolume).
@@ -1326,8 +1324,8 @@ void everyStyleHearsTransients() {
 }
 
 // The owner: react to transients "but also to longer things like 8 beats or 16, or melody lines". Every style's DNA
-// ends on one route on the song's long time (every 4 bars or every phrase) and one on its tune, ordinary routes the
-// user sees and edits. Neither moves a colour or turns anything, and the groove before them keeps its room.
+// ends on one route on the song's long time (every 4 bars or every phrase) and one on its tune, ordinary routes
+// both. Neither moves a colour or turns anything, and the groove before them keeps its room.
 void everyStyleHearsTheSongsTime() {
     const auto longTime = [](ReactSource s) {
         return s == ReactSource::Bar4Hold || s == ReactSource::PhraseHold || s == ReactSource::Bar4Pulse || s == ReactSource::Phrase ||
@@ -2448,40 +2446,6 @@ void buildReportNamesStyleStageAndLog() {
     check(!prep.reported(compile), "forgive() forgets the reports");
 }
 
-// #369: a layer and Liquid's next style, each staged through the one ScenePrep, take turns.
-void scenePrepSecondariesTakeTurns() {
-    ScenePrep prep;
-    check(!prep.yieldsTo("layer_style", "born_style"), "with nothing staged, nobody waits");
-    prep.retarget("born_style");
-    check(prep.yieldsTo("layer_style", "born_style"), "the layer waits while the next style is staged");
-    check(!prep.yieldsTo("born_style", "layer_style"), "the next style keeps its own staging");
-    check(!prep.yieldsTo("layer_style", ""), "a target nobody asks for any more is taken over");
-    check(!prep.yieldsTo("layer_style", "other_style"), "only the other secondary's live staging is waited on");
-    check(!prep.yieldsTo("born_style", "born_style"), "a scene never waits for itself");
-
-    // Both ask every frame; each frame the layer asks first. Before the fix each ask retargeted and
-    // cleared the other, so neither finished. Now the first to start finishes, then the other runs.
-    ScenePrep turns;
-    int layerAttempts = 0;
-    int bornAttempts = 0;
-    bool layerBuilt = false;
-    bool bornBuilt = false;
-    for (int frame = 0; frame < 40 && !(layerBuilt && bornBuilt); ++frame) {
-        auto ask = [&](const std::string& id, const std::string& other, int& attempts, bool& built) {
-            if (built || turns.yieldsTo(id, other)) return;
-            turns.retarget(id);
-            if (turns.next(true) == ScenePrep::Step::Attempt && ++attempts == 2) {
-                built = true;
-                turns.done();
-            }
-        };
-        ask("layer_style", bornBuilt ? "" : "born_style", layerAttempts, layerBuilt);
-        ask("born_style", layerBuilt ? "" : "layer_style", bornAttempts, bornBuilt);
-    }
-    check(layerBuilt && bornBuilt, "both secondary targets finish staging");
-    check(layerAttempts == 2 && bornAttempts == 2, "neither restarts the other's attempts");
-}
-
 // The renderer's staged protocol against a stand-in stager: the first attempt discovers the scene's
 // programs, waits compile one per frame, and the attempt after the stager goes idle succeeds.
 void stagedBuildFinishesInBoundedFrames() {
@@ -2533,7 +2497,7 @@ void stagedBuildFinishesInBoundedFrames() {
     check(mostCompilesInAFrame == 1, "no frame compiles more than one program without the parallel extension");
 }
 
-// ── What a route can move on a style, and the user's own list ──────────────────────────────────────────
+// ── What a route can move on a style ─────────────────────────────────────────────────────────────────
 
 const std::string kShaderStyle = "plasma";
 const std::string kFluidStyle = "fluid";
@@ -2548,26 +2512,6 @@ void targetsReachTheirScopes() {
     check(targetReaches(LT::TrailLength, kShaderStyle) && !targetReaches(LT::TrailLength, kFluidStyle) &&
               !targetReaches(LT::Turbulence, kFluidStyle),
           "trail and turbulence scopes");
-}
-
-// The user's list plays whole in place of the DNA; without one the DNA plays, each route marked the style's.
-void theUsersListReplacesTheDna() {
-    const StyleDna dna = buildStyleDna("kifs", 0, StyleTraits{});
-    RouteArray out{};
-    const int styled = mergeHand(HandRoutes{}, dna, out);
-    bool marked = styled == dna.count;
-    for (int i = 0; i < styled; ++i) marked = marked && out[static_cast<size_t>(i)].styleDefault;
-    check(styled > 0 && marked, "Auto plays the DNA, every route the style's");
-
-    HandRoutes user;
-    user.user = true;
-    user.count = 1;
-    user.routes[0].enabled = true;
-    user.routes[0].source = ReactSource::Kick;
-    user.routes[0].target = LfoTarget::Warp;
-    const int mine = mergeHand(user, dna, out);
-    check(mine == 1 && out[0].target == LfoTarget::Warp && !out[0].styleDefault && !out[1].enabled,
-          "a list of the user's plays alone");
 }
 
 // #355: a hand mask only counts while the user has a list of their own. A stale or unreadable saved list
@@ -2588,157 +2532,6 @@ void handMaskCountsOnlyWithAUserList() {
 }
 
 }  // namespace
-
-// A steady 4/4 clock at `bpm`: beatCount and beatPhase advance with time, locked (beatConf 1).
-GeodeSoundFrame clockAt(double beats, float bpm, float conf = 1.0f) {
-    GeodeSoundFrame f = silence();
-    f.bpm = bpm;
-    f.beatConf = conf;
-    f.beatCount = static_cast<float>(std::fmod(std::floor(beats), 4096.0));
-    f.beatPhase = static_cast<float>(beats - std::floor(beats));
-    return f;
-}
-
-void beatTimedLfoLocksToTheMusicClock() {
-    for (const float n : {4.0f, 8.0f, 16.0f, 32.0f}) {
-        LfoEngine e;
-        e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Saw, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, n};
-        const double dt = 1.0 / 60.0;
-        double beats = 100.0;  // an arbitrary start, still on an n-beat multiple or not
-        float prev = 0.0f;
-        int wraps = 0;
-        for (int i = 0; i < 60 * 120; ++i) {  // 120 s at 93 BPM = 186 beats
-            beats += dt * 93.0 / 60.0;
-            const float v = e.tick(static_cast<float>(dt), clockAt(beats, 93.0f))[0];
-            if (i > 0 && v < prev - 1.0f) ++wraps;
-            prev = v;
-            const double pos = std::fmod(beats, static_cast<double>(n)) / n;  // saw = 2 pos - 1
-            if (i > 600) check(std::fabs(v - (2.0 * pos - 1.0)) < 0.02 || pos < 0.02 || pos > 0.98, "synced saw sits at the music clock's phase");
-        }
-        check(std::abs(wraps - static_cast<int>(186.0 / n)) <= 1,
-              "a synced wave completes one cycle per n beats");
-    }
-}
-
-void beatTimedLfoIsAtZeroOnMultiples() {
-    LfoEngine e;
-    e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Sine, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-    for (const double b : {0.0, 4.0, 8.0, 40.0}) {
-        e = LfoEngine{};
-        e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Sine, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-        const float v = e.tick(1.0f / 60.0f, clockAt(b, 77.0f))[0];
-        check(std::fabs(v) < 1e-3f, "a 4-beat sine is at phase 0 on beat multiples of 4");
-        const float q = e.tick(1.0f / 60.0f, clockAt(b + 1.0, 77.0f))[0];
-        check(std::fabs(q - 1.0f) < 1e-2f, "a 4-beat sine peaks one beat in");
-    }
-}
-
-void beatTimedLfoSurvivesTempoChangeAndSilence() {
-    LfoEngine e;
-    e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Triangle, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 8.0f};
-    const double dt = 1.0 / 60.0;
-    double beats = 16.0;
-    float bpm = 100.0f;
-    float prev = e.tick(static_cast<float>(dt), clockAt(beats, bpm))[0];
-    float worst = 0.0f;
-    for (int i = 0; i < 60 * 40; ++i) {
-        if (i == 600) bpm = 150.0f;  // tempo change keeps lock: the clock itself speeds up
-        const bool silent = i >= 1200 && i < 1500;
-        if (!silent) beats += dt * bpm / 60.0;
-        GeodeSoundFrame f = silent ? silence() : clockAt(beats, bpm);
-        if (silent) f.bpm = 0.0f;
-        const float v = e.tick(static_cast<float>(dt), f)[0];
-        worst = std::max(worst, std::fabs(v - prev));
-        prev = v;
-        if (i == 1499) beats += 1.7;  // the beat returns somewhere else: eased, not a jump
-    }
-    // Triangle at 8 beats, 150 BPM: slope is at most 2 * 4 / (8 / 2.5 s) / 60 per frame; allow headroom.
-    check(worst < 0.15f, "no discontinuity across tempo change, silence and the beat returning");
-}
-
-// No tempo heard yet: a beat-timed slot assumes none. It free-runs on its own rate in seconds
-// (3 s here: four turns in 12 s), where a stand-in tempo would turn it at some other speed.
-void beatTimedLfoWithNoTempoRunsOnItsOwnSeconds() {
-    LfoEngine e;
-    e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Saw, 3.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-    const GeodeSoundFrame quiet = silence();
-    check(quiet.bpm == 0.0f, "silence carries no tempo");
-    float prev = e.tick(1.0f / 60.0f, quiet)[0];
-    int wraps = 0;
-    for (int i = 0; i < 60 * 12 - 1; ++i) {
-        const float v = e.tick(1.0f / 60.0f, quiet)[0];
-        if (v < prev - 1.0f) wraps++;
-        prev = v;
-    }
-    check(wraps == 3 || wraps == 4, "a beat-timed wave with no tempo heard turns once per its own rate in seconds");
-    check(std::fabs(prev - 1.0f) < 0.05f || std::fabs(prev + 1.0f) < 0.05f, "... and is at the end of its fourth turn after 12 s");
-}
-
-// A tempo gone is no tempo: once the music reports bpm 0 again (a whole window without a beat, the next track
-// not heard yet), a beat-timed slot runs on its own seconds (5 s here: four turns in 20 s), on from where the
-// beat left it, never on at the old tempo (4 beats at 141 BPM would turn it nearly twelve times).
-void beatTimedLfoDropsAGoneTempo() {
-    LfoEngine e;
-    e.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Saw, 5.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-    const double dt = 1.0 / 60.0;
-    double beats = 3.0;
-    float prev = 0.0f;
-    for (int i = 0; i < 60 * 10; ++i) {
-        beats += dt * 141.0 / 60.0;
-        prev = e.tick(static_cast<float>(dt), clockAt(beats, 141.0f))[0];
-    }
-    const GeodeSoundFrame quiet = silence();
-    int wraps = 0;
-    float worst = 0.0f;
-    for (int i = 0; i < 60 * 20; ++i) {
-        const float v = e.tick(static_cast<float>(dt), quiet)[0];
-        if (v < prev - 1.0f) wraps++;
-        else worst = std::max(worst, std::fabs(v - prev));
-        prev = v;
-    }
-    check(wraps >= 3 && wraps <= 5, "a beat-timed wave whose tempo is gone turns on its own seconds");
-    check(worst < 0.05f, "... and carries on from where the beat left it, with no jump");
-}
-
-void randomLfoStepsOnTheBeatAndGlideIsContinuous() {
-    LfoEngine a, g;
-    a.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::Random, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-    g.configs[0] = {true, ModSource::Lfo, LfoTarget::Sway, LfoWave::RandomGlide, 2.0f, 1.0f, ModPolarity::Bipolar, ModCurve::Linear, 4.0f};
-    const double beatsPerSecond = 174.0 / 60.0;
-    GeodeSoundFrame f0 = clockAt(0.0, 174.0f);
-    a.tick(1.0f / 60.0f, f0);
-    g.tick(1.0f / 60.0f, f0);
-    const double dt = 1.0 / 60.0;
-    double beats = 0.0;
-    float la = a.tick(0.0f, f0)[0], lg = g.tick(0.0f, f0)[0];
-    int steps = 0;
-    std::set<int> targets;
-    float worstGlide = 0.0f;
-    for (int i = 0; i < 60 * 32; ++i) {  // 92.8 beats = 23.2 cycles
-        beats += dt * beatsPerSecond;
-        const GeodeSoundFrame f = clockAt(beats, 174.0f);
-        const float va = a.tick(static_cast<float>(dt), f)[0];
-        const float vg = g.tick(static_cast<float>(dt), f)[0];
-        if (std::fabs(va - la) > 1e-6f) {
-            ++steps;
-            const double nearest = std::round(beats / 4.0) * 4.0;
-            check(std::fabs(beats - nearest) < 0.2, "sample & hold steps on the cycle's beat");
-        }
-        worstGlide = std::max(worstGlide, std::fabs(vg - lg));
-        la = va;
-        lg = vg;
-        if (std::fmod(beats, 4.0) > 3.9) targets.insert(static_cast<int>(vg * 1000.0f));
-    }
-    check(steps >= 22 && steps <= 24, "sample & hold steps once per cycle");
-    check(worstGlide < 0.1f, "random glide never jumps");
-    check(targets.size() >= 12, "random glide picks a new target each cycle");
-    LfoEngine g2;
-    g2.configs[0] = g.configs[0];
-    g2.tick(1.0f / 60.0f, f0);
-    float again = 0.0f;
-    for (int i = 0; i < 100; ++i) again = g2.tick(static_cast<float>(dt), clockAt(2.0 + i * dt * beatsPerSecond, 174.0f))[0];
-    check(std::isfinite(again), "random glide is deterministic and finite");
-}
 
 // Bass, Mid and Treble gain reach every band read a style makes: level, att, shaped, presence and flux.
 void bandTrimsReachEveryBandRead() {
@@ -2768,20 +2561,7 @@ void bandTrimsReachEveryBandRead() {
     check(bandTrimsAreIdentity(SceneParams{}) && !bandTrimsAreIdentity(p), "only a trim away from 1 is not the identity");
 }
 
-// The renderer skips a shader layer's draw when its mix is 0 (RendererFrame drawSecondaryTargets): the mix the
-// composite weighs it by must then be exactly 0 in every blend, and any mix above 0 must stay above 0.
-void layerMixAtZeroHidesTheLayer() {
-    for (int i = 0; i < kBlendModes; i++) {
-        const BlendMode mode = blendModeFromOrdinal(i);
-        check(safety::layerMix(0.5f + -0.5f, mode) == 0.0f, "a base mix taken to 0 by its modulation is 0");
-        check(safety::layerMix(0.2f + -0.9f, mode) == 0.0f, "a mix taken below 0 is 0");
-        check(safety::layerMix(0.0f, mode) == 0.0f, "a base mix of 0 is 0");
-        check(safety::layerMix(0.001f, mode) > 0.0f, "a mix just above 0 still shows the layer");
-    }
-}
-
 int main() {
-    layerMixAtZeroHidesTheLayer();
     bandTrimsReachEveryBandRead();
     foldIsBoundedAndContinuous();
     followRouteTracksSource();
@@ -2860,19 +2640,11 @@ int main() {
     buildSliceReadsTheFrameBudgetNotTheCap();
     buildClockKeepsHeadroom();
     scenePrepRetargetsAndCaps();
-    scenePrepSecondariesTakeTurns();
     scenePrepGivesUpAndRemembersFailures();
     buildReportNamesStyleStageAndLog();
     stagedBuildFinishesInBoundedFrames();
     targetsReachTheirScopes();
-    theUsersListReplacesTheDna();
     handMaskCountsOnlyWithAUserList();
-    beatTimedLfoLocksToTheMusicClock();
-    beatTimedLfoIsAtZeroOnMultiples();
-    beatTimedLfoSurvivesTempoChangeAndSilence();
-    beatTimedLfoWithNoTempoRunsOnItsOwnSeconds();
-    beatTimedLfoDropsAGoneTempo();
-    randomLfoStepsOnTheBeatAndGlideIsContinuous();
     if (failures == 0) std::printf("viz_math_test: all passed\n");
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

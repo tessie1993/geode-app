@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   BUILD    Cut           on through the solids, from a tall drop to a flat table cut
 //   SPACE    Closeness     a small stone in a wide land .. eye against the glass
 //
-// Speed runs the clocks. Complexity (Morph) goes on through the cuts, Warp and Turbulence stir tide and facets,
+// Speed runs the clocks. Morph goes on through the cuts, Warp and Turbulence stir tide and facets,
 // Intensity the fire. Spawn adds loose stones, Fractal another halving of the steps, Front layer the stones' size,
 // Back layer the size of the vault; Detail (steps) is how many times the light is thrown.
 //
@@ -326,7 +326,7 @@ void main() {
         float t = tone + 0.20 * sin(GLASS_TAU * x) + 0.42 * smoothstep(0.30, 0.42, x) * smoothstep(0.66, 0.54, x);
         vec3 c = 0.5 + 0.5 * cos(GLASS_TAU * (vec3(0.0, 0.36, 0.64) + t));
         c = mix(c, c * c * 1.35, 0.7);
-        gInk[i] = mix(c, pal(t), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.25);
     }
 
     // The cut.

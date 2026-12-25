@@ -1,8 +1,6 @@
 package dev.geode.data
 
 import android.content.SharedPreferences
-import dev.geode.engine.bridge.DirectorNative
-import dev.geode.model.ImportLimits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +9,6 @@ internal class VizStateStore(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     autoVisualsPrefsStore: AutoVisualsPrefsStore,
-    private val shaderOf: (sceneId: String) -> String? = DirectorNative::shaderOverride,
     private val looks: Looks = NativeLooks,
 ) {
     /** The live look's text, both ways, and the bundled looks. The app asks native; a JVM test hands in its own. */
@@ -31,10 +28,6 @@ internal class VizStateStore(
 
         override fun write(look: Preset): String = PresetStore.toJson(look)
     }
-
-    /** The shader the saved look's style drew (a preset's own), as (style, source): the session hands it back to the stage. */
-    var savedShader: Pair<String, String>? = null
-        private set
 
     val state = MutableStateFlow(restore(autoVisualsPrefsStore))
 
@@ -56,15 +49,11 @@ internal class VizStateStore(
 
     private fun restore(store: AutoVisualsPrefsStore): VizUiState {
         val base = store.applyTo(VizUiState(presets = looks.bundled))
-        val json = prefs.getString(LookStore.KEY_LIVE_STATE, null) ?: return base
-        return runCatching {
-            val p = looks.read(json)
-            savedShader = p.customShader?.takeIf { it.isNotEmpty() && ImportLimits.acceptsShader(it) }?.let { p.sceneId to it }
-            base.copy(sceneId = p.sceneId, attack = p.attack, decay = p.decay, params = p.params, modulation = p.modulation.orEmpty())
-        }.getOrDefault(base)
+        val look = LookStore.saved(prefs, looks::read) ?: return base
+        return base.copy(sceneId = look.sceneId, attack = look.attack, decay = look.decay, params = look.params)
     }
 
-    /** A look change: written once the changes pause, and at least every [PERSIST_MAX_WAIT_MS] through a long drag. */
+    /** A look change: written once the changes pause, and at least every [PERSIST_MAX_WAIT_MS] through a long pinch. */
     fun persist() = coalescer.request()
 
     fun flushIfDirty() = coalescer.flush()
@@ -72,11 +61,10 @@ internal class VizStateStore(
     @Synchronized
     private fun write() {
         val s = committed ?: state.value
-        val shader = shaderOf(s.sceneId)?.takeIf { it.isNotEmpty() }
-        val json = looks.write(Preset("__live__", s.sceneId, s.attack, s.decay, shader, s.params, s.modulation))
+        val json = looks.write(Preset("__live__", s.sceneId, s.attack, s.decay, s.params))
         if (json == written) return
         written = json
-        prefs.edit().putString(LookStore.KEY_LIVE_STATE, json).commit()
+        prefs.edit().putString(LookStore.KEY_LOOK, json).commit()
     }
 
     private companion object {

@@ -66,7 +66,7 @@ inline constexpr ParamSlot kRetiredParams[] = {ParamSlot::pulse,
                                                // The Kaleidoscope switch and its count: kaleidoFolds replaced both.
                                                ParamSlot::symmetry,
                                                ParamSlot::kaleidoscope,
-                                               // Palette 2 and Palette blend: the palette stack draws more than one palette.
+                                               // Palette 2 and Palette blend: a look draws one palette.
                                                ParamSlot::palette2,
                                                ParamSlot::paletteMix,
                                                ParamSlot::palette2BaseOverride,
@@ -74,11 +74,21 @@ inline constexpr ParamSlot kRetiredParams[] = {ParamSlot::pulse,
                                                // Color cycle and Cycle speed: the old hue cycle.
                                                ParamSlot::colorCycle,
                                                ParamSlot::cycleSpeed,
-                                               // Colour map: the colour maps are palettes of the stack.
+                                               // Colour map: the list of cyclic colour maps is gone.
                                                ParamSlot::paletteLut,
                                                // Lower the quality when the phone struggles: nothing steps the fluid tier down.
                                                ParamSlot::fluidAutoQuality,
-                                               ParamSlot::pixelate};
+                                               ParamSlot::pixelate,
+                                               // The palette stack's amounts and the second layer's mix: both are gone.
+                                               ParamSlot::paletteAmount0,
+                                               ParamSlot::paletteAmount1,
+                                               ParamSlot::paletteAmount2,
+                                               ParamSlot::paletteAmount3,
+                                               ParamSlot::paletteAmount4,
+                                               ParamSlot::paletteAmount5,
+                                               ParamSlot::paletteAmount6,
+                                               ParamSlot::paletteAmount7,
+                                               ParamSlot::layerMix};
 
 // How many labels a picker's GEODE_PARAM_CHOICES row gives it; 0 for a field with no row. Compile time, so
 // an owner of the values (CameraRig's paths, the fluid tiers) can assert its count against the labels.
@@ -184,13 +194,13 @@ struct SceneParams {
         float range;
     };
     static const std::array<Palette, 21>& palettes();
-    // The built-in palettes a picker lists and a roll deals: rows 0..11. Rows 12..20 (Royal .. Yellow) are
+    // The built-in palettes a roll deals: rows 0..11. Rows 12..20 (Royal .. Yellow) are
     // retired: they stay in the table so a look saved on one still draws it, but nothing offers them again.
     static constexpr int kListedPalettes = 12;
 
     float paletteBase() const;
     float paletteRange() const;
-    // Your colours: paletteStop0..7 in order, and how many are set from the first (0 = the slot's own ramp).
+    // A look's own colours: paletteStop0..7 in order, and how many are set from the first (0 = the palette's own ramp).
     std::array<int, 8> paletteStops() const {
         return {paletteStop0, paletteStop1, paletteStop2, paletteStop3, paletteStop4, paletteStop5, paletteStop6, paletteStop7};
     }

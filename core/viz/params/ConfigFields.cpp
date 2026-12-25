@@ -25,7 +25,6 @@ const char* unitName(Unit unit) {
         case Unit::None: return "NONE";
         case Unit::Seconds: return "SECONDS";
         case Unit::Fraction: return "FRACTION";
-        case Unit::Turns: return "TURNS";
         case Unit::Degrees: return "DEGREES";
         case Unit::Points: return "POINTS";
         case Unit::Times: return "TIMES";

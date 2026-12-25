@@ -254,11 +254,8 @@ class LoopRender(
             ProSnapshot.gate(context).allows(ProFeature.AUTO_DIRECTOR),
         )
         LoopJobNative.loopJobSetParams(job, look.params.frame())
-        LoopJobNative.loopJobSetLfos(job, look.lfos)
-        LoopJobNative.loopJobSetAdsrs(job, look.adsrs)
         LoopJobNative.loopJobSetSoundTuning(job, look.soundTuning?.toFloatArray())
-        LoopJobNative.loopJobSetReactions(job, look.reactions)
-        LoopJobNative.loopJobSetMotion(job, look.reducedMotion, look.transitionId, look.transitionMs)
+        LoopJobNative.loopJobSetMotion(job, look.reducedMotion)
         val u = look.underlay
         LoopJobNative.loopJobSetUnderlay(job, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
     }

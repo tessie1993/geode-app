@@ -1,7 +1,6 @@
 #include "stage/LiveClient.hpp"
 
 #include <algorithm>
-#include <iterator>
 #include <utility>
 
 namespace geode::stage {
@@ -47,7 +46,6 @@ uint32_t LiveClient::frame(float pacedFps, float capFps) {
         events = viz_->frame(ring.get(), pacedFps, capFps);
     }
     if (events == 0) return events;
-    if ((events & kFrameLiquidChanged) != 0) liquid_.store(viz_->liquidMode());
     if ((events & kFrameErrorChanged) != 0) {
         std::string text = viz_->error();
         std::lock_guard<std::mutex> state(stateLock_);
@@ -150,11 +148,9 @@ bool LiveClient::queue(Job job) {
     return true;
 }
 
-bool LiveClient::warm(std::string id) { return queue(Job{JobKind::Warm, std::move(id), {}}); }
+bool LiveClient::recordStart(RecordAsk ask) { return queue(Job{JobKind::RecordStart, std::move(ask)}); }
 
-bool LiveClient::recordStart(RecordAsk ask) { return queue(Job{JobKind::RecordStart, {}, std::move(ask)}); }
-
-bool LiveClient::recordStop() { return queue(Job{JobKind::RecordStop, {}, {}}); }
+bool LiveClient::recordStop() { return queue(Job{JobKind::RecordStop, {}}); }
 
 void LiveClient::closeRecord() {
     if (!record_) return;
@@ -170,17 +166,8 @@ void LiveClient::runJobs(bool ready) {
         if (jobs_.empty()) return;
         due.swap(jobs_);
     }
-    std::vector<Job> later;
     for (Job& job : due) {
         switch (job.kind) {
-            case JobKind::Warm:
-                // A warm-up builds GL objects: it waits for a context, as it waited for the surface before.
-                if (ready) {
-                    viz_->warmTransition(job.id);
-                } else {
-                    later.push_back(std::move(job));
-                }
-                break;
             case JobKind::RecordStart:
                 closeRecord();
                 // With nothing to copy from, the recording ends as failed rather than waiting for a surface.
@@ -192,9 +179,6 @@ void LiveClient::runJobs(bool ready) {
                 break;
         }
     }
-    if (later.empty()) return;
-    std::lock_guard<std::mutex> jobs(jobsLock_);
-    jobs_.insert(jobs_.begin(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end()));
 }
 
 std::string LiveClient::error() const {

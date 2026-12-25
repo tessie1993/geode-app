@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Domes        small apart beads .. great domes pressed together
 //   SPACE    Horizon      the back of a little planet .. flat .. the inside of a ball
 //
-// Complexity (Morph) and Turbulence loosen the tiles, Warp bends the way, Fractal adds folds, Spawn enlarges the pearls,
+// Morph and Turbulence loosen the tiles, Warp bends the way, Fractal adds folds, Spawn enlarges the pearls,
 // Front layer thickens the bars, Back layer brings the sky's rose nearer.
 //
 // Written from scratch from Ford's and Rieger's spheres; no code was taken from any published shader.

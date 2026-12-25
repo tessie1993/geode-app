@@ -9,7 +9,6 @@
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/cymatics/CymaticsMath.hpp"
 #include "viz/styles/catalogue/StyleBandReads.inc"
-#include "viz/styles/catalogue/StyleKnobNames.inc"
 #include "viz/styles/catalogue/StyleKnobReads.inc"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
 
@@ -99,7 +98,7 @@ bool flagged(const std::string& id, Flags flag) {
 }
 
 constexpr const char* kCurlFlow = "curlflow";
-// The Customize control a cymatics style can hold (its Customize key).
+// The param a cymatics style can hold, by its key.
 constexpr const char* kGeometryKey = "Geometry";
 
 constexpr const char* kKindNames[kKindCount] = {"SHADER", "SILK",     "LIFE",  "MYCELIUM", "ACID",
@@ -130,7 +129,6 @@ Look kindLook(Kind k) {
     }
     return Look::Psychedelic;
 }
-
 
 // The lookups compare a std::string with each entry, which is undefined for a null one. The tables' sizes
 // are deduced from their entries (or are an enum's count), and none may hold a null.
@@ -173,7 +171,7 @@ bool readsMid(Kind k) {
 bool readsTreble(Kind) { return true; }
 
 // The styles inside a kind that read no bass or no treble envelope (StyleBandReads.inc), sorted once. This is
-// about what a row shows, never about what a link, a route or a roll may write: reaches() ignores it.
+// about what shows(), never about what a param may be written to: reaches() ignores it.
 bool inList(const std::vector<std::string>& sorted, const std::string& id) {
     return std::binary_search(sorted.begin(), sorted.end(), id);
 }
@@ -346,13 +344,13 @@ std::string build() {
         }
         out += '\n';
     }
-    // A cymatics style that draws on one plate geometry overrides the user's Geometry control.
+    // A cymatics style that draws on one plate geometry overrides the look's Geometry.
     for (const auto& id : styles::cymaticsIds()) {
         const int geometry = styles::cymatics(id)->geometryOverride;
         if (geometry >= 0) out += "override|" + id + "|" + kGeometryKey + "|" + std::to_string(geometry) + "\n";
     }
-    // Every control that is NOT universal, by its key, from the params schema's meta rows in wire order
-    // (a control of several fields once): the composite pass applies the rest to the finished frame.
+    // Every param that is NOT universal, by its key, from the params schema's meta rows in wire order
+    // (a param of several fields once): the composite pass applies the rest to the finished frame.
     std::vector<std::string> keyed;
     for (const ParamMeta& meta : SceneParams::metaTable()) {
         if (!meta.live || meta.label[0] == '\0' || meta.scope == Scope::Universal) continue;
@@ -467,13 +465,6 @@ std::string presetStyle(const std::string& id) {
     return id;
 }
 
-std::optional<float> overrideOf(const std::string& styleId, const std::string& paramKey) {
-    if (paramKey != kGeometryKey) return std::nullopt;
-    const auto* style = styles::cymatics(styleId);
-    if (style == nullptr || style->geometryOverride < 0) return std::nullopt;
-    return static_cast<float>(style->geometryOverride);
-}
-
 std::optional<float> valueOf(const std::string& name) {
     if (name == "fluidTiers") return static_cast<float>(fluid::quality::kTierCount);
     if (name == "touchRotationPerDegree") return kTouchRotationPerDegree;
@@ -534,24 +525,6 @@ bool readsKnob(const std::string& id, int k) {
     if (k < 0 || k >= kStyleKnobs) return false;
     const Kind kind = kindOf(id);
     return (kind == Kind::Shader || presentsIn3d(kind)) && (knobMask(id) & (1u << k)) != 0;
-}
-
-const KnobName* knobName(const std::string& id, int k) {
-    struct Named {
-        const char* id;
-        int knob;
-        KnobName name;
-    };
-    static constexpr Named kNamed[] = {
-#define X(id, knob, label, description) {id, knob, {label, description}},
-        GEODE_STYLE_KNOB_NAMES(X)
-#undef X
-    };
-    if (!readsKnob(id, k)) return nullptr;
-    for (const Named& n : kNamed) {
-        if (n.knob == k && id == n.id) return &n.name;
-    }
-    return nullptr;
 }
 
 std::span<const Family> families() { return kFamilies; }

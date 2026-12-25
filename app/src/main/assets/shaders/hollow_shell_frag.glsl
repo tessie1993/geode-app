@@ -45,7 +45,7 @@ out vec4 fragColor;
 // eye goes round the tower. In silence the writing stops.
 // Knobs: 0 PULSE "Growth beat", 1 TEXTURE "Script", 2 FLOW "Species drift", 3 TONE "Pigment", 4 BUILD "Thorns",
 // 5 SPACE "Spire".
-// Morph (Complexity) thorns and ribs, Warp winds the axis, Turbulence shivers it.
+// Morph thorns and ribs, Warp winds the axis, Turbulence shivers it.
 // Cost: up to 90 steps, two whorls a read; the script is integers, read once where the ray ends and once on the wall.
 
 /** What the last read hit: 0 the sand, 1 the shell, 2 the gyroid lamp, 3 the tetrahedra, 5 the twisted ring. */

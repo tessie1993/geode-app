@@ -37,18 +37,11 @@ public:
     struct Inputs {
         GLuint texA = 0;
         GLuint texB = 0;
-        // Customize › Layers: the layer's own target, blended over the transition's result (zeroTex when none).
-        GLuint texL = 0;
         GLuint flowTex = 0;
         // Glow's blurred bright parts (viz/passes/BloomPass), zeroTex when none.
         GLuint bloomTex = 0;
         float progress = 1.0f;
-        float layerMix = 0.5f;
-        int blendOrdinal = 0;
-        bool hasLayer = false;
         bool hasOutgoing = false;
-        TransitionStyle transitionStyle = TransitionStyle::Fade;
-        std::string transitionId = "fade";
         float ratio = 1.0f;
         float timeSeconds = 0.0f;
         // Life's births (viz/passes/Births) for a scene that has no shader to draw them (gate x): all 0 at Life 0.
@@ -71,13 +64,10 @@ public:
     void forget();
     void releaseStaleTextures();
     GLuint zeroTex() const { return zeroTex_.get(); }
-    void warmTransition(const std::string& id) { transitions_.warm(id); }
-    bool transitionReady(const std::string& id) { return transitions_.ready(id); }
-    void setStagedTransitions(bool staged) { transitions_.setStaged(staged); }
+    void setStaged(bool staged) { transitions_.setStaged(staged); }
     void onContext(bool parallelCompile) { transitions_.onContext(parallelCompile); }
-    void stepTransitions(double nowS, double sliceS) { transitions_.step(nowS, sliceS); }
-    bool stagingTransitions() const { return transitions_.staging(); }
-    TransitionCatalog& catalog() { return transitions_.catalog(); }
+    void step(double nowS, double sliceS) { transitions_.step(nowS, sliceS); }
+    bool staging() const { return transitions_.staging(); }
     void draw(const Inputs& inputs);
 
     // W00: the underlay, on the GL thread only (Renderer::applyUnderlayUpload). `rgba` is width * height RGBA8 pixels,
@@ -97,7 +87,7 @@ private:
     GLuint createZeroTexture();
     GLuint createNoiseTexture();
     void bindTextures(UniformCache& p, const Inputs& inputs);
-    void uploadFrameUniforms(UniformCache& p, const Inputs& inputs, const TransitionCatalog::Def* definition);
+    void uploadFrameUniforms(UniformCache& p, const Inputs& inputs);
     void uploadGradeUniforms(UniformCache& p, const Inputs& inputs);
 
     TransitionPrograms transitions_;

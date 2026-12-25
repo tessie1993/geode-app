@@ -15,6 +15,7 @@
 // Version tolerance, kept from the first format:
 //   * A key this build does not write is carried: each section reads the keys it knows, and whatever the section's
 //     writer does not emit for the value just read is kept in its order and written back after the known ones.
+//     The look's dead keys (a retired param, a custom shader, a saved palette's id, modulation) are dropped.
 //   * A token outside a closed set is carried verbatim (a newer build's ratio, role, quality...), read here as
 //     the section's default wherever it is used.
 //   * A segment kind this build does not know keeps its name and every field.
@@ -34,8 +35,6 @@ struct TemplateLook {
     float attack = 0.6f;
     float decay = 0.12f;
     SceneParams params;
-    std::string customPaletteId;
-    std::optional<std::string> customShader;
     Carried foreign;
     Carried paramsForeign;
 };

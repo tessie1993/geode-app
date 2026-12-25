@@ -28,38 +28,17 @@ void Resolver::beginMorph(float seconds) {
     morphRemainSec_ = seconds * 3.0f;
 }
 
-viz::macrobank::KnobMods Resolver::knobModsOf() const {
-    using viz::macrobank::KnobMods;
-    KnobMods mods;
-    const auto& rows = matrix_.doc.rows;
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const viz::modmatrix::Row& r = rows[i];
-        if (!r.on || r.dest != viz::LfoTarget::Macro || r.knob <= 0 || r.source.kind == viz::modmatrix::SourceKind::None) continue;
-        // How far the row can turn the knob: its amount, one way or both.
-        const float amount = std::clamp(r.amount, -1.0f, 1.0f);
-        const float lo = r.bipolar ? -std::fabs(amount) : std::min(amount, 0.0f);
-        const float hi = r.bipolar ? std::fabs(amount) : std::max(amount, 0.0f);
-        const int from = r.source.kind == viz::modmatrix::SourceKind::Lfo ? KnobMods::kWave : KnobMods::kEnvelope;
-        mods.add(r.knob, matrix_.rowValue(static_cast<int>(i)), from, lo, hi);
-    }
-    return mods;
-}
-
 void Resolver::reset() {
-    // Exactly what a new surface has always reset; the modulators' state, the fade and the director's
-    // commit count carry on (a reset director counts from 0, so the next commit is a new moment again).
+    // Exactly what a new surface has always reset; the fade and the director's commit count carry on (a reset director
+    // counts from 0, so the next commit is a new moment again).
     reactions_.reset();
-    responder_.reset();
     director_.reset();
     songPlace_ = {};
     directorReach_.reset();
-    momentWatch_.reset();
 }
 
 void Resolver::newPlay() {
     reactions_.reset();
-    momentWatch_.reset();
-    matrix_.reset();
 }
 
 const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const GeodeSoundFrame& sound, float dt,
@@ -82,8 +61,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     }
     const SceneParams& requested = *wanted;
 
-    // The glide to what the user asked for runs on the caller's own step when it gives one: the renderer's
-    // dt stops in silence, and a slider moved then must still arrive.
+    // The glide to the params asked for runs on the caller's own step when it gives one: the renderer's dt stops in
+    // silence, and a look put up then must still arrive.
     const float glide = fadeDt >= 0.0f ? fadeDt : dt;
     float morph;
     if (morphRemainSec_ > 0.0f) {
@@ -95,18 +74,19 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     const float fade = std::max(requested.paramFadeSec, morph);
     displayed_ = fade <= 0.01f ? requested : viz::lerpParams(displayed_, requested, viz::slew::alpha(glide, fade));
     // What a style knob means is the style's own, so a new style starts on its own knobs, never on a glide from the last
-    // style's (reachStyle_ is still the last frame's here).
-    if (!reachKnown_ || styleId != reachStyle_) {
+    // style's.
+    if (!stepped_ || styleId != lastStyle_) {
         displayed_.knobPulse = requested.knobPulse;
         displayed_.knobTexture = requested.knobTexture;
         displayed_.knobFlow = requested.knobFlow;
         displayed_.knobTone = requested.knobTone;
         displayed_.knobBuild = requested.knobBuild;
         displayed_.knobSpace = requested.knobSpace;
+        lastStyle_ = styleId;
+        stepped_ = true;
     }
 
-    // The auto-director hears the frame first: its look lies under the user's knobs, so the macro bank,
-    // the LFOs, the reactions and the safety clamp all still act on top of it.
+    // The auto-director hears the frame first: the reactions and the safety clamp act on top of its look.
     // With its settings and the style on screen, which a section remembers and a style moment steps on from.
     director_.configure(settings.director, settings.directorTuning, styleId);
     // With the song analysed ahead, the director is told where in it this frame is, not only what is heard.
@@ -122,9 +102,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         viz::DirectorReach::Inputs in;
         in.reach = settings.reach;
         in.seed = settings.director.seed;
-        in.handMask = settings.handMask;
         in.reducedMotion = settings.reducedMotion;
-        in.kept = settings.kept;
         in.styleId = &styleId;
         in.weight = director_.weight();
         in.committed = committed;
@@ -134,46 +112,24 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         in.wallDt = glide;
         directorReach_.step(requested, sound, dt, in);
     }
-    // The reaction matrix hears the frame before the modulators, so an LFO or an envelope triggered by a source
-    // restarts or fires on this frame's hit; its routes still land after them. It hears
-    // the feeling the director heard too (the degree accent, the mood and its tension are sources like any other).
-    // The Event Responder gives its compiled routes their levels between the matrix's two halves.
-    reactions_.stepSignals(sound, dt, &director_.emotion());
-    const std::uint32_t moments = momentWatch_.step(reactions_.signals());
-    responder_.step(sound, dt, reactions_.signals(), moments, reactions_, glide);
-    reactions_.tickRoutes();
-    matrix_.tick(dt, sound, reactions_.signals(), {songSeconds_, static_cast<std::uint32_t>(settings.director.seed)});
-    // A row on a macro knob turns the knob, not a param: it is added to the knob's turn where the
-    // bank runs, so the knob's links move with it, and the user's turn is never rewritten (base plus modulation).
-    frame_.knobMods = knobModsOf();
-    // Order: the director's shuffle, its look, its axes and modulators, then the user's macro bank and matrix
-    // over all of it. The bank adds its offsets to what the director left (base plus modulation), so every
-    // stage after it (and the safety clamp) sees the knobbed look.
-    if (!reachKnown_ || styleId != reachStyle_) {
-        reach_ = viz::macrobank::reachMask(styleId);
-        reachStyle_ = styleId;
-        reachKnown_ = true;
-    }
-    const SceneParams shuffled = directorReach_.applyShuffle(displayed_);
-    // A control the user keeps is not the director's to turn, by any of its hands.
-    SceneParams p = directorReach_.holdKept(director_.applyAxes(director_.apply(shuffled)), shuffled);
+    // The reaction matrix hears the feeling the director heard too (the degree accent, the mood and its tension are
+    // sources like any other).
+    reactions_.tick(sound, dt, &director_.emotion());
+    SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(displayed_)));
     p = directorReach_.applyModulation(p);
-    if (settings.bank) p = viz::macrobank::apply(p, *settings.bank, reach_, &frame_.knobMods);
-    matrix_.apply(p);
-    // The reaction matrix: per-style routes from the sound frame to many targets. Ahead of the
-    // safety clamp, like the matrix.
+    // The reaction matrix: per-style routes from the sound frame to many targets, ahead of the safety clamp.
     reactions_.apply(p);
-    // No stage follows the matrix with routes of its own: the director plays none (owner's rule).
+    // No stage follows it with routes of its own: the director plays none (owner's rule).
     // Spin: Rotation is a rate the scenes integrate, so a style that turns gets a constant one added, scaled by
-    // its own rate, the user's Spin dial and Speed. Nothing in the sound sets it. Reduced motion scales it next.
+    // its own rate, the look's Spin and Speed. Nothing in the sound sets it. Reduced motion scales it next.
     if (style.spin != 0.0f) {
         p.rotation = std::clamp(p.rotation + kSpinRadPerSecond * style.spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
     }
     p = viz::safety::apply(p, settings.reducedMotion);
-    // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
+    // The screen effects move at most their flash-safe depth from the look asked for (the glided request).
     p = viz::safety::limitSwing(p, displayed_);
     frame_.params = p;
-    frame_.cameraMoves = directorReach_.holdKept(director_.moves());
+    frame_.cameraMoves = director_.moves();
     return frame_;
 }
 

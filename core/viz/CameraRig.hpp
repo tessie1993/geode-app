@@ -10,7 +10,7 @@ namespace geode::viz {
 // export both step one of these from the same final SceneParams, so an export
 // flies the same path the screen did.
 //
-// Music reaches it two ways. Reaction routes and LFOs write SceneParams
+// Music reaches it two ways. Reaction routes and waves write SceneParams
 // (camFly, camPush, camYaw, ...) and the rig springs toward them, so a route
 // can jump while the view glides. And the rig reads the sound frame itself for
 // the moves a route cannot make: a cut (a jump with no tween), a trauma shake

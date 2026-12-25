@@ -120,8 +120,6 @@ GEODE_API void     geode_stage_set_sound(geode_stage*, const geode_pcm_ring* rin
 /* The user's look, as geode_viz_set_look takes it: only the parts that differ from the look set last reach the
    stage's renderer. */
 GEODE_API void     geode_stage_set_look(geode_stage*, const geode_viz_look* look);
-/* Builds a transition's program on the stage thread, once it has a context. */
-GEODE_API void     geode_stage_warm_transition(geode_stage*, const char* id);
 
 /* Record's tee into `session`'s encoder, opened on the stage thread. `tile` (premultiplied RGBA8, top row
    first, copied here) is the mark drawn over each copied frame when `placement` is not 0. When the tee cannot
@@ -142,7 +140,6 @@ GEODE_API int      geode_stage_record_closed(const geode_stage*);
    and a NUL. */
 GEODE_API size_t   geode_stage_error(const geode_stage*, char* out, size_t capacity);
 GEODE_API int      geode_stage_take_director_moments(geode_stage*);
-GEODE_API int      geode_stage_liquid_mode(const geode_stage*);
 /* The still a frame read after geode_viz_still_request (GEODE_FRAME_STILL_READY): its size (1 when one waits),
    then its RGBA8 bytes, top row first, handed out once (1 when copied; capacity below width * height * 4
    copies nothing and keeps it). */

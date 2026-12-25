@@ -17,8 +17,7 @@ namespace geode::viz::physics {
 //
 // The fluid's place is a param of its own: 0 behind the style (it shows through the style's darks), 1 over it
 // (screened on). Nothing here hears the sound: the music reaches the layers only through their params, which
-// waves, envelopes, reaction routes and macro knobs move (the owner's rule, no hardcoded reactions). Everything
-// steps on the frame's music clock, so silence holds the layers and an export replays them.
+// the reaction routes move (the owner's rule, no hardcoded reactions). Everything steps on the frame's music clock, so silence holds the layers and an export replays them.
 
 // Below this a layer's mix draws nothing and allocates nothing.
 inline constexpr float kOn = 1.0f / 256.0f;

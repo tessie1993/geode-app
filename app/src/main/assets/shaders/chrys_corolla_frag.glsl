@@ -38,7 +38,7 @@ out vec4 fragColor;
 //
 //   PULSE Breath, TEXTURE Inlay, FLOW Ruffles, TONE Enamel, BUILD Rolled leaves, SPACE Bloom
 //
-// Speed runs the clocks. Complexity (Morph) opens the flower, Warp bends it, Turbulence tears the lips, Intensity the
+// Speed runs the clocks. Morph opens the flower, Warp bends it, Turbulence tears the lips, Intensity the
 // light. Spawn grows more whorls, Fractal finer inlay, Front layer the trumpets' width, Back layer the sky's net, Twist
 // the stem, Detail (steps) the march.
 //
@@ -72,7 +72,7 @@ void coMix() {
         float h = gHue + 0.10 * sin(CO_TAU * 2.0 * t) + 0.45 * smoothstep(0.45, 0.55, t) * smoothstep(1.0, 0.92, t) - 0.16 * smoothstep(0.75, 0.82, t) * smoothstep(1.0, 0.92, t);
         vec3 c = 0.5 + 0.5 * cos(CO_TAU * (vec3(0.0, 0.34, 0.67) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.85);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

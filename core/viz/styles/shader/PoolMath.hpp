@@ -120,7 +120,7 @@ std::optional<std::array<float, 2>> surfacePoint(const View& v, float sx, float 
 // The fastest any term of the surface repeats at a fixed point, in Hz, at the given Speed.
 float fastestHz(float speed);
 
-// Customize's reach: the four shader-look controls, Speed, and the six knobs (0.5 = untouched). Reduced
+// The look's reach: four shader-look params, Speed, and the six style knobs (0.5 = as authored). Reduced
 // motion arrives once, already in Speed and Turbulence (safety::apply scales both).
 struct Controls {
     float morph = 0.0f;       // the view: 0 a slant along the pool, 1 straight down

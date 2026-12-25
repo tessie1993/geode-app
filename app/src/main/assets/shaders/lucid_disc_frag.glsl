@@ -40,7 +40,7 @@ out vec4 fragColor;
 //
 //   PULSE Swell, TEXTURE Medallions, FLOW Ruffle, TONE Enamel, BUILD Tile cut, SPACE Tilt
 //
-// Complexity (Morph) moves the free point too, Warp and Turbulence bend the discs, Fractal adds mirrors' throws, Spawn
+// Morph moves the free point too, Warp and Turbulence bend the discs, Fractal adds mirrors' throws, Spawn
 // opens the panes, Front layer thickens the ribs, Back layer sets the discs further apart.
 //
 // Written from the geometry (Wythoff's construction in Minkowski space); no code was taken from any published shader.

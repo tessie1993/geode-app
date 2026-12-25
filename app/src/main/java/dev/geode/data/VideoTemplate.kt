@@ -16,7 +16,6 @@ import android.content.Context
 import androidx.annotation.WorkerThread
 import dev.geode.RingLog
 import dev.geode.engine.bridge.LooksNative
-import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import dev.geode.model.SceneParams
 import dev.geode.model.StyleCatalogue
@@ -78,7 +77,6 @@ data class TemplateLook(
     val attack: Float,
     val decay: Float,
     val params: SceneParams,
-    val customShader: String? = null,
 ) {
     /** Bridges into the existing preset machinery so applying a template reuses it. */
     fun toPreset(name: String): Preset =
@@ -87,7 +85,6 @@ data class TemplateLook(
             sceneId = sceneId,
             attack = attack,
             decay = decay,
-            customShader = customShader,
             params = params,
         )
 }
@@ -122,7 +119,7 @@ sealed interface TemplateParse {
 internal object TemplateCodec {
     private const val PARSED = 1
     private const val NOT_A_TEMPLATE = 0
-    private const val STRINGS = 6
+    private const val STRINGS = 4
 
     /** A whole template file or a pasted message holding one or a geode://template link. */
     fun read(text: String): TemplateParse {
@@ -139,18 +136,7 @@ internal object TemplateCodec {
         look: TemplateLook,
         atMs: Long,
     ): VideoTemplate =
-        written(
-            LooksNative.templateCreate(
-                name,
-                atMs,
-                look.sceneId,
-                look.attack,
-                look.decay,
-                look.customShader,
-                look.params.frame(),
-                look.params.customPaletteId,
-            ),
-        )
+        written(LooksNative.templateCreate(name, atMs, look.sceneId, look.attack, look.decay, look.params.frame()))
 
     fun renamed(
         template: VideoTemplate,
@@ -195,8 +181,7 @@ internal object TemplateCodec {
                                     sceneId = strings[3].orEmpty(),
                                     attack = envelope[0],
                                     decay = envelope[1],
-                                    params = SceneParams.read(frame, strings[5].orEmpty()),
-                                    customShader = strings[4],
+                                    params = SceneParams.read(frame),
                                 ),
                             document = strings[0].orEmpty(),
                         ),
@@ -311,12 +296,7 @@ class TemplateRepository(
         allowReplace: Boolean = true,
     ): TemplateImport =
         when (val parse = withContext(Dispatchers.Default) { TemplateCodec.read(text) }) {
-            is TemplateParse.Parsed ->
-                if (ImportLimits.acceptsShader(parse.template.look.customShader)) {
-                    persist(parse.template, allowReplace)
-                } else {
-                    TemplateImport.Unreadable("its shader code is too long")
-                }
+            is TemplateParse.Parsed -> persist(parse.template, allowReplace)
             is TemplateParse.NotATemplate -> TemplateImport.Unreadable(parse.why)
             is TemplateParse.Malformed -> TemplateImport.Unreadable(parse.why)
         }

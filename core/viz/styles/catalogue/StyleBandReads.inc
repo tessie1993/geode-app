@@ -1,8 +1,7 @@
 // Shader and Life styles that read no bass, mid or treble envelope of the sound frame. Bass, Mid and Treble gain
-// are shown only where the style reads that band (catalogue::reaches BassBand, TrebleBand, BandGains), so a
-// control on screen moves something. They once reached every one of these through the motion field's
-// zoom and turbulence terms, which are gone. style_reads_test holds every style not listed here to reading the
-// band; a style that gains a read of one is deleted from its list, and a listed one is simply hidden.
+// show only where the style reads that band (catalogue::shows BassBand, MidBand, TrebleBand). They once reached
+// every one of these through the motion field's zoom and turbulence terms, which are gone. style_reads_test holds every style not listed here to reading the
+// band; a style that gains a read of one is deleted from its list, and a listed one does not show them.
 // Included by Catalogue.cpp with an X(id) macro per list.
 #define GEODE_NO_BASS_STYLES(X) \
     X("grid") X("nebula_cluster") X("nebula_spiral") X("nebula_veil") X("ring") X("scope") X("terra_terraces") \
@@ -26,7 +25,7 @@
     X("terra_glacier") X("terra_mesa") X("terra_moon") X("terra_ridge") X("terra_terraces") X("terra_topo") \
     X("terra_volcano") X("terra_wire") X("truchet_maze") X("truchet_neon") X("truchet_quad") X("truchet_relief") \
     X("truchet_tri") X("voronoi") X("warp")
-// Styles that hear no mid band field (SND_MID*): Mid gain is hidden there. A reaction route that picks a mid source
+// Styles that hear no mid band field (SND_MID*): Mid gain does not show there. A reaction route that picks a mid source
 // is still scaled by a saved Mid gain.
 #define GEODE_NO_MID_STYLES(X) \
     X("aurora_ocean") X("dive_cycle") X("grid") X("hollow_bone") X("hollow_cave") X("life_bug") X("life_coral") \

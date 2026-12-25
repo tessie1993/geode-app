@@ -40,7 +40,7 @@
 //
 // THE ITERATION BUDGET. Every bulb style spends uSteps march steps and up to
 // BULB_MAX_ITERS fractal iterations per step: that product is the cost of the
-// frame. bulbIters() drops two iterations when the user's Detail control is
+// frame. bulbIters() drops two iterations when the look's Detail is
 // low (uSteps < 80), which on a power-8 bulb costs only the finest crust - and
 // it is a runtime break against a constant bound, like the march itself.
 //
@@ -117,7 +117,7 @@
 // Glow is a volume with no surface to skim, and Cavern's rays run out of steps
 // at its walls by design, so those add none.
 //
-// INCLUDE ORDER: after lib_scene_uniforms (uSteps, the macros, the knobs and
+// INCLUDE ORDER: after lib_scene_uniforms (uSteps, the params, the knobs and
 // lib_sound), lib_camera (bulbAim) and lib_palette (bulbRamp). What moves with
 // the music is each style's business, but for one shared hand below: the
 // six style knobs.
@@ -141,7 +141,7 @@ struct BulbHit {
 //
 // Every shape variable of the family is read once, normalized, in bulbIn():
 // one field of BulbIn each, 0 at rest, -1..1 from a knob (its offset from 0.5,
-// doubled) or the Twist slider, 0..1 from the other params (0 their default).
+// doubled) or Twist, 0..1 from the other params (0 their default).
 // Each is mapped to its own range in one place: the shared ones in the helper
 // below that spends them, a style's own in its setup block through bulbSpan,
 // once. The drivers are scene params and style knobs only, every one a target
@@ -202,7 +202,7 @@ float bulbSpan(float n, float rest, float lo, float hi) {
 
 /**
  * The fractal iteration count for this frame: `hi` at normal Detail, plus up
- * to two more as the Complexity macro (uMorph, 0 by default) rises, never
+ * to two more as Morph (0 by default) rises, never
  * past BULB_MAX_ITERS; two fewer (never under 3) when the march budget is low.
  * Call once in main(), not per bulbMap: it is a uniform-only decision and the
  * driver hoists nothing.
@@ -213,13 +213,12 @@ int bulbIters(int hi) {
     return uSteps < 80.0 ? max(n - 2, 3) : n;
 }
 
-// ---- the Customize macros ---------------------------------------------------
+// ---- the shared controls ----------------------------------------------------
 //
-// The app's macros move standard scene params, not per-style uniforms, so
-// every bulb answers them through these, the same way, and at their defaults
-// each is the identity: Speed (1) scales animation time, Complexity
-// (uMorph 0) adds iterations in bulbIters(), Chaos (uWarp, uTurbulence,
-// uTwist 0) bends space before the fractal sees it, Energy (uIntensity 1)
+// Every bulb answers the standard scene params through these, the same way,
+// and at their defaults each is the identity: Speed (1) scales animation
+// time, Morph (0) adds iterations in bulbIters(), Chaos (uWarp, uTurbulence,
+// uTwist 0) bends space before the fractal sees it, Intensity (1)
 // scales how far the music moves a style. Colour is pal(); Space is the rig.
 //
 // The six style knobs (uKnob), with the roles lib_flame, lib_opal and
@@ -255,17 +254,17 @@ float bulbOrbit(float r) {
     return r * bulbSpan(bulbIn().reach, 1.0, 0.8, 1.2);
 }
 
-/** Animation time under the Speed macro. */
+/** Animation time under Speed. */
 float bulbTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
 }
 
-/** The Energy macro as a gain on in-shader audio reaction, clamped so a high setting cannot fling geometry out of its bound. */
+/** Intensity as a gain on in-shader audio reaction, clamped so a high setting cannot fling geometry out of its bound. */
 float bulbEnergy() {
     return clamp(uIntensity, 0.0, 2.0);
 }
 
-/** Domain-warp amplitude and frequency for the Chaos macro, k2 FLOW added to Warp's share, floored at none. */
+/** Domain-warp amplitude and frequency for Chaos, k2 FLOW added to Warp's share, floored at none. */
 float bulbChaosAmp() {
     BulbIn n = bulbIn();
     return bulbSpan(n.bend, 0.0, 0.0, 0.05) + bulbSpan(n.stir, 0.0, 0.0, 0.0525);
@@ -277,7 +276,7 @@ float bulbChaosAmp() {
  * (uTwist) applied to p before the fractal. Neither is rigid, so the caller
  * divides its estimate by bulbChaosLip(). At default the branch is skipped
  * and p comes back untouched. Before them, k1 TEXTURE's scale (see the
- * macros above), identity at rest.
+ * controls above), identity at rest.
  */
 vec3 bulbChaos(vec3 p) {
     p *= bulbWidthScale();
@@ -456,9 +455,9 @@ void bulbAim(vec2 uv, vec3 eye, vec3 target, out vec3 ro, out vec3 rd) {
 // and the key hue drive, so at any moment the whole family wore one palette.
 // Now each member owns a cosine ramp (a + b cos(2 pi (c t + d)), iq's
 // palette form) and the Director's palette TINTS it by BULB_TINT rather than
-// replacing it: the live look still answers the auto-director and the user's
-// palette chips, but twelve bulbs never share one palette at once. The
-// user's Hue shift (uColorShift) turns the member's own ramp too.
+// replacing it: the live look still answers the auto-director and the look's
+// palette, but twelve bulbs never share one palette at once. The
+// look's Hue shift (uColorShift) turns the member's own ramp too.
 
 /** How much of the Director's pal() is mixed into a member's own ramp (the recipe's 0.3 - 0.5). */
 #define BULB_TINT 0.4

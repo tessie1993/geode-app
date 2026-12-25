@@ -43,7 +43,7 @@ out vec4 fragColor;
 //   BUILD    Leaf shape   needles .. broad round leaves
 //   SPACE    Height       a close view of few leaves .. a wide view of many roofs
 //
-// Complexity (Morph) adds a round, Warp and Turbulence ripple the roofs, Spawn grows a second leaf across each, Fractal
+// Morph adds a round, Warp and Turbulence ripple the roofs, Spawn grows a second leaf across each, Fractal
 // the lace, Front layer opens the near roofs and Back layer the far ones, Detail the number of roofs.
 //
 // Written from scratch; no code was taken from any published shader.
@@ -115,7 +115,7 @@ void main() {
     for (int i = 0; i < 12; i++) {
         float t = float(i) / 12.0 + tone;
         vec3 c = 0.5 + 0.5 * cos(CA_TAU * (vec3(0.02, 0.30, 0.55) + t * vec3(1.0, 1.0, 1.0)));
-        gInk[i] = mix(c * c, pal(t), mix(0.35, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c * c, pal(t), 0.35);
     }
 
     gWide = mix(clamp(0.40 + 0.20 * (bass - 0.5) * pulse + 0.62 * (k4 - 0.5) + 0.12 * sin(1.57 * climb), 0.12, 0.8), 0.98, smoothstep(0.0, 0.8, drop));

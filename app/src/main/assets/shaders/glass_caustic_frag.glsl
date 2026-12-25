@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   4 BUILD    Lens bend      the pure star .. bent till it breaks into three-armed curls
 //   5 SPACE    Depth          far off, the whole tower .. in between the sheets
 //
-// Complexity (uMorph) and Fractal lay the lens through itself again; Chaos (uWarp, uTurbulence) roughens the water; Energy
+// Morph and Fractal lay the lens through itself again; Chaos (uWarp, uTurbulence) roughens the water; Energy
 // (uIntensity) scales the reactions; Spawn sets more swallowtails swimming, Front layer swells them, Back layer deepens the
 // net on floor and surface, Life sets small worlds of the same in the air. No clock runs without sound.
 //

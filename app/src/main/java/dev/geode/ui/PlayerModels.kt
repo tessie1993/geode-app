@@ -21,8 +21,3 @@ data class PlayerUiState(
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
-
-data class VizApply(
-    val customShader: String? = null,
-    val sceneId: String? = null,
-)

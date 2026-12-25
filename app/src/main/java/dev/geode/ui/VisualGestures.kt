@@ -119,7 +119,7 @@ internal class VisualActions(
  * it answers. Whichever pair gesture is given [GestureAction.TOUCH_PLAY] hands the fingers to the
  * visualizer's touch field ([onTouchPoints], in y-up NDC) while it lasts, which is what touch play
  * is. While [onPinch] is given (Settings › Gestures & controls › Touch › Pinch and twist the canvas), a pinch also
- * hands it each event's scale factor and twist in degrees, which move the Zoom and Rotation sliders
+ * hands it each event's scale factor and twist in degrees, which move the Zoom and Rotation params
  * (clamped natively, `core/viz/TouchTransform`). One finger never touches the visual (ui-flow
  * decisions).
  *

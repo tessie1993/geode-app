@@ -3,7 +3,6 @@
 
 #include <array>
 #include <functional>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -11,7 +10,6 @@
 #include "viz/gl/Program.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/FluidBuffers.hpp"
-#include "viz/gl/LiveBuild.hpp"
 #include "viz/styles/fluid/FluidEmitters.hpp"
 #include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/gl/ProgramLoader.hpp"
@@ -25,7 +23,7 @@ namespace geode::viz::fluid {
 //   -> every splat of the frame in one batched pass per field
 //   -> vorticity confinement and buoyancy, one pass
 //   -> divergence, then the pressure solve as a multigrid V-cycle (FluidMath planPressureSolve
-//      spends the user's "Solver iterations" budget), then the gradient subtraction
+//      spends the look's "Solver iterations" budget), then the gradient subtraction
 //   -> dye: splats, then advection the same way as the velocity.
 //
 // The temperature field exists only for a style that asks for it (`setTemperature`): the smoke,
@@ -49,12 +47,6 @@ public:
     bool dyeOn = true;
     float dyeCeiling = 0.0f;
     float chromaticAging = 0.0f;
-    float audioBass = 0.0f;
-    float audioMid = 0.0f;
-    float audioTreble = 0.0f;
-    float audioEnergy = 0.0f;
-    float audioBeat = 0.0f;
-    float timeSeconds = 0.0f;
     // Second-order advection (FluidQuality's tier decides); off costs nothing, on costs one extra
     // pass per field and a scratch target per field.
     bool macCormack = false;
@@ -64,8 +56,6 @@ public:
     float heat = 0.0f;
     float cooling = 0.5f;
     std::function<void(const std::string&)> onShaderError = [](const std::string&) {};
-    // Whether this sim's frames are an export's (SceneHost::offscreen); unset reads as live.
-    std::function<bool()> offscreen;
 
     bool available() const { return available_; }
     const Formats& texFormats() const { return formats_; }
@@ -85,7 +75,6 @@ public:
     void create();
     bool resize(int w, int h);
     bool applyResolution(int newSimRes, int newDyeRes);
-    void setInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc);
     void queueSplat(const Splat& s);
     // Forgets the splats queued for the next step (a frame that steps no time).
     void dropSplats() { pending_.clear(); }
@@ -127,13 +116,6 @@ private:
 
     void allocGrids(bool preserve);
     void copyInto(const Fbo& src, const Fbo& dst);
-    // Once per frame: moves the user's injection shaders on, and takes both once they are whole.
-    void compileInjectionIfNeeded();
-    // 0 for no source, or with the reason in `firstError` (the first one is kept) when it did not build.
-    GLuint compileCustom(const std::string& src, std::string* firstError) const;
-    // `program` was built from `src`: 0 keeps the program there is, unless there is no source any more.
-    static void takeCustom(std::optional<UniformCache>& custom, const std::string& src, GLuint program);
-    void runInjection(DoubleFbo& target, int mode, std::optional<UniformCache>& custom, float dt);
     void runBatchedSplats(DoubleFbo& target, int mode);
     // `scratch` null is first-order; else the field's MacCormack scratch, made on first use.
     void advect(DoubleFbo& field, std::optional<Fbo>* scratch, bool linearVelocity, float dt, float d0, float d1, float d2);
@@ -147,13 +129,11 @@ private:
     static void clearTarget(const Fbo& target);
     void useProgram(int prog, int gridW, int gridH);
     void blitDiscarding(const Fbo& target);
-    void blit(const Fbo& target);
     GLint loc(int prog, Uniform name) { return programs_[static_cast<size_t>(prog)].loc(name); }
     void bindTex(Uniform name, GLuint tex, int unit, int prog);
     void set1f(int prog, Uniform name, float v) { glUniform1f(loc(prog, name), v); }
     void set2f(int prog, Uniform name, float a, float b) { glUniform2f(loc(prog, name), a, b); }
     void set3f(int prog, Uniform name, float a, float b, float c) { glUniform3f(loc(prog, name), a, b, c); }
-    static void deleteCustom(std::optional<UniformCache>& custom);
 
     const ProgramLoader& loader_;
     bool velocityOnly_;
@@ -189,20 +169,6 @@ private:
     static constexpr size_t kTrackedSamplers = 4;
     std::array<std::array<SamplerUnit, kTrackedSamplers>, kProgCount> samplerUnits_{};
     std::vector<Splat> pending_;
-    std::optional<UniformCache> customForce_;
-    std::optional<UniformCache> customDye_;
-    std::mutex injectionLock_;
-    std::string pendingForceSrc_;
-    std::string pendingDyeSrc_;
-    bool injectionDirty_ = false;
-    // GL thread: the sources taken from the two above and not built yet. Live, injectionBuild_ compiles them while
-    // the programs in customForce_ and customDye_ keep injecting.
-    struct Injection {
-        std::string force;
-        std::string dye;
-    };
-    std::optional<Injection> injectionEdit_;
-    LiveBuild injectionBuild_{loader_.cache};
     bool available_ = false;
 };
 

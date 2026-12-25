@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Land        drowned islets .. towering land
 //   SPACE    Closing     a round planet .. a plain .. a closed cave
 //
-// Complexity (Morph) adds a depth of florets, Warp and Turbulence bend the land, Twist wrings it. Spawn, Fractal, Life
+// Morph adds a depth of florets, Warp and Turbulence bend the land, Twist wrings it. Spawn, Fractal, Life
 // and the layers are the family's (lib_bulb_field). Written from scratch; no code was taken from any published shader.
 
 #define CV_STEPS 96

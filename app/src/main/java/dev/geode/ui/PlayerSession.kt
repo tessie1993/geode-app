@@ -18,7 +18,6 @@ import dev.geode.data.EditorProjectStore
 import dev.geode.data.FavouritesRepository
 import dev.geode.data.FilePresetRepository
 import dev.geode.data.FileSessionRepository
-import dev.geode.data.LfoStore
 import dev.geode.data.LibraryState
 import dev.geode.data.LookSource
 import dev.geode.data.Lyrics
@@ -166,8 +165,6 @@ class PlayerSession internal constructor(
                 }
 
                 override val presetMirrorUri: String? get() = container.library.value.value.presetMirrorUri
-
-                override val modulationMatrix: String get() = modulation.matrix.value
             },
         )
 
@@ -238,22 +235,10 @@ class PlayerSession internal constructor(
 
     fun setPlayerPrefs(prefs: PlayerPrefs) = settings.setPlayerPrefs(prefs)
 
-    internal val modulation: ModulationController =
-        ModulationController(
-            LfoStore(prefsFiles.general),
-            container.keepSet,
-            object : ModulationController.Host {
-                override val params: SceneParams get() = _vizState.value.params
+    /** Whether Looks' Undo has a change to take back; see [undoLook]. */
+    val canUndoLook: StateFlow<Boolean> get() = LookHistory.process.canUndo
 
-                override val sceneId: String get() = _vizState.value.sceneId
-
-                override fun setSceneParams(params: SceneParams) = visual.setSceneParams(params)
-            },
-            scope,
-        )
-
-    val handMask: StateFlow<Int> get() = modulation.handMask
-    val paramHistory: StateFlow<ParamHistoryState> get() = modulation.history
+    fun undoLook() = visual.undoLook()
 
     private var currentUri: Uri? = null
 
@@ -311,18 +296,6 @@ class PlayerSession internal constructor(
                     track: dev.geode.editor.TrackRef?,
                     render: dev.geode.editor.ProjectRender,
                 ) = editor.keepRecording(track, render)
-            },
-        )
-
-    internal val trackColor: TrackColorController =
-        TrackColorController(
-            application,
-            scope,
-            object : TrackColorController.Host {
-                override val currentUri: Uri? get() = this@PlayerSession.currentUri
-                override val params: SceneParams get() = _vizState.value.params
-
-                override fun commitSceneParams(params: SceneParams) = modulation.commitSceneParams(params)
             },
         )
 
@@ -430,7 +403,7 @@ class PlayerSession internal constructor(
                 override fun allowsStyle(sceneId: String) = this@PlayerSession.allowsStyle(sceneId)
 
                 override fun applyPreset(preset: Preset) {
-                    if (allowsStyle(preset.sceneId)) putUp(preset)
+                    if (allowsStyle(preset.sceneId)) visual.applyPreset(preset)
                 }
             },
         )
@@ -650,25 +623,7 @@ class PlayerSession internal constructor(
     /** The chosen style, which a preview on the stage does not change (see [previewScene]). */
     val chosenSceneId: String get() = visual.chosenSceneId
 
-    private val liquidModeState = MutableStateFlow(0)
-
-    /** What Liquid mode ran last frame in the in-app renderer (`liquid::Mode` as an int); see [reportLiquidMode]. */
-    val liquidMode: StateFlow<Int> get() = liquidModeState
-
-    /** The live view's renderer copies its native liquid mode here (`AppRoot` binds it), so Compose can read a GL-thread fact. */
-    fun reportLiquidMode(mode: Int) {
-        liquidModeState.value = mode
-    }
-
     fun applyPreset(preset: Preset) = applyPreset(preset, shaderUpsell = true)
-
-    /** A preset's look, and its modulation where it carries one and this user may keep one. */
-    private fun putUp(preset: Preset) {
-        val matrix = preset.modulation?.takeIf { allowsCustomShaders() && it != modulation.matrix.value }
-        // Recorded before the matrix changes, so one Undo takes back both.
-        val recorded = visual.applyPreset(preset)
-        if (matrix != null) modulation.loadMatrix(matrix, record = !recorded)
-    }
 
     private fun applyPreset(
         preset: Preset,
@@ -676,7 +631,7 @@ class PlayerSession internal constructor(
     ) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
-            putUp(preset)
+            visual.applyPreset(preset)
             autoVisuals.noteHandPick(preset.sceneId)
             // The look is applied with the style's own shader; the paywall says what was left out.
             if (shaderUpsell && preset.customShader != null && !allowsCustomShaders()) onCustomShaderLocked()
@@ -686,25 +641,21 @@ class PlayerSession internal constructor(
     }
 
     /**
-     * Randomize everything, the two-circle gesture: a new style, a preset for it, every Customize
-     * category rolled. Native decides all of it from one seed (core/viz/RandomizeAll): the style among
-     * those [allowsStyle] lets the user keep (Auto's rule, so the paywall never opens), a saved or
-     * bundled preset made for it, then the roll over that look with
-     * Customize's kept controls held. This only lists what the shell knows and applies the pick through
-     * [applyPreset] or [selectScene]. [basicsOnly] (no Pro) is the dice's free rule: the free Basics roll.
+     * Random look, the two-circle gesture and the dice: a new style and a preset for it. Native picks both from one seed
+     * (core/viz/RandomizeAll): the style among those [allowsStyle] lets the user keep (Auto's rule, so the paywall never
+     * opens) and a saved or bundled preset made for it. This only lists what the shell knows and applies the pick
+     * through [applyPreset] or [selectScene].
      *
-     * The app then names the new style and offers Undo, which puts the whole look back. The panel's own Undo
-     * cannot: it steps within one style, and this changes the style.
+     * The app then names the new style and offers Undo, which puts the whole look back. Looks' own Undo cannot: it steps
+     * within one style, and this changes the style.
      */
-    fun randomizeEverything(basicsOnly: Boolean) {
-        val seed = Random.nextLong()
+    fun randomizeEverything() {
         val viz = _vizState.value
-        val matrix = modulation.matrix.value
         val locked = StyleCatalogue.ids.filterNot(allowsStyle)
         val picks = IntArray(1)
         val style =
             ParamsNative.randomizeAllPick(
-                seed,
+                Random.nextLong(),
                 chosenSceneId,
                 locked.joinToString("\n"),
                 viz.presets.joinToString("\n") { it.sceneId },
@@ -713,15 +664,12 @@ class PlayerSession internal constructor(
         val preset = viz.presets.getOrNull(picks[0])
         // No paywall interrupts the gesture: a preset's shader a free user may not draw is just left out.
         if (preset != null) applyPreset(preset, shaderUpsell = false) else selectScene(style)
-        // A kept style knob stays at the new style's own value, not at the last style's.
-        modulation.randomizeAllRoll(viz.onStyle(_vizState.value.sceneId).params, seed, basicsOnly)
         application.geodeContainer.notes.show(
             AppNote(
                 application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),
                 application.getString(R.string.action_undo),
             ) {
                 visual.restoreLook(viz)
-                if (modulation.matrix.value != matrix) modulation.loadMatrix(matrix, record = false)
                 autoVisuals.noteHandPick(viz.sceneId)
             },
         )
@@ -769,12 +717,8 @@ class PlayerSession internal constructor(
                 override val sceneId: String get() = _vizState.value.sceneId
                 override val look =
                     LookSource {
-                        val m = modulation
                         liveLook(
                             _vizState.value,
-                            m.matrix.value,
-                            "",
-                            m.reactions.value,
                             container.soundInput.value.value.soundTuning,
                             SystemMotion.isReduced(application.contentResolver),
                         )
@@ -876,7 +820,6 @@ class PlayerSession internal constructor(
         storeScope.launch {
             vizStateStore.flushIfDirty()
             backgroundController.flush()
-            modulation.flush()
         }
         val pendingStoreWrites =
             storeScope.coroutineContext.job.children
@@ -1016,7 +959,6 @@ class PlayerSession internal constructor(
         storeScope.launch {
             vizStateStore.flushIfDirty()
             backgroundController.flush()
-            modulation.flush()
         }
     }
 

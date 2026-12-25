@@ -3,7 +3,7 @@ package dev.geode.data.backup
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.geode.data.GeodePrefsFiles
-import dev.geode.data.LfoStore
+import dev.geode.data.SavedCustomization
 import dev.geode.model.ImportLimits
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -76,39 +76,25 @@ class BackupRestoreRulesTest {
         assertTrue("creative" in BackupRepository.stagedSections(staged, sections))
     }
 
-    private val reads: (String) -> String? = { text -> text.takeIf { it.startsWith("reactions/2") } }
+    private fun restorable(vararg put: Pair<String, Any?>) = BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put.toList())
 
-    private fun restorable(vararg put: Pair<String, Any?>) = BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put.toList(), reads)
-
-    /** #1539, #1572: routes past native's caps are never stored, so no start ever parses them. */
+    /** #1539, #1572: routes past the caps are never stored. */
     @Test
-    fun `reaction routes past the caps are not restored, nor is their mask`() {
+    fun `reaction routes past the caps are not restored`() {
         val huge = "reactions/2\n" + "x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES)
-        val kept = restorable(LfoStore.KEY to "waves", LfoStore.KEY_REACTIONS to huge, LfoStore.KEY_REACTIONS_HAND to 3)
-        assertEquals(listOf<Pair<String, Any?>>(LfoStore.KEY to "waves"), kept)
+        val kept = restorable("lfos" to "waves", SavedCustomization.KEY_REACTIONS to huge)
+        assertEquals(listOf<Pair<String, Any?>>("lfos" to "waves"), kept)
 
         val manyLines = "reactions/2" + "\n".repeat(ImportLimits.MAX_REACTION_LINES + 1)
-        assertEquals(emptyList<Pair<String, Any?>>(), restorable(LfoStore.KEY_REACTIONS to manyLines))
-        assertEquals(emptyList<Pair<String, Any?>>(), restorable(LfoStore.KEY_REACTIONS_UNREAD to huge))
+        assertEquals(emptyList<Pair<String, Any?>>(), restorable(SavedCustomization.KEY_REACTIONS to manyLines))
+        assertEquals(emptyList<Pair<String, Any?>>(), restorable(SavedCustomization.KEY_REACTIONS_UNREAD to huge))
     }
 
     @Test
-    fun `routes native cannot read are set aside with their mask dropped`() {
-        val unread = LfoStore.KEY_REACTIONS_UNREAD to "older"
-        val kept = restorable(LfoStore.KEY_REACTIONS to "not routes", LfoStore.KEY_REACTIONS_HAND to 3, unread)
-        assertEquals(listOf<Pair<String, Any?>>(LfoStore.KEY_REACTIONS_UNREAD to "not routes"), kept)
-    }
-
-    @Test
-    fun `readable routes and other files' values pass as they are`() {
-        val put = listOf<Pair<String, Any?>>(LfoStore.KEY_REACTIONS to "reactions/2\nbass|glow", LfoStore.KEY_REACTIONS_HAND to 3)
-        assertEquals(put, BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put, reads))
-        val other = listOf<Pair<String, Any?>>(LfoStore.KEY_REACTIONS to "x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES + 1))
-        assertEquals(other, BackupRepository.restorablePrefs("geode-player", other, reads))
-    }
-
-    @Test
-    fun `a mask without routes is not restored`() {
-        assertEquals(emptyList<Pair<String, Any?>>(), restorable(LfoStore.KEY_REACTIONS_HAND to 3))
+    fun `saved routes and other files' values pass as they are`() {
+        val put = listOf<Pair<String, Any?>>(SavedCustomization.KEY_REACTIONS to "reactions/2\nbass|glow", "reactions_hand" to 3)
+        assertEquals(put, BackupRepository.restorablePrefs(GeodePrefsFiles.GENERAL, put))
+        val other = listOf<Pair<String, Any?>>(SavedCustomization.KEY_REACTIONS to "x".repeat(ImportLimits.MAX_REACTION_TEXT_BYTES + 1))
+        assertEquals(other, BackupRepository.restorablePrefs("geode-player", other))
     }
 }

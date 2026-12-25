@@ -35,13 +35,6 @@ internal class AutoVisualsController(
         fun applyPreset(preset: Preset)
     }
 
-    /** Customize is open: native holds every change meanwhile and starts its waits over when it closes. */
-    var editing = false
-        set(value) {
-            field = value
-            AutoNative.autoEditingSet(value, SystemClock.elapsedRealtime())
-        }
-
     /**
      * The user picked [sceneId] (a style or a preset of it) by hand: native starts Auto's waits over, and a change
      * of Auto's still waiting for its beat gives way to it.

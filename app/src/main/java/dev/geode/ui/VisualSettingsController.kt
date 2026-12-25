@@ -4,6 +4,7 @@ import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.DirectorNative
+import dev.geode.engine.bridge.ModulationNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.TouchNative
 import dev.geode.model.SceneParams
@@ -11,16 +12,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.update
 
-/** The style left on screen when the Styles grid closes over a preview of [shown]. */
-internal fun sceneAfterPreview(
-    shown: String,
-    chosen: String,
-    mayKeep: (String) -> Boolean,
-): String = if (mayKeep(shown)) shown else chosen
-
 /**
  * The shader a preset load hands to the stage: the preset's own, where the user has shader code
- * (Customize › Expert, Pro). A look from a link or a file can carry one whoever imports it.
+ * (Pro). A look from a link or a file can carry one whoever imports it.
  */
 internal fun shaderToSubmit(
     preset: Preset,
@@ -102,6 +96,22 @@ internal class PresetShaders(
     }
 }
 
+/**
+ * The modulation matrix native holds beside the look (core/viz/modulation/ModState), which its undo records and puts
+ * back with the params. A JVM test, which cannot load libgeode, hands in its own.
+ */
+internal interface HeldModulation {
+    fun hold(matrix: String)
+
+    fun held(): String
+
+    object Native : HeldModulation {
+        override fun hold(matrix: String) = ModulationNative.modStateMatrixLoad(matrix)
+
+        override fun held(): String = ModulationNative.modStateText(ModulationNative.MOD_STATE_LFOS).orEmpty()
+    }
+}
+
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
@@ -113,7 +123,8 @@ internal class VisualSettingsController(
     /** A look with the live params' input preferences kept ([SceneParams.keepingInputsOf] in the app). */
     private val keepInputs: (look: SceneParams, current: SceneParams) -> SceneParams = SceneParams::keepingInputsOf,
     private val shaders: PresetShaders = PresetShaders.process,
-    private val history: PanelHistory = PanelHistory.process,
+    private val history: LookHistory = LookHistory.process,
+    private val modulation: HeldModulation = HeldModulation.Native,
 ) {
     interface Host {
         /** Settings › Visuals' blend between looks, in seconds. */
@@ -128,22 +139,26 @@ internal class VisualSettingsController(
 
     private val state get() = vizStateStore.state
 
+    init {
+        modulation.hold(state.value.modulation)
+    }
+
     private val _morphFade = MutableSharedFlow<Float>(extraBufferCapacity = 4)
     val morphFade: SharedFlow<Float> = _morphFade
 
     fun selectScene(sceneId: String) {
-        vizStateStore.committedSceneId = null
-        state.update { it.onStyle(sceneId) }
+        vizStateStore.committed = null
+        show { it.onStyle(sceneId) }
         vizStateStore.persist()
     }
 
     /**
      * Shows [sceneId] on the stage without choosing it (the Styles grid's tap). The first preview
-     * remembers the chosen style; later ones just swap what is shown.
+     * remembers the chosen look; later ones just swap what is shown.
      */
     fun previewScene(sceneId: String) {
-        if (vizStateStore.committedSceneId == null) vizStateStore.committedSceneId = state.value.sceneId
-        state.update { it.onStyle(sceneId) }
+        val chosen = vizStateStore.committed ?: state.value.also { vizStateStore.committed = it }
+        show { if (sceneId == chosen.sceneId) it.withLookOf(chosen) else it.onStyle(sceneId) }
     }
 
     /**
@@ -151,29 +166,24 @@ internal class VisualSettingsController(
      * the preview will fall back to. Entitlement checks read this, not the stage: a Pro style is
      * allowed on the stage as a preview, and must not be mistaken for a choice the user may not keep.
      */
-    val chosenSceneId: String get() = vizStateStore.committedSceneId ?: state.value.sceneId
+    val chosenSceneId: String get() = (vizStateStore.committed ?: state.value).sceneId
 
     /**
-     * The grid was left (Customize, Presets, another tab) with a preview up. A tapped card is what
+     * The grid was left (Presets, another tab) with a preview up. A tapped card is what
      * people mean as their pick, so the shown style becomes the chosen one if [mayKeep] allows it;
-     * only a locked Pro preview falls back. Reverting here used to throw the pick away the moment
-     * Customize opened, and the scene rebuild landed under the first macro turn, back on the old
-     * (on a fresh install, the default) style.
+     * only a locked Pro preview falls back, to the chosen look as it was.
      */
     fun leavePreview(mayKeep: (String) -> Boolean) {
-        val chosen = vizStateStore.committedSceneId ?: return
-        vizStateStore.committedSceneId = null
-        val next = sceneAfterPreview(state.value.sceneId, chosen, mayKeep)
-        state.update { it.onStyle(next) }
+        val chosen = vizStateStore.committed ?: return
+        vizStateStore.committed = null
+        if (!mayKeep(state.value.sceneId)) show { it.withLookOf(chosen) }
         vizStateStore.persist()
     }
 
-    fun setReactivity(
-        attack: Float,
-        decay: Float,
-    ) {
-        state.update { it.copy(attack = attack, decay = decay) }
-        vizStateStore.persist()
+    /** Every change of the look on screen: native's undo then holds the modulation that goes with it. */
+    private fun show(change: (VizUiState) -> VizUiState) {
+        state.update(change)
+        modulation.hold(state.value.modulation)
     }
 
     fun setSceneParams(params: SceneParams) {
@@ -200,36 +210,23 @@ internal class VisualSettingsController(
         setSceneParams(next)
     }
 
-    /**
-     * Puts the look of [before] back: its style, every control, every style's knobs and Rise and Fall
-     * ([PlayerSession.randomizeEverything]'s Undo).
-     */
+    /** Puts back the look before the last change Undo covers, if there is one. */
+    fun undoLook() {
+        val now = state.value
+        val params = history.undo(now.params, now.sceneId) ?: return
+        state.update { it.copy(params = params, modulation = modulation.held()) }
+        vizStateStore.persist()
+    }
+
+    /** Puts the look of [before] back: its style and everything set on it ([PlayerSession.randomizeEverything]'s Undo). */
     fun restoreLook(before: VizUiState) {
-        vizStateStore.committedSceneId = null
-        state.update {
-            it.copy(
-                sceneId = before.sceneId,
-                params = before.params,
-                styleKnobs = before.styleKnobs,
-                attack = before.attack,
-                decay = before.decay,
-            )
-        }
+        vizStateStore.committed = null
+        show { it.withLookOf(before) }
         vizStateStore.persist()
     }
 
     fun reportShaderError(error: String?) {
         state.update { it.copy(shaderError = error) }
-    }
-
-    fun setTransitionId(id: String) {
-        state.update { it.copy(transitionId = id) }
-        vizStateStore.persist()
-    }
-
-    fun setTransitionDuration(seconds: Float) {
-        state.update { it.copy(transitionDurationSec = seconds) }
-        vizStateStore.persist()
     }
 
     /**
@@ -240,31 +237,35 @@ internal class VisualSettingsController(
         if (!allowed) shaders.revoke()
     }
 
-    /** Puts [preset]'s look up; true when that changed the params and so recorded an undo step. */
-    fun applyPreset(preset: Preset): Boolean {
+    /** Puts [preset]'s look up: its params, and its modulation where this user may have the whole look. */
+    fun applyPreset(preset: Preset) {
         // Read once, here: the entitlement is enforced where the look is applied, whoever asked.
         val advanced = host.customShadersAllowed
         // A preset is a choice: it ends any style preview rather than being saved under it.
-        vizStateStore.committedSceneId = null
+        vizStateStore.committed = null
         val before = state.value
         // The shader goes out before the look it belongs to: the engine builds its style once, with it in place.
         if (!advanced) shaders.revoke()
         shaders.put(shaderApplyFor(preset, advanced))
         // The glide too, but right before: the engine starts it on the next frame, whether or not the look is there.
         emitPresetMorph()
+        val waves = preset.modulation.orEmpty().takeIf { advanced }.orEmpty()
         state.update { shown ->
             val now = shown.onStyle(preset.sceneId)
             val (attack, decay) = reactivityToApply(preset, now.attack to now.decay, advanced)
             now.copy(
                 params = keepInputs(lookToApply(preset.params, now.params, advanced, freeLook), now.params),
+                modulation = waves,
                 attack = attack,
                 decay = decay,
             )
         }
-        val changed = state.value.params != before.params
-        if (changed) history.record(before.params, before.sceneId, discrete = true)
+        // Recorded before native holds the new modulation, so one Undo takes back both.
+        if (state.value.params != before.params || waves != before.modulation) {
+            history.record(before.params, before.sceneId, discrete = true)
+        }
+        modulation.hold(waves)
         vizStateStore.persist()
-        return changed
     }
 
     /**

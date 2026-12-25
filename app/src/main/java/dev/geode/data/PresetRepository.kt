@@ -22,7 +22,7 @@ data class Preset(
     val decay: Float,
     val customShader: String? = null,
     val params: SceneParams = SceneParams.DEFAULT,
-    /** The modulation matrix saved with the look ("" for none); null leaves the modulation as it is. */
+    /** The modulation matrix saved with the look ("" or null for none). */
     val modulation: String? = null,
 )
 

@@ -18,9 +18,8 @@ import dev.geode.ui.theme.StoneHapticCue
 import dev.geode.ui.theme.performStoneHaptic
 
 /**
- * The two hidden Visuals gestures, free for everyone. Both decisions are native: a shake is
- * `core/viz/Shake`, a tap on the beat `core/viz/TapAlong`; this only carries the sensor's samples and
- * the taps across and acts on the answer.
+ * The hidden Visuals gesture, free for everyone: whether the phone was shaken is native (`core/viz/Shake`); this only
+ * carries the sensor's samples across and acts on the answer.
  *
  * Shake to screenshot: the accelerometer is listened to only while Visuals is composed in a resumed
  * host ([enabled] off in PiP) and let go on pause, like the gyro look. A shake saves the visual alone
@@ -73,24 +72,4 @@ internal fun ShakeToScreenshot(
     }
 }
 
-/**
- * Tap along: every tap's touch-down on the visual goes to the renderer's matcher, which compares it
- * with the beat its sound engine already heard and never feeds it back (no tap tempo). A streak on the
- * beat rolls Customize › Music (a new roll of reactions, Keep respected), with a light
- * haptic. The tap still does what the gesture map gives it.
- */
-@Composable
-internal fun rememberTapAlong(
-    visualizerView: StageView,
-    viewModel: VisualsViewModel,
-): (Long) -> Unit {
-    val view = LocalView.current
-    val roll by rememberUpdatedState {
-        view.performStoneHaptic(StoneHapticCue.TAP)
-        viewModel.tapAlongRoll()
-    }
-    return { uptimeMs -> if (visualizerView.stage.tapAlong(uptimeMs * NANOS_PER_MILLI)) roll() }
-}
-
-private const val NANOS_PER_MILLI = 1_000_000L
 private const val SHAKE_BATCH_US = 200_000

@@ -26,10 +26,6 @@ internal val TourSpot.words: TourWords
                 TourWords(R.string.tour_nav_player_title, R.string.tour_nav_player_body, R.string.tour_nav_player_action)
             TourSpot.PLAYER_VISUAL -> TourWords(R.string.tour_player_visual_title, R.string.tour_player_visual_body)
             TourSpot.VISUALS_TABS -> TourWords(R.string.tour_visuals_tabs_title, R.string.tour_visuals_tabs_body)
-            TourSpot.CUSTOMIZE_KNOBS -> TourWords(R.string.tour_customize_knobs_title, R.string.tour_customize_knobs_body)
-            TourSpot.CUSTOMIZE_LIST -> TourWords(R.string.tour_customize_list_title, R.string.tour_customize_list_body)
-            TourSpot.CUSTOMIZE_RANDOMIZE ->
-                TourWords(R.string.tour_customize_randomize_title, R.string.tour_customize_randomize_body)
             TourSpot.STUDIO_RENDER -> TourWords(R.string.tour_studio_render_title, R.string.tour_studio_render_body)
             TourSpot.STUDIO_MY_VIDEOS -> TourWords(R.string.tour_studio_videos_title, R.string.tour_studio_videos_body)
         }
@@ -40,7 +36,6 @@ internal val TourChapter.titleRes: Int
         when (this) {
             TourChapter.START -> R.string.tour_chapter_start
             TourChapter.VISUALS -> R.string.tour_chapter_visuals
-            TourChapter.CUSTOMIZE -> R.string.tour_chapter_customize
             TourChapter.STUDIO -> R.string.tour_chapter_studio
         }
 
@@ -52,7 +47,6 @@ internal val GestureTip.textRes: Int
             GestureTip.DOUBLE_TAP_SHEET -> R.string.tour_tip_double_tap_sheet
             GestureTip.HOLD_TO_RECORD -> R.string.tour_tip_hold_to_record
             GestureTip.SWIPE_UP_PLAYER -> R.string.tour_tip_swipe_up_player
-            GestureTip.SWIPE_DOWN_KNOBS -> R.string.tour_tip_swipe_down_knobs
             GestureTip.SWIRL_RANDOMIZE -> R.string.tour_tip_swirl_randomize
         }
 
@@ -62,7 +56,6 @@ internal fun GestureTip.fits(behaviour: BehaviourPrefs): Boolean =
         GestureTip.SWIPE_STYLES -> behaviour.actionFor(CanvasGesture.SWIPE_SIDEWAYS) == GestureAction.STEP_STYLE
         GestureTip.DOUBLE_TAP_SHEET -> behaviour.actionFor(CanvasGesture.DOUBLE_TAP) == GestureAction.TOGGLE_SHEET
         GestureTip.HOLD_TO_RECORD -> behaviour.actionFor(CanvasGesture.LONG_PRESS) == GestureAction.RECORD
-        GestureTip.SWIPE_DOWN_KNOBS -> behaviour.actionFor(CanvasGesture.SWIPE_DOWN) == GestureAction.MACROS
         GestureTip.SWIRL_RANDOMIZE -> behaviour.actionFor(CanvasGesture.SWIRL) == GestureAction.RANDOMIZE_ALL
         // The mini player's own swipe, not one of the visual's.
         GestureTip.SWIPE_UP_PLAYER -> true

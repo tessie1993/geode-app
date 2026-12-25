@@ -40,8 +40,7 @@ import kotlin.random.Random
  * starts with the director part on. A free user gets the first minute of each song (native director::liveAmount).
  *
  * How far it reaches past its look is [reach] (Visuals › Settings, under Auto Director): the levels and what each
- * does are native (core/viz/DirectorReach); this store keeps the choice and hands it over, with Customize's
- * keep set, which the reach never moves.
+ * does are native (core/viz/DirectorReach); this store keeps the choice and hands it over.
  *
  * Its settings ([tuning], Visuals › Settings under Auto Director) are a native table (core/viz/DirectorTuning):
  * the rows, their labels, ranges and values come from native, and this store keeps the text native hands
@@ -55,8 +54,6 @@ import kotlin.random.Random
 class AutoDirectorStore internal constructor(
     private val repository: SettingsRepository<AutoDirectorSettings>,
     private val scope: CoroutineScope,
-    /** Reads Customize's saved keep set into native ([KeepSetStore.start]) once, on IO; native hands it to the director. */
-    keepAtStart: suspend () -> Unit,
 ) {
     val enabled: StateFlow<Boolean> =
         repository.value
@@ -99,7 +96,6 @@ class AutoDirectorStore internal constructor(
 
     init {
         scope.launch {
-            keepAtStart()
             repository.loaded()
             loaded = true
             repository.value.collect {

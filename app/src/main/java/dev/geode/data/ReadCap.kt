@@ -1,5 +1,6 @@
 package dev.geode.data
 
+import androidx.annotation.VisibleForTesting
 import dev.geode.engine.bridge.TagsNative
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -40,10 +41,17 @@ enum class ReadCap(
 
     fun read(input: InputStream): ByteArray = ByteArrayOutputStream().also { copy(input, it) }.toByteArray()
 
-    fun text(input: InputStream): String = textOf(read(input))
-}
+    /** The file as text, in the charset the core finds in it. No byte order mark stays. */
+    fun text(input: InputStream): String {
+        val bytes = read(input)
+        return bytes.toString(Charset.forName(codePage(bytes))).removePrefix("\uFEFF")
+    }
 
-/** [bytes] as text, in the charset the core finds in them (TagsNative.textCodePage). No byte order mark stays. */
-private fun textOf(bytes: ByteArray): String = bytes.toString(Charset.forName(TagsNative.textCodePage(bytes))).removePrefix("\uFEFF")
+    companion object {
+        /** Native's charset rule (`geode_text_code_page`); a seam for JVM tests, which have no libgeode. */
+        @VisibleForTesting
+        internal var codePage: (ByteArray) -> String = { TagsNative.textCodePage(it) }
+    }
+}
 
 private const val MIB = 1024L * 1024L

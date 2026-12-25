@@ -117,7 +117,7 @@ void exportToRestore() {
     const List fin = call(geode_backup_finish_unpack, List{v1, "prefs/geode-prefs.json", prefsText});
     check(fin[0] == "0" && fin[2] == "5" && fin[3] == "20" && fin[4] == "2" && fin[5] == "settings" && fin[6] == "creative",
           "the preview: when, which app, which sections");
-    check(fin.size() == 8 && fin[7] == "0", "no file for the shell to write");
+    check(fin.size() == 7, "and nothing after them");
     const List broken = call(geode_backup_finish_unpack, List{v1, "prefs/geode-prefs.json", "not json"});
     check(broken[0] == "4", "a prefs file that does not parse is damage");
 

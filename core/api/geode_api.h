@@ -603,7 +603,7 @@ GEODE_API const char* geode_track_resolve_entries(const char* const* locations, 
  *   _check_extracted: an item's path, promised size, promised digest and budget as the plan gave them, then the
  *     bytes read, their digest and "1" when the read was cut at the budget.
  *   _finish_unpack: the manifest text, then (path, text) per staged prefs file. Answers the backup's creation time
- *     (ms), its app version code, the section ids to offer, then the files migration rewrote: count, (path, text).
+ *     (ms), its app version code, the section ids to offer (count first).
  *   _plan_restore: "1" when something is staged, the staged section ids (count first), the requested ids (count
  *     first), the staged prefs as (path, text) pairs (count first), then per prefs file the phone holds its name,
  *     key count and keys. Answers per section to restore its id, its targets, carry-over subtrees, directories to

@@ -415,6 +415,8 @@ shader_overrides_test | mt | core/tests/shader_overrides_test.cpp core/viz/glsl/
 library_search_test | stub | core/tests/library_search_test.cpp core/library/Search.cpp core/api/geode_library_api.cpp |
 # The lyrics parse and the line sung at a position (Player's Lyrics panel).
 lyrics_test | stub | core/tests/lyrics_test.cpp core/library/Lyrics.cpp core/api/geode_lyrics_api.cpp |
+# The charset of an unlabelled text file (core/library/CodePage): PC code pages, byte order marks, damaged UTF-8.
+code_page_test | stub | core/tests/code_page_test.cpp core/library/CodePage.cpp core/api/geode_code_page_api.cpp |
 # A picked playlist file (core/library/Playlist): M3U, PLS and XSPF, names, durations, the DOCTYPE refusal.
 playlist_test | stub | core/tests/playlist_test.cpp core/library/Playlist.cpp core/api/geode_playlist_api.cpp |
 # The budget a tag read runs under (core/library/Tags.hpp): TagLib is not built for the host, the budget is.

@@ -285,6 +285,15 @@ Java_dev_geode_engine_bridge_TagsNative_lyricsIndexAt(JNIEnv* env, jobject, jlon
     });
 }
 
+// The charset of an unlabelled text file (core/library/CodePage).
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_TagsNative_textCodePage(JNIEnv* env, jobject, jbyteArray text) {
+    return guarded(env, jstring{}, [&]() -> jstring {
+        const std::string source = textOf(env, text);
+        return env->NewStringUTF(geode_text_code_page(source.data(), static_cast<int>(source.size())));
+    });
+}
+
 // A picked playlist file (core/library/Playlist): the file's name and bytes in, the wire text out. Only marshalling
 // here; both cross as byte[] so a name or title outside the BMP survives.
 JNIEXPORT jbyteArray JNICALL

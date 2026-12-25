@@ -47,6 +47,7 @@ add_library(geode_core STATIC
     api/geode_track_library_api.cpp
     api/geode_backup_api.cpp
     api/geode_lyrics_api.cpp
+    api/geode_code_page_api.cpp
     api/geode_playlist_api.cpp
     api/geode_catalogue_api.cpp
     api/geode_params_api.cpp
@@ -110,6 +111,7 @@ add_library(geode_core STATIC
     library/Tags.cpp
     library/Search.cpp
     library/Lyrics.cpp
+    library/CodePage.cpp
     library/Playlist.cpp
     library/TrackRules.cpp
     library/TrackLibraryDoc.cpp

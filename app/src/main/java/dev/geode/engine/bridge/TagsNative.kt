@@ -101,6 +101,9 @@ object TagsNative {
         data: ByteArray,
     ): ByteArray
 
+    /** The charset an unlabelled [text] file was written in, for `Charset.forName` (core/library/CodePage, `geode_text_code_page`). */
+    external fun textCodePage(text: ByteArray): String
+
     /**
      * An .lrc or plain lyrics (UTF-8 [text]) as core/library/Lyrics' wire form: "S" or "P" and a newline, then one
      * "<timeMs>\t<text>\n" per line; empty when there are no lyrics.

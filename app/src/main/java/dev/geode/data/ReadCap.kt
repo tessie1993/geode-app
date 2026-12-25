@@ -1,11 +1,10 @@
 package dev.geode.data
 
-import android.icu.text.CharsetDetector
+import dev.geode.engine.bridge.TagsNative
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
 import java.nio.charset.Charset
 
 /**
@@ -44,31 +43,7 @@ enum class ReadCap(
     fun text(input: InputStream): String = textOf(read(input))
 }
 
-/**
- * [bytes] as text: UTF-8 when they are, else the charset the platform finds in them (a byte order mark, or how the
- * letters fall), since many .lrc and .m3u files were written on a PC in its own code page. A file too short to tell is
- * read as Western European. No byte order mark stays.
- */
-internal fun textOf(bytes: ByteArray): String {
-    val utf8 =
-        runCatching {
-            Charsets.UTF_8
-                .newDecoder()
-                .decode(ByteBuffer.wrap(bytes))
-                .toString()
-        }.getOrNull()
-    val text =
-        utf8 ?: runCatching {
-            CharsetDetector()
-                .setText(bytes)
-                .detect()
-                ?.takeIf { it.confidence >= SURE_ENOUGH }
-                ?.string
-        }.getOrNull()
-    return (text ?: bytes.toString(Charset.forName("windows-1252"))).removePrefix("\uFEFF")
-}
-
-/** Of 100. A few accents in a playlist of names give about 10 and the wrong charset, a line of lyrics over 20. */
-private const val SURE_ENOUGH = 20
+/** [bytes] as text, in the charset the core finds in them (TagsNative.textCodePage). No byte order mark stays. */
+private fun textOf(bytes: ByteArray): String = bytes.toString(Charset.forName(TagsNative.textCodePage(bytes))).removePrefix("\uFEFF")
 
 private const val MIB = 1024L * 1024L

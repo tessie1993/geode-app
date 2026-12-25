@@ -550,6 +550,10 @@ GEODE_API int         geode_search_sheet(const char* const* tracks, const unsign
 GEODE_API int         geode_lyrics_parse(const char* text, int len, char* out, int capacity);
 GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count, long long position_ms);
 
+/* The charset of a text file nobody labelled, as a java.nio.charset name with static storage (core/library/CodePage):
+ * a byte order mark, UTF-8, or the Windows code page the letters fit. Pure, any thread. */
+GEODE_API const char* geode_text_code_page(const char* bytes, int len);
+
 /* A playlist file the user picked (core/library/Playlist): M3U, PLS or XSPF as UTF-8 bytes, `file_name` its name
  * (a hint for the format, and the playlist's name when the file has none). Text goes into `out`, NUL-terminated;
  * the return is the length the whole text needs. Record 0 is "O", name or "E", reason; then one record per entry:

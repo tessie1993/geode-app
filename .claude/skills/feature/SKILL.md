@@ -11,9 +11,9 @@ The steps scale with the change. A small fix passes through them in minutes.
    - Open pull requests that already do this or touch the same files.
    - The code itself. It wins over any document, `SPEC.md` included.
    - Graphify for who calls what. It holds no shaders and does not follow a call from Kotlin into C++, so read those directly.
-   - Current documentation for each library or Android API you will use.
+   - Current documentation for each library or Android API you will use: `android docs search`, Context7, or the official site.
 3. **Plan.** In the thread, not in a file: what changes, what it costs on a phone, what could break. The owner decides on look, sound, what users get and what Pro includes. Decide the rest yourself.
 4. **Build.** Finish one example completely, one style or one screen, and show it. Do the rest after the owner likes it.
 5. **Verify.** Run the `verify` skill and keep going until the proof from step 1 is there. For a speed goal, keep tuning until you reach the number.
-6. **Review.** Run `/code-review medium` on the branch and fix what is real. Open the pull request with the pictures or numbers from step 5 and what is still untested. Then keep it green: failing checks, review comments, conflicts with main. Only the owner merges.
+6. **Review.** Run `/code-review medium` on the branch and fix what is real. Open the pull request with the pictures or numbers from step 5 and what is still untested. Then keep it green: failing checks, review comments, conflicts with main. One goal per pull request, small enough to undo. After three rounds of review, question the approach instead of patching again. Only the owner merges.
 7. **Learn.** When the owner corrects you or a check misses something, ask what you would have needed to know. Put that in this skill, in `verify` or in a check under `tools/`, in the same pull request, so it cannot happen twice.

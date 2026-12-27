@@ -10,7 +10,7 @@ Run the row your change touches, look at the result yourself, fix, and run it ag
 |---|---|---|
 | A shader style | `bash .claude/skills/verify/style.sh <style>` and open the picture: main above, yours below, over the test song | One sound at a time: `node tools/glslcheck/check.mjs --shader <style> --sound SND_KICK_ENV=1 --out /tmp/kick.png`, then the same with 0. Does the shape move, or only the light? |
 | A shared `lib_*.glsl` | `python3 tools/check_shaders.py <glslc>` for all, `style.sh` for three styles that include it | The styles you did not mean to change |
-| A simulation (fluid, silk, acid, life, cymatics, mycelium, curl flow) | `native.sh` as below. Fluid also: `node tools/glslcheck/check.mjs --fluid-display` | Nothing here draws these 61 styles in motion. Say so, and ask for a look on a phone |
+| A simulation (fluid, silk, acid, life, cymatics, mycelium, curl flow) | Its shaders: `python3 tools/check_shaders.py <glslc> <file>...`, and for fluid `node tools/glslcheck/check.mjs --fluid-display`. Its C++: the row below | Nothing here draws these 61 styles in motion. Say so, and ask for a look on a phone |
 | The sound engine | `bash tools/host-tests.sh --only sound_golden_test`, and `--only sound_bench` on main and on yours | Silence, one long note, a song with no drums |
 | Any C++ | `bash .claude/skills/verify/native.sh`: Android's compiler over what you changed, the renderer included. Then its test: `bash tools/host-tests.sh --only <test>`, names in `core/tests/host-tests.txt`, `_tsan` ones for threads | Empty, huge, twice in a row, stopped halfway |
 | A Kotlin `external fun` or its C++ side | `bash tools/jni-parity-gate.sh` | It compares names only: read both sides for types, order and list positions |

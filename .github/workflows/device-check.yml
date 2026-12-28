@@ -11,6 +11,11 @@ name: Device check
 
 on:
   workflow_dispatch:
+    inputs:
+      high_end:
+        description: "A high-end phone instead: the Find X9's screen in full resolution, 8 GB, the 3D visuals at High. Hours of software rendering."
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/device-check.yml
@@ -26,32 +31,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  parts:
+    name: Parts to run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      usual: ${{ steps.list.outputs.usual }}
+      high_end: ${{ steps.list.outputs.high_end }}
+    steps:
+      - id: list
+        run: |
+          echo "usual=$(jq -c . <<'JSON'
+            [
+            { "part": "journeys", "arg": "0", "api": "36" },
+            { "part": "journeys", "arg": "1", "api": "36" },
+            { "part": "journeys", "arg": "2", "api": "36" },
+            { "part": "journeys", "arg": "3", "api": "36" },
+            { "part": "tour", "arg": "portrait-0", "api": "36" },
+            { "part": "tour", "arg": "portrait-1", "api": "36" },
+            { "part": "tour", "arg": "portrait-2", "api": "36" },
+            { "part": "tour", "arg": "landscape-0", "api": "36" },
+            { "part": "tour", "arg": "landscape-1", "api": "36" },
+            { "part": "tour", "arg": "landscape-2", "api": "36" },
+            { "part": "tour", "arg": "font-0", "api": "36" },
+            { "part": "tour", "arg": "font-1", "api": "36" },
+            { "part": "tour", "arg": "font-2", "api": "36" },
+            { "part": "release", "arg": "android-13", "api": "33" },
+            { "part": "release", "arg": "android-16", "api": "36" }
+            ]
+          JSON
+          )" >> "$GITHUB_OUTPUT"
+          echo "high_end=$(jq -c . <<'JSON'
+            [
+            { "part": "tour", "arg": "portrait-0", "api": "36", "shards": "5" },
+            { "part": "tour", "arg": "portrait-1", "api": "36", "shards": "5" },
+            { "part": "tour", "arg": "portrait-2", "api": "36", "shards": "5" },
+            { "part": "tour", "arg": "portrait-3", "api": "36", "shards": "5" },
+            { "part": "tour", "arg": "portrait-4", "api": "36", "shards": "5" },
+            { "part": "shots", "arg": "0", "api": "36", "shards": "4" },
+            { "part": "shots", "arg": "1", "api": "36", "shards": "4" },
+            { "part": "shots", "arg": "2", "api": "36", "shards": "4" },
+            { "part": "shots", "arg": "3", "api": "36", "shards": "4" },
+            { "part": "frames", "arg": "high", "api": "36" }
+            ]
+          JSON
+          )" >> "$GITHUB_OUTPUT"
+
   device:
+    needs: parts
     name: ${{ matrix.part }} ${{ matrix.arg }}
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: ${{ inputs.high_end && 180 || 100 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: journeys, arg: "0", api: "36" }
-          - { part: journeys, arg: "1", api: "36" }
-          - { part: journeys, arg: "2", api: "36" }
-          - { part: journeys, arg: "3", api: "36" }
-          - { part: tour, arg: portrait-0, api: "36" }
-          - { part: tour, arg: portrait-1, api: "36" }
-          - { part: tour, arg: portrait-2, api: "36" }
-          - { part: tour, arg: landscape-0, api: "36" }
-          - { part: tour, arg: landscape-1, api: "36" }
-          - { part: tour, arg: landscape-2, api: "36" }
-          - { part: tour, arg: font-0, api: "36" }
-          - { part: tour, arg: font-1, api: "36" }
-          - { part: tour, arg: font-2, api: "36" }
-          - { part: release, arg: android-13, api: "33" }
-          - { part: release, arg: android-16, api: "36" }
+        include: ${{ fromJSON(inputs.high_end && needs.parts.outputs.high_end || needs.parts.outputs.usual) }}
     env:
       PART: ${{ matrix.part }}
       ARG: ${{ matrix.arg }}
+      HIGH_END: ${{ inputs.high_end && '1' || '0' }}
+      SHARDS: ${{ matrix.shards || '3' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,12 +161,32 @@ jobs:
               adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
               sleep 10
               adb logcat -b main,system,crash,events -v threadtime > ci-artifacts/logcat.txt 2>&1 &
-              timeout 4500 ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
+              timeout $((HIGH_END ? 9000 : 4500)) ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
                 "-P$args.class=dev.geode.journey.UiTourTest" "-P$args.uitour=1" "-P$args.uitourConfig=${ARG%-*}" \
-                "-P$args.numShards=3" "-P$args.shardIndex=${ARG#*-}" \
+                "-P$args.numShards=$SHARDS" "-P$args.shardIndex=${ARG#*-}" \
                 "-P$args.useTestStorageService=true"
               status=$?
               timeout 600 adb pull /sdcard/googletest/test_outputfiles/ui-tour ci-artifacts/ui-tour >/dev/null 2>&1 || true
+              kill %1
+              exit "$status"
+              ;;
+            shots | frames)
+              # The 3D visuals at Settings > Performance > High: in the app's own window, then as renders without one.
+              slow_hardware || exit 1
+              adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+              sleep 10
+              adb logcat -b main,system,crash,events -v threadtime > ci-artifacts/logcat.txt 2>&1 &
+              case "$PART" in
+                shots) class=StoreShotsTest; extra=("-P$args.storeshots=1" "-P$args.numShards=$SHARDS" "-P$args.shardIndex=$ARG") ;;
+                frames) class=StoreFramesTest; extra=("-P$args.storeframes=1") ;;
+              esac
+              timeout 9000 ./gradlew :app:connectedDebugAndroidTest --stacktrace --no-daemon \
+                "-P$args.class=dev.geode.store.$class" "-P$args.storeForm=phone" "-P$args.storeQuality=high" \
+                "-P$args.useTestStorageService=true" "${extra[@]}"
+              status=$?
+              for d in store-shots store-frames; do
+                timeout 600 adb pull "/sdcard/googletest/test_outputfiles/$d" ci-artifacts/ >/dev/null 2>&1 || true
+              done
               kill %1
               exit "$status"
               ;;
@@ -137,10 +197,12 @@ jobs:
           SH
 
       - name: Run on the emulator
-        timeout-minutes: 85
+        timeout-minutes: ${{ inputs.high_end && 165 || 85 }}
         uses: ./.github/actions/android-emulator
         with:
-          phone: oppo-find-x9
+          phone: ${{ inputs.high_end && 'high-end' || 'oppo-find-x9' }}
+          profile: ${{ inputs.high_end && 'pixel_9_pro' || '' }}
+          ram-size: ${{ inputs.high_end && '8192M' || '4096M' }}
           api-level: ${{ matrix.api }}
           script: bash "$RUNNER_TEMP/device.sh"
 

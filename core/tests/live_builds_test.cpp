@@ -78,6 +78,10 @@ struct Context {
     int links = 0;
     int waits = 0;  // link results asked for: each holds the thread until the driver is done
     std::string refused;  // a program with a shader holding this text does not link
+    bool noTargets = false;  // the driver has no memory for another framebuffer
+    GLuint target = 0;       // the framebuffer bound
+    int draws = 0;
+    int drawsNowhere = 0;  // draws with no framebuffer of the scene's own bound: they land on the screen
     std::map<GLuint, std::string> source;
     std::map<GLuint, std::set<GLuint>> attached;
 
@@ -133,7 +137,7 @@ void glGenVertexArrays(GLsizei n, GLuint* names) { fake::gen(fake::gl.arrays, n,
 void glDeleteVertexArrays(GLsizei n, const GLuint* names) { fake::del(fake::gl.arrays, n, names); }
 void glGenSamplers(GLsizei n, GLuint* names) { fake::gen(fake::gl.samplers, n, names); }
 void glDeleteSamplers(GLsizei n, const GLuint* names) { fake::del(fake::gl.samplers, n, names); }
-GLenum glCheckFramebufferStatus(GLenum) { return GL_FRAMEBUFFER_COMPLETE; }
+GLenum glCheckFramebufferStatus(GLenum) { return fake::gl.noTargets ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE; }
 GLenum glGetError(void) { return 0; }
 const GLubyte* glGetString(GLenum) { return reinterpret_cast<const GLubyte*>(""); }
 void glGetIntegerv(GLenum pname, GLint* data) {
@@ -165,7 +169,7 @@ void glUniform2fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform3fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
-void glBindFramebuffer(GLenum, GLuint) {}
+void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
 void glEnable(GLenum) {}
 void glDisable(GLenum) {}
@@ -173,7 +177,10 @@ void glBlendEquation(GLenum) {}
 void glBlendFunc(GLenum, GLenum) {}
 void glBlendFuncSeparate(GLenum, GLenum, GLenum, GLenum) {}
 void glBindVertexArray(GLuint) {}
-void glDrawArrays(GLenum, GLint, GLsizei) {}
+void glDrawArrays(GLenum, GLint, GLsizei) {
+    ++fake::gl.draws;
+    if (fake::gl.target == 0) ++fake::gl.drawsNowhere;
+}
 void glDrawArraysInstanced(GLenum, GLint, GLsizei, GLsizei) {}
 void glBindBuffer(GLenum, GLuint) {}
 void glBufferData(GLenum, GLsizeiptr, const void*, GLenum) {}
@@ -399,6 +406,62 @@ void aFluidStylesQualityLinksNothing(const std::string& name, const Make& make) 
     }
 }
 
+// Kills a hidden or resting fluid that holds the targets its next step writes whole, one that comes back without them or
+// without its picture, and one that draws over the screen when the driver has no memory left to give them back.
+template <class Make>
+void aRestingFluidKeepsOnlyItsPicture(const std::string& name, const Make& make) {
+    fake::gl = {};
+    std::unique_ptr<Scene> scene = make();
+    SceneParams p;
+    p.fluidQuality = 0;
+    const auto frame = [&] {
+        scene->setParams(p);
+        scene->update(GeodeSoundFrame{}, kFrame);
+        scene->simulate();
+    };
+    scene->setParams(p);
+    scene->init();
+    scene->resize(kWidth, kHeight);
+    scene->prepare();
+    frame();
+    frame();
+    const size_t playing = fake::gl.textures.size();
+    const int links = fake::gl.links;
+    scene->shedScratch();
+    const size_t resting = fake::gl.textures.size();
+    check(resting < playing, name + " at rest gives textures back");
+    scene->shedScratch();
+    check(fake::gl.textures.size() == resting, name + ": resting twice gives back nothing more");
+    frame();
+    check(fake::gl.textures.size() == playing && fake::gl.links == links, name + " has them again on its next frame and links nothing");
+
+    // A resize copies the picture into the new grids: as many copies after a rest as without one.
+    const auto resizeDraws = [&](int height) {
+        fake::gl.draws = 0;
+        scene->resize(kWidth, height);
+        return fake::gl.draws;
+    };
+    const int copies = resizeDraws(kHeight / 2);
+    frame();
+    scene->shedScratch();
+    check(resizeDraws(kHeight) == copies, name + " resized at rest keeps its picture");
+    frame();
+
+    scene->shedScratch();
+    fake::gl.noTargets = true;
+    fake::gl.target = 0;
+    fake::gl.drawsNowhere = 0;
+    frame();
+    check(fake::gl.drawsNowhere == 0, name + " with no memory to go on draws nothing over the screen");
+    check(fake::gl.textures.size() == resting, name + ": and leaves no half-made target");
+    fake::gl.noTargets = false;
+    frame();
+    check(fake::gl.textures.size() == playing, name + " goes on once there is memory");
+    scene->release();
+    scene.reset();
+    check(fake::gl.alive() == 0, name + " takes every name with it after a rest");
+}
+
 // Kills both of a fluid's injection shaders compiling on the frame that takes them.
 void anInjectionEditNeverHoldsAFrameUp() {
     fake::gl = {};
@@ -483,6 +546,8 @@ int main() {
     host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -52,6 +52,7 @@ struct TrimShed {
     bool spares = false;        // every unpinned scene, whatever the budget keeps
     bool passTargets = false;   // Liquid's sides, the dive, Trails, the UI blur, the born target
     bool sceneTargets = false;  // the renderer's own two scene targets (sceneA, sceneB)
+    bool sceneScratch = false;  // what a kept scene's next step writes whole (Scene::shedScratch); its picture stays
 };
 
 class SceneResidency {
@@ -96,18 +97,24 @@ public:
     // (Liquid's feedback, Trails, the dive), and freeing them popped that history on screen, on the TV and
     // into the MP4. A surface that stops drawing (its pause, an in-app hide) also drops
     // the passes' targets and its two scene targets, since the next frame it draws builds them again;
-    // through hours of background playback they were 20 MiB at 1080p for nothing.
+    // through hours of background playback they were 20 MiB at 1080p for nothing. The scenes it keeps drop their
+    // scratch as well: a hidden Fluid held 34 MiB at its default quality and 144 at Ultra, over half of it scratch.
     static TrimShed shedFor(MemoryTrim trim, bool drawing) {
         if (trim == MemoryTrim::None) return {};
-        if (drawing) return {true, false, false};
-        return {true, true, true};
+        if (drawing) return {true, false, false, false};
+        return {true, true, true, true};
     }
 
     struct Entry {
         std::string id;
         int weight = 1;
         uint32_t sizeStamp = 0;
+        float idleSeconds = 0.0f;  // since it was last drawn (rested())
     };
+
+    // How long a spare stands undrawn before it sheds its scratch: past a beat cut's return, so two looks cut on the
+    // beat never allocate.
+    static constexpr float kSpareRestSeconds = 10.0f;
 
     // The weight of unpinned scenes kept resident.
     static constexpr int kSpareBudget = 3;
@@ -173,6 +180,22 @@ public:
             it = entries_.erase(it);
         }
         return victims;
+    }
+
+    // One frame of `dt` seconds: the scenes that have now stood undrawn for kSpareRestSeconds, each named once until it
+    // is drawn again, for the caller to shed their scratch.
+    template <typename Drawn>
+    std::vector<std::string> rested(Drawn drawn, float dt) {
+        std::vector<std::string> out;
+        for (Entry& e : entries_) {
+            if (drawn(e.id)) {
+                e.idleSeconds = 0.0f;
+            } else if (e.idleSeconds < kSpareRestSeconds) {
+                e.idleSeconds += std::max(dt, 0.0f);
+                if (e.idleSeconds >= kSpareRestSeconds) out.push_back(e.id);
+            }
+        }
+        return out;
     }
 
     const std::vector<Entry>& entries() const { return entries_; }

@@ -901,6 +901,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
         noteSettling();
     }
     if (!offscreen_.load(std::memory_order_relaxed)) logResidency(wallDt);
+    restSpares(wallDt);
     if (!scene || !ensureTargets()) {
         stillDrawn_ = false;
         glBindFramebuffer(GL_FRAMEBUFFER, targetFbo);

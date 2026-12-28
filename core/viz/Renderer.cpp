@@ -754,6 +754,19 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         }
         appliedShaders_.erase(victim);
     }
+    if (shed.sceneScratch) {
+        for (auto& entry : scenes_) entry.second->shedScratch();
+    }
+}
+
+void Renderer::restSpares(float wallDt) {
+    const auto drawn = [&](const std::string& id) {
+        const Scene* s = builtScene(id);
+        return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
+    };
+    for (const std::string& id : residency_.rested(drawn, wallDt)) {
+        if (Scene* s = builtScene(id)) s->shedScratch();
+    }
 }
 
 void Renderer::logResidency(float wallDt) {

@@ -305,6 +305,8 @@ private:
     // A trim (#854, #999) drops what `shed` names: every spare whatever the tier would keep, and for a surface
     // that stops drawing the passes' and the scene targets too.
     void trimScenes(const std::string& keepId, TrimShed shed = {});
+    // Once a frame: a spare that has stood undrawn for a while gives back its scratch (SceneResidency::rested).
+    void restSpares(float wallDt);
     // One logcat line when the resident scene count changes (the device checklist reads it).
     void logResidency(float wallDt);
     std::unique_ptr<Scene> buildScene(const std::string& id);

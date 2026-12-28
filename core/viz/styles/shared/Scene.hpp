@@ -50,6 +50,9 @@ public:
     // renderer did not (a layer, an outgoing scene).
     virtual void simulate() {}
     virtual void draw(float timeSeconds) = 0;
+    // GL thread: the scene is not drawn for a while (the app hidden, a spare gone idle). Frees what its next step
+    // writes whole before it reads it, and keeps its picture; that step makes it again. Called more than once.
+    virtual void shedScratch() {}
     virtual void release() = 0;
 
     // True for a scene that overrides acceptPcm / acceptPcmStereo: the renderer hands PCM on only while one is resident.

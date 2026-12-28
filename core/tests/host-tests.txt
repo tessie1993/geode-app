@@ -340,7 +340,7 @@ long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/sh
 # What a user can switch on while a style plays, over a faked GL and the real shaders: Liquid mode's and Smear's flow
 # field, the physics layers, a fluid style's quality and its injection shaders never make a live frame wait for more
 # than one program, a layer that comes back links nothing, an export has them on its first frame, and every GL name is
-# given back.
+# given back. A fluid that is hidden or rests as a spare keeps its picture and gives back its scratch.
 live_builds_test | fakegl | core/tests/live_builds_test.cpp core/viz/passes/Overlays.cpp core/viz/physics/PhysicsLayers.cpp \
     core/viz/physics/PhysicsPlan.cpp core/viz/styles/fluid/*.cpp core/viz/styles/shared/FlowField.cpp \
     core/viz/styles/shared/FluidParticles.cpp core/viz/gl/Quad.cpp core/viz/gl/Framebuffer.cpp core/viz/gl/FluidBuffers.cpp \

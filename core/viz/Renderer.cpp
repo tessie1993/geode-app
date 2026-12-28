@@ -305,6 +305,10 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
         underlay::toRgbaBytes(pixels, count, bytes->data());
         rgba = std::move(bytes);
     }
+    shareUnderlay(std::move(rgba), width, height, blend, amount);
+}
+
+void Renderer::shareUnderlay(std::shared_ptr<const std::vector<uint8_t>> rgba, int width, int height, int blend, float amount) {
     std::lock_guard<std::mutex> lock(stateLock_);
     // Traded, so the old buffer goes with `rgba` after the lock: a frame waiting for the lock never waits for megabytes
     // to be freed.

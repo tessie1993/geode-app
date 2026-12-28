@@ -21,6 +21,7 @@
 #include "output/VideoExport.hpp"
 #include "output/android/VideoExportHost.hpp"
 #include "util/ThreadName.hpp"
+#include "viz/passes/Underlay.hpp"
 
 namespace ve = geode::output::videoexport;
 
@@ -177,8 +178,13 @@ void geode_video_export_set_underlay(geode_video_export* h, const uint32_t* pixe
         h->setup.underlayAmount = amount;
         const int64_t needed = static_cast<int64_t>(width) * static_cast<int64_t>(height);
         const bool whole = pixels && width > 0 && height > 0 && needed <= count;
-        h->setup.underlay.clear();
-        if (whole) h->setup.underlay.assign(pixels, pixels + needed);
+        h->setup.underlay.reset();
+        if (whole) {
+            const size_t total = static_cast<size_t>(needed);
+            auto rgba = std::make_shared<std::vector<uint8_t>>(total * 4);
+            geode::viz::underlay::toRgbaBytes(pixels, total, rgba->data());
+            h->setup.underlay = std::move(rgba);
+        }
         h->setup.underlayWidth = whole ? width : 0;
         h->setup.underlayHeight = whole ? height : 0;
     } catch (...) {

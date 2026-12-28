@@ -179,10 +179,7 @@ class VideoExporter(
         watermark: WatermarkChoice = WatermarkChoice.NONE,
     ): Result =
         withContext(Dispatchers.Default) {
-            // Decoded once, at the export's own pixel size, and reused for whichever destination
-            // path below runs - see BackgroundImage for why this never touches Main.
-            val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
-            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark)
+            val render = Render(audioUri, sceneFactory, aspect, look, background, requestedFps, range, codec, watermark)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -224,6 +221,7 @@ class VideoExporter(
         val sceneFactory: SceneFactory,
         val aspect: ExportAspect,
         val look: LookSnapshot,
+        val background: BackgroundExportSpec?,
         val requestedFps: Int,
         val range: ExportRange?,
         val codec: ExportCodec,
@@ -341,6 +339,7 @@ class VideoExporter(
             )
             render.codec.candidates().forEach { VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect)) }
             setScene(job, render)
+            BackgroundImage.handToExport(context, job, render.background, aspect.width, aspect.height)
             setTrack(job, render)
             setMark(job, render)
             runPolled(
@@ -380,8 +379,6 @@ class VideoExporter(
             look.transitionId,
             look.transitionMs,
         )
-        val u = look.underlay
-        VideoExportNative.videoExportSetUnderlay(job, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
     }
 
     // What MediaExtractor and the AIFF reader were each handed for a content URI: the declared span, or the whole

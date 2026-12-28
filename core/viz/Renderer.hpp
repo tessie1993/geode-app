@@ -227,6 +227,9 @@ public:
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
     void setUnderlayRgba(const uint32_t* pixels, int width, int height, int blend, float amount);
+    // The same from RGBA8 bytes the caller already holds (width * height * 4), shared and never copied: an export's
+    // setup and its renderer hold one 4K picture, not two. Null clears.
+    void shareUnderlay(std::shared_ptr<const std::vector<uint8_t>> rgba, int width, int height, int blend, float amount);
     // Any thread: the held image's blend and amount alone, with no conversion and no upload; nothing without an image.
     void setUnderlayMix(int blend, float amount);
     // Any thread: returns a copy (see Renderer.cpp) since fail() mutates lastError_ concurrently.

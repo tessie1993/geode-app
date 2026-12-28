@@ -239,20 +239,22 @@ fluid::DoubleFbo* LifeScene::ensureState() {
     state_.emplace(w, h, texFmt, true);
     state_->create();
     if (state_->ok()) {
-        // A torus: the drift carries organisms off one edge and back in at the other, and the kernel
-        // sees whole neighbourhoods at the border instead of a smeared clamp.
-        for (int i = 0; i < 2; ++i) {
-            glBindTexture(GL_TEXTURE_2D, state_->read().tex());
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            state_->swap();
-        }
-        glBindTexture(GL_TEXTURE_2D, 0);
+        wrapAround(state_->read());
+        wrapAround(state_->write());
         return &*state_;
     }
     state_->release();
     state_.reset();
     return nullptr;
+}
+
+// A torus: the drift carries organisms off one edge and back in at the other, and the kernel
+// sees whole neighbourhoods at the border instead of a smeared clamp.
+void LifeScene::wrapAround(const fluid::Fbo& side) {
+    glBindTexture(GL_TEXTURE_2D, side.tex());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void LifeScene::startCensus(fluid::DoubleFbo& field, GLint restoreFbo) {
@@ -339,6 +341,10 @@ void LifeScene::simulate() {
     simulated_ = true;
     fluid::DoubleFbo* field = ensureState();
     if (!field) return;
+    if (!field->write().ok()) {  // shedScratch() freed it
+        if (!field->ensureWrite()) return;
+        wrapAround(field->write());
+    }
     const SceneParams& p = params_;
     const float dt = std::clamp(lastDt_, 0.0f, 1.0f / 15.0f);
 

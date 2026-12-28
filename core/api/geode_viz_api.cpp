@@ -816,6 +816,11 @@ void geode::api::vizPinDirector(geode_viz* v, bool on) {
     if (v) v->renderer.editPin([on](signal::EngineSettings& s) { s.director.amount = on ? 1.0f : 0.0f; });
 }
 
+void geode::api::vizShareUnderlay(geode_viz* v, std::shared_ptr<const std::vector<uint8_t>> rgba, int width, int height, int blend,
+                                  float amount) {
+    if (v) v->renderer.shareUnderlay(std::move(rgba), width, height, blend, amount);
+}
+
 void geode::api::vizPerform(geode_viz* v, const output::take::State& state, uint32_t changed) {
     namespace take = output::take;
     if (!v) return;

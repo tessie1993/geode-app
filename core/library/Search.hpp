@@ -50,7 +50,7 @@ public:
     SearchIndex(const std::vector<SearchRow>& rows, const std::vector<long long>& durationsMs,
                 const std::vector<long long>& addedSec);
 
-    int size() const { return static_cast<int>(entries_.size()); }
+    int size() const { return static_cast<int>(names_.size()); }
 
     // Every row in `sort` order. Text orders compare folded, so "Élan" sits with the Es.
     std::vector<int> order(Sort sort) const;
@@ -67,21 +67,28 @@ public:
         std::u32string key;                 // folded words joined by one space, for order and "starts with"
         std::vector<std::u32string> words;  // the words, plus a punctuated word run together
     };
-    struct Entry {
-        Field title;
-        Field artist;
-        Field album;
+    // A library folded for matching. A name many tracks share (an artist, an album) is folded and held once.
+    struct Folded {
+        explicit Folded(const std::vector<SearchRow>& rows);
+        size_t size() const { return titles.size(); }
+        const Field& title(size_t row) const { return titles[row]; }
+        const Field& artist(size_t row) const { return artists[static_cast<size_t>(artistOf[row])]; }
+        const Field& album(size_t row) const { return albums[static_cast<size_t>(albumOf[row])]; }
+
+        std::vector<Field> titles;     // a row each
+        std::vector<Field> artists;    // a group each, by the tag as written, the way the Artists tab groups
+        std::vector<Field> albums;     // and the Albums tab
+        std::vector<int> artistOf;     // each row's artist group
+        std::vector<int> albumOf;      // each row's album group
+        std::vector<int> artistFirst;  // each artist group's first row
+        std::vector<int> albumFirst;   // each album group's first row
     };
 
 private:
-    std::vector<Entry> entries_;
+    Folded names_;
     std::vector<long long> durationsMs_;
     std::vector<long long> addedSec_;
-    std::vector<int> titleRank_;    // each row's place in title order: the tie-break
-    std::vector<int> albumOf_;      // each row's album group
-    std::vector<int> artistOf_;     // each row's artist group
-    std::vector<int> albumFirst_;   // each album group's first row
-    std::vector<int> artistFirst_;  // each artist group's first row
+    std::vector<int> titleRank_;  // each row's place in title order: the tie-break
 };
 
 // The rows of `rows` a voice request plays, best first (ties in library order).

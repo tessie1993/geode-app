@@ -145,12 +145,8 @@ private:
             look.transition_ms = setup_.transitionMs;
             geode_viz_set_look(viz_, &look);
         }
-        if (setup_.underlay.empty()) {
-            geode_viz_set_underlay_rgba(viz_, nullptr, 0, 0, setup_.underlayBlend, setup_.underlayAmount);
-        } else {
-            geode_viz_set_underlay_rgba(viz_, setup_.underlay.data(), setup_.underlayWidth, setup_.underlayHeight,
-                                        setup_.underlayBlend, setup_.underlayAmount);
-        }
+        geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,
+                                     setup_.underlayAmount);
     }
 
     const Setup& setup_;

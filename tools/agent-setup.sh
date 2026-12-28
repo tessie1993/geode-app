@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs the host tools a cloud agent session uses on this repo, and the plugins
-# .claude/settings.json enables. Idempotent: safe to run at the start of every session.
+# Installs the host tools a cloud agent session uses on this repo, and two plugin skill sets.
+# Idempotent: safe to run at the start of every session.
 #
 # Cloud environment setup script (it starts one directory above the repo):
 #   cd geode-app && bash tools/agent-setup.sh
@@ -75,16 +75,18 @@ fetch_skills chrisbanes/skills f1132f9b04edd4eb985703f8fd757aa3acbda0ed
 step "ktlint CLI (tools/ktlint-changed.sh)"
 bash tools/ktlint-changed.sh --fetch || echo "warning: could not fetch the ktlint jar"
 
-# The plugins themselves. Claude Code also offers these from .claude/settings.json; installing
-# here means a fresh container has them before the first prompt.
-step "Claude Code plugins (project scope)"
-if command -v claude >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-    jq -r '.extraKnownMarketplaces | to_entries[] | .value.source.repo' .claude/settings.json |
-        while read -r repo; do claude plugin marketplace add "$repo" --scope project >/dev/null 2>&1; done
-    jq -r '.enabledPlugins | to_entries[] | select(.value == true) | .key' .claude/settings.json |
-        while read -r plugin; do
-            claude plugin install "$plugin" --scope project >/dev/null 2>&1 || echo "warning: $plugin did not install"
-        done
+# Matt Pocock's engineering skills and the GLSL shader skills, as Claude Code plugins. They are named
+# here, not read from .claude/settings.json: .claude/ is gitignored, so a fresh clone has no such file.
+# User scope, because a cloud session can start outside this repo's folder.
+step "Claude Code plugins"
+if command -v claude >/dev/null 2>&1; then
+    while read -r repo plugin; do
+        claude plugin marketplace add "$repo" --scope user </dev/null >/dev/null 2>&1
+        claude plugin install "$plugin" --scope user </dev/null >/dev/null 2>&1 || echo "warning: $plugin did not install"
+    done <<'PLUGINS'
+mattpocock/skills mattpocock-skills@mattpocock
+gokayfem/shader-skills shader-skills@shader-skills
+PLUGINS
 fi
 
 step "check"

@@ -204,6 +204,7 @@ private val ExitKind.title: Int
             ExitKind.NATIVE_CRASH -> R.string.exit_native_crash_title
             ExitKind.NOT_RESPONDING -> R.string.exit_not_responding_title
             ExitKind.LOW_MEMORY -> R.string.exit_low_memory_title
+            ExitKind.MEMORY_LIMIT -> R.string.exit_memory_limit_title
             ExitKind.SYSTEM_KILL -> R.string.exit_system_kill_title
         }
 
@@ -214,6 +215,7 @@ private val ExitKind.body: Int
             ExitKind.NATIVE_CRASH -> R.string.exit_native_crash_body
             ExitKind.NOT_RESPONDING -> R.string.exit_not_responding_body
             ExitKind.LOW_MEMORY -> R.string.exit_low_memory_body
+            ExitKind.MEMORY_LIMIT -> R.string.exit_memory_limit_body
             ExitKind.SYSTEM_KILL -> R.string.exit_system_kill_body
         }
 

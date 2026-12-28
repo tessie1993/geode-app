@@ -22,6 +22,7 @@ enum class ExitKind(
     NATIVE_CRASH("native-crash"),
     NOT_RESPONDING("not-responding"),
     LOW_MEMORY("low-memory"),
+    MEMORY_LIMIT("memory-limit"),
     SYSTEM_KILL("system-kill"),
     ;
 
@@ -59,7 +60,7 @@ class LastExit(
 
 /**
  * Explains, on the next start and once, the last process death the uncaught-exception handler cannot
- * see: a native or graphics driver crash, an ANR, or the system (low memory, an OEM battery manager)
+ * see: a native or graphics driver crash, an ANR, or the system (low memory, the app's own memory limit, an OEM battery manager)
  * killing the app while the user had it in front of them or a render ran. Android keeps the reason
  * ([ApplicationExitInfo]); this writes it into the crash file ([CRASH_FILE]) the crash dialog
  * already shows and copies. The newest exit handled is kept in `no_backup` so it is told once.
@@ -123,7 +124,7 @@ class ExitReasons(
             ApplicationExitInfo.REASON_ANR ->
                 anrLines = open(last)?.use { read(it) { s -> mainThreadOf(s.readCapped(TRACE_MAX_BYTES)) } }.orEmpty()
         }
-        val kind = kindOf(last.reason, last.importance, tombstone?.frames.orEmpty())
+        val kind = kindOf(last.reason, last.importance, tombstone?.frames.orEmpty(), last.description)
         if (kind == null || !replaces(kind)) return Outcome.Done(null)
         AtomicWrite.text(crashFile, report(kind, last, tombstone, anrLines))
         return Outcome.Done(kind)
@@ -191,8 +192,17 @@ class ExitReasons(
         internal const val TRACE_MAX_BYTES = 1 shl 20
         private const val TRACE_TRIES = 3
         private const val SUMMARY_MAX_BYTES = 128
-        private val KILLS = setOf(ExitKind.LOW_MEMORY, ExitKind.SYSTEM_KILL)
+        private val KILLS = setOf(ExitKind.LOW_MEMORY, ExitKind.MEMORY_LIMIT, ExitKind.SYSTEM_KILL)
         private const val ANR_LINES = 40
+
+        /**
+         * Android 17 kills an app that passes its memory limit. From 17 QPR2 (API 37.2) the reason says so: this is
+         * ApplicationExitInfo.REASON_MEMORY_LIMITER, which compileSdk 37.1 does not have yet. 17.0 and QPR1 say
+         * REASON_OTHER, with [MEMORY_LIMITER] in the description
+         * (developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits).
+         */
+        internal const val REASON_MEMORY_LIMITER = 17
+        internal const val MEMORY_LIMITER = "MemoryLimiter:AnonSwap"
 
         /** A driver that crashes usually does so a few frames below its own entry, under libc's abort at most. */
         internal const val DRIVER_FRAMES = 8
@@ -250,6 +260,7 @@ class ExitReasons(
             reason: Int,
             importance: Int,
             frames: List<Tombstone.Frame>,
+            description: String? = null,
         ): ExitKind? {
             val inUse = importance <= RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE
             return when (reason) {
@@ -259,8 +270,12 @@ class ExitReasons(
                 }
                 ApplicationExitInfo.REASON_ANR -> ExitKind.NOT_RESPONDING
                 ApplicationExitInfo.REASON_LOW_MEMORY -> ExitKind.LOW_MEMORY.takeIf { inUse }
+                REASON_MEMORY_LIMITER -> ExitKind.MEMORY_LIMIT.takeIf { inUse }
+                ApplicationExitInfo.REASON_OTHER -> {
+                    val overLimit = description?.contains(MEMORY_LIMITER) == true
+                    (if (overLimit) ExitKind.MEMORY_LIMIT else ExitKind.SYSTEM_KILL).takeIf { inUse }
+                }
                 ApplicationExitInfo.REASON_SIGNALED,
-                ApplicationExitInfo.REASON_OTHER,
                 ApplicationExitInfo.REASON_FREEZER,
                 ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
                 -> ExitKind.SYSTEM_KILL.takeIf { inUse }
@@ -285,6 +300,7 @@ class ExitReasons(
                 ApplicationExitInfo.REASON_OTHER -> "other"
                 ApplicationExitInfo.REASON_FREEZER -> "freezer"
                 ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive-resource-usage"
+                REASON_MEMORY_LIMITER -> "memory-limiter"
                 else -> "reason-$reason"
             } + " ($reason)"
 

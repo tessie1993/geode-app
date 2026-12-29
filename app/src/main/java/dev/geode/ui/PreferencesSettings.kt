@@ -119,18 +119,12 @@ internal fun PlayerButtonRows(settings: SettingsViewModel) {
 }
 
 /**
- * Settings › Watermark & buttons › Icons on the visual: ‹ › and Record, for someone who steps and records
- * by gesture and wants the picture clear. Only the icons go; the gestures stay the gesture map's.
+ * Settings › Watermark & buttons › Icons on the visual: Record, for someone who records by gesture and wants the
+ * picture clear. Only the icon goes; the gesture stays the gesture map's.
  */
 @Composable
 internal fun StageIconRows(settings: SettingsViewModel) {
     val general by settings.general.collectAsStateWithLifecycle()
-    SettingsSwitchRow(
-        title = stringResource(R.string.prefs_stage_arrows),
-        summary = stringResource(R.string.prefs_stage_arrows_hint),
-        checked = general.stageArrows,
-        onCheckedChange = { settings.updateGeneral { g -> g.copy(stageArrows = it) } },
-    )
     SettingsSwitchRow(
         title = stringResource(R.string.prefs_stage_record),
         summary = stringResource(R.string.prefs_stage_record_hint),

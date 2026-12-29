@@ -957,8 +957,6 @@
     <string name="prefs_show_ab_loop_hint">Under the Player\'s seek bar. While a loop runs it stays, so you can end it.</string>
     <string name="prefs_mini_player_previous">Previous on the mini player</string>
     <string name="prefs_mini_player_previous_hint">Adds a previous button beside play and next.</string>
-    <string name="prefs_stage_arrows">‹ › beside the style</string>
-    <string name="prefs_stage_arrows_hint">Step styles with a button. The sideways swipe still steps them, as set in Gestures &amp; controls.</string>
     <string name="prefs_stage_record">Record button</string>
     <string name="prefs_stage_record_hint">Start a recording with a button. The hold on the visual still records, as set in Gestures &amp; controls, and a running recording keeps its stop.</string>
     <string name="settings_group_help_about">Backup, help &amp; about</string>

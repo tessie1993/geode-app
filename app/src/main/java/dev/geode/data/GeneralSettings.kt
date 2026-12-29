@@ -74,8 +74,6 @@ data class GeneralSettings(
     val showAbLoop: Boolean = true,
     /** Settings › Watermark & buttons › Player: a previous button on the mini player, beside play and next. */
     val miniPlayerPrevious: Boolean = false,
-    /** Settings › Watermark & buttons › Visuals: ‹ › at the sides of the visual (the sideways swipe still steps). */
-    val stageArrows: Boolean = true,
     /** Settings › Watermark & buttons › Visuals: the Record icon on the visual (the hold still records; a running take keeps its stop). */
     val stageRecord: Boolean = true,
 ) {
@@ -110,7 +108,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     internal const val KEY_TRACK_TAP = "gui_track_tap"
     internal const val KEY_SHOW_AB_LOOP = "gui_show_ab_loop"
     internal const val KEY_MINI_PLAYER_PREVIOUS = "gui_mini_player_previous"
-    internal const val KEY_STAGE_ARROWS = "gui_stage_arrows"
     internal const val KEY_STAGE_RECORD = "gui_stage_record"
 
     /** The font colour before it was a colour; read while [KEY_FONT_COLOR] is unset, removed on write. */
@@ -132,9 +129,10 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     /**
      * The corners and Library's opening tab from before the redesign, which started both somewhere else. Every save wrote
      * them, so a stored value cannot tell a choice from the old default: new keys start everyone on the new ones. With
-     * them goes the options glass's opacity: nothing floats over the visual any more. Removed on write.
+     * them goes the options glass's opacity: nothing floats over the visual any more. And the switch for the
+     * style's ‹ ›, which are gone: a swipe steps it. Removed on write.
      */
-    private val RETIRED_LOOK_KEYS = listOf("gui_corner", "gui_library_start_tab", "gui_opacity")
+    private val RETIRED_LOOK_KEYS = listOf("gui_corner", "gui_library_start_tab", "gui_opacity", "gui_stage_arrows")
 
     override val defaults = GeneralSettings()
 
@@ -146,7 +144,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             portable(PrefType.BOOLEAN, KEY_AUTO_ENTER_PIP, KEY_UI_SOUNDS)
             portable(PrefType.BOOLEAN, KEY_ACCENT_FOLLOWS_VISUAL, KEY_HAPTICS, KEY_SHOW_TIME_LEFT)
             portable(PrefType.STRING, KEY_LIBRARY_START_TAB, KEY_LIBRARY_SORT, KEY_TRACK_TAP)
-            portable(PrefType.BOOLEAN, KEY_SHOW_AB_LOOP, KEY_MINI_PLAYER_PREVIOUS, KEY_STAGE_ARROWS, KEY_STAGE_RECORD)
+            portable(PrefType.BOOLEAN, KEY_SHOW_AB_LOOP, KEY_MINI_PLAYER_PREVIOUS, KEY_STAGE_RECORD)
             retired(PrefType.BOOLEAN, KEY_WHITE_FONT)
             (RETIRED_THEME_KEYS + RETIRED_LOOK_KEYS).forEach { retired(null, it) }
             retired(null, KEY_REDUCED_MOTION, KEY_AUTO_ENTER_PIP_OFF_DEFAULT)
@@ -179,7 +177,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             trackTap = TrackTap.fromName(prefs.getString(KEY_TRACK_TAP, null)),
             showAbLoop = prefs.getBoolean(KEY_SHOW_AB_LOOP, d.showAbLoop),
             miniPlayerPrevious = prefs.getBoolean(KEY_MINI_PLAYER_PREVIOUS, d.miniPlayerPrevious),
-            stageArrows = prefs.getBoolean(KEY_STAGE_ARROWS, d.stageArrows),
             stageRecord = prefs.getBoolean(KEY_STAGE_RECORD, d.stageRecord),
         )
     }
@@ -212,7 +209,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             .putString(KEY_TRACK_TAP, value.trackTap.name)
             .putBoolean(KEY_SHOW_AB_LOOP, value.showAbLoop)
             .putBoolean(KEY_MINI_PLAYER_PREVIOUS, value.miniPlayerPrevious)
-            .putBoolean(KEY_STAGE_ARROWS, value.stageArrows)
             .putBoolean(KEY_STAGE_RECORD, value.stageRecord)
             .remove(KEY_WHITE_FONT)
             .remove(KEY_REDUCED_MOTION)

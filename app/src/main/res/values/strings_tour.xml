@@ -32,7 +32,7 @@
     <string name="tour_studio_videos_body">Your renders and recordings are kept under My videos.</string>
 
     <!-- One-time gesture tips. -->
-    <string name="tour_tip_swipe_styles">Tip: in Looks and full screen, swipe sideways on the visual to change style.</string>
+    <string name="tour_tip_swipe_styles">Tip: swipe left or right on the visual to change the style.</string>
     <string name="tour_tip_double_tap_sheet">Tip: double tap the visual for full screen, and again to come back.</string>
     <string name="tour_tip_hold_to_record">Tip: hold the visual to start recording.</string>
     <string name="tour_tip_swipe_up_player">Tip: swipe the mini player up to open Player.</string>

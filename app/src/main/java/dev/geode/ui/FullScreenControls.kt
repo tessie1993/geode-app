@@ -71,16 +71,12 @@ internal data class FullScreenState(
     val recordingSince: Long? = null,
     /** Recording needs Pro here: the button wears the crown and its tap opens the offer. */
     val recordLocked: Boolean = false,
-    /** Settings › Preferences' ‹ › and Record buttons. A running recording always shows its stop. */
-    val showArrows: Boolean = true,
+    /** Settings › Preferences' Record button. A running recording always shows its stop. */
     val showRecord: Boolean = true,
-    /** What ‹ › step through, for TalkBack: next, then previous. */
-    val stepLabels: Pair<String, String> = "" to "",
 )
 
 @Stable
 internal class FullScreenActions(
-    val onStep: (Int) -> Unit,
     val onPlayPause: () -> Unit,
     val onPrevious: () -> Unit,
     val onNext: () -> Unit,
@@ -91,9 +87,9 @@ internal class FullScreenActions(
 )
 
 /**
- * The controls over the full-screen visual: the look between its ‹ › and the song's name, then the song's own buttons
- * around Record and a random look at the bottom, over the song's line, the way out at the top right with [corner]
- * (Cast) before it. ‹ › belong to the look and |◀ ▶| to the song, as on the Player. They fade out while [awake] is
+ * The controls over the full-screen visual: the look and the song by name, then the song's own buttons with Record at
+ * their end, over the song's line; at the top right a random look, [corner] (Cast) and the way out. The buttons at the
+ * bottom play the music and never change the look: a sideways swipe on the visual does that. They fade out while [awake] is
  * false and then leave the screen, so a tap there reaches the visual. A running recording keeps its time and its stop
  * where they were.
  */
@@ -127,6 +123,7 @@ internal fun FullScreenControls(
             state.recordingSince?.let { RecordingTime(it, now) }
             Spacer(Modifier.weight(1f))
             if (shown) {
+                OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook, faded)
                 Box(faded) { corner() }
                 OverVisualButton(
                     LineIcon.LEAVE_FULL_SCREEN,
@@ -149,18 +146,10 @@ internal fun FullScreenControls(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { if (shown) Names(state, faded, styleLines = 2) }
                     Buttons(state, actions, shown, faded, Modifier.width(FLAT_BUTTONS))
-                    // Not around the name here: on a small phone on its side they would leave it no room.
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (shown && state.showArrows) {
-                            Row(faded.padding(end = GeodeSpacing.S)) {
-                                StyleArrow(state, actions, -1)
-                                StyleArrow(state, actions, 1)
-                            }
-                        }
-                    }
+                    Spacer(Modifier.weight(1f))
                 }
             } else {
-                if (shown) Names(state, faded, arrows = actions.takeIf { state.showArrows })
+                if (shown) Names(state, faded)
                 Buttons(state, actions, shown, faded, Modifier.fillMaxWidth().padding(top = GeodeSpacing.S))
             }
             Box(
@@ -182,49 +171,23 @@ internal fun FullScreenControls(
     }
 }
 
-/** One of the look's ‹ ›: what it steps is what the sideways swipe steps. */
-@Composable
-private fun StyleArrow(
-    state: FullScreenState,
-    actions: FullScreenActions,
-    step: Int,
-) = LineIconButton(
-    if (step < 0) LineIcon.LEFT else LineIcon.RIGHT,
-    if (step < 0) state.stepLabels.second else state.stepLabels.first,
-    { actions.onStep(step) },
-    tint = Color.White,
-)
-
-/** The look, between its ‹ › while [arrows] is given, over the song. */
 @Composable
 private fun Names(
     state: FullScreenState,
     modifier: Modifier,
     styleLines: Int = 1,
-    arrows: FullScreenActions? = null,
 ) {
-    // Under the style's first letter, past its arrow.
-    val songStart = if (arrows == null) ScreenMargin else GeodeSpacing.S + GeodeSpacing.TouchTarget
-    Column(modifier) {
-        Row(
-            Modifier.padding(horizontal = if (arrows == null) ScreenMargin else GeodeSpacing.S),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (arrows != null) StyleArrow(state, arrows, -1)
-            Text(
-                state.styleName,
-                Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.headlineSmall,
-                color = Color.White,
-                maxLines = styleLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (arrows != null) StyleArrow(state, arrows, 1)
-        }
+    Column(modifier.padding(horizontal = ScreenMargin)) {
+        Text(
+            state.styleName,
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+            maxLines = styleLines,
+            overflow = TextOverflow.Ellipsis,
+        )
         state.song?.let {
             Text(
                 it,
-                Modifier.padding(start = songStart, end = ScreenMargin),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.86f),
                 maxLines = 1,
@@ -234,6 +197,7 @@ private fun Names(
     }
 }
 
+/** Previous, play and next, play in the middle; Record at the end, as wide as the gap that balances it at the start. */
 @Composable
 private fun Buttons(
     state: FullScreenState,
@@ -252,6 +216,7 @@ private fun Buttons(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Spacer(Modifier.width(RECORD))
         place {
             LineIconButton(
                 LineIcon.PREVIOUS,
@@ -267,12 +232,22 @@ private fun Buttons(
                 stringResource(if (state.playing) R.string.action_pause else R.string.action_play),
                 actions.onPlayPause,
                 tint = Color.White,
-                iconSize = 28.dp,
+                iconSize = 34.dp,
                 enabled = state.canPlayPause,
             )
         }
-        if (state.showRecord || recording) {
-            Box((if (recording) Modifier else faded).size(RECORD)) {
+        place {
+            LineIconButton(
+                LineIcon.NEXT,
+                stringResource(R.string.action_next),
+                actions.onNext,
+                tint = Color.White,
+                enabled = state.canNext,
+            )
+        }
+        // Its place stays when Settings takes the button away, so play stays in the middle.
+        Box((if (recording) Modifier else faded).size(RECORD)) {
+            if (state.showRecord || recording) {
                 if (shown || recording) RecordButton(recording, actions.onRecord)
                 if (shown && !recording && state.recordLocked) {
                     ProCrown(
@@ -285,16 +260,6 @@ private fun Buttons(
                 }
             }
         }
-        place {
-            LineIconButton(
-                LineIcon.NEXT,
-                stringResource(R.string.action_next),
-                actions.onNext,
-                tint = Color.White,
-                enabled = state.canNext,
-            )
-        }
-        place { LineIconButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook, tint = Color.White) }
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import dev.geode.data.GeodePrefsFiles
+import dev.geode.data.prefs.BackupClass
 import dev.geode.data.prefs.PrefType
 import dev.geode.data.prefs.prefKeys
 import dev.geode.geodeContainer
@@ -45,7 +46,6 @@ data class WidgetState(
 
         private const val KEY_TITLE = "title"
         private const val KEY_ARTIST = "artist"
-        private const val KEY_PLAYING = "playing"
         private const val KEY_ART = "art"
         private const val KEY_POSITION = "position_ms"
         private const val KEY_DURATION = "duration_ms"
@@ -58,10 +58,10 @@ data class WidgetState(
         internal val PREF_KEYS =
             prefKeys(GeodePrefsFiles.WIDGET) {
                 cache(PrefType.STRING, KEY_TITLE, KEY_ARTIST, KEY_ART, KEY_STYLE)
-                cache(PrefType.BOOLEAN, KEY_PLAYING)
                 cache(PrefType.LONG, KEY_POSITION, KEY_DURATION)
                 cache(PrefType.FLOAT, KEY_ART_HUE, KEY_ART_SPAN)
                 cache(PrefType.INT, KEY_TICK)
+                retired(PrefType.BOOLEAN, "playing", backup = BackupClass.CACHE)
             }
 
         // The live copy for a widget session that is already composed. Glance keeps a session's
@@ -72,6 +72,7 @@ data class WidgetState(
         /** Every saved state, in this process; null until the first load or save. */
         val changes: StateFlow<WidgetState?> = latest.asStateFlow()
 
+        /** The state as last saved. Read back from disk it is paused: the player died with the process that saved it. */
         fun load(context: Context): WidgetState {
             latest.value?.let { return it.withLiveArt() }
             val prefs = context.geodeContainer.prefsFiles.widget
@@ -79,7 +80,6 @@ data class WidgetState(
                 WidgetState(
                     title = prefs.getString(KEY_TITLE, "").orEmpty(),
                     artist = prefs.getString(KEY_ARTIST, "").orEmpty(),
-                    playing = prefs.getBoolean(KEY_PLAYING, false),
                     artPath = prefs.getString(KEY_ART, null),
                     positionMs = prefs.getLong(KEY_POSITION, 0L),
                     durationMs = prefs.getLong(KEY_DURATION, 0L),
@@ -107,7 +107,6 @@ data class WidgetState(
                 .edit()
                 .putString(KEY_TITLE, state.title)
                 .putString(KEY_ARTIST, state.artist)
-                .putBoolean(KEY_PLAYING, state.playing)
                 .putString(KEY_ART, state.artPath)
                 .putLong(KEY_POSITION, state.positionMs)
                 .putLong(KEY_DURATION, state.durationMs)

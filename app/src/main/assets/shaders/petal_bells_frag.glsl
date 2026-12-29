@@ -573,7 +573,7 @@ void main() {
         vec3 n = normalize(cross(sr, sa));
         float side = dot(n, rd) > 0.0 ? -1.0 : 1.0;
         n *= side;
-        float ndv = max(-dot(n, rd), 0.02);
+        float ndv = clamp(-dot(n, rd), 0.02, 1.0);
         float v = (h.z + 3.14159265 * float(k)) / gW;
         // the film's own net: the lines u + v and u - v, along which it does not bend. Nets in its meshes, and in theirs.
         vec2 net = vec2(h.y + v, h.y - v) * (2.0 / 3.14159265);
@@ -674,7 +674,7 @@ void main() {
     if (through > 0.02) g = beGround(z);
     if (met && through > 0.02) {
         vec3 n = normalize(nCup + 1e-9);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 c;
         if (wall) {
             // the wall, a pseudosphere too, tiled as its geometry tiles
@@ -684,7 +684,7 @@ void main() {
         } else {
             float rr = clamp(cup.x, 0.05, 1.0);
             bool within = cupAt.z < log((1.0 + sqrt(1.0 - rr * rr)) / rr) - sqrt(1.0 - rr * rr) + 0.2 * rr * rr * rr * rr * rr * rr * (0.3 + 0.5 + 0.5 * cos(5.0 * cup.y));
-            float w = 1.2 * px * tm / cupSize;
+            float w = min(1.2 * px * tm / cupSize, 10.0);
             float ln = smoothstep(0.03 + w, 0.3 * w, g.x) * smoothstep(0.5, 0.1, w) * min(2.0 * k1, 1.0);
             float hue = 0.10 * g.y + 0.55 * rr + 0.12 * cup.z + 0.3 * cup.w + 0.10 * g.z * k1;
             // inside, one generation is gold and the next blue

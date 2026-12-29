@@ -25,12 +25,12 @@ object TagsNative {
     external fun tagsLyrics(fd: Int): ByteArray
 
     /**
-     * Writes the six UTF-8 [texts] plus [year] and [track] to [fd], which native closes. A missing array
-     * slot leaves that field unchanged.
+     * Writes the six UTF-8 [texts] plus [year] and [track] to [fd], which native closes. A null or missing
+     * array slot, or a negative number, leaves that field unchanged; an empty text or 0 clears it.
      */
     external fun tagsWrite(
         fd: Int,
-        texts: Array<ByteArray>,
+        texts: Array<ByteArray?>,
         year: Int,
         track: Int,
     ): Boolean
@@ -100,6 +100,9 @@ object TagsNative {
         fileName: ByteArray,
         data: ByteArray,
     ): ByteArray
+
+    /** The charset an unlabelled [text] file was written in, for `Charset.forName` (core/library/CodePage, `geode_text_code_page`). */
+    external fun textCodePage(text: ByteArray): String
 
     /**
      * An .lrc or plain lyrics (UTF-8 [text]) as core/library/Lyrics' wire form: "S" or "P" and a newline, then one

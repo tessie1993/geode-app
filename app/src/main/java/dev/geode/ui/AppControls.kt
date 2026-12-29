@@ -1,9 +1,11 @@
 package dev.geode.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -199,11 +202,15 @@ internal fun UnderlineTabs(
     ) {
         titles.forEachIndexed { i, title ->
             val on = i == selected
+            val touch = remember { MutableInteractionSource() }
+            // Where a remote or a keyboard stands: the lit mark is only the tab that is open.
+            val focused by touch.collectIsFocusedAsState()
             Box(
                 Modifier
+                    .then(if (focused) Modifier.border(TAB_FOCUS, MaterialTheme.colorScheme.primary, TabFocusShape) else Modifier)
                     .selectable(
                         selected = on,
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = touch,
                         indication = null,
                         role = Role.Tab,
                     ) {
@@ -374,15 +381,19 @@ internal fun LitButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Button(
         onClick,
-        modifier.heightIn(min = GeodeSpacing.TouchTarget).litBar(MaterialTheme.shapes.medium),
+        modifier.heightIn(min = GeodeSpacing.TouchTarget).litBar(MaterialTheme.shapes.medium, enabled),
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.background,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = MaterialTheme.colorScheme.background,
             ),
         contentPadding = PaddingValues(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.S),
     ) { Text(label) }
@@ -437,6 +448,8 @@ private val HEADING_HEIGHT = 56.dp
 private val TAB_PAD = 13.dp
 private val TAB_FOOT = 12.dp
 private val TAB_GAP = 0.dp
+private val TAB_FOCUS = 2.dp
+private val TabFocusShape = RoundedCornerShape(8.dp)
 private val CELL_GAP = 8.dp
 
 private val ROW_CELL_GAP = 5.dp

@@ -284,9 +284,9 @@ void main() {
     float base = 0.33 * side;
     vec3 agate = lvInk(0.05 * id + base) * (0.12 + 0.8 * f * f);
     if (tap == 4) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float sun = clamp(0.5 + 0.5 * dot(n, vec3(0.4, 0.65, -0.65)), 0.0, 1.0);
-        float fr = pow(1.0 - abs(dot(n, rd)), 3.0);
+        float fr = pow(1.0 - min(abs(dot(n, rd)), 1.0), 3.0);
         float up = smoothstep(-0.1, 0.9, lift);
         float hue = base + 0.35 * up;
         vec3 fire = lvFire(q.xz * mix(3.0, 13.0, k1), n, -rd, hue);
@@ -302,7 +302,7 @@ void main() {
             g *= 1.0 - smoothstep(1.0 - min(4.0 * soft, 1.0), 1.0, g);
             col = agate * (0.75 + 0.4 * g * g) + lvInk(0.05 * id + base + 0.45) * smoothstep(0.86, 0.97, f) * (0.7 + 0.8 * hat);
             col *= 0.75 + 0.9 * pulse * 0.5 * live * sndChroma(mod(id, 12.0));
-            col += pow(max(k3 - 0.35, 0.0) / 0.65, 2.0) * 0.45 * vec3(0.95, 0.92, 1.0);
+            col += sqr(max(k3 - 0.35, 0.0) / 0.65) * 0.45 * vec3(0.95, 0.92, 1.0);
             // Into the next band over a pixel, not with a step.
             col = mix(col, lvInk(0.05 * (id + 1.0) + base) * 0.09, smoothstep(1.0 - soft, 1.0, f));
             // Close to, every band is seen to be made of bands.

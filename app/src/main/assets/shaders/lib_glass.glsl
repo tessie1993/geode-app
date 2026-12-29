@@ -835,7 +835,7 @@ vec3 glassVoid(vec3 d, GlassLook l) {
             float r = length(fract(q) - 0.5 - o * 0.5);
             float w = (k == 0 ? 0.05 : 0.07) + s * sc * 0.5;
             float base = k == 0 ? 7.0 : 2.0;
-            col += mix(vec3(1.0), pal(h * 7.0 + l.hue), 0.45) * base * exp(-r * r / (w * w)) * pow((k == 0 ? 0.05 : 0.07) / w, 2.0);
+            col += mix(vec3(1.0), pal(h * 7.0 + l.hue), 0.45) * base * exp(-r * r / (w * w)) * sqr((k == 0 ? 0.05 : 0.07) / w);
         }
     }
     col += vec3(1.0, 0.95, 0.9) * 6.0 * glassDisc(d, key, 0.06, s) * l.glow;
@@ -996,7 +996,7 @@ vec3 glassAurora(vec3 d, GlassLook l) {
     vec3 glow = mix(pal(l.hue + 0.5 + 0.1 * q.y), pal(l.hue + 0.2 + 0.1 * q.x), wash) * (0.04 + 0.1 * wash * wash);
     vec3 col = glow + c * fil * 1.4 + c2 * fil2 * 0.9 + mix(c, vec3(1.0), 0.6) * core * 2.5;
     // A brighter band where the key light sits, so the pitch still steers it.
-    col *= 0.6 + 0.8 * pow(max(dot(d, glassKeyDir(l)), 0.0), 2.0);
+    col *= 0.6 + 0.8 * sqr(max(dot(d, glassKeyDir(l)), 0.0));
     return col * l.glow;
 }
 

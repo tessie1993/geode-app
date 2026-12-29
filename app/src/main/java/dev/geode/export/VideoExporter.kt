@@ -208,7 +208,8 @@ class VideoExporter(
         range: ExportRange? = null,
         destination: Uri? = null,
         codec: ExportCodec = ExportCodec.H264,
-        loudnessTarget: LoudnessTarget = LoudnessTarget.LeaveAsIs,
+        // Null skips the loudness read, a whole decode of the finished file: a batch shows no advice.
+        loudnessTarget: LoudnessTarget? = LoudnessTarget.LeaveAsIs,
         background: BackgroundExportSpec? = null,
         onProgress: (Float, Boolean) -> Unit,
         isCancelled: () -> Boolean,
@@ -219,7 +220,8 @@ class VideoExporter(
     ): Result =
         withContext(Dispatchers.Default) {
             val sung = if (lyrics) withContext(Dispatchers.IO) { LyricsLoader.load(context, audioUri) }?.takeIf { it.synced } else null
-            val render = Render(audioUri, sceneFactory, aspect, look, background, requestedFps, range, codec, watermark, sung)
+            val render =
+                Render(audioUri, sceneFactory, aspect, look, background, requestedFps, range, codec, watermark, sung, destination)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -234,7 +236,10 @@ class VideoExporter(
             val outUri =
                 resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                     ?: return@withContext failed(R.string.export_error_library_insert)
-            val pfd = resolver.openFileDescriptor(outUri, "w")
+            val pfd =
+                runCatching { resolver.openFileDescriptor(outUri, "w") }
+                    .onFailure { RingLog.note(TAG, "the new library row did not open", it) }
+                    .getOrNull()
             if (pfd == null) {
                 bestEffort(TAG, "resolver.delete(outUri, null, null)") { resolver.delete(outUri, null, null) }
                 return@withContext failed(R.string.export_error_library_open)
@@ -245,7 +250,7 @@ class VideoExporter(
                     bestEffort(TAG, "resolver.delete(outUri, null, null)") { resolver.delete(outUri, null, null) }
                     Result.Cancelled
                 } else if (publishPending(resolver.pendingRows(), outUri)) {
-                    Result.Saved(outUri, measureLoudness(outUri, loudnessTarget))
+                    Result.Saved(outUri, loudnessTarget?.let { measureLoudness(outUri, it) })
                 } else {
                     failed(R.string.export_error_library_publish)
                 }
@@ -267,6 +272,7 @@ class VideoExporter(
         val codec: ExportCodec,
         val watermark: WatermarkChoice,
         val lyrics: Lyrics?,
+        val destination: Uri?,
     )
 
     @Suppress("TooGenericExceptionCaught")
@@ -274,7 +280,7 @@ class VideoExporter(
         destination: Uri,
         fileName: String,
         render: Render,
-        loudnessTarget: LoudnessTarget,
+        loudnessTarget: LoudnessTarget?,
         onProgress: (Float, Boolean) -> Unit,
         isCancelled: () -> Boolean,
     ): Result {
@@ -292,7 +298,7 @@ class VideoExporter(
                 Result.Cancelled
             } else {
                 // Measured first: a cancel during it then drops the staged render, and the user's file is untouched.
-                val advice = measureLoudness(output.written, loudnessTarget)
+                val advice = loudnessTarget?.let { measureLoudness(output.written, it) }
                 Result.Saved(output.commit(fileName), advice)
             }
         } catch (e: Throwable) {
@@ -371,6 +377,9 @@ class VideoExporter(
                     },
                 ) { onProgress(VideoExportNative.videoExportLeadIn(it), false) }
             val aspect = render.aspect
+            // The first moment the length is known, and before the long part.
+            val bytes = ExportNative.exportFileBytes(aspect.bitRate, aac.durationUs)
+            ExportRoom(context).refusal(bytes, render.destination)?.let { error(it) }
             VideoExportNative.videoExportSetOutput(
                 job,
                 pfd.fd,

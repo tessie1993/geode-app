@@ -773,13 +773,13 @@ void main() {
         vec3 p = ro + rd * hitT;
         vec3 toSeed = gSeed - p;
         vec3 l = normalize(mix(vec3(-0.55, 0.75, -0.35), normalize(toSeed), 0.75 * gCurl));
-        float ndv = max(dot(n, -rd), 0.0);
+        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
         float foot = px * hitT / (ndv + 0.12);
 
         // Where the lace is read: along the ridges, round the ornaments, over the Seed. One reading for all three.
         vec2 lu;
         float lk;
-        float around = atan(lq.z, lq.x);
+        float around = angleOf(lq.xz);
         if (mat == M_LAND) {
             lu = (g + uCamPos.xz) * 2.0;
             lk = 2.0;

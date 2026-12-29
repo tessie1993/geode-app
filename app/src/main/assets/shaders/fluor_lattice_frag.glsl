@@ -301,7 +301,7 @@ void main() {
                     dye = mix(dye, mix(ink(hue + 0.12), ink(hue - 0.12), step(0.0, petal)) * 0.75 + ink(hue + 0.5) * 1.1 * smoothstep(0.16, 0.04, seam), near);
                 }
                 vec3 c0 = dye * (0.16 + 0.9 * max(day, 0.0)) * (1.0 - 0.5 * uShadow * smoothstep(0.2, -0.8, day)) + dye * dye * lit * 0.5
-                    + vec3(1.0) * pow(max(dot(reflect(rd, nn), key), 0.0), 24.0) * 0.8 + ink(hue + 0.3) * pow(1.0 - max(dot(nn, -rd), 0.0), 3.0) * 0.8;
+                    + vec3(1.0) * pow(max(dot(reflect(rd, nn), key), 0.0), 24.0) * 0.8 + ink(hue + 0.3) * pow(1.0 - clamp(dot(nn, -rd), 0.0, 1.0), 3.0) * 0.8;
                 bead = mix(bead, c0 * (0.25 + 0.75 * fog), body); solid = max(solid, body); nearest = along;
             }
         }

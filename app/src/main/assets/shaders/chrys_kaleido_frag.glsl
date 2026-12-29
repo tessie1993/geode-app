@@ -306,7 +306,7 @@ void main() {
             float lit = 0.5 + 0.5 * dot(n, mix(key, vec3(0.0, 0.0, -1.0), gFly));
             vec3 hv = normalize(key - rd);
             float sheen = pow(max(dot(n, hv), 0.0), 9.0);
-            float turnAway = pow(1.0 - ndv, 2.5);
+            float turnAway = pow(max(1.0 - ndv, 0.0), 2.5);
             s.a *= 1.0 + 0.9 * gFly;
             float cave = mix(smoothstep(-0.2, 1.0, r / gBall), 1.0, gFly);
             vec3 c = s.rgb * (0.30 + 1.25 * lit) * (1.0 + 0.9 * gFly) * (0.25 + 0.85 * cave);

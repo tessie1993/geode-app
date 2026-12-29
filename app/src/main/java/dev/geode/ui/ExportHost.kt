@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
+import dev.geode.data.ExportDefaults
 import dev.geode.data.RenderListing
 import dev.geode.data.RenderPlay
 import dev.geode.data.StudioPrefsStore
@@ -206,6 +207,7 @@ internal fun rememberVisualizerExport(
     onStartTried: () -> Unit = {},
 ): (PendingExport, Boolean) -> Unit {
     val askNotifications = rememberRenderNotificationAsk()
+    val context = LocalContext.current
     var pendingExport by rememberSaveable(stateSaver = PendingExportSaver) {
         mutableStateOf<PendingExport?>(null)
     }
@@ -230,7 +232,10 @@ internal fun rememberVisualizerExport(
         askNotifications()
         if (toFolder) {
             pendingExport = req
-            destinationPicker.launch("beatrealms_${System.currentTimeMillis()}.mp4")
+            if (!destinationPicker.launchPicker(context, "beatrealms_${System.currentTimeMillis()}.mp4")) {
+                pendingExport = null
+                onStartTried()
+            }
         } else {
             start(req, null)
             onStartTried()
@@ -241,16 +246,19 @@ internal fun rememberVisualizerExport(
 /**
  * The loop render sheet, opened from Studio › Render. A loop render already under way, finished
  * or failed reopens onto its own state; the standard export lives on the Render page itself.
+ * [options] are the shape, size, frames and codec that page shows.
  */
 @Composable
 fun ExportHost(
     viewModel: PlayerViewModel,
     visualizerView: StageView,
+    options: ExportDefaults,
     onDismiss: () -> Unit,
 ) {
     val studioViewModel: StudioViewModel = geodeViewModel()
     val viz by viewModel.vizState.collectAsStateWithLifecycle()
     val loop by studioViewModel.loopState.collectAsStateWithLifecycle()
+    val player by viewModel.uiState.collectAsStateWithLifecycle()
     val askNotifications = rememberRenderNotificationAsk()
     val context = LocalContext.current
     // Right after a start: a loop is listed in My videos and its end said as any render's is.
@@ -283,6 +291,8 @@ fun ExportHost(
         }
     LoopRenderSheet(
         state = loop,
+        options = options,
+        hasSong = player.hasMedia,
         onStart = { req ->
             askNotifications()
             viewModel.startLoopRender(
@@ -298,9 +308,13 @@ fun ExportHost(
             startTried()
         },
         onStartToDestination = { req ->
-            askNotifications()
-            pendingLoopExport = PendingLoopExport.from(req)
-            loopDestinationPicker.launch("beatrealms_loop_${System.currentTimeMillis()}.mp4")
+            // Asked first: the picker makes the file, and a locked render would leave it empty in the user's folder.
+            if (viewModel.loopRenderAllowed(req.aspect, req.fps)) {
+                askNotifications()
+                pendingLoopExport = PendingLoopExport.from(req)
+                val opened = loopDestinationPicker.launchPicker(context, "beatrealms_loop_${System.currentTimeMillis()}.mp4")
+                if (!opened) pendingLoopExport = null
+            }
         },
         onCancel = studioViewModel::cancelLoopRender,
         onDismiss = {

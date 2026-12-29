@@ -373,7 +373,7 @@ void main() {
         if (gBells > 0.5) key = normalize(vec3(0.3, 0.4, 0.8));
         float lit = 0.5 + 0.5 * dot(n, key);
         lit *= lit;
-        float cf = max(-dot(n, rd), 0.0);
+        float cf = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - cf, 3.0);
         float ao = 0.12 + 0.88 * smoothstep(0.0, 0.05, nook);
         // The four plies are dyed two and two, and the dye runs slowly over the veil.

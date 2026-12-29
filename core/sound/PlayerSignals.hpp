@@ -41,6 +41,7 @@ inline std::atomic<uint64_t> gEpoch{0};
 inline std::atomic<uint64_t> gSeed{0};
 inline std::atomic<float> gFadeGain{1.0f};
 inline std::atomic<bool> gPlayerIsSource{true};  // the player owns the ring until a capture takes it
+inline std::atomic<int64_t> gCastHeard{INT64_MAX};
 }  // namespace detail
 
 // A new track (or the same one again) begins a new play with `seed`. Returns the boundary's epoch.
@@ -60,6 +61,12 @@ inline Boundary boundary() {
 // The player's fade gain as it pushes it; SoundEngine::setFadeGain clamps it into 0..1.
 inline void setFadeGain(float gain) { detail::gFadeGain.store(gain, std::memory_order_relaxed); }
 inline float fadeGain() { return detail::gFadeGain.load(std::memory_order_relaxed); }
+
+// How much of the player's ring the TV has been given while Cast plays it (output/CastAudioPump): a head position, or
+// INT64_MAX while no pump runs. The sound waits in the pump for its frame, so a picture that read past this would move
+// before the TV plays what moved it.
+inline void setCastHeard(int64_t ringFrame) { detail::gCastHeard.store(ringFrame, std::memory_order_relaxed); }
+inline int64_t castHeard() { return detail::gCastHeard.load(std::memory_order_relaxed); }
 
 // Whether a live renderer's engine hears the player: only on the player's own ring (the one its sink plays,
 // so a playout clock is attached), while the player writes it, and not while the renderer hears its layer

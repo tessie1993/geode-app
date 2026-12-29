@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,6 +60,7 @@ fun RecordSaveSheet(
     onSkip: () -> Unit,
 ) {
     if (title == null) return
+    val context = LocalContext.current
     var keep by rememberSaveable { mutableStateOf(true) }
     val folderPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -65,7 +69,7 @@ fun RecordSaveSheet(
         }
     ModalBottomSheet(onDismissRequest = onSkip) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -86,7 +90,7 @@ fun RecordSaveSheet(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            CrystalButton(filled = false, onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth()) {
+            CrystalButton(filled = false, onClick = { folderPicker.launchPicker(context, null) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.record_save_folder))
             }
             if (folderRefused) {

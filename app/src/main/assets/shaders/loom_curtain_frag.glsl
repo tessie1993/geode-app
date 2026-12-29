@@ -172,7 +172,7 @@ void main() {
     if (form > 0.01) {
         float az = atan(rd.x, rd.y) * 3.2;
         vec2 fd = folds(az + 0.2 * sin(2.0 * rd.z + gSway.y), 2.2 - 2.2 * rd.z + 0.1 * sin(2.0 * az));
-        float side = 0.5 + 0.5 * fd.y;
+        float side = max(0.5 + 0.5 * fd.y, 0.0);
         vec3 drapes = ink(tone + 0.02 + 0.22 * side + 0.08 * flow) * (0.05 + 0.75 * side * side) + ink(tone + 0.40) * pow(side, 8.0) * 0.6;
         back = mix(back, drapes, form);
     }
@@ -223,7 +223,7 @@ void main() {
         }
         if (hit) {
         vec3 n = normalize(vec3(g.xy, -1.0));
-        float nv = max(abs(dot(n, rd)), 0.12);
+        float nv = clamp(abs(dot(n, rd)), 0.12, 1.0);
         vec2 u = p.xy + 0.20 * vec2(p.z, 0.0);
         u += (0.03 + 0.10 * neonChaos()) * sin(2.3 * u.yx + gSway.zw);
         // How the gauzes shift against each other as the cloth turns from us.

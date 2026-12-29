@@ -57,6 +57,8 @@ internal fun recordEndText(
 ): Int =
     when {
         !finished -> R.string.record_failed
+        // Not the user's doing: there was no room to begin with.
+        !longEnough && why == RecorderNative.RECORD_STOP_FILE_FULL -> R.string.record_failed
         !longEnough -> R.string.record_too_short
         !kept -> R.string.record_failed
         why == RecorderNative.RECORD_STOP_MAX_LENGTH -> R.string.record_stopped_at_max
@@ -198,7 +200,10 @@ internal class RecordController(
             if (recorder == 0L) return@withContext null
             val output = files.open(System.currentTimeMillis())
             val shortSide = prefs.quality.shortSide
-            val session = output?.let { RecorderNative.recordSessionOpen(recorder, it.rawFd, width, height, shortSide, prefs.fps) } ?: 0L
+            val session =
+                output?.let {
+                    RecorderNative.recordSessionOpen(recorder, it.rawFd, width, height, shortSide, prefs.fps, copied = it.scratch != null)
+                } ?: 0L
             if (output == null || session == 0L) {
                 output?.finish(keep = false)
                 RecorderNative.recorderDestroy(recorder)

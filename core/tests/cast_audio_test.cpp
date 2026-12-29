@@ -422,7 +422,7 @@ void sameAsTheKotlinPump() {
         if (i == 300) geode_pcm_ring_begin_epoch(music.r);
         const int channels = (i >= 700 && i < 750) ? 1 : kCh;
         int frames = (i % 50 >= 45) ? 0 : rate / kFps + ((i % 7) - 3) * 11;
-        if (i == 400) frames = 12'000;               // a stall's catch-up: more than one take holds
+        if (i == 400) frames = 30'000;               // a stall's catch-up: more than the hold keeps
         if (i >= 750 && i < 800) frames = 4'000;     // a feed far ahead of the cut: the hold fills and evicts
         if (frames > 0) {
             tone(chunk, written, frames, channels, rate);
@@ -503,6 +503,45 @@ void resampledFrom44k() {
     ref.resize(at(static_cast<int64_t>(whole.process(in.data(), inFrames, ref.data()))));
     check(blocks, "44.1 kHz: 1470 frames in, 1600 out, every frame, nothing held or padded");
     check(got == ref, "44.1 kHz: the stream is the export resampler's output for the whole signal");
+}
+
+// Media3 hands a 192 kHz file over 0.1 s at a time, more than one take holds: every frame of it still leaves, and the
+// picture is told how much of the ring has (sound::player::castHeard).
+void longWritesKeepEveryFrame() {
+    constexpr int kIn = 192'000;
+    constexpr int kInPerFrame = kIn / kFps;   // 6400
+    geode_pcm_ring* ring = geode_pcm_ring_create(1 << 17, kCh, 1 << 14);
+    std::vector<int16_t> in;
+    std::vector<int16_t> got;
+    bool heard = true;
+    {
+        Native native(ring);
+        Clock clock;
+        check(geode::sound::player::castHeard() == INT64_MAX, "192 kHz: nothing said before the first pump");
+        std::vector<float> chunk;
+        int64_t written = 0;
+        for (int i = 0; i < 121; ++i) {
+            const int frames = i == 0 ? kInPerFrame : i % 3 == 1 ? 3 * kInPerFrame : 0;
+            if (frames > 0) {
+                tone(chunk, written, frames, kCh, kIn);
+                for (const float s : chunk) in.push_back(geode::audio::roundToS16(s));
+                geode_pcm_ring_write_f32(ring, chunk.data(), frames, kCh, kIn, nullptr);
+                written += frames;
+            }
+            const int n = native.pump(ring, clock.nextCutUs());
+            if (n > 0) got.insert(got.end(), native.out.begin(), native.out.begin() + static_cast<std::ptrdiff_t>(at(n)));
+            heard = heard && std::llabs(geode::sound::player::castHeard() - int64_t{i + 1} * kInPerFrame) <= 4;
+        }
+    }
+    check(geode::sound::player::castHeard() == INT64_MAX, "192 kHz: nor after the last");
+    geode_pcm_ring_destroy(ring);
+    geode::audio::PcmResampler whole(kIn, kRate, kCh);
+    const size_t inFrames = in.size() / kCh;
+    std::vector<int16_t> ref(at(static_cast<int64_t>(whole.maxOutFrames(inFrames))));
+    ref.resize(at(static_cast<int64_t>(whole.process(in.data(), inFrames, ref.data()))));
+    check(got.size() <= ref.size() && got.size() + at(4) >= ref.size() && std::equal(got.begin(), got.end(), ref.begin()),
+          "192 kHz: the stream is the export resampler's output for the whole signal");
+    check(heard, "192 kHz: the picture follows the frames queued, not the ones held");
 }
 
 void underrunHoldsThenPads() {
@@ -721,6 +760,7 @@ int main() {
     sameAsTheKotlinPump();
     passesThroughAt48k();
     resampledFrom44k();
+    longWritesKeepEveryFrame();
     underrunHoldsThenPads();
     frameBoundaries();
     channelLayouts();

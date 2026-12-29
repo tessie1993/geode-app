@@ -243,7 +243,7 @@ void main() {
         vec2 turn = vec2(7.0 + floor(mod(id * 1.618, 1.0) * 4.0), 2.0 + mod(id, 3.0));
         vec2 u = vec2(w.x * turn.x - w.y * turn.y, w.x * turn.y + w.y * turn.x) / SY_TAU;
         float scale = length(turn) / SY_TAU / max(ring, 1e-3) / R;   // meshes to a unit of the world, here
-        float ndv = abs(dot(rd, p));
+        float ndv = min(abs(dot(rd, p)), 1.0);
         float fine = px * t * scale / max(sqrt(ndv), 0.3);
         float air = smoothstep(0.06, 0.36, t) * smoothstep(0.0, 1.0, float(all) - 0.2 - fk - phase) * smoothstep(-0.2, 0.8, fk + phase);
         float hue = 0.17 * id;

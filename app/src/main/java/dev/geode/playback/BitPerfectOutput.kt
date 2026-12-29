@@ -2,10 +2,13 @@ package dev.geode.playback
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
@@ -59,11 +62,12 @@ class BitPerfectOutput(
     @Volatile
     private var lastEncoding = 0
 
-    /**
-     * Turns the mode on or off. The AudioTrack already open was built under the old choice, so a
-     * playing item is seeked to where it stands: Media3 rebuilds the track there, and the new choice
-     * applies from now rather than from the next track (#353's fix direction).
-     */
+    /** The DAC the player was last pointed at; null while the mode is off or none is plugged in. */
+    private var routedId: Int? = null
+
+    private var plugWatch: AudioDeviceCallback? = null
+
+    /** Turns the mode on or off. While it is on, a DAC plugged in or pulled out takes or leaves the stream at once. */
     fun setEnabled(
         on: Boolean,
         player: ExoPlayer,
@@ -71,10 +75,34 @@ class BitPerfectOutput(
         if (!supported) return
         if (on == enabled) return
         enabled = on
-        bestEffort(TAG, "route to USB") {
-            player.setPreferredAudioDevice(if (on) usbDevice() else null)
-        }
-        if (on) {
+        plugWatch?.let { manager?.unregisterAudioDeviceCallback(it) }
+        plugWatch = null
+        route(player)
+        if (on) plugWatch = watchPlugs(player)
+    }
+
+    // Registering answers with every device already there, so what counts is another DAC, not the call.
+    private fun watchPlugs(player: ExoPlayer): AudioDeviceCallback =
+        object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = changed()
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = changed()
+
+            private fun changed() {
+                if (usbDevice()?.id != routedId) route(player)
+            }
+        }.also { manager?.registerAudioDeviceCallback(it, Handler(Looper.getMainLooper())) }
+
+    /**
+     * Points the player at the DAC, or away from it. The AudioTrack already open was built under the old choice, so a
+     * playing item is seeked to where it stands: Media3 rebuilds the track there, and the new choice
+     * applies from now rather than from the next track (#353's fix direction).
+     */
+    private fun route(player: ExoPlayer) {
+        val dac = if (enabled) usbDevice() else null
+        routedId = dac?.id
+        bestEffort(TAG, "route to USB") { player.setPreferredAudioDevice(dac) }
+        if (enabled) {
             if (lastRateHz > 0) onOutput(lastRateHz, lastChannelMask, lastEncoding)
         } else {
             onActive(false)

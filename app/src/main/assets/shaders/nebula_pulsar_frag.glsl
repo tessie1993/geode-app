@@ -532,7 +532,7 @@ void main() {
         float ao = 0.40 + 0.60 * clamp(open1 / 0.11, 0.0, 1.0);
         vec3 L = normalize(vec3(-0.45, 0.75, -0.55));
         float dif = 0.5 + 0.5 * dot(nn, L);
-        float seen = max(dot(nn, -rd), 0.0);
+        float seen = clamp(dot(nn, -rd), 0.0, 1.0);
         float fre = pow(1.0 - seen, 3.0);
         vec3 r = reflect(rd, nn);
         float spec = pow(max(dot(r, L), 0.0), 40.0);
@@ -552,7 +552,7 @@ void main() {
             vec3 pale = mix(gInks[1] * 0.30, puInk(0.40) * 0.12, pole);
             base = mix(pale, deep, ink);
             base = mix(base, mix(deep, cream, ink), 0.8 * hair);
-            float front = exp(-pow((abs(phi) - 1.5 * m.kick) * 6.0, 2.0)) * min(gKick, 1.0);
+            float front = exp(-sqr((abs(phi) - 1.5 * m.kick) * 6.0)) * min(gKick, 1.0);
             base = mix(base, cream, 0.7 * front);
             // The star hangs over it: its shade, and its colours let down into the lacquer.
             vec2 g = p.xz - gStar.xz;

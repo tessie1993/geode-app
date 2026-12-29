@@ -334,7 +334,7 @@ void main() {
         note *= note * awake * min(pulse, 1.6);
         bool star = at.what > 2.5;
         float hue = body + 0.10 * (own - 0.5) + 0.035 * at.gen + (star ? 0.42 : 0.0);
-        float facing = max(-dot(n, rd), 0.0), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0), w = px * t;
+        float facing = clamp(-dot(n, rd), 0.0, 1.0), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0), w = px * t;
         vec3 heart = gHub - p, toStar = normalize(heart), lamp = normalize(mix(vec3(0.35, 0.80, 0.45), star ? vec3(0.4, 0.7, -0.5) : toStar, star ? 0.0 : drop));
         float nearStar = star ? 0.0 : 1.0 / (1.0 + 1.1 * dot(heart, heart));
         float high = clamp(at.up, 0.0, 1.0);

@@ -32,7 +32,7 @@ public:
     // GEODE_SOUND_SCALARS rounded up to whole vec4s: uSound[kVec4s].
     static constexpr int kVec4s = (GEODE_SOUND_SCALARS + 3) / 4;
 
-    // GL thread: creates uSoundTex (R32F, kTexWidth x kTexRows), linear where the driver can filter floats.
+    // GL thread: creates uSoundTex (R16F, kTexWidth x kTexRows), filtered.
     void init();
     void release();
     // Keeps the frame, steps the held events from it, and moves what a shader is shown (SoundBody: the envelopes, bands

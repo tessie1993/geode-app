@@ -7,6 +7,7 @@ import dev.geode.engine.bridge.LibraryNative
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
+import java.text.Normalizer
 
 data class PlaylistEntry(
     val location: String,
@@ -52,9 +53,9 @@ object PlaylistFormats {
 
     fun parse(
         fileName: String,
-        bytes: ByteArray,
+        text: String,
     ): PlaylistParse {
-        val records = String(TagsNative.playlistParse(fileName.toByteArray(), bytes), Charsets.UTF_8).split(RECORD)
+        val records = String(TagsNative.playlistParse(fileName.toByteArray(), text.toByteArray()), Charsets.UTF_8).split(RECORD)
         val head = records.first().split(FIELD)
         if (head.first() != "O") return PlaylistParse.Unreadable(head.getOrElse(1) { "" })
         val entries =
@@ -103,8 +104,8 @@ object PlaylistFormats {
         val records =
             TrackWire.records(
                 LibraryNative.trackResolveEntries(
-                    entries.map { it.location }.toTypedArray(),
-                    tracks.flatMap { listOf(it.fileName, it.folder, it.uri) }.toTypedArray(),
+                    entries.map { composed(it.location) }.toTypedArray(),
+                    tracks.flatMap { listOf(composed(it.fileName), composed(it.folder), it.uri) }.toTypedArray(),
                 ),
             )
         if (records.size < 3) return null
@@ -113,4 +114,7 @@ object PlaylistFormats {
         val ambiguous = records[2].mapNotNull { it.toIntOrNull()?.let(entries::getOrNull) }
         return PlaylistResolution(uris, missing, ambiguous)
     }
+
+    /** [name] with its accents joined to their letters: a Mac writes them apart, and native compares bytes. */
+    private fun composed(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFC)
 }

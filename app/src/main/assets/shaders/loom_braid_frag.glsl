@@ -304,7 +304,7 @@ void main() {
         vec3 p = ro + rd * t;
         n = normalize(n + 1e-6);
         float size = length(p);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         // Which way the ribbon runs here: up its canopy and round it.
         vec3 out_ = p / size;
         vec3 about = normalize(vec3(-p.z, 0.0, p.x) + 1e-5);

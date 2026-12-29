@@ -253,7 +253,7 @@ void main() {
             float slope = length(grad);
             vec3 n = grad / max(slope, 1e-5);
             if (dot(n, rd) > 0.0) n = -n;
-            float c1 = max(-dot(n, rd), 0.0);
+            float c1 = clamp(-dot(n, rd), 0.0, 1.0);
             float rim = 1.0 - c1;
             vec3 back = reflect(rd, n);
             float lit = max(dot(n, key), 0.0);

@@ -395,7 +395,7 @@ void main() {
     vec3 col = env * (0.35 + 0.5 * uBackLayer) * mix(0.4, 1.0, drop) + end_;
     if (hit) {
         vec3 at = ro + rd * t;
-        float ndv = max(-dot(n, rd), 0.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.25 - float(used) / mix(70.0, 115.0, drop), mix(0.15, 0.35, drop), 1.0);
         float wave = charge * exp(-1.5 * (t - front) * (t - front));

@@ -164,7 +164,7 @@ internal fun PresetsTab(
                     }
                 }
             },
-            onOpenFile = { presetFilePicker.launch(arrayOf("*/*")) },
+            onOpenFile = { presetFilePicker.launchPicker(context, arrayOf("*/*")) },
             onRenameFolder = { openFolder?.let { dialog = PresetDialog.RenameFolder(it) } },
             onTemplates = { showTemplates = true },
             onBackground = { showBackground = true },

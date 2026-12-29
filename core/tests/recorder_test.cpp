@@ -398,14 +398,11 @@ void limits() {
         s.run(1'000);
         check(s.recorder->frame(s.nowNs, 2400, 1080) == -1 && s.recorder->stopped() == Stop::Resized, "a resized stage ends it");
     }
-    {   // The file is full.
+    {   // The storage is nearly full, and the user stops it too.
         Stage s;
         s.begin();
         s.run(1'000);
-        s.recorder->wrote(Recorder::kFileLimitBytes - 1, s.nowNs);
-        check(s.recorder->stopped() == Stop::None, "under the muxer's target it rolls");
-        s.recorder->wrote(1, s.nowNs);
-        check(s.recorder->stopped() == Stop::FileFull, "at it, it stops");
+        s.recorder->stop(Stop::FileFull, s.nowNs);
         s.recorder->stop(Stop::User, s.nowNs);
         check(s.recorder->stopped() == Stop::FileFull, "the first reason stays");
     }
@@ -529,23 +526,22 @@ void plan() {
     a = record::frameSize(1079, 2399, 1080);
     check(a.width % 2 == 0 && a.height % 2 == 0, "sides are even");
     check(record::frameSize(0, 100, 720).width == 0, "no stage, no frame");
-    check(record::videoBps(1920, 1080, 30, 0) == 12'000'000, "1080p30 is 12 Mbit/s");
-    check(record::videoBps(1920, 1080, 60, 0) == 18'000'000, "60 fps is half as much again");
-    check(record::videoBps(320, 240, 30, 0) == encode::kFloorBps, "never under the floor");
-    check(record::videoBps(4096, 2304, 60, 0) == 40'000'000, "never over the ceiling");
-    check(record::videoBps(4096, 2304, 60, 1'800'000) < 40'000'000, "a long limit lowers the rate under the muxer's target");
+    check(record::videoBps(1920, 1080, 30) == 12'000'000, "1080p30 is 12 Mbit/s");
+    check(record::videoBps(1920, 1080, 60) == 18'000'000, "60 fps is half as much again");
+    check(record::videoBps(320, 240, 30) == encode::kFloorBps, "never under the floor");
+    check(record::videoBps(4096, 2304, 60) == 40'000'000, "never over the ceiling");
     record::EncoderAsk ask;
-    check(record::encoderAttempt(1440, 3200, 2160, 30, 0, 0, &ask) && ask.width == 1440 && ask.height == 3200,
+    check(record::encoderAttempt(1440, 3200, 2160, 30, 0, &ask) && ask.width == 1440 && ask.height == 3200,
           "the first attempt is the choice, held to the stage");
-    check(record::encoderAttempt(1440, 3200, 2160, 30, 0, 1, &ask) && ask.width == 1080 && ask.height == 2400,
+    check(record::encoderAttempt(1440, 3200, 2160, 30, 1, &ask) && ask.width == 1080 && ask.height == 2400,
           "then the 1080 rung");
-    check(ask.videoBps == record::videoBps(1080, 2400, 30, 0), "with that frame's bit rate");
-    check(record::encoderAttempt(1440, 3200, 2160, 30, 0, 2, &ask) && ask.width == 720, "then 720");
-    check(!record::encoderAttempt(1440, 3200, 2160, 30, 0, 3, &ask), "and no more");
-    check(!record::encoderAttempt(720, 1600, 1080, 30, 0, 1, &ask), "a 720 stage has no smaller rung");
+    check(ask.videoBps == record::videoBps(1080, 2400, 30), "with that frame's bit rate");
+    check(record::encoderAttempt(1440, 3200, 2160, 30, 2, &ask) && ask.width == 720, "then 720");
+    check(!record::encoderAttempt(1440, 3200, 2160, 30, 3, &ask), "and no more");
+    check(!record::encoderAttempt(720, 1600, 1080, 30, 1, &ask), "a 720 stage has no smaller rung");
     check(!record::worthKeeping(999) && record::worthKeeping(1'000), "under a second is a mis-tap");
     int w = 0, h = 0, bps = 0;
-    check(geode_record_encoder_attempt(1080, 2400, 1080, 60, 0, 1, &w, &h, &bps) == 1 && w == 720 && h == 1600 && bps > 0,
+    check(geode_record_encoder_attempt(1080, 2400, 1080, 60, 1, &w, &h, &bps) == 1 && w == 720 && h == 1600 && bps > 0,
           "the attempt through the C ABI");
     check(geode_record_worth_keeping(500) == 0, "worth keeping through the C ABI");
 }
@@ -574,14 +570,16 @@ void abi() {
     for (int n; (n = geode_recorder_take_audio(r, kT0 + kSec, out, 4800, &ptsUs)) > 0;) total += n;
     check(total == kRate / 2, "half a second of sound comes out");
     check(geode_recorder_frames_dropped(r) == 0, "nothing dropped");
-    geode_recorder_wrote(r, 1, kT0);
     geode_recorder_destroy(r);
     geode_recorder_destroy(nullptr);
     check(geode_recorder_frame(nullptr, 0, 1, 1) == -1 && geode_recorder_take_audio(nullptr, 0, out, 1, nullptr) == 0, "null is safe");
     int w = 0;
     int h = 0;
     geode_record_frame_size(1080, 2400, 720, &w, &h);
-    check(w == 720 && h == 1600 && geode_record_video_bps(1920, 1080, 30, 0) == 12'000'000, "the plan through the ABI");
+    int bps = 0;
+    check(geode_record_encoder_attempt(1080, 2400, 1080, 60, 0, nullptr, nullptr, &bps) == 1 && bps == 22'500'000,
+          "the rate alone, for the size the settings name");
+    check(w == 720 && h == 1600 && geode_record_video_bps(1920, 1080, 30) == 12'000'000, "the plan through the ABI");
 }
 
 }  // namespace

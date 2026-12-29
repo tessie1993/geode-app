@@ -387,9 +387,9 @@ void main() {
             tap++;
             if (tap < 4) continue;
             tap = -1;
-            n = normalize(n);
+            n = unitOr(n, -rd);
             // The glass: what it throws back, what it lets by, and the canes wound in it.
-            float c = max(-dot(n, rd), 0.0);
+            float c = clamp(-dot(n, rd), 0.0, 1.0);
             float fr = 0.04 + 0.96 * pow(1.0 - c, 5.0);
             float along = atan(hitS.y, hitS.x) / GLASS_TAU;
             float round_ = hitF.x;

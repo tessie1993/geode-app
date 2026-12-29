@@ -208,7 +208,7 @@ class PlayBillingRepository(
             RingLog.note(TAG, "queryPurchases: ${result.responseCode} ${result.debugMessage}")
             return null
         }
-        val pro = purchases.filter { BillingRepository.PRO_PRODUCT_ID in it.products }
+        val pro = purchases.filter(::isPro)
         handle(pro, fullList = true)
         return pro
     }
@@ -225,7 +225,7 @@ class PlayBillingRepository(
         purchases: List<Purchase>,
         fullList: Boolean,
     ) {
-        val pro = purchases.filter { BillingRepository.PRO_PRODUCT_ID in it.products }
+        val pro = purchases.filter(::isPro)
         val completed =
             pro.filter {
                 it.purchaseState == Purchase.PurchaseState.PURCHASED && verifier.isGenuine(it.originalJson, it.signature)
@@ -448,6 +448,8 @@ private val ACKNOWLEDGE_RETRIABLE =
         BillingResponseCode.SERVICE_UNAVAILABLE,
         BillingResponseCode.ERROR,
     )
+
+private fun isPro(purchase: Purchase): Boolean = purchase.productsList.any { it.productId == BillingRepository.PRO_PRODUCT_ID }
 
 /** The paywall's wording for a failed purchase, its sub-response code first (PBL 8+). */
 internal fun billingErrorFor(result: BillingResult): BillingError =

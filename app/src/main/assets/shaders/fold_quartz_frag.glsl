@@ -305,7 +305,7 @@ void main() {
     vec3 col = vec3(0.0);
     float fog = exp(-0.16 * t);
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float key = max(dot(n, lamp), 0.0) * mix(1.0, clamp(open_, 0.0, 1.0), clamp(uShadow, 0.0, 1.0));
         bool wall = seen.x > 2.5;
         float tone = gTone + (wall ? 0.44 + 0.17 * dot(n, vec3(0.6, 0.3, -0.7)) + 0.02 * seen.w : 0.06 * seen.x + 0.26 * uEscapeColor * seen.y + 0.09 * seen.w);

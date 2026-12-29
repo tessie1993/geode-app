@@ -50,6 +50,7 @@ struct World {
     // Script.
     std::string refusedMime;      // an encoder for this mime refuses to configure
     int refuseAboveFps = 0;       // > 0: configure refuses a higher frame rate
+    int startFailsAboveFps = 0;   // > 0: an encoder configured faster will not start
     bool refuseAll = false;
     bool noMuxer = false;
     bool neverAnnounce = false;   // the encoder never reports its format
@@ -98,6 +99,7 @@ public:
     bool configure(const sink::VideoFormat& f) override {
         if (w_.refuseAll || mime_ == w_.refusedMime) return false;
         if (w_.refuseAboveFps > 0 && f.frameRate > w_.refuseAboveFps) return false;
+        starts_ = w_.startFailsAboveFps == 0 || f.frameRate <= w_.startFailsAboveFps;
         w_.configured.push_back(f);
         w_.configuredMimes.push_back(mime_);
         return true;
@@ -105,7 +107,7 @@ public:
     bool configure(const sink::AudioFormat&) override { return false; }
     bool useSurfaceInput() override { return true; }
     void* inputWindow() const override { return &w_; }
-    bool start() override { return true; }
+    bool start() override { return starts_; }
     void stop() override {}
     bool endSurfaceInput() override {
         if (!w_.neverEnd) w_.ready.push_back({sink::Out::Sample, {0, 0, sink::kFlagEndOfStream}});
@@ -131,6 +133,7 @@ public:
 
 private:
     World& w_;
+    bool starts_ = true;
     std::string mime_;
     uint8_t bytes_[16] = {};
 };
@@ -403,6 +406,16 @@ void av1StartsTheReelOver() {
     check(dead.files.size() == 3 && dead.files[0].removed && dead.files[1].removed && dead.files[2].removed, "no file left");
 }
 
+// A driver that takes the format and then will not run it is found out before any stop renders.
+void aRungThatWouldNotStart() {
+    World w;
+    w.startFailsAboveFps = 30;
+    FakeHost host(w);
+    lr::Job job(request(1280, 720, 6'000'000, 60), host);
+    job.run();
+    check(job.state() == lr::State::Rendered && job.fps() == 30, "the rung that starts is the one every stop uses");
+}
+
 void nothingAccepts() {
     World w;
     w.refuseAll = true;
@@ -425,21 +438,6 @@ void seamBudget() {
     check(w.framesThisStop == 1806 && w.presented.size() == 1800, "1806 drawn, 1800 presented");
     check(w.scenes[0].pinDurationMs == 30'100, "1806 frames at 60 fps pin 30 100 ms");
     check(job.crossfadeMs() == 100, "6 seam frames at 60 fps report 100 ms");
-}
-
-// A long form of three hours at 40 Mbit/s would pass the muxer's target: the rate is capped before the probe.
-void longFormCap() {
-    World w;
-    FakeHost host(w);
-    lr::Request r = request(1280, 720, 40'000'000, 60);
-    r.longFormMs = 10'800'000;
-    lr::Job job(r, host);
-    job.run();
-    const int64_t us = 10'800'000LL * 1000;
-    const int capped = geode::output::encode::cappedVideoBps(40'000'000, us, geode::output::encode::audioBytes(us));
-    check(capped < 40'000'000, "three hours at 40 Mbit/s is capped");
-    check(job.state() == lr::State::Rendered && job.bitRate() == capped, "the stop encodes at the capped rate");
-    check(w.configured.back().bitRate == capped, "the encoder is configured with it");
 }
 
 // Three stops drift from nothing to the full offset, and the second stop's stash holds only 40 frames: the
@@ -606,9 +604,9 @@ int main() {
     formatChangeMidStream();
     ladderAndFallback();
     av1StartsTheReelOver();
+    aRungThatWouldNotStart();
     nothingAccepts();
     seamBudget();
-    longFormCap();
     driftAndShortestSeam();
     cancelMidway();
     throwMidStop();

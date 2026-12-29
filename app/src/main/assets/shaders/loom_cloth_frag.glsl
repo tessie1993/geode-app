@@ -340,7 +340,7 @@ void main() {
     if (hit) {
         vec3 p = ro + rd * t;
         n = normalize(n + 1e-6);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float lamp = clamp(0.5 + 0.5 * dot(n, key), 0.0, 1.0);
         shade = mix(1.0, shade, 0.2 + 0.8 * uShadow);
         float grain = gCell / (px * t);

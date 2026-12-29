@@ -605,7 +605,7 @@ void main() {
             vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += k * map(p + k * e);
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         int what = gWhat;
         vec2 skin = gSkin;
         // Capillary ripples, finer than the field carries, gone before they alias.

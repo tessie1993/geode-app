@@ -316,7 +316,7 @@ void main() {
         tap = -1;
 
         // ---- what was hit
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = -n;
         float fine = px * t / gRoom;
         float wave = gWaveOn * exp(-0.10 * (t - gWaveAt) * (t - gWaveAt));
@@ -362,7 +362,7 @@ void main() {
         note = sndChroma(floor(id * 11.99));
         note = note * note * gHere;
         // One mirror look and one through the stone, off its far facets.
-        float ndv = max(-dot(N, rd), 0.0);
+        float ndv = clamp(-dot(N, rd), 0.0, 1.0);
         float fr = 0.06 + 0.94 * pow(1.0 - ndv, 5.0);
         vec3 back = refract(rd, N, 0.45);
         vec3 far_ = v + back * 0.9;
@@ -387,7 +387,7 @@ void main() {
         c += gold * metal * wave * 0.5;
         float sp = max(dot(reflect(rd, N), L), 0.0);
         c += vec3(1.0, 0.95, 0.86) * ((0.5 + 1.6 * gGlint) * pow(sp, 40.0) + edge * (0.18 + 0.9 * gGlint) * (0.3 + 0.7 * dif));
-        if (what > 1.5) c = c * 0.7 + body * (0.15 + 0.7 * ndv * ndv * (0.3 + 0.9 * kick * gFireUp + 0.5 * note)) + ink(id * 0.62 + 0.55) * 0.55 * pow(1.0 - ndv, 2.0);
+        if (what > 1.5) c = c * 0.7 + body * (0.15 + 0.7 * ndv * ndv * (0.3 + 0.9 * kick * gFireUp + 0.5 * note)) + ink(id * 0.62 + 0.55) * 0.55 * sqr(1.0 - ndv);
         float close = clamp(1.0 - 0.012 * used, 0.35, 1.0);
         c *= close;
         float fog = exp(-gAir * t * t);

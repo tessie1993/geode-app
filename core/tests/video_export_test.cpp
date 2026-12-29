@@ -42,6 +42,7 @@ struct Write {
 struct World {
     // Script.
     int refuseAboveFps = 0;
+    int startFailsAboveFps = -1;  // >= 0: an encoder configured faster than this will not start
     bool refuseAll = false;
     bool noMuxer = false;
     bool noAudioFormat = false;
@@ -101,6 +102,7 @@ public:
     bool configure(const sink::VideoFormat& f) override {
         if (w_.refuseAll || (w_.brokenConfigure && mime_ == w_.brokenMime)) return false;
         if (w_.refuseAboveFps > 0 && f.frameRate > w_.refuseAboveFps) return false;
+        starts_ = w_.startFailsAboveFps < 0 || f.frameRate <= w_.startFailsAboveFps;
         w_.configured.push_back(f);
         w_.mimes.push_back(mime_);
         return true;
@@ -108,7 +110,7 @@ public:
     bool configure(const sink::AudioFormat&) override { return false; }
     bool useSurfaceInput() override { return true; }
     void* inputWindow() const override { return &w_; }
-    bool start() override { return !(w_.brokenStart && w_.broken()); }
+    bool start() override { return starts_ && !(w_.brokenStart && w_.broken()); }
     void stop() override {}
     bool endSurfaceInput() override {
         if (!w_.neverEnd) w_.ready.push_back({sink::Out::Sample, {0, 0, sink::kFlagEndOfStream}});
@@ -139,6 +141,7 @@ public:
 
 private:
     World& w_;
+    bool starts_ = true;
     std::string mime_;
     uint8_t bytes_[16] = {};
     int32_t size_ = 0;  // the size of the sample last dequeued
@@ -277,7 +280,6 @@ ve::Request request(int64_t seconds, int fps = 30) {
     rate.type = sink::kFormatInt32;
     rate.whole = kRate;
     r.audioFormat = {mime, rate};
-    r.audioBytes = count * 300;
     return r;
 }
 
@@ -364,18 +366,14 @@ void testFullRender() {
           "teardown: scene, muxer, encoder, surface");
 }
 
-void testBitRateCap() {
-    // An hour at 40 Mbit/s would pass the muxer's limit.
+void testLongRender() {
+    // An hour at 40 Mbit/s is 18 GB: as large as it was asked for.
     ve::Request r = request(1);
     r.bitRate = 40'000'000;
-    const int64_t hourUs = 3600LL * 1'000'000;
-    r.audio.push_back({0, 300, hourUs, 0});
+    r.audio.push_back({0, 300, 3600LL * 1'000'000, 0});
     Run run(r);
     run.go();
-    const int64_t durationUs = hourUs + kAacFrameUs;
-    const int expected = geode::output::encode::cappedVideoBps(40'000'000, durationUs, r.audioBytes);
-    check(expected < 40'000'000, "the cap lowers an hour at 4K's rate");
-    check(run.world.configured[0].bitRate == expected, "the encoder asked for the capped rate");
+    check(run.world.configured[0].bitRate == 40'000'000, "a long render keeps the rate asked for");
 }
 
 void testLadder() {
@@ -387,6 +385,20 @@ void testLadder() {
     check(run.job->fps() == 30 && run.job->bitRate() == 8'000'000, "half the rate at 2/3 of the bit rate");
     check(run.world.presentedNs.size() > 1 && run.world.presentedNs[1] == 1'000'000'000 / 30,
           "frames on the rung's grid");
+}
+
+// A driver that takes the format and then will not run it: the ladder goes on, and says so when nothing ran.
+void testWouldNotStart() {
+    Run run(request(1, 60));
+    run.world.startFailsAboveFps = 30;
+    run.go();
+    check(run.job->state() == ve::State::Rendered && run.job->fps() == 30, "a rung that would not start gives way to the next");
+
+    Run none(request(1));
+    none.world.startFailsAboveFps = 0;
+    none.go();
+    check(none.job->state() == ve::State::Failed && none.job->failure() == ve::Failure::EncoderFailed, "none that starts fails");
+    check(none.world.presentedNs.empty(), "with nothing drawn");
 }
 
 void testRejected() {
@@ -577,8 +589,9 @@ void testEmptyEndOfStream() {
 int main() {
     testProgressAndDuration();
     testFullRender();
-    testBitRateCap();
+    testLongRender();
     testLadder();
+    testWouldNotStart();
     testRejected();
     testCancel();
     testFailures();

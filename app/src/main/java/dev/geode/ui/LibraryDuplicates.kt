@@ -46,10 +46,17 @@ object LibraryDuplicates {
     internal fun normalise(text: String): String =
         text
             .lowercase()
+            .replace(COPY_NUMBER, " ")
             .replace(NOISE, " ")
             .replace(SPACES, " ")
             .trim()
+            // A title of signs alone ("!!!") is still a title.
+            .ifEmpty { text.trim().lowercase() }
 
-    private val NOISE = Regex("""[\[(].*?[\])]|[^\p{L}\p{N}\s]""")
+    /** "Song (1)": the number a download or a file manager puts after a copy's name. */
+    private val COPY_NUMBER = Regex("""[\[(]\d{1,2}[\])]\s*$""")
+
+    // The words in brackets stay: "Song (Instrumental)" is another recording, and each row here offers Delete.
+    private val NOISE = Regex("""[^\p{L}\p{N}\s]""")
     private val SPACES = Regex("""\s+""")
 }

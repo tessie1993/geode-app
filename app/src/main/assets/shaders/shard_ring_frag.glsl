@@ -349,7 +349,7 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = reflect(rd, n);
     }
     // The wall is hung square to our way, whichever way that is.
@@ -359,7 +359,7 @@ void main() {
         int ri = int(ringI);
         float name = gName[ri];
         float size = gPut[ri].w;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float ring = mix(frontOf(size * 1.5), frontOf(0.6 * t), drop);
         float note = sndChroma(mod(sector * 7.0 + 3.0 * name, 12.0));
         note *= note * here;

@@ -58,13 +58,6 @@ object ExportNative {
         soundtrackBytes: Long,
     ): Long
 
-    /** The video bit rate that keeps a file [totalUs] long under [limitBytes]. */
-    external fun loopFittingBitRate(
-        totalUs: Long,
-        limitBytes: Long,
-        soundtrackBytes: Long,
-    ): Int
-
     /** The progress bar while clip [index] of [clips] is [clipProgress] (0..1) transcoded. */
     external fun loopTranscodeProgress(
         index: Int,
@@ -72,8 +65,14 @@ object ExportNative {
         clips: Int,
     ): Float
 
-    /** Where a long-form copy stops writing: 4 GiB less 64 MiB for the index. */
-    external fun exportMuxerHardLimitBytes(): Long
+    /** What [durationUs] of video at [videoBps] weighs with its AAC. */
+    external fun exportFileBytes(
+        videoBps: Int,
+        durationUs: Long,
+    ): Long
+
+    /** What must be free for a file of about [fileBytes]: its size and something to spare. */
+    external fun exportRoomBytes(fileBytes: Long): Long
 
     /** The encoded frame for a short side and a ratio, into out[0] (width) and out[1] (height). */
     external fun exportFrameSize(
@@ -117,18 +116,6 @@ object ExportNative {
 
     /** A stored maximum take length made one of [recordMaxLengths]. */
     external fun recordSnapMaxLength(requestedSec: Int): Int
-
-    /** The bytes [lengthSec] of video at [videoBps] takes with its AAC, the muxer's target applied. */
-    external fun recordEstimateBytes(
-        videoBps: Int,
-        lengthSec: Int,
-    ): Long
-
-    /** Whether a render that long lowers [videoBps] to stay under the muxer's target. */
-    external fun recordRateLowered(
-        videoBps: Int,
-        lengthSec: Int,
-    ): Boolean
 
     /** The one rate a mix's clips are brought to, so they share one AAC track (core/audio/dsp/PcmTiming). */
     external fun mixRateHz(): Int

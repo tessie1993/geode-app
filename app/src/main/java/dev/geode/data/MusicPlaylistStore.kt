@@ -99,16 +99,19 @@ class MusicPlaylistStore(
         edit(Edit(LibraryNative.MUSIC_PLAYLIST_CREATE, name, tracks = uris))
     }
 
-    /** An imported file's playlist under the first free name from its own, the file's or [untitled]; the name used. */
+    /**
+     * An imported file's playlist under the first free name from its own, the file's or [untitled]; the name used,
+     * or null when it could not be written.
+     */
     fun importPlaylist(
         parsedName: String,
         fileName: String,
         untitled: String,
         uris: List<String>,
-    ): String {
+    ): String? {
         ensureMigrated()
         val base = rules.importBase(parsedName, fileName, untitled)
-        return edit(Edit(LibraryNative.MUSIC_PLAYLIST_IMPORT, base, tracks = uris))?.name ?: base
+        return edit(Edit(LibraryNative.MUSIC_PLAYLIST_IMPORT, base, tracks = uris))?.takeIf { it.ok }?.name
     }
 
     fun delete(name: String) {

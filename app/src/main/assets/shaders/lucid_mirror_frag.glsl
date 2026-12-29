@@ -324,7 +324,7 @@ void main() {
         float put = set * exp(-0.16 * bounce) * smoothstep(3.8, 1.8, r) * smoothstep(mix(0.70, 0.45, drop) * reach, mix(1.20, 0.85, drop) * reach, r) * smoothstep(0.10, 0.02, wide) * smoothstep(0.02, 0.5, k1 + 0.05) * (0.3 + 0.7 * k1);
         col += through * miInk(0.34 + shift + tone_ + 0.03 * name) * put * (0.16 + 0.9 * note * note + 0.8 * ring);
         // A swollen mirror shows as the ball it is.
-        float rim = pow(1.0 - abs(dot(n, d)), 3.0) * clamp(gBulge, 0.0, 1.0);
+        float rim = pow(1.0 - min(abs(dot(n, d)), 1.0), 3.0) * clamp(gBulge, 0.0, 1.0);
         col += through * miInk(0.58 + shift + 0.12 * r) * rim * 0.55;
         through *= mix(0.78, 0.88, drop) * (1.0 - 0.35 * put);
         d = reflect(d, n);
@@ -350,7 +350,7 @@ void main() {
     vec3 light = miSky(look, hit ? 1.0 : 0.0, shift);
     if (hit) {
         vec3 key = normalize(stand + (0.2 + 0.9 * high) * corner0 + 0.35 * up);
-        float c1 = max(-dot(n, d), 0.0);
+        float c1 = clamp(-dot(n, d), 0.0, 1.0);
         float fr = pow(1.0 - c1, 4.0);
         float lit = max(dot(n, key), 0.0);
         float r = length(at);

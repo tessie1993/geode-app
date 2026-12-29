@@ -264,7 +264,7 @@ void main() {
     n = normalize(ax * n.x + ay * n.y + az * n.z);
     if (dot(n, rd) > 0.0) n = -n;
     if (!hit) { n = -rd; oLean = vec2(0.0); }
-    float ndv = max(dot(n, -rd), 0.0);
+    float ndv = clamp(dot(n, -rd), 0.0, 1.0);
     vec3 lamp = normalize(mix(vec3(0.5 * sin(0.4 * mt), 0.6, 0.65), 0.7 * up - fw + 0.4 * rt * sin(0.4 * mt), 0.8 * loose));
     float lit = max(dot(n, lamp), 0.0);
     vec3 refl = reflect(rd, n);
@@ -290,11 +290,11 @@ void main() {
         if (m < 0.0) break;
         b = c; lev += 1.0;
     }
-    float ring = gRingOn * exp(-1.5 * pow(length(p.xy - ro.xy - 2.0 * fw.xy) - gRing, 2.0));
+    float ring = gRingOn * exp(-1.5 * sqr(length(p.xy - ro.xy - 2.0 * fw.xy) - gRing));
     float who = sndChroma(mod(floor(cellId * 12.0), 12.0)); who = who * who * gLive;
     vec3 base = ink(hue + 0.035 * lev * min(gFine, 1.8));
     vec3 c = base * (1.3 - 0.6 * k3) * (0.04 + 0.10 * loose + 0.5 * lit) * (0.35 + 0.25 * loose + 0.9 * dark) * mix(1.0, 0.6 + 0.4 * mod(lev, 2.0), min(gFine, 1.3));
-    c += ink(hue + 0.12 * refl.z - 0.06) * pow(0.5 + 0.5 * dot(refl, lamp), 5.0) * (0.3 + 1.6 * k3);
+    c += ink(hue + 0.12 * refl.z - 0.06) * pow(max(0.5 + 0.5 * dot(refl, lamp), 0.0), 5.0) * (0.3 + 1.6 * k3);
     c += vec3(1.0, 0.95, 0.85) * pow(max(dot(refl, lamp), 0.0), 40.0) * k3;
     c += ink(hue + 0.2) * pow(1.0 - ndv, 3.0) * 0.45;
     c += ink(hue + 0.36 * oSide) * thin * 0.35 * gFine * (0.4 + lit);

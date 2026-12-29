@@ -552,7 +552,7 @@ void main() {
             float s = terraSphere(eye, v, at, 0.36 * growBirthScale(uBirths[2 * k], uBirths[2 * k + 1]));
             if (s > 0.0) {
                 vec3 m = normalize(eye + v * s - at);
-                float g = pow(1.0 - abs(dot(m, v)), 2.0);
+                float g = sqr(1.0 - abs(dot(m, v)));
                 col = mix(col, fire(0.4 + 0.6 * terraNoise(m.xy * 4.0 + gClock)) * (0.4 + g) + film(g) * 0.2, 0.85);
             }
         }

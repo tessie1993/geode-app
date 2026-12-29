@@ -33,9 +33,12 @@ class ReadCapTest {
     }
 
     @Test
-    fun textIsUtf8() {
+    fun textIsInTheCharsetFoundAndLosesItsByteOrderMark() {
         val text = "Ünïcode ♪"
-        assertEquals(text, ReadCap.PRESET.text(text.toByteArray(Charsets.UTF_8).inputStream()))
+        ReadCap.codePage = { "UTF-8" }
+        assertEquals(text, ReadCap.PRESET.text("\uFEFF$text".toByteArray(Charsets.UTF_8).inputStream()))
+        ReadCap.codePage = { "windows-31j" }
+        assertEquals("夜空", ReadCap.LYRICS.text("夜空".toByteArray(charset("windows-31j")).inputStream()))
         assertArrayEquals(byteArrayOf(1, 2, 3), ReadCap.CUBE.read(byteArrayOf(1, 2, 3).inputStream()))
     }
 }

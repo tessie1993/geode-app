@@ -21,12 +21,16 @@ namespace geode::output {
 // is read and dropped. The resampler is rebuilt (fresh state) when the ring's rate changes, and after a take
 // dropped because a capture of another app began during it.
 //
+// Each pump tells the picture how much of the ring the TV has been given (sound::player::setCastHeard): what a burst (a
+// song's start fills the sink's buffer at once) leaves in the hold is not heard yet.
+//
 // One thread. Nothing allocates per frame: the buffers are sized at construction, the resampler's when it is
 // rebuilt, and the block grows only past a second of audio (a render-loop stall that long).
 class CastAudioPump {
 public:
     // music: the player's ring, null for none (silence throughout). rateHz and channels: the stream's.
     CastAudioPump(std::shared_ptr<const audio::ingest::PcmRing> music, int rateHz, int channels);
+    ~CastAudioPump();
 
     // One frame: fromMusic says the player's ring is what the visuals hear now, and nothing is taken while a
     // capture of another app writes that ring (sound::player::playerIsSource false); untilUs is the frame
@@ -41,7 +45,7 @@ public:
     const viz::frame::CastAudio& counts() const { return counts_; }
 
 private:
-    // Takes what the ring gained into resampled_; returns the frames there.
+    // Takes what the ring gained into resampled_, in as many takes as it needs; returns the frames there.
     int64_t gain();
     size_t samples(int64_t frames) const { return static_cast<size_t>(frames) * static_cast<size_t>(channels_); }
 
@@ -51,7 +55,7 @@ private:
     viz::frame::CastAudio counts_;
     std::unique_ptr<audio::PcmResampler> resampler_;
     std::vector<int16_t> taken_;      // the cursor's take as s16
-    std::vector<int16_t> resampled_;  // that take at the stream's rate
+    std::vector<int16_t> resampled_;  // what one pump gained, at the stream's rate
     std::vector<int16_t> hold_;       // frames waiting for their cut, capacity() of them
     std::vector<int16_t> block_;
     int blockFrames_ = 0;

@@ -118,7 +118,7 @@ float lotus(vec3 p) {
         float ball = 0.0;
         if (last || gPearl > 0.0) {
             // A bud: leaves folded over each other to a point.
-            float pearl = l - (0.60 + 0.16 * f + 0.20 * pow(clamp(p.y, 0.0, 1.0), 2.0)) * grown;
+            float pearl = l - (0.60 + 0.16 * f + 0.20 * sqr(clamp(p.y, 0.0, 1.0))) * grown;
             if (last) { d = mix(d, pearl, 1.0); ball = 1.0; }
         }
         d *= scale;
@@ -407,7 +407,7 @@ void main() {
     }
     vec3 col = flow;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         vec3 key = normalize(B * vec3(-0.5, 0.75, -0.6));
         float dif = max(dot(n, key), 0.0);

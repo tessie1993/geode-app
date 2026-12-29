@@ -1,8 +1,11 @@
 package dev.geode.playback
 
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -82,7 +85,19 @@ class SleepTimer internal constructor(
             player.playbackState != Player.STATE_IDLE &&
             player.playbackState != Player.STATE_ENDED
 
-    private suspend fun awaitCurrentTrackDone() =
+    /** The player stops at the track's last sample by itself: a pause sent once the next one has begun lets some of it out. */
+    @OptIn(UnstableApi::class)
+    private suspend fun awaitCurrentTrackDone() {
+        val stopsItself = player as? ExoPlayer
+        stopsItself?.pauseAtEndOfMediaItems = true
+        try {
+            awaitTrackEnd()
+        } finally {
+            stopsItself?.pauseAtEndOfMediaItems = false
+        }
+    }
+
+    private suspend fun awaitTrackEnd() =
         suspendCancellableCoroutine { cont ->
             val listener =
                 object : Player.Listener {

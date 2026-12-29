@@ -305,7 +305,7 @@ void main() {
                     // Closely wound: hair beside hair, with one long shine down the whole of it.
                     float hair = thread(lon * a_ * 4.0 + psi, 0.22, px * t * 4.0 * gr.x / ndv);
                     float h1 = dot(round_, H1), h2 = dot(round_, H2);
-                    float satin = pow(1.0 - h1 * h1, 22.0) * (1.0 - leaving) * smoothstep(-0.2, 0.5, dot(nor, L1)) + 0.8 * pow(1.0 - h2 * h2, 50.0) * ndv;
+                    float satin = pow(max(1.0 - h1 * h1, 0.0), 22.0) * (1.0 - leaving) * smoothstep(-0.2, 0.5, dot(nor, L1)) + 0.8 * pow(max(1.0 - h2 * h2, 0.0), 50.0) * ndv;
                     vec3 dyed = mix(c1, ink(hue + 0.30), smoothstep(0.55, 0.75, 0.5 + 0.5 * sin(SP_TAU * 3.0 * lon)));
                     core = dyed * (0.75 * lit + (0.9 + 0.8 * hat) * satin * (0.35 + 0.65 * inn)) * (0.45 + 0.75 * hair);
                 }

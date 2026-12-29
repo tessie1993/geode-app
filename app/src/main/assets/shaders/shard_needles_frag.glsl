@@ -241,7 +241,7 @@ void main() {
     float edge = smoothstep(1.6 * px + 0.004, 0.4 * px, g.x) * see;
     float spine = smoothstep(1.6 * px + 0.012, 0.4 * px, g.w) * see;
     float tip = smoothstep(1.1, 0.1, g.z) * smoothstep(-0.02, 0.10, g.z);
-    float beat = exp(-1.8 * pow(2.6 * rr + 0.6 - 1.1 * ring_, 2.0)) * struck;
+    float beat = exp(-1.8 * sqr(2.6 * rr + 0.6 - 1.1 * ring_)) * struck;
     float contour = abs(fract(4.0 * f.x + 0.3 * f.z) - 0.5) * 2.0;
     // The ground is one field; the fans lie on it, each whole.
     float leaf = smoothstep(0.0, 0.05, gLeaf) * see;

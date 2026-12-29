@@ -330,7 +330,7 @@ void main() {
     if (hit) {
         vec3 p = ro + rd * t;
         float rr = length(p), wallish = kind < 0.5 ? 1.0 : 0.0;
-        float ndv = max(-dot(n, rd), 0.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0), fr = 0.05 + 0.9 * pow(1.0 - ndv, 4.0);
         float lit = max(dot(n, key), 0.0), lamp = max(-dot(n, p / max(rr, 1e-3)), 0.0) / (0.5 + 1.2 * rr * rr);
         float ao = clamp(1.25 - float(used) / 85.0, 0.25, 1.0) * mix(0.50, 1.0, 0.5 + 0.5 * over);
         float front = mix(6.2, 1.9, in_) * (1.0 - kick), wave = (rr - front) * mix(2.2, 4.0, in_);

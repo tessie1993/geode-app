@@ -171,6 +171,10 @@ void accentsCaseAndPunctuationNeverMatter() {
     check(termMatches("strasse", {"Straße"}) && termMatches("bjork", {"Björk"}), "letters as a plain keyboard types them");
     check(termMatches("sigur ros", {"Sigur Rós"}), "word by word");
     check(termMatches("zemfira", {"Zemfira"}) && termMatches("ЗЕМФИРА", {"Земфира"}), "Cyrillic case folds");
+    check(termMatches("사랑", {"\u1109\u1161\u1105\u1161\u11BC"}) && termMatches("\u1109\u1161\u1105\u1161\u11BC", {"사랑"}),
+          "Korean letters written apart are the syllables they spell");
+    check(termMatches("がパヴ", {"\u304B\u3099\u30CF\u309A\u30A6\u3099"}) && !termMatches("か", {"が"}),
+          "a kana and its voice mark are one kana");
 }
 
 void misspellingsOnlyWhenNothingMatches() {

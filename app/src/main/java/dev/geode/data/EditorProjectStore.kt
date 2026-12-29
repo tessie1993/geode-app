@@ -58,9 +58,6 @@ class EditorProjectStore(
             .mapNotNull { read(File(it, PROJECT_FILE), EditorProjectJson::projectFromJson) }
             .sortedByDescending { it.updatedAtMs }
 
-    @WorkerThread
-    fun load(id: ProjectId): StudioProject? = read(File(folderOf(id), PROJECT_FILE), EditorProjectJson::projectFromJson)
-
     /** Writes [project] as it is; callers stamp [StudioProject.updatedAtMs] (see [touch]). */
     @WorkerThread
     fun save(project: StudioProject): Boolean {

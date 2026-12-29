@@ -76,6 +76,8 @@ fun TrackInfoEditor(
     var writeToFile by rememberSaveable(initial) { mutableStateOf(false) }
     var writeFailed by rememberSaveable(initial) { mutableStateOf(false) }
     var pendingEdit by remember(initial) { mutableStateOf<PendingTrackEdit?>(null) }
+    // From Save until the write, or Android's consent question, has answered: one tap is one write.
+    var saving by remember(initial) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -104,6 +106,7 @@ fun TrackInfoEditor(
                 val granted = result.resultCode == Activity.RESULT_OK
                 val retried = granted && viewModel.writeTrackInfo(edit) == TagWriteOutcome.Written
                 if (retried) commit(edit) else writeFailed = true
+                saving = false
             }
         }
 
@@ -122,6 +125,7 @@ fun TrackInfoEditor(
                 trackNo = savedTrackNo,
                 comment = comment.trim(),
             )
+        saving = true
         scope.launch {
             if (writeToFile) {
                 when (viewModel.writeTrackInfo(edit)) {
@@ -135,11 +139,13 @@ fun TrackInfoEditor(
                             consentLauncher.launch(IntentSenderRequest.Builder(sender).build())
                         } else {
                             writeFailed = true
+                            saving = false
                         }
                         return@launch
                     }
                     TagWriteOutcome.Refused, TagWriteOutcome.Unsupported -> {
                         writeFailed = true
+                        saving = false
                         return@launch
                     }
                 }
@@ -235,7 +241,7 @@ fun TrackInfoEditor(
             }
         },
         confirmButton = {
-            Button(onClick = { save() }) { Text(stringResource(R.string.action_save)) }
+            Button(onClick = { save() }, enabled = !saving) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

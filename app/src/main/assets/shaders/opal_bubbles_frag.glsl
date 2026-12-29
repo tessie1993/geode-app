@@ -441,7 +441,7 @@ void main() {
             vec3 nn = normalize(p * (cosR + flat_.w) - flat_.xyz);
             float nd = dot(nn, rd);
             if (nd > 0.0) nn = -nn;
-            float c1 = abs(nd);
+            float c1 = min(abs(nd), 1.0);
             float rim = 1.0 - c1;
             vec2 oil = obOil(z);
             float id = fract(dot(home, vec4(3.17, 5.71, 7.13, 9.37)));
@@ -478,13 +478,13 @@ void main() {
     vec3 look = rd;
     vec3 metal = vec3(1.0);
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = reflect(rd, n);
     }
     vec3 env = obSky(look, hit ? 1.0 : 0.0);
     if (hit) {
         vec3 p = ro + rd * t;
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 3.0);
         float lit = 0.5 + 0.5 * dot(n, gKey);
         float bead = exp(-along * along * 500.0);

@@ -16,6 +16,7 @@
 namespace {
 
 using geode::jni::guarded;
+using geode::jni::utf8String;
 using TagsHandle = std::unique_ptr<geode_tags, decltype(&geode_tags_destroy)>;
 
 jbyteArray utf8Bytes(JNIEnv* env, const char* text) {
@@ -322,6 +323,15 @@ Java_dev_geode_engine_bridge_TagsNative_lyricsPlace(JNIEnv*, jobject, jint frame
     int y = 0;
     geode_lyrics_place(frameWidth, frameHeight, tileWidth, tileHeight, foot, &x, &y);
     return static_cast<jlong>((static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y));
+}
+
+// The charset of an unlabelled text file (core/library/CodePage).
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_TagsNative_textCodePage(JNIEnv* env, jobject, jbyteArray text) {
+    return guarded(env, jstring{}, [&]() -> jstring {
+        const std::string source = textOf(env, text);
+        return utf8String(env, geode_text_code_page(source.data(), static_cast<int>(source.size())));
+    });
 }
 
 // A picked playlist file (core/library/Playlist): the file's name and bytes in, the wire text out. Only marshalling

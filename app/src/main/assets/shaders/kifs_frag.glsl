@@ -272,8 +272,8 @@ void main() {
     vec3 col = vec3(0.0);
     float through = 1.0;
     if (hit) {
-        n = normalize(n);
-        float ndv = max(-dot(n, rd), 0.0);
+        n = unitOr(n, -rd);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 lamp = normalize(up + 0.6 * rt - 0.6 * fw);
         float key = max(dot(n, lamp), 0.0);
         float note = sndChroma(mod(corner * 7.0, 12.0)); note *= note * live;
@@ -286,7 +286,7 @@ void main() {
         float sky = 0.5 + 0.5 * sin(3.0 * r.x + 2.0 * sin(2.3 * r.y + 0.4 * mt) + 4.0 * r.z);
         if (kind > 0.5) {
             vec3 m = mix(ink(base + 0.45 + 0.1 * r.y), mix(gLamp[1], gLamp[2], 0.5 + 0.5 * r.y), own);
-            col = m * (0.10 + 0.55 * key + 0.8 * sky * sky * (0.4 + 0.6 * pow(1.0 - ndv, 2.0))) + (0.25 + 0.75 * m) * pow(max(dot(r, lamp), 0.0), 24.0) * (0.6 + 1.6 * hat);
+            col = m * (0.10 + 0.55 * key + 0.8 * sky * sky * (0.4 + 0.6 * sqr(1.0 - ndv))) + (0.25 + 0.75 * m) * pow(max(dot(r, lamp), 0.0), 24.0) * (0.6 + 1.6 * hat);
         } else {
             float part = 0.5 + 0.5 * cos(JB_TAU * w.y / 3.0);
             vec3 m = mix(ink(base + 0.07 * w.y), ink(base + 0.42 + 0.04 * w.z), 0.75 * part);

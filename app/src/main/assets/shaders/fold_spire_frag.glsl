@@ -362,7 +362,7 @@ void main() {
             g3 += o * map(p + o * (0.8 * gPx * t + 0.0005));
         }
         vec3 n = length(g3) > 1.0e-9 ? normalize(g3) : -rd;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float l = length(p);
         float in_ = max(dot(n, -p / l) * 0.8 + 0.2, 0.0);

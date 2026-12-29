@@ -76,7 +76,7 @@ class PresetStore(
 
     fun addFolder(path: String) {
         ensureMigrated()
-        File(dir, LooksNative.fileSafeChars(path)).mkdirs()
+        folderDir(path)
     }
 
     fun renameFolder(
@@ -84,8 +84,10 @@ class PresetStore(
         to: String,
     ) {
         ensureMigrated()
-        val src = File(dir, LooksNative.fileSafeChars(from))
-        if (src.isDirectory) src.renameTo(File(dir, LooksNative.fileSafeChars(to)))
+        val old = LooksNative.presetFolderName(from)
+        val new = LooksNative.presetFolderName(to)
+        // Neither may be blank: that names the presets folder itself.
+        if (old.isNotEmpty() && new.isNotEmpty()) File(dir, old).takeIf { it.isDirectory }?.renameTo(File(dir, new))
     }
 
     @WorkerThread
@@ -145,7 +147,7 @@ class PresetStore(
     }
 
     private fun folderDir(folder: String): File =
-        if (folder.isEmpty()) dir else File(dir, LooksNative.fileSafeChars(folder)).apply { mkdirs() }
+        if (folder.isEmpty()) dir else File(dir, LooksNative.presetFolderName(folder)).apply { mkdirs() }
 
     companion object {
         fun toJson(p: Preset): String =

@@ -150,7 +150,7 @@ void LiveClient::setSound(std::shared_ptr<const void> ring) {
 bool LiveClient::queue(Job job) {
     std::lock_guard<std::mutex> jobs(jobsLock_);
     if (released_) return false;
-    if (job.kind == JobKind::RecordStart) recordsOpen_.fetch_add(1);
+    if (job.kind == JobKind::RecordStart) recordsOpen_->fetch_add(1);
     jobs_.push_back(std::move(job));
     return true;
 }
@@ -167,7 +167,7 @@ void LiveClient::closeRecord(bool glCurrent) {
     // With no context current the mark's GL objects could not be deleted, only leaked: it is held until one is.
     if (glCurrent) viz_->dropMark();
     record_.reset();
-    recordsOpen_.fetch_sub(1);
+    recordsOpen_->fetch_sub(1);
 }
 
 void LiveClient::runJobs(bool ready) {
@@ -227,15 +227,13 @@ bool LiveClient::lockViz() {
 void LiveClient::unlockViz() { vizLock_.unlock_shared(); }
 
 void RetiredClients::add(const std::shared_ptr<LiveClient>& client) {
-    std::erase_if(clients_, [](const std::weak_ptr<LiveClient>& gone) { return gone.expired(); });
-    if (client) clients_.push_back(client);
+    std::erase_if(open_, [](const std::shared_ptr<const std::atomic<int>>& count) { return count->load() == 0; });
+    if (client) open_.push_back(client->recordsOpen_);
 }
 
 bool RetiredClients::recordClosed() const {
-    return std::all_of(clients_.begin(), clients_.end(), [](const std::weak_ptr<LiveClient>& held) {
-        const std::shared_ptr<LiveClient> client = held.lock();
-        return !client || client->recordClosed();
-    });
+    return std::all_of(open_.begin(), open_.end(),
+                       [](const std::shared_ptr<const std::atomic<int>>& count) { return count->load() == 0; });
 }
 
 }  // namespace geode::stage

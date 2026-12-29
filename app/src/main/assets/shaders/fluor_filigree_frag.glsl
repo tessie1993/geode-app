@@ -173,7 +173,7 @@ void lace(vec2 z, float seed, int rounds, float px, bool drawn) {
         }
         float a = 0.0;
         if (drawn) {
-            a = atan(z.y, z.x);
+            a = angleOf(z);
             float fine = px * max(stretch, (depth < 0.5 ? 0.0 : 1.2) / wide);
             float seen = smoothstep(0.32, 0.08, fine) * clamp(gRounds - depth, 0.0, 1.0);
             // The wire round the hole.
@@ -359,7 +359,7 @@ void main() {
 
         // ---- a sheet of lace ----
         vec3 n = normalize(vec3(-gSlant.x, 1.0, -gSlant.y));
-        float ndv = max(-dot(n, rd), 0.0), fr = pow(1.0 - ndv, 3.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0), fr = pow(1.0 - ndv, 3.0);
         float dif = max(dot(n, key), 0.0);
         float hot = pow(max(dot(reflect(rd, n), key), 0.0), 28.0);
         float note = sndChroma(gNote);

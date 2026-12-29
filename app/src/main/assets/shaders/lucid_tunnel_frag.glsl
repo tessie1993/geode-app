@@ -279,7 +279,7 @@ void main() {
         float seen = smoothstep(0.30, 0.03, fine * gWaves);
         vec3 key = normalize(vec3(-p.xy * 0.8 + 0.35 * rho * vec2(cos(0.2 * gPhase), sin(0.2 * gPhase)), 0.55 * rho));
         float lit = max(dot(n, key), 0.0);
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 3.0);
         float hue = 0.085 * brood + 0.05 * sin(0.7 * tile.x + 1.1 * tile.y);
         float note = sndChroma(mod(tile.x * 7.0 + tile.y * 5.0, 12.0));

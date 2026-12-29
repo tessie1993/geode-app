@@ -16,6 +16,7 @@ public:
     ~CurlFlowScene() override { release(); }
 
     void init() override;
+    bool buildFailed() const override { return !available_; }
     void resize(int width, int height) override;
     void update(const GeodeSoundFrame& features, float dt) override;
     void simulate() override;

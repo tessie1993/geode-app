@@ -281,22 +281,22 @@ void main() {
         }
     }
     if (tap >= 4) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         float fat = kept.w;
-        vec3 e1 = normalize(cross(hoop.xyz, vec3(0.31, 0.77, 0.55))), e2 = cross(hoop.xyz, e1);
+        vec3 e1 = unitOr(cross(hoop.xyz, vec3(0.31, 0.77, 0.55)), vec3(1.0, 0.0, 0.0)), e2 = cross(hoop.xyz, e1);
         float h = dot(lo, hoop.xyz);
         float R = sqrt(max(1.0 - hoop.w * hoop.w, 1e-4));
         // Villarceau's angles: along them the slanted circles of the ring are straight lines.
-        float a = atan(dot(lo, e2), dot(lo, e1));
+        float a = angleOf(vec2(dot(lo, e1), dot(lo, e2)));
         float v = atan(h - hoop.w, length(lo - h * hoop.xyz) - R);
         float b = 2.0 * atan(sqrt((1.0 - fat) / (1.0 + fat)) * sin(0.5 * v), cos(0.5 * v));
         float hue = 0.075 * kept.x + 0.22 * kept.y;
         float w = px * t / (kept.z * fat);
         float sun = clamp(0.5 + 0.5 * dot(n, vec3(0.45, 0.62, 0.64)), 0.0, 1.0);
-        float fr = pow(1.0 - abs(dot(n, rd)), 3.0);
+        float fr = pow(1.0 - min(abs(dot(n, rd)), 1.0), 3.0);
         float ao = clamp(1.2 - float(used) / 95.0, 0.2, 1.0);
         vec3 fire = rgFire(vec2(a * 24.0, b * 5.0) / RG_TAU, n, -rd, hue, 24.0);
-        vec3 c = (fire * fire * 1.6 + fire * 0.7 + mix(vec3(0.03), vec3(0.55, 0.54, 0.62), pow(max(k3 - 0.35, 0.0) / 0.65, 2.0))) * (0.22 + 1.1 * sun * sun);
+        vec3 c = (fire * fire * 1.6 + fire * 0.7 + mix(vec3(0.03), vec3(0.55, 0.54, 0.62), sqr(max(k3 - 0.35, 0.0) / 0.65))) * (0.22 + 1.1 * sun * sun);
         float n1 = abs(sin(6.0 * (a + b) + 0.5 * gT)), n2 = abs(sin(6.0 * (a - b) - 0.5 * gT));
         float line_ = 1.0 - smoothstep(0.08, 0.16 + 3.0 * w, min(n1, n2));
         c = mix(c, rgInk(hue + 0.42) * (0.5 + 0.6 * sun), line_ * smoothstep(0.35, 0.05, w) * min(2.0 * k1, 1.0) * 0.8);

@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +55,9 @@ internal fun RenderBar(
 ) {
     // Read here, not by the caller: progress moves up to 20 times a second and only this bar needs it.
     val export = exportState.value
+    // A loop render, or one an earlier window started: only one runs at a time, and this one's progress is not here.
+    val run = ExportRun.state.collectAsStateWithLifecycle()
+    val otherRunning by remember { derivedStateOf { run.value.running } }
     Column(
         modifier
             .fillMaxWidth()
@@ -77,7 +82,14 @@ internal fun RenderBar(
             ExportPhase.Idle -> export.batch?.let { BatchSummary(it, onClearResult) }
         }
         if (!export.phase.isBusy) {
-            BigButton(renderLabel, onRender, Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender)
+            if (otherRunning) {
+                Text(
+                    stringResource(R.string.export_other_running),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            BigButton(renderLabel, onRender, Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender && !otherRunning)
         }
     }
 }

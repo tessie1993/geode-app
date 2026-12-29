@@ -92,11 +92,11 @@ class TrackLibrary(
             )
         }
 
+    /** The library after [block]; null when it could not be read or written, so nothing shows what was not kept. */
     private fun mutate(block: (String) -> Edit?): List<LibraryTrack>? {
         synchronized(lock) {
             val edit = edit(block) ?: return null
-            if (edit.changed) AtomicWrite.text(file, edit.json)
-            return edit.tracks
+            return edit.tracks.takeIf { !edit.changed || AtomicWrite.text(file, edit.json) }
         }
     }
 

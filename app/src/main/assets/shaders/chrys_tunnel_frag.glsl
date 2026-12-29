@@ -119,7 +119,7 @@ Bed bed(vec2 u, float px) {
         b.rim = max(b.rim, line / (1.0 + 0.05 * was));
         if (e > 0.0) {
             b.gap = mix(b.gap, 0.0, big);
-            b.hue = mix(b.hue, log(was), big);
+            b.hue = mix(b.hue, log(max(was, 1e-4)), big);
             b.who = mix(b.who, floor(y / CT_TAU + 0.5), step(0.5, big));
             b.vein = mix(b.vein, in_, big);
             // Along it and across it, and how small a pixel is in those.
@@ -256,7 +256,7 @@ void main() {
         vec3 round_ = vec3(-e1.y, e1.x, 0.0);
         vec3 n = normalize(nw - gRelief * gArms * (along * lean.x + round_ * lean.y));
         float lit = 0.5 + 0.5 * dot(n, normalize(vec3(-0.4, 0.7, -0.6)));
-        float ndv = max(dot(n, -rd), 0.0);
+        float ndv = clamp(dot(n, -rd), 0.0, 1.0);
         float who = sndChroma(mod(b.who + 12.0, 12.0));
         who = who * who * gLive;
         // A petal: deep at the root and in the folds, veined along, scaled across, pale at the lip.
@@ -288,7 +288,7 @@ void main() {
         g = mix(g, ink(0.55 + 0.06 * p1) * (0.04 + 0.14 * p1 * p2) + ink(0.66) * 0.34 * pl, b.pit.w);
         g *= (0.35 + 0.9 * lit) * (1.0 + 0.8 * uBackLayer);
         c = mix(c, g, b.gap);
-        float ring = gRingOn * exp(-5.0 * pow(log(rr) - gRing, 2.0));
+        float ring = gRingOn * exp(-5.0 * sqr(log(rr) - gRing));
         c += mix(ink(hue + 0.42), vec3(1.0, 0.9, 0.75), 0.35) * b.rim * min(0.45 + gFine, 1.25) * (0.65 + 0.4 * gHat + 0.8 * ring);
         c += ink(0.42) * ring * 0.25;
         c *= exp(-0.05 * max(t - 1.0, 0.0));

@@ -29,6 +29,16 @@ precision highp sampler2D;
 // include this file includes lib_sound directly.
 //#include lib_sound
 
+// x * x: pow() is undefined for a negative base, and a phone may draw the pixel black.
+float sqr(float x) { return x * x; }
+vec3 sqr(vec3 x) { return x * x; }
+
+// atan(p.y, p.x), and 0 at the origin, where atan() is undefined.
+float angleOf(vec2 p) { return atan(p.y, p == vec2(0.0) ? 1.0 : p.x); }
+
+// n at unit length, or `other` where there is none: the taps round a crease can cancel out.
+vec3 unitOr(vec3 n, vec3 other) { return dot(n, n) > 0.0 ? normalize(n) : other; }
+
 uniform float uTime;
 uniform vec2 uResolution;
 // Frame-invariant view() terms from core/viz/styles/shader/SceneTerms.hpp.

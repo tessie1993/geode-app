@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -363,10 +365,12 @@ internal class MusicLibraryRepository(
     fun trackOverride(uri: String): LibraryTrack? = _library.value.tracks.firstOrNull { it.uri == uri }
 
     override suspend fun trackInfoFor(uriStr: String): LibraryTrack =
-        trackOverride(uriStr) ?: withContext(Dispatchers.IO) {
-            libraryTracksFor(listOf(rawFor(Uri.parse(uriStr)))).firstOrNull()
-                ?: LibraryTrack(uri = uriStr, title = application.getString(dev.geode.R.string.library_untitled_track))
-        }
+        trackOverride(uriStr) ?: withContext(Dispatchers.IO) { readTrack(uriStr) }
+
+    /** The track as its file has it now, whatever the library holds. */
+    private fun readTrack(uri: String): LibraryTrack =
+        libraryTracksFor(listOf(rawFor(Uri.parse(uri)))).firstOrNull()
+            ?: LibraryTrack(uri = uri, title = application.getString(dev.geode.R.string.library_untitled_track))
 
     override fun saveTrackInfo(
         uri: String,
@@ -391,7 +395,15 @@ internal class MusicLibraryRepository(
         }
     }
 
-    /** Writes the edit into the audio file itself, keeping its album artist; see [TagWriteOutcome] for the result. */
+    // One tag write at a time: TagLib moves the audio in place, and two of them in one file would tear it.
+    private val tagWrites = Mutex()
+
+    /**
+     * Writes the edit into the audio file itself; see [TagWriteOutcome] for the result. Only what differs from the
+     * file as Android's reader shows it is handed on: that reader gives one artist or genre of a file that holds
+     * several, and writing it back would drop the rest. A field blank both here and in the library is one the library
+     * never had, not one the user cleared, so the file keeps its own.
+     */
     override suspend fun writeTrackInfo(
         uri: String,
         title: String,
@@ -403,22 +415,29 @@ internal class MusicLibraryRepository(
         comment: String,
     ): TagWriteOutcome =
         withContext(Dispatchers.IO) {
-            val target = Uri.parse(uri)
-            val resolver = application.contentResolver
-            val existing = NativeTags.read(resolver, target)
-            val edit =
-                TrackTagEdit(
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    albumArtist = existing?.albumArtist.orEmpty(),
-                    genre = genre,
-                    comment = comment,
-                    year = year,
-                    track = trackNo,
-                )
-            NativeTags.write(resolver, target, edit)
+            tagWrites.withLock {
+                val inFile = readTrack(uri)
+                val held = trackOverride(uri) ?: inFile
+                val edit =
+                    TrackTagEdit(
+                        title = title.takeUnless { it.isBlank() || it == inFile.title },
+                        artist = changed(artist, held.artist, inFile.artist),
+                        album = changed(album, held.album, inFile.album),
+                        genre = changed(genre, held.genre, inFile.genre),
+                        // No reader here gives the comment: native compares it with the file's.
+                        comment = comment.takeUnless { it.isBlank() && held.comment.isBlank() },
+                        year = year.takeUnless { it == inFile.year || (it <= 0 && held.year <= 0) },
+                        track = trackNo.takeUnless { it == inFile.trackNo || (it <= 0 && held.trackNo <= 0) },
+                    )
+                NativeTags.write(application.contentResolver, Uri.parse(uri), edit)
+            }
         }
+
+    private fun changed(
+        text: String,
+        held: String,
+        inFile: String,
+    ): String? = text.takeUnless { it == inFile || (it.isBlank() && held.isBlank()) }
 
     /** Reads the files whose saved title looks like an id again, each until its file has no better one ([SettledTitles]). */
     fun refreshNumericTitles() {
@@ -681,14 +700,14 @@ internal class MusicLibraryRepository(
     override suspend fun importPlaylistFile(uri: Uri): PlaylistImportResult =
         withContext(Dispatchers.IO) {
             val fileName = openableInfoFor(uri).first.ifBlank { uri.lastPathSegment.orEmpty() }
-            val bytes =
+            val text =
                 runCatching {
-                    application.contentResolver.openInputStream(uri)?.use(ReadCap.PLAYLIST::read)
+                    application.contentResolver.openInputStream(uri)?.use(ReadCap.PLAYLIST::text)
                 }.getOrNull()
-            if (bytes == null) {
+            if (text == null) {
                 return@withContext PlaylistImportResult.Failed("could not open the picked file")
             }
-            when (val parsed = PlaylistFormats.parse(fileName, bytes)) {
+            when (val parsed = PlaylistFormats.parse(fileName, text)) {
                 is PlaylistParse.Unreadable -> PlaylistImportResult.Failed(parsed.why)
                 is PlaylistParse.Parsed -> {
                     val device =
@@ -708,7 +727,7 @@ internal class MusicLibraryRepository(
                             val playlists = musicPlaylists.list()
                             _library.update { it.copy(playlists = playlists) }
                             free
-                        }
+                        } ?: return@withContext PlaylistImportResult.Failed("could not write the playlist")
                     PlaylistImportResult.Imported(
                         name = name,
                         addedCount = resolution.uris.size,

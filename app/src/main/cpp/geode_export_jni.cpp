@@ -79,11 +79,6 @@ JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_ExportNative_loopEstimatedB
     return geode_loop_estimated_bytes(loopUs, totalUs, loopBytes, soundtrackBytes);
 }
 
-JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_ExportNative_loopFittingBitRate(JNIEnv*, jobject, jlong totalUs,
-                                                                                    jlong limitBytes, jlong soundtrackBytes) {
-    return geode_loop_fitting_bit_rate(totalUs, limitBytes, soundtrackBytes);
-}
-
 // Loop extend's soundtrack progress (output/LoopExtend); its copy is LoopMuxNative's.
 JNIEXPORT jfloat JNICALL Java_dev_geode_engine_bridge_ExportNative_loopTranscodeProgress(JNIEnv*, jobject, jint index,
                                                                                          jfloat clipProgress, jint clips) {
@@ -92,8 +87,13 @@ JNIEXPORT jfloat JNICALL Java_dev_geode_engine_bridge_ExportNative_loopTranscode
 
 // Encoder requests (output/EncodePlan).
 
-JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_ExportNative_exportMuxerHardLimitBytes(JNIEnv*, jobject) {
-    return geode_export_muxer_hard_limit_bytes();
+JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_ExportNative_exportFileBytes(JNIEnv*, jobject, jint videoBps,
+                                                                                  jlong durationUs) {
+    return geode_export_file_bytes(videoBps, durationUs);
+}
+
+JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_ExportNative_exportRoomBytes(JNIEnv*, jobject, jlong fileBytes) {
+    return geode_export_room_bytes(fileBytes);
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_ExportNative_exportFrameSize(JNIEnv* env, jobject, jint shortSide,
@@ -148,18 +148,6 @@ JNIEXPORT jintArray JNICALL Java_dev_geode_engine_bridge_ExportNative_recordMaxL
 
 JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_ExportNative_recordSnapMaxLength(JNIEnv*, jobject, jint requestedSec) {
     return geode_record_snap_max_length(requestedSec);
-}
-
-JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_ExportNative_recordEstimateBytes(JNIEnv*, jobject, jint videoBps,
-                                                                                      jint lengthSec) {
-    return geode_record_estimate_bytes(videoBps, lengthSec, nullptr);
-}
-
-JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_ExportNative_recordRateLowered(JNIEnv*, jobject, jint videoBps,
-                                                                                       jint lengthSec) {
-    int lowered = 0;
-    geode_record_estimate_bytes(videoBps, lengthSec, &lowered);
-    return lowered ? JNI_TRUE : JNI_FALSE;
 }
 
 // The one rate a mix's clips are brought to (audio/dsp/PcmTiming).

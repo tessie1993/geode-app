@@ -74,7 +74,6 @@ struct Request {
     int codecCount = 0;
     std::vector<AudioSample> audio;
     std::vector<sink::FormatEntry> audioFormat;
-    int64_t audioBytes = 0;
 };
 
 // The render's scene: the grid it is drawn on and how long it runs (the engine settings are pinned for that

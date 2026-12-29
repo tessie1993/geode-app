@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Process
 import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.geode.BuildConfig
@@ -31,7 +32,6 @@ import java.io.IOException
 import java.nio.file.Files
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.system.exitProcess
 
 /** What an inspected backup holds, for the screen that asks which parts to restore. */
 data class BackupPreview(
@@ -200,7 +200,8 @@ class BackupRepository
                 val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 launch?.component?.let { context.startActivity(Intent.makeRestartActivityTask(it)) }
             }
-            exitProcess(0)
+            // Not exitProcess: that runs native's static destructors under the render and audio threads.
+            Process.killProcess(Process.myPid())
         }
 
         suspend fun discard() = onStaging { discardStaging() }

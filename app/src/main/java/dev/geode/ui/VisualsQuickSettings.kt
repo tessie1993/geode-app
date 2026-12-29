@@ -137,7 +137,7 @@ private fun QuickSettingsRows(
     }
     val right: @Composable () -> Unit = {
         ConnectedDisplayRows()
-        TimerPoolRow(viewModel, viz, timer.source, onOpenPlaylist)
+        if (timer.running) TimerPoolRow(viewModel, viz, timer.source, onOpenPlaylist)
         ControlsFadeRow(general, onGeneralChange)
         // The stream to a browser, for a computer without a Chromecast.
         ComputerLinkRow()
@@ -163,7 +163,7 @@ internal fun StyleTimerRows(viewModel: PlayerViewModel) {
     val viz by viewModel.vizState.collectAsStateWithLifecycle()
     val timer = rememberTimerSource(viz)
     TimerRows(viewModel, viz, timer)
-    TimerPoolRow(viewModel, viz, timer.source, onOpenPlaylist = null)
+    if (timer.running) TimerPoolRow(viewModel, viz, timer.source, onOpenPlaylist = null)
 }
 
 /**
@@ -266,7 +266,7 @@ private fun rememberTimerSource(viz: VizUiState): TimerSourceState {
     return TimerSourceState(source, viz.randomEnabled || viz.vizPlaylistEnabled) { picked = it }
 }
 
-/** The timer switch, its interval and what it steps through. */
+/** The timer switch and, while it is on, its interval and what it steps through. */
 @Composable
 private fun TimerRows(
     viewModel: PlayerViewModel,
@@ -287,6 +287,7 @@ private fun TimerRows(
             }
         },
     )
+    if (!running) return
     val interval = if (source == TimerSource.PLAYLIST) viz.vizPlaylistIntervalSec else viz.randomIntervalSec
     SliderRow(
         label = stringResource(R.string.visuals_qs_every),
@@ -300,8 +301,8 @@ private fun TimerRows(
     )
     SourceRow(source) { next ->
         timer.pick(next)
-        // Switching while the timer runs moves it to the other mode; the controller stops the first.
-        if (running && next != source) {
+        // The timer runs, so this moves it to the other mode; the controller stops the first.
+        if (next != source) {
             if (next == TimerSource.PLAYLIST) viewModel.setVizPlaylistEnabled(true) else viewModel.setRandomEnabled(true)
         }
     }

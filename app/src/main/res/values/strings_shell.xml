@@ -13,6 +13,8 @@
     <string name="player_stop_at">Stop %1$s</string>
     <!-- Shown for a moment the first times the full-screen controls fade away (ui/FullScreenHint.kt). -->
     <string name="full_screen_hint">Tap for controls</string>
+    <!-- The same, while a sideways swipe on the visual steps the style. -->
+    <string name="full_screen_hint_swipe">Tap for controls, swipe for another style</string>
     <string name="player_recording_for">Recording, %1$s</string>
     <!-- What the Auto Director is doing, under its switch on the Player (ui/DirectorStatus.kt): a few words each. -->
     <string name="director_needs_song">Needs a song</string>

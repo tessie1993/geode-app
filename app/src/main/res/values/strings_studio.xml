@@ -33,6 +33,7 @@
 
     <!-- Studio › My videos -->
     <string name="my_videos_empty">Nothing here yet. Render a video, or record one from the full-screen visual.</string>
+    <string name="my_videos_make">Make a video</string>
     <string name="my_videos_deleted">Deleted %1$s</string>
     <string name="my_videos_undo">Undo</string>
     <string name="my_videos_play">Play</string>

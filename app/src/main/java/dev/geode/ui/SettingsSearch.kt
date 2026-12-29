@@ -180,7 +180,6 @@ internal val SettingNames: Map<SettingsRowKey, List<SettingName>> =
             ),
         SettingsRowKey.STAGE_PREFS to
             listOf(
-                SettingName(R.string.prefs_stage_arrows, R.string.prefs_stage_arrows_hint),
                 SettingName(R.string.prefs_stage_record, R.string.prefs_stage_record_hint),
             ),
         SettingsRowKey.BACKUP to

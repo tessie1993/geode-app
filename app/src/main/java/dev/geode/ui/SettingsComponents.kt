@@ -16,15 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -48,6 +44,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.geode.R
 import dev.geode.ui.theme.GeodeSpacing
+import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LocalGeodeMotion
 import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.canvasCard
@@ -194,9 +191,8 @@ internal fun SettingsHint(
 }
 
 /**
- * A group's header inside its page: ← back to the list, the title, "2 of 9", and ‹ › to the group
- * before and after. Stepping sideways adds no back entry:
- * back always returns to the list.
+ * A group's page's heading: ← back to the list, the group's name in the place of "Settings", and ‹ › to the group
+ * before and after. Stepping sideways adds no back entry: back always returns to the list.
  */
 @Composable
 internal fun SettingsGroupHeader(
@@ -205,28 +201,14 @@ internal fun SettingsGroupHeader(
     count: Int,
     onBack: () -> Unit,
     onStep: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back_to_list))
-        }
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-        Text(
-            stringResource(R.string.settings_group_position, index + 1, count),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IconButton(onClick = { onStep(index - 1) }, enabled = index > 0) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.settings_previous_group))
-        }
-        IconButton(onClick = { onStep(index + 1) }, enabled = index < count - 1) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.settings_next_group))
-        }
+    ScreenHeading(title, onBack = onBack, backLabel = stringResource(R.string.settings_back_to_list)) {
+        LineIconButton(LineIcon.LEFT, stringResource(R.string.settings_previous_group), { onStep(index - 1) }, enabled = index > 0)
+        LineIconButton(LineIcon.RIGHT, stringResource(R.string.settings_next_group), { onStep(index + 1) }, enabled = index < count - 1)
     }
 }
 
-/** Basics: the card at the top of every group, always open, never collapsible. */
+/** Basics: the card at the top of every group, always open, never collapsible, and unnamed: the page's heading names it. */
 @Composable
 internal fun SettingsBasicsCard(content: @Composable ColumnScope.() -> Unit) {
     val shape = MaterialTheme.shapes.large
@@ -237,7 +219,6 @@ internal fun SettingsBasicsCard(content: @Composable ColumnScope.() -> Unit) {
             .padding(horizontal = GeodeSpacing.L, vertical = GeodeSpacing.M),
         verticalArrangement = Arrangement.spacedBy(GeodeSpacing.S),
     ) {
-        CrystalOverline(stringResource(R.string.settings_basics), Modifier.semantics { heading() })
         content()
     }
 }

@@ -47,9 +47,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.BehaviourPrefs
-import dev.geode.data.CanvasGesture
-import dev.geode.data.GestureAction
-import dev.geode.engine.bridge.SoundNative
 import dev.geode.geodeContainer
 import dev.geode.model.GestureTip
 import dev.geode.model.TourSpot
@@ -207,7 +204,6 @@ private fun LooksContent(
         viewModel.selectScene(id)
         context.geodeContainer.styleShelf.pushRecent(id)
     }
-    val sideways = behaviour.actionFor(CanvasGesture.SWIPE_SIDEWAYS)
     Box(Modifier.fillMaxSize().restartsSleepTimer(chrome)) {
         LooksLayout(
             optionsShown = optionsShown,
@@ -297,16 +293,6 @@ private fun LooksContent(
                 chrome = chrome,
                 styleName = sceneDisplayLabel(sceneId),
                 record = record,
-                // ‹ › are the sideways swipe's twin: they step what it steps, styles when it steps nothing.
-                stepLabels =
-                    stageStepLabels(
-                        if (sideways in STEP_ACTIONS && sideways != GestureAction.STEP_STYLE) {
-                            SoundNative.STAGE_STEP_STYLES
-                        } else {
-                            styleStepTarget
-                        },
-                    ),
-                onStep = { step -> actions.run(if (sideways in STEP_ACTIONS) sideways else GestureAction.STEP_STYLE, step) },
                 onRecord = { if (record.recording) studioViewModel.stopRecording() else studioViewModel.startRecording() },
                 onRandomLook = randomLook,
                 onLeave = nav.onLeaveFullScreen,
@@ -324,8 +310,6 @@ private fun LooksFullScreen(
     chrome: ShellChromeState,
     styleName: String,
     record: RecordUiState,
-    stepLabels: Pair<String, String>,
-    onStep: (Int) -> Unit,
     onRecord: () -> Unit,
     onRandomLook: () -> Unit,
     onLeave: () -> Unit,
@@ -338,6 +322,7 @@ private fun LooksFullScreen(
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val nudge = LocalTourNudge.current
     val driven = external.driven
+    val controls = driven?.controls
     val outline = rememberSongOutline(player.trackUri.takeUnless { external.active })
     FullScreenControls(
         state =
@@ -345,30 +330,32 @@ private fun LooksFullScreen(
                 styleName = styleName,
                 song = if (external.active) driven?.title?.ifBlank { null } else player.title.takeIf { player.hasMedia },
                 playing = driven?.playing ?: player.isPlaying,
-                canPlayPause = if (external.active) driven?.controls?.playPause == true else player.hasMedia,
-                durationMs = if (external.active) driven?.durationMs ?: 0L else player.durationMs,
+                canPlayPause = if (external.active) controls?.playPause == true else player.hasMedia,
+                canPrevious = if (external.active) controls?.previous == true else player.hasMedia,
+                canNext = if (external.active) controls?.next == true else player.hasMedia,
+                // As on the Player: a track that cannot be sought shows no length, so there is no playhead to drag.
+                durationMs = if (external.active) driven?.durationMs?.takeIf { controls?.seek == true } ?: 0L else player.durationMs,
                 parts = outline?.parts.orEmpty(),
                 recordingSince = record.since,
                 recordLocked = !gate.allows(ProFeature.STUDIO),
-                showArrows = general.stageArrows,
                 showRecord = general.stageRecord,
-                stepLabels = stepLabels,
             ),
         awake = chrome.awake,
         positionMs = { position.value },
         now = SystemClock::elapsedRealtime,
         actions =
             FullScreenActions(
-                onStep = {
-                    nudge(GestureTip.SWIPE_STYLES)
-                    onStep(it)
-                },
                 onPlayPause = viewModel::togglePlayPause,
+                onPrevious = viewModel::previous,
+                onNext = viewModel::next,
                 onRecord = {
                     if (!record.recording) nudge(GestureTip.HOLD_TO_RECORD)
                     onRecord()
                 },
-                onRandomLook = onRandomLook,
+                onRandomLook = {
+                    nudge(GestureTip.SWIPE_STYLES)
+                    onRandomLook()
+                },
                 onLeave = {
                     nudge(GestureTip.DOUBLE_TAP_SHEET)
                     onLeave()

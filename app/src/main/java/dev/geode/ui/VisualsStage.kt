@@ -198,9 +198,6 @@ internal fun rememberStageActions(
     }
 }
 
-/** The actions a sideways swipe, or its ‹ › twins, can step through. */
-internal val STEP_ACTIONS = setOf(GestureAction.STEP_STYLE, GestureAction.STEP_PRESET, GestureAction.STEP_PLAYLIST)
-
 /**
  * Every style the stage swipes through, in the native picker's order (its families one after
  * another; the Styles page shows the same order with the style on screen lifted to the top, which
@@ -226,7 +223,7 @@ internal fun stageStepTarget(
 }
 
 /**
- * The stage's "next / previous style" ([GestureAction.STEP_STYLE]: whichever gesture the map gives it, ‹ ›,
+ * The stage's "next / previous style" ([GestureAction.STEP_STYLE]: whichever gesture the map gives it,
  * TalkBack's action): loads what native picks from [stageStepTarget]'s list; [step] is +1 next, -1 previous.
  */
 internal fun stepStage(
@@ -274,7 +271,7 @@ internal fun stylesAround(
     return listOf(next, after, previous).filter { it >= 0 && it != here }.distinct().map(order::get)
 }
 
-/** What the stage's next and previous name for [target] (SoundNative.STAGE_STEP_*), for ‹ › and TalkBack. */
+/** What the stage's next and previous name for [target] (SoundNative.STAGE_STEP_*), for TalkBack. */
 @Composable
 internal fun stageStepLabels(target: Int): Pair<String, String> =
     when (target) {

@@ -36,8 +36,9 @@ class ShellChromeTouchTest {
     private fun show() {
         val controls =
             FullScreenActions(
-                onStep = {},
                 onPlayPause = {},
+                onPrevious = {},
+                onNext = {},
                 onRecord = {},
                 onRandomLook = { randomLooks++ },
                 onLeave = {},

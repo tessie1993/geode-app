@@ -72,6 +72,7 @@ import kotlinx.coroutines.withContext
 internal fun MyVideosTab(
     viewModel: StudioViewModel,
     onRenderTake: (Take, String) -> Unit,
+    onMakeVideo: () -> Unit,
 ) {
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -128,12 +129,18 @@ internal fun MyVideosTab(
         ) {
             if (shown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        stringResource(R.string.my_videos_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
-                    )
+                    Column(
+                        Modifier.padding(vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        Text(
+                            stringResource(R.string.my_videos_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        CrystalButton(onClick = onMakeVideo) { Text(stringResource(R.string.my_videos_make)) }
+                    }
                 }
             }
             items(shown, key = { it.key }) { item ->

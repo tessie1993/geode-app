@@ -466,6 +466,7 @@ internal fun PlaylistNameDialog(
                 onValueChange = { name = it },
                 // The title names the field on screen; TalkBack reads the field alone.
                 modifier = Modifier.semantics { contentDescription = title },
+                label = { Text(stringResource(R.string.playlist_name)) },
                 singleLine = true,
             )
         },

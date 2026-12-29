@@ -892,17 +892,15 @@ fun SettingsScreen(
     onPlayTutorial: (List<TourChapter>) -> Unit,
     onResetTutorials: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeading(stringResource(R.string.nav_settings), onBack = onBack)
-        AppSettingsTab(
-            viewModel,
-            requestedGroup = requestedGroup,
-            onRequestedGroupShown = onRequestedGroupShown,
-            onOpenStudioRender = onOpenStudioRender,
-            onPlayTutorial = onPlayTutorial,
-            onResetTutorials = onResetTutorials,
-        )
-    }
+    AppSettingsTab(
+        viewModel,
+        onBack = onBack,
+        requestedGroup = requestedGroup,
+        onRequestedGroupShown = onRequestedGroupShown,
+        onOpenStudioRender = onOpenStudioRender,
+        onPlayTutorial = onPlayTutorial,
+        onResetTutorials = onResetTutorials,
+    )
 }
 
 private fun showTourScreen(

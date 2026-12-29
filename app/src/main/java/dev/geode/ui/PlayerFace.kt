@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +51,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -76,6 +81,7 @@ import dev.geode.ui.theme.palette
 import dev.geode.ui.theme.performStoneHaptic
 import dev.geode.ui.theme.roundDial
 import dev.geode.ui.theme.tray
+import kotlin.math.abs
 
 /** How the line under the title reads: a plain fact, something to act on, or a failure. */
 internal enum class LineTone { QUIET, NOTICE, ERROR }
@@ -113,6 +119,7 @@ internal data class PlayerFaceState(
 @Immutable
 internal class PlayerFaceActions(
     val onFullScreen: () -> Unit,
+    /** A sideways swipe on the visual: +1 the next style, -1 the previous. */
     val onStep: (Int) -> Unit,
     val onFavourite: () -> Unit,
     val onSeek: (Float) -> Unit,
@@ -158,7 +165,7 @@ internal fun PlayerFace(
 ) {
     val picture: @Composable (Modifier) -> Unit = { place ->
         Box(place.then(stage)) {
-            StageTap(actions.onFullScreen)
+            StageTouch(actions.onFullScreen, actions.onStep)
             StageTop(actions, corner, menu)
             StageFoot(state.styleName, actions, Modifier.align(Alignment.BottomCenter))
         }
@@ -247,16 +254,27 @@ private fun NowPlaying(
 }
 
 /**
- * The whole visual as a button to its full screen, under the controls that lie on it. For a finger only: the button at
- * the top does the same and has a name, so a screen reader and the remote are not given a second, nameless one.
+ * The whole visual, under the controls that lie on it: a tap opens its full screen, a sideways swipe steps the style, as
+ * in Looks. For a finger only: the button at the top does the first and has a name, and the style's name offers the
+ * second ([StageFoot]), so a screen reader and the remote are not given a second, nameless one.
  */
 @Composable
-private fun BoxScope.StageTap(onFullScreen: () -> Unit) {
+private fun BoxScope.StageTouch(
+    onFullScreen: () -> Unit,
+    onStep: (Int) -> Unit,
+) {
+    val step by rememberUpdatedState(onStep)
     Box(
         Modifier
             .matchParentSize()
             .clearAndSetSemantics { }
-            .focusProperties { canFocus = false }
+            .pointerInput(Unit) {
+                var across = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { across = 0f },
+                    onDragEnd = { if (abs(across) >= SWIPE.toPx()) step(if (across < 0f) 1 else -1) },
+                ) { _, by -> across += by }
+            }.focusProperties { canFocus = false }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onFullScreen),
     )
 }
@@ -282,44 +300,47 @@ private fun BoxScope.StageTop(
     }
 }
 
-/** At the visual's foot: the style, its neighbours, and a random look. Shaded, so the name reads over any frame. */
+/**
+ * At the visual's foot: the style by name, and a random look. Shaded, so the name reads over any frame. The style has no
+ * buttons of its own, which would look like the song's: a swipe steps it ([StageTouch]), and TalkBack's actions here do.
+ */
 @Composable
 private fun StageFoot(
     styleName: String,
     actions: PlayerFaceActions,
     modifier: Modifier,
 ) {
+    val next = stringResource(R.string.a11y_next_style)
+    val previous = stringResource(R.string.a11y_previous_style)
     Row(
         modifier
             .fillMaxWidth()
             .marksStageFoot()
             .background(FootShade)
-            .padding(start = GeodeSpacing.S, end = GeodeSpacing.M, top = GeodeSpacing.XL, bottom = GeodeSpacing.S),
+            .padding(start = ScreenMargin, end = GeodeSpacing.M, top = GeodeSpacing.XL, bottom = GeodeSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StyleStepper(styleName, actions.onStep, Modifier.weight(1f))
-        OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook)
-    }
-}
-
-/** ‹ The visual's name ›: the arrows step to the next or the previous style. */
-@Composable
-internal fun StyleStepper(
-    name: String,
-    onStep: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        LineIconButton(LineIcon.LEFT, stringResource(R.string.a11y_previous_style), { onStep(-1) }, tint = Color.White)
         Text(
-            name,
-            Modifier.weight(1f, fill = false),
+            styleName,
+            Modifier.weight(1f).semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(next) {
+                            actions.onStep(1)
+                            true
+                        },
+                        CustomAccessibilityAction(previous) {
+                            actions.onStep(-1)
+                            true
+                        },
+                    )
+            },
             style = MaterialTheme.typography.titleSmall,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        LineIconButton(LineIcon.RIGHT, stringResource(R.string.a11y_next_style), { onStep(1) }, tint = Color.White)
+        OverVisualButton(LineIcon.DICE, stringResource(R.string.player_random_look), actions.onRandomLook)
     }
 }
 
@@ -662,6 +683,9 @@ private val TRAY_MAX = 520.dp
 private val PLAY = 76.dp
 private val SKIP = 54.dp
 private val KEY = 54.dp
+
+/** How far a finger goes sideways over the visual before it steps the style. */
+private val SWIPE = 48.dp
 
 /** The Auto Director's share of the row beside Record's 1: room for its switch. */
 private const val DIRECTOR_WEIGHT = 1.45f

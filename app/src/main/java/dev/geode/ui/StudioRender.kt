@@ -145,7 +145,7 @@ fun StudioHub(
         ) {
             when (StudioSection.entries[it]) {
                 StudioSection.RENDER -> StudioRenderTab(viewModel, visualizerView, gate, onOpenLibrary)
-                StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake)
+                StudioSection.MY_VIDEOS -> MyVideosTab(studioViewModel, renderTake) { onSection(StudioSection.RENDER) }
             }
         }
     }

@@ -84,6 +84,7 @@ internal fun DuplicatesTab(
                 }
             }
         }
+        if (groups.isEmpty()) return@LazyColumn
         item {
             Text(
                 pluralStringResource(R.plurals.duplicates_summary, groups.size, groups.size),

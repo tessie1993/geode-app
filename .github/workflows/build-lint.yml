@@ -4,7 +4,7 @@ name: Build and lint
 # the manifest and library promises, JVM unit tests, and the Kotlin/Android linters; beside it,
 # an R8 build with the packaged GameActivity/JNI/16 KB checks, so a change that breaks under
 # minification or packaging fails here and not in release.yml.
-# merge-release.yml calls this on the exact commit it is about to publish.
+# merge-release.yml calls this on every merge to main before release.yml builds the Play bundle.
 
 on:
   workflow_dispatch:

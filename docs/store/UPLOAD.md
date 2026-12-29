@@ -105,6 +105,7 @@ already exist as repository secrets, delete them there once the environment has 
 - [ ] Monetize with Play › Products › One-time products (needs a bundle with the billing
       permission uploaded, which this is): create product ID **`beatrealms3d_pro`**, name
       "BeatRealms 3D Pro", a description, a buy option at your price, then **Activate**.
+      Each release run's summary says whether Play has it, under "What Play has now".
 - [ ] Settings › License testing: add your testers' Google accounts, so they can buy Pro
       without being charged. Check that buying, restoring after reinstall and the one-hour
       trial all work.

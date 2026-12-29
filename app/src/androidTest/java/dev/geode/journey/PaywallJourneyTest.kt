@@ -12,6 +12,8 @@ import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.BuildConfig
+import dev.geode.billing.FakeBillingRepository
+import dev.geode.pro.BillingRepository
 import dev.geode.ui.GeodeGameActivity
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -19,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import javax.inject.Inject
 
 /**
  * The Pro gate as a free user meets it: a locked style opens the paywall, closing it changes
@@ -31,8 +34,13 @@ import org.junit.runner.RunWith
 class PaywallJourneyTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
+    private val hilt = HiltAndroidRule(this)
+
+    @Inject
+    lateinit var billing: BillingRepository
+
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).aroundApp(compose)
+    val rules: RuleChain = RuleChain.outerRule(hilt).around(Onboarded()).aroundApp(compose)
 
     private val stylesTitle = hasText("Every visual style, unlocked")
 
@@ -89,6 +97,28 @@ class PaywallJourneyTest {
         // Buying from the paywall the tap opened chooses that style: no second trip to the list.
         compose.awaitNode(hasText("Halvorsen Web"))
         assertThat(compose.onAllNodes(stylesTitle).fetchSemanticsNodes()).isEmpty()
+    }
+
+    /**
+     * The whole life of a purchase on the screen, needing no tester code: the store reports it while the paywall is up,
+     * and the tapped style is the user's; the store takes it back (a refund), and the same tap asks for Pro again.
+     */
+    @Test
+    fun aPurchaseOpensTheStyleAndARefundLocksItAgain() {
+        hilt.inject()
+        val store = billing as FakeBillingRepository
+        openVisualsStyles()
+        tapLockedStyle()
+        compose.awaitNode(stylesTitle)
+        compose.runOnUiThread { store.setOwned(true) }
+        compose.tap("Start creating")
+        compose.awaitNoNode(stylesTitle)
+        compose.tap("Halvorsen Web")
+        assertWithMessage("an owner is offered Pro").that(compose.onAllNodes(stylesTitle).fetchSemanticsNodes()).isEmpty()
+
+        compose.runOnUiThread { store.setOwned(false) }
+        compose.tap("Halvorsen Web")
+        compose.awaitNode(stylesTitle)
     }
 
     /**

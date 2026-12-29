@@ -1,0 +1,10 @@
+# BeatRealms 3D
+
+> A music player, 3D music visualizer and music video studio for Android 13 and newer. It plays the songs on the phone, offline, with no account needed and no ads.
+
+333 visual styles in 26 families follow the loudness, drums, notes, chords and drops of the song. Free: the whole music player, six themes, ten styles and the basic controls. Pro is one purchase, not a subscription: all styles and controls, music videos up to 4K at 60, live recording, and TV or computer display. The visuals can flash and are not safe for people with photosensitive epilepsy.
+
+- [Features](https://beatrealms3d.pages.dev/features): everything it does, Free and Pro compared, permissions
+- [Guides](https://beatrealms3d.pages.dev/tutorials): step by step, and fixes
+- [Privacy policy](https://beatrealms3d.pages.dev/privacy-policy)
+- [Delete my data](https://beatrealms3d.pages.dev/delete-account)

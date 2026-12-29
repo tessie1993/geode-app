@@ -1,0 +1,21 @@
+/* The two plain pages: readable without scripts. */
+:root { color-scheme: light dark; --paper: #f3f5f5; --ink: #14181a; --line: #14181a; --link: #14181a; }
+@media (prefers-color-scheme: dark) { :root { --paper: #0d1011; --ink: #f3f5f5; --line: #5d686b; --link: #f3f5f5; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 46rem; padding: 24px 20px 64px; background: var(--paper); color: var(--ink); font: 18px/1.6 "Barlow Semi Condensed", "Roboto Condensed", system-ui, sans-serif; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(34px, 7vw, 52px); margin: 40px 0 16px; }
+h2 { font-size: 27px; margin: 44px 0 10px; }
+h3 { font-size: 21px; margin: 30px 0 8px; }
+a { color: var(--link); }
+a { text-underline-offset: 3px; }
+.home { margin: -24px calc(50% - 50vw) 0; padding: 18px max(20px, calc(50vw - 23rem + 20px)); background: #ffc61a; }
+.home a { font-weight: 700; color: #14181a; text-decoration: none; }
+html { overflow-x: clip; }
+li + li { margin-top: 6px; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; font-size: 16px; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: normal; }
+code { font-size: .9em; }
+footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); }
+footer a { margin-right: 18px; }

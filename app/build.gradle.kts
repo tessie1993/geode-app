@@ -406,6 +406,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.common)
     implementation(libs.media3.session)
+    implementation(libs.media3.ui.compose)
     implementation(libs.media3.cast)
     implementation(libs.media3.muxer)
     // The native playback output (core/audio/output): liboboe.so, linked by libgeode.so through Prefab.
@@ -426,8 +427,8 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
-    ksp(libs.hilt.compiler)
     implementation(libs.reorderable)
+    ksp(libs.hilt.compiler)
     ksp(libs.kotlin.metadata.jvm)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)

@@ -101,8 +101,8 @@ internal fun MyVideosTab(
         }
     }
 
-    // Playing and sharing grant another app the URI. One the app did not write (a restored project can list any)
-    // is not handed out.
+    // Sharing and opening elsewhere grant another app the URI. One the app did not write (a restored project can list
+    // any) is not handed out, nor played.
     val unavailableText = stringResource(R.string.my_videos_thumbnail_unavailable)
     val handOut: (MyVideo, (Uri) -> Unit) -> Unit = { item, act ->
         scope.launch {
@@ -132,7 +132,8 @@ internal fun MyVideosTab(
             items(shown, key = { it.key }) { item ->
                 MyVideoCard(
                     item = item,
-                    onPlay = { handOut(item) { context.viewVideo(it) } },
+                    onPlay = { handOut(item) { StudioInbox.request = StudioRequest.Play(it, item.title) } },
+                    onOpenElsewhere = { handOut(item) { context.viewVideo(it) } },
                     onShare = { handOut(item) { context.shareVideo(it, chooserTitle, item.title) } },
                     onRenderTake = { onRenderTake(it, item.title) },
                     onDelete = { delete(item) },
@@ -155,13 +156,14 @@ private data class MyVideo(
 }
 
 /**
- * A tap plays it; Share, Render in 4K for a recording that can be played again ([Take]), and Delete
+ * A tap plays it in the app ([VideoPlayerDialog]); Open in another app, Share, Render in 4K for a recording that can be played again ([Take]), and Delete
  * (with Undo) sit behind the card's ⋮, as on every row in the app.
  */
 @Composable
 private fun MyVideoCard(
     item: MyVideo,
     onPlay: () -> Unit,
+    onOpenElsewhere: () -> Unit,
     onShare: () -> Unit,
     onRenderTake: (Take) -> Unit,
     onDelete: () -> Unit,
@@ -206,6 +208,7 @@ private fun MyVideoCard(
                             action()
                         }
                     }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.video_open_elsewhere)) }, onClick = pick(onOpenElsewhere))
                     DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_share)) }, onClick = pick(onShare))
                     take?.let { t ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.my_videos_render_4k)) }, onClick = pick { onRenderTake(t) })

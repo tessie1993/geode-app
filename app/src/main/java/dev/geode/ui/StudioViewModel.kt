@@ -75,6 +75,9 @@ class StudioViewModel
 
         // ---------------------------------------------------------------- My videos
 
+        /** A finished video starts to play in the app. */
+        fun pauseMusic() = session.pausePlayback()
+
         /** My videos' deletes waiting out their Undo snackbar, in the session ([PlayerSession.videoDeletes]). */
         private val videoDeletes get() = session.videoDeletes
 

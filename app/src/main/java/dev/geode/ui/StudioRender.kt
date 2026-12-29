@@ -104,22 +104,22 @@ fun StudioHub(
     val paywall: PaywallViewModel = geodeViewModel()
     val studioViewModel: StudioViewModel = geodeViewModel()
     val gate by paywall.gate.collectAsStateWithLifecycle()
-    val select: (StudioSection) -> Unit = { tab ->
-        prefs.saveLastTab(tab.name)
-        onSection(tab)
-    }
     // The tabs taken through Studio, so back retraces them (the NavHistory pattern Visuals uses)
     // instead of leaving Studio from wherever the user is. A render keeps going either way: it runs
     // under ExportService.
     val route = rememberSaveable(saver = studioRouteSaver) { mutableStateListOf(section) }
     val history = remember(route) { NavHistory(route) }
-    LaunchedEffect(section) { history.open(section) }
+    LaunchedEffect(section) {
+        history.open(section)
+        // However it was reached: this tab, the Studio tab tapped again or a finished video's link.
+        prefs.saveLastTab(section.name)
+    }
 
     CloseOnBack(enabled = history.canPop) {
         history.pop()
-        select(history.top)
+        onSection(history.top)
     }
-    val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { select(StudioSection.RENDER) }
+    val renderTake = rememberTakeRender(viewModel, visualizerView, studioViewModel) { onSection(StudioSection.RENDER) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeading(stringResource(R.string.nav_studio)) {
             ScreenMenu { pick ->
@@ -134,13 +134,13 @@ fun StudioHub(
                     stringResource(R.string.studio_my_videos),
                 ),
             selected = section.ordinal,
-            onSelect = { select(StudioSection.entries[it]) },
+            onSelect = { onSection(StudioSection.entries[it]) },
             modifier = Modifier.tourTarget(TourSpot.STUDIO_MY_VIDEOS),
         )
         SidewaysPages(
             StudioSection.entries.size,
             section.ordinal,
-            { select(StudioSection.entries[it]) },
+            { onSection(StudioSection.entries[it]) },
             Modifier.weight(1f).fillMaxWidth(),
         ) {
             when (StudioSection.entries[it]) {

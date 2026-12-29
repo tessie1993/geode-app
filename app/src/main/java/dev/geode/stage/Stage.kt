@@ -371,7 +371,10 @@ class Stage(
         // object over the same picture and sends those two values alone.
         val u = l.underlay
         val sent = sentUnderlay
-        if (underlaySent && u === sent) return
+        if (underlaySent && u === sent) {
+            missingPicture = null
+            return
+        }
         if (u != null && sent != null && u.samePicture(sent)) {
             StageNative.stageSetUnderlayMix(handle, u.blend, u.amount)
         } else {

@@ -213,7 +213,7 @@ class LoopExtend(
         } catch (e: CancellationException) {
             discard(target)
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             discard(target)
             Result.Failed(context.getString(R.string.export_error_extend_write, e.message))
         }

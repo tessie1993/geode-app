@@ -177,6 +177,7 @@ internal class BackgroundController(
                 withContext(Dispatchers.Main.immediate) {
                     // A newer pick/resize/pref change already started its own decode; this one is stale.
                     if (generation != decodeGeneration) return@withContext
+                    redecodeJob = null // before the push: a stage may ask for the picture again at once
                     // Blend and amount can change without a redecode, so read them now, not from [p].
                     val now = _prefs.value
                     val blend = VizNative.underlayBlendOf(now.blend)
@@ -185,8 +186,9 @@ internal class BackgroundController(
                             val picture = if (gone != null) decoded.asBakeOf(gone) else decoded
                             _push.value = BackgroundPushState(picture, blend, now.amount)
                         }
-                        outOfMemory -> {
-                            RingLog.note(TAG, "background image did not fit in memory, keeping the choice")
+                        // A picture that decoded before may only be out of reach for a moment.
+                        outOfMemory || gone != null -> {
+                            RingLog.note(TAG, "background image did not decode this time, keeping the choice")
                             _push.value = BackgroundPushState(null, blend, now.amount)
                         }
                         else -> {

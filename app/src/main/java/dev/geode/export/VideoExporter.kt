@@ -277,6 +277,7 @@ class VideoExporter(
      * swallowed to "no advice" rather than left to propagate into the caller's `catch`, which would
      * delete the file that was just saved.
      */
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun measureLoudness(
         uri: Uri,
         target: LoudnessTarget,
@@ -298,7 +299,7 @@ class VideoExporter(
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             android.util.Log.w(TAG, "Post-export loudness measurement failed", e)
             null
         }

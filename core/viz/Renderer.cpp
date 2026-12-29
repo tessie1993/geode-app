@@ -765,7 +765,8 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
 
 void Renderer::restSpares(float wallDt) {
     const auto drawn = [&](const std::string& id) {
-        // The style warmed for a drop has to land on a frame that allocates nothing, however long the build before it.
+        // The style warmed for a drop keeps what its first frame needs, however long the build before it. One that was
+        // already at rest when it was foreseen makes its scratch again on that frame, as any returning spare does.
         if (id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);

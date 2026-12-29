@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/held_answer.hpp"
 
 namespace {
 
@@ -74,6 +75,15 @@ void largeAnswer() {
     geode_answer_release();
     const char* again = geode_track_library_read(held.c_str());
     check(again && before == again, "the next call answers the same");
+
+    // Given back means its memory, not only its text; a small one stays for the next call.
+    std::string slot;
+    geode::api::hold(slot, std::string(200'000, 'x'));
+    geode_answer_release();
+    check(slot.capacity() < 100, "a large answer's memory is given back");
+    geode::api::hold(slot, std::string(1'000, 'x'));
+    geode_answer_release();
+    check(slot.size() == 1'000, "a small answer stays in its slot");
 }
 
 void infoAndFresh() {

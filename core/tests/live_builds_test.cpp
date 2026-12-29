@@ -30,6 +30,11 @@
 #include "viz/physics/PhysicsLayers.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/burst/BurstScene.hpp"
+#include "viz/styles/shader/ShaderScene.hpp"
+#include "viz/styles/solids/TumbleScene.hpp"
+#include "viz/gl/SceneTarget.hpp"
+#include "viz/sparks/SparkLayer.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -89,6 +94,7 @@ struct Context {
     GLuint target = 0;       // the framebuffer bound
     GLuint bound = 0;        // the texture bound last
     std::set<GLuint> wrapping;  // the textures that repeat past their edges
+    std::vector<uint8_t> picture;  // what a read of just as many bytes finds there
     int draws = 0;
     int drawsNowhere = 0;  // draws with no framebuffer of the scene's own bound: they land on the screen
     std::map<GLuint, std::string> source;
@@ -198,6 +204,7 @@ void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glDepthFunc(GLenum) {}
+void glReadBuffer(GLenum) {}
 void glClearDepthf(GLfloat) {}
 void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
@@ -243,7 +250,11 @@ void glDrawBuffers(GLsizei, const GLenum*) {}
 void glGenerateMipmap(GLenum) {}
 void glTexImage3D(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
 // Life's census of its own field: never read back, so it changes nothing here.
-void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) {}
+// The sparks' small copy of the picture is, by an export.
+void glReadPixels(GLint, GLint, GLsizei w, GLsizei h, GLenum, GLenum, void* to) {
+    if (to && fake::gl.picture.size() == static_cast<size_t>(w) * static_cast<size_t>(h) * 4) std::memcpy(to, fake::gl.picture.data(), fake::gl.picture.size());
+}
+void glGetFramebufferAttachmentParameteriv(GLenum, GLenum, GLenum, GLint* params) { *params = 77; }
 void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr, GLbitfield) { return nullptr; }
 GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
 GLsync glFenceSync(GLenum, GLbitfield) { return nullptr; }
@@ -651,9 +662,91 @@ void marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate() {
     }
 }
 
+// Kills particles that link a program while a style plays, that are drawn with the extra effects off or when the links ask for
+// none, that take the style's own picture with them where the device has no memory for their depth, that draw again while the
+// clock stands but do not move, and that leave a name behind. In a style with distances of its own and in one without.
+void particlesInAStyle() {
+    std::string error;
+    const std::string quad = loader.source("quad_vert.glsl", &error);
+    struct Case {
+        const char* name;
+        bool asked, extras, memory;
+    };
+    for (const std::string style : {"shard_splinter", "foam_ember"}) {
+        const std::string source = loader.source(style + "_frag.glsl", &error);
+        const bool deep = SparkLayer::handsOverDepth(source);
+        check(deep == (style == "shard_splinter"), style + ": whether it hands over its distances is read from its source");
+        for (const Case& c : {Case{"music", true, true, true}, Case{"none asked for", false, true, true}, Case{"extra effects off", true, false, true},
+                              Case{"no memory for the depth", true, true, false}}) {
+            if (!deep && !c.memory) continue;
+            for (const bool exporting : {true, false}) {
+                fake::gl = {};
+                {
+                    SceneHost host;
+                    host.onShaderError = [](const std::string& e) { check(e.empty(), "a style with particles reported: " + e); };
+                    host.offscreen = [exporting] { return exporting; };
+                    host.extraEffects = [&c] { return c.extras; };
+                    std::vector<sparks::Stream> streams =
+                        sparks::streamsIn(std::string("{\"particles\":[{\"name\":\"a\",\"effect\":\"motes\",\"rate\":[0,60,") + (c.asked ? "60" : "0") + "]}]}");
+                    check(streams.size() == 1, "the stream is read");
+                    const std::shared_ptr<const nodes::StyleLinks> links = nodes::StyleLinks::resting(sparks::propertiesOf(streams));
+                    ShaderScene scene(style, quad, source, nullptr, host);
+                    scene.setLayer(std::make_unique<SparkLayer>(loader, host, streams, std::vector<std::string>{*assets.readAsset("effects/motes.efk")}, links, deep));
+                    scene.setLinks(links);
+                    scene.setParams(SceneParams{});
+                    scene.start();
+                    scene.resize(kWidth, kHeight);
+                    scene.build();
+                    const int linked = fake::gl.links;
+                    // A bright wall all over, a middling way off.
+                    const auto size = sparks::ProbeSize::of(kWidth, kHeight);
+                    fake::gl.picture.assign(size.bytes(), 128);
+                    fake::gl.noTargets = !c.memory;
+                    const SceneTarget target(5, kWidth, kHeight);
+                    int most = 0;
+                    for (int i = 0; i < 180; ++i) {
+                        scene.step(GeodeSoundFrame{}, 1.0f, kFrame, kFrame);
+                        glBindFramebuffer(GL_FRAMEBUFFER, 5);
+                        const int before = fake::gl.draws;
+                        scene.paint(0.0f);
+                        most = std::max(most, fake::gl.draws - before);
+                        check(fake::gl.target == 5, "the scene's target is bound again after the particles");
+                        const int once = fake::gl.draws;
+                        scene.paint(0.0f);
+                        check(fake::gl.draws == once + 1, "a second picture of the same frame has the style alone");
+                    }
+                    const std::string at = style + "'s particles, " + c.name + (exporting ? ", an export" : ", live") + ": ";
+                    check(fake::gl.links == linked, at + "nothing links while it plays");
+                    // The style, the particles and the small copy; live, this driver never has the copy ready.
+                    const bool drawn = c.extras && c.memory;
+                    const int want = c.asked && drawn && exporting ? 3 : (drawn ? 2 : 1);
+                    check(most == want, at + std::to_string(want) + " draws a frame at most, there were " + std::to_string(most));
+                    if (want == 3) {
+                        scene.step(GeodeSoundFrame{}, 1.0f, 0.0f, kFrame);
+                        const int before = fake::gl.draws;
+                        scene.paint(0.0f);
+                        check(fake::gl.draws >= before + 2, at + "they stay in the picture while the clock stands");
+                        scene.arrive();
+                        scene.step(GeodeSoundFrame{}, 1.0f, 0.0f, kFrame);
+                        const int back = fake::gl.draws;
+                        scene.paint(0.0f);
+                        check(fake::gl.draws == back + 2, at + "back after another style it has none of its last visit's, " + std::to_string(fake::gl.draws - back) + " draws");
+                    }
+                    const size_t held = fake::gl.alive();
+                    scene.rest();
+                    if (drawn) check(fake::gl.alive() == held - (deep ? 4 : 3), at + "at rest it gives back the depth, the small copy and what reads it");
+                    scene.close();
+                }
+                check(fake::gl.alive() == 0, style + " takes every name of its particles with it");
+            }
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
+    particlesInAStyle();
     theFlowFieldNeverHoldsAFrameUp();
     aFieldStillBuildingGoesWithItsSurface();
     anExportHasTheFlowOnItsFirstFrame();
@@ -664,11 +757,13 @@ int main() {
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aFluidStylesQualityLinksNothing("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aFluidStylesQualityLinksNothing("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
     marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate();
     aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
@@ -679,6 +774,10 @@ int main() {
     // One name from each of its programs: the dots' step, the dots, the bust and the bust over its background.
     for (const char* name : {"uBirthTex", "uDepthTerms", "aRegion", "uTexel"}) {
         aStyleTheDriverRefusesSaysSo(std::string("Marble Burst without ") + name, name, [&] { return std::make_unique<BurstScene>(loader, host); });
+    }
+    // The pieces, their shadows and the background.
+    for (const char* name : {"uStone", "gl_Position = vec4(dot(uLight", "uTexel"}) {
+        aStyleTheDriverRefusesSaysSo(std::string("Crystal Tumble without ") + name, name, [&] { return std::make_unique<TumbleScene>(loader, host); });
     }
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

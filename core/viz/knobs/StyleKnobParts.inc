@@ -367,6 +367,7 @@
     X("fluid_aurora", "bass_swell", "Bass swell", "Deep bass makes the sky swell towards you.", "lens_bulge", "Lens bulge", "Bends the sky inward or outward like a lens.") \
     X("curlflow", "melody_colours", "Melody colours", "The dots change hue with the tune.", "warm_cold", "Cold to warm", "From cold blue dots to warm golden dots.") \
     X("marble_burst", "melody_colours", "Melody colours", "The bust and its dots change hue with the tune.", "soft_glow", "Glow", "Light spills out of the dots.") \
+    X("crystal_tumble", "chord_colours", "Chord colours", "Each new chord gives the crystals another colour.", "lens_bulge", "Lens bulge", "Bends the dish inward or outward like a lens.") \
     X("life_orbium", "kick_bulge", "Kick bulge", "Each kick makes the living shapes bulge out at you.", "moving_speed", "Life speed", "How fast the shapes live and move.") \
     X("life_gyre", "chord_colours", "Chord colours", "Each new chord gives the garden another colour.", "repeat_grid", "Repeats", "Shows the garden once, or many times side by side.") \
     X("life_helix", "bass_smoke", "Bass clouds", "Deep bass stirs coloured clouds in the dark.", "pale_vivid", "Pale to vivid", "From pale shapes to strong colour.") \

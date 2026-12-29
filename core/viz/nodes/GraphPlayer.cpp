@@ -27,6 +27,11 @@ void GraphPlayer::set(Setup setup) {
         return;
     }
     runner_ = std::make_unique<NodeRunner>(setup_.program);
+    size_t wide = 0;
+    for (size_t i = 0; i < setup_.program->outs.size(); ++i) {
+        if (const int width = channels(static_cast<int>(i)); width > 1) wide += static_cast<size_t>(width);
+    }
+    setsBefore_.assign(wide, 0.0f);
     restart();
 }
 
@@ -38,6 +43,7 @@ void GraphPlayer::play(std::uint32_t seed) {
 
 void GraphPlayer::restart() {
     heard_ = false;
+    heardFor_ = 0.0f;
     if (runner_ != nullptr) runner_->reset(seed_);
 }
 
@@ -45,7 +51,11 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
     if (!loaded()) return;
     const int outs = static_cast<int>(setup_.program->outs.size());
     const auto keep = [&] {
-        for (int i = 0; i < outs; ++i) before_[static_cast<size_t>(i)] = runner_->out(i);
+        auto to = setsBefore_.begin();
+        for (int i = 0; i < outs; ++i) {
+            before_[static_cast<size_t>(i)] = runner_->out(i);
+            if (channels(i) > 1) to = std::ranges::copy(runner_->outSet(i), to).out;
+        }
         gainBefore_ = gain_;
     };
     if (heard_) keep();
@@ -60,6 +70,7 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
     gain_ = sound::driveGain(frame);
     if (!heard_) keep();
     heard_ = true;
+    heardFor_ = std::min(heardFor_ + time.seconds, 60.0f);
     position_ = position;
     length_ = length;
 }
@@ -70,33 +81,46 @@ void GraphPlayer::at(std::int64_t position) {
     part_ = static_cast<float>(std::clamp(part, 0.0, 1.0));
 }
 
-float GraphPlayer::out(int i) const {
-    if (!loaded() || i < 0 || i >= static_cast<int>(setup_.program->outs.size())) return 0.0f;
-    if (setup_.program->outs[static_cast<size_t>(i)].steady) return runner_->out(i);
-    if (!heard_) return 0.0f;
-    const float from = before_[static_cast<size_t>(i)];
-    return from + (runner_->out(i) - from) * part_;
+std::pair<float, float> GraphPlayer::hops(int i, int channel) const {
+    if (!loaded() || i < 0 || i >= static_cast<int>(setup_.program->outs.size()) || channel < 0 || channel >= channels(i)) return {0.0f, 0.0f};
+    const float now = channels(i) == 1 ? runner_->out(i) : runner_->outSet(i)[static_cast<size_t>(channel)];
+    if (setup_.program->outs[static_cast<size_t>(i)].steady) return {now, now};
+    if (!heard_) return {0.0f, 0.0f};
+    if (channels(i) == 1) return {before_[static_cast<size_t>(i)], now};
+    size_t at = static_cast<size_t>(channel);
+    for (int k = 0; k < i; ++k) at += channels(k) > 1 ? static_cast<size_t>(channels(k)) : 0;
+    return {setsBefore_[at], now};
 }
 
-void GraphPlayer::apply(SceneParams& p) const {
+float GraphPlayer::out(int i) const { return out(i, 0); }
+
+float GraphPlayer::out(int i, int channel) const {
+    const auto [from, to] = hops(i, channel);
+    return from + (to - from) * part_;
+}
+
+float GraphPlayer::turned(int i, int channel, float turns) const {
+    const auto [from, to] = hops(i, channel);
+    const float gone = (to - from) * turns;
+    return from * turns + (gone - std::round(gone)) * part_;
+}
+
+void GraphPlayer::apply(SceneParams& p, float reach) const {
     if (!loaded() || !heard_) return;
-    const float scale = std::clamp(p.reactAmount, 0.0f, 2.0f) * (gainBefore_ + (gain_ - gainBefore_) * part_);
+    const float scale = std::clamp(reach, 0.0f, 1.0f) * std::clamp(p.reactAmount, 0.0f, 2.0f) * gain();
     if (!(scale > 0.0f)) return;
     for (size_t i = 0; i < setup_.program->outs.size(); ++i) {
         const Program::Out& out = setup_.program->outs[i];
         if (out.steady || out.target.slot < 0) continue;
         const float value = p.getSlot(out.target.slot);
-        const float reach = scale * out.amount;
         if (out.target.circular) {
             // Not scaled: one turn has to stay one turn, or a hue that goes round jumps at its seam. One that wrapped between
             // the two hops goes on the short way, not back through every colour.
             const float turns = out.amount * out.target.scale;
-            const float from = before_[i] * turns;
-            const float gone = runner_->out(static_cast<int>(i)) * turns - from;
-            p.setSlot(out.target.slot, value + from + (gone - std::round(gone)) * part_);
+            p.setSlot(out.target.slot, value + std::clamp(reach, 0.0f, 1.0f) * turned(static_cast<int>(i), 0, turns));
             continue;
         }
-        p.setSlot(out.target.slot, moved(out, value, reach, this->out(static_cast<int>(i))));
+        p.setSlot(out.target.slot, moved(out, value, scale * out.amount, this->out(static_cast<int>(i))));
     }
 }
 

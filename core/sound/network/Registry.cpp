@@ -4,6 +4,7 @@
 #include "sound/network/Engine.hpp"
 #include "sound/ops/Attacks.hpp"
 #include "sound/ops/Clocks.hpp"
+#include "sound/ops/Density.hpp"
 #include "sound/ops/Drive.hpp"
 #include "sound/ops/Energy.hpp"
 #include "sound/ops/Events.hpp"
@@ -14,11 +15,15 @@
 #include "sound/ops/SpectrumRow.hpp"
 #include "sound/ops/Stereo.hpp"
 #include "sound/ops/Tone.hpp"
+#include "sound/ops/Arp.hpp"
+#include "sound/ops/Runs.hpp"
 #include "sound/ops/BandPan.hpp"
 #include "sound/ops/BassChordOp.hpp"
 #include "sound/ops/ContrastOp.hpp"
 #include "sound/ops/DrumHits.hpp"
 #include "sound/ops/DrumOnsetsOp.hpp"
+#include "sound/ops/Glide.hpp"
+#include "sound/ops/Notes.hpp"
 #include "sound/ops/PartialsOp.hpp"
 #include "sound/ops/SharpBass.hpp"
 #include "sound/ops/Split.hpp"
@@ -54,6 +59,11 @@ constexpr const OperatorType* kOperators[] = {
     &ops::kContrastType,
     &ops::kPartialsType,
     &ops::kBassChordType,
+    &ops::kNotesType,
+    &ops::kGlideType,
+    &ops::kArpType,
+    &ops::kRunsType,
+    &ops::kDensityType,
 };
 
 }  // namespace

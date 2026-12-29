@@ -10,10 +10,15 @@
 #include "api/geode_api.h"
 #include "viz/CameraRig.hpp"
 #include "viz/params/Params.hpp"
+#include "viz/sparks/SceneLayer.hpp"
 #include "viz/styles/shared/ShapeGraph.hpp"
 #include "viz/input/TouchField.hpp"
 
 namespace geode::viz {
+
+namespace nodes {
+class StyleLinks;
+}
 
 enum class SceneFamily { Shader, Fluid };
 
@@ -59,6 +64,9 @@ public:
         (void) side;
         acceptPcm(mono, count);
     }
+    // Before init: the style's own links, stepped by the renderer before each update(); null for a style without. A scene
+    // draws its properties from where they stand (nodes::StyleLinks::values).
+    virtual void setLinks(std::shared_ptr<const nodes::StyleLinks> links) { (void) links; }
     virtual void setTouchField(const TouchField* field) { (void) field; }
     // The renderer's camera rig pose, stable for the scene's lifetime; stepped once per frame before draw.
     virtual void setCamera(const CameraPose* pose) { (void) pose; }
@@ -79,6 +87,53 @@ public:
     virtual GLuint velocityTexture() const { return 0; }
     // The fluid scene runs its own flow field.
     virtual bool isFluid() const { return false; }
+
+    // What is drawn into this scene's picture beside the scene itself, whatever kind it is; none for most. Set before start().
+    void setLayer(std::unique_ptr<SceneLayer> layer) { layer_ = std::move(layer); }
+
+    // The scene with its layer: what the renderer calls in place of init, prepare, update, draw, redrawHeld, shedScratch
+    // and release.
+    void start() {
+        init();
+        if (layer_) layer_->init();
+    }
+    void build() {
+        prepare();
+        if (layer_) layer_->prepare();
+    }
+    // clock: setClockStep's.
+    void step(const GeodeSoundFrame& sound, float speed, float clock, float dt) {
+        setClockStep(clock);
+        update(sound, dt);
+        if (layer_) layer_->update(dt, speed * clock);
+    }
+    void paint(float timeSeconds) {
+        const bool layered = layer_ && layer_->begin();
+        draw(timeSeconds);
+        if (layered) layer_->end();
+    }
+    void repaintHeld() {
+        if (layer_) layer_->update(0.0f, 0.0f);
+        const bool layered = layer_ && layer_->begin();
+        redrawHeld();
+        if (layered) layer_->end();
+    }
+    // It comes up in place of another scene, having been drawn before. By the renderer's word and not by the time that
+    // passed: a picture that stands still is not drawn either, and an export must do as the screen does.
+    void arrive() {
+        if (layer_) layer_->clear();
+    }
+    void rest() {
+        shedScratch();
+        if (layer_) layer_->shed();
+    }
+    void close() {
+        release();
+        if (layer_) layer_->release();
+    }
+
+private:
+    std::unique_ptr<SceneLayer> layer_;
 };
 
 struct SceneHost {
@@ -97,6 +152,8 @@ struct SceneHost {
     // its params resolve, so every scene it draws (the style and the one leaving) melts in the same shapes,
     // and live and an export each draw their own renderer's. Unset reads as an empty graph.
     std::function<const shapes::Packed*()> shapeGraph;
+    // Settings > Performance's extra effects, which a scene's optional parts (sparks) keep to. Unset reads as on.
+    std::function<bool()> extraEffects;
 };
 
 }  // namespace geode::viz

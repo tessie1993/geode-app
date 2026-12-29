@@ -257,7 +257,7 @@ void theDirectorLeavesItAlone() {
     size_t held = 0;
     bool movedOne = false;
     bool movesTheRest = false;
-    for (const std::string style : {"kifs", "pool", "silk_web", "fluid", "curlflow", "marble_burst", "cymatics", "plasma"}) {
+    for (const std::string style : {"kifs", "pool", "silk_web", "fluid", "curlflow", "marble_burst", "crystal_tumble", "cymatics", "plasma"}) {
         const Turned turned = knobsFrom(allTurned(style));
         // A minute, for it to commit and roll more than once.
         Screen still, driven, untouched;

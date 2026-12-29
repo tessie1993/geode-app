@@ -379,9 +379,8 @@ int widthOf(const Program& program, const Document::Node& node, Program::Op& op,
             why = "that is " + std::to_string(sum) + " channels, over the limit of " + std::to_string(kMaxChannels) + " on a wire";
             return 0;
         case NodeType::Out:
-            if (widest == 1) return 1;
-            why = "out takes one channel, and " + setOf(node.in[0], widest) + ": put a combine or a select before it";
-            return 0;
+            // What its target takes is looked at once that is known (compile()).
+            return widest;
         default:
             for (size_t i = 0; i < op.inputs; ++i) {
                 if (given(i) == 1 || given(i) == widest) continue;
@@ -392,6 +391,45 @@ int widthOf(const Program& program, const Document::Node& node, Program::Op& op,
     }
 }
 
+// Where the values that `word` names lie in SoundDetail::music: "run" is all of a channel, "run[height]" one of its places by
+// name, "noteLevel[3]" and "noteLevel[0..5]" by number, as an analysis network's own file has it.
+bool findMusic(std::string_view word, int& at, int& width, std::string& why) {
+    const size_t open = word.find('[');
+    const std::string_view name = word.substr(0, open);
+    const auto found = std::find_if(sound::kMusicChannels.begin(), sound::kMusicChannels.end(), [&](const sound::MusicChannel& c) { return c.name == name; });
+    if (found == sound::kMusicChannels.end()) {
+        why = "there is no music channel " + shown(std::string(name));
+        return false;
+    }
+    at = found->at;
+    width = found->width;
+    if (open == std::string_view::npos) return true;
+    const auto wrong = [&] {
+        why = shown(std::string(word)) + " picks nothing: " + quote(name) + " has " +
+              (found->places.empty() ? "places 0 to " + std::to_string(found->width - 1) : "the places " + wordsOf(std::string(found->places).c_str()));
+        return false;
+    };
+    if (word.back() != ']') return wrong();
+    std::string_view pick = word.substr(open + 1, word.size() - open - 2);
+    const auto number = [](std::string_view digits) {
+        if (digits.empty() || digits.size() > 3) return -1;
+        int n = 0;
+        for (const char c : digits) {
+            if (c < '0' || c > '9') return -1;
+            n = 10 * n + (c - '0');
+        }
+        return n;
+    };
+    const size_t dots = pick.find("..");
+    int first = number(pick.substr(0, dots));
+    int last = dots == std::string_view::npos ? first : number(pick.substr(dots + 2));
+    if (first < 0 && dots == std::string_view::npos && !found->places.empty()) first = last = choiceOf(std::string(found->places).c_str(), pick);
+    if (first < 0 || last < first || last >= found->width) return wrong();
+    at += first;
+    width = last - first + 1;
+    return true;
+}
+
 // How many states a kind keeps.
 int statesOf(const Program::Op& op) {
     switch (op.type) {
@@ -400,6 +438,7 @@ int statesOf(const Program::Op& op) {
         case NodeType::Knob: return 1;
         case NodeType::Band:
         case NodeType::Bands:
+        case NodeType::Range:
         case NodeType::Lag:
         case NodeType::Envelope:
         case NodeType::Trigger:
@@ -474,7 +513,8 @@ std::optional<Document> parse(const std::string& text, Error& error) {
         return fail("version " + std::to_string(version->integer()) + " is newer than this app reads (" + std::to_string(kFormatVersion) + ")");
     }
     for (const std::string& key : root->keys()) {
-        if (key != "format" && key != "version" && key != "name" && key != "nodes") return fail("there is no setting " + shown(key));
+        // A style's links file names its particles too: viz/sparks/SparkStreams reads those.
+        if (key != "format" && key != "version" && key != "name" && key != "nodes" && key != "particles") return fail("there is no setting " + shown(key));
     }
     Document document;
     if (const json::Value* name = root->get("name")) {
@@ -559,7 +599,7 @@ std::string write(const Document& document) {
     return out.size() <= kMaxTextBytes ? out : std::string();
 }
 
-std::shared_ptr<const Program> compile(const Document& document, TargetLookup targets, Error& error) {
+std::shared_ptr<const Program> compile(const Document& document, const TargetLookup& targets, Error& error) {
     if (!check(document, error)) return nullptr;
     const auto fail = [&](const std::string& node, std::string message) -> std::shared_ptr<const Program> {
         error = {node, std::move(message)};
@@ -673,6 +713,13 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
                 op.at = static_cast<int>(field->offset / sizeof(float)) + index;
                 break;
             }
+            case NodeType::Channel: {
+                int width = 0;
+                if (!findMusic(*word, op.at, width, why)) return fail(node.id, why);
+                op.channels = static_cast<uint16_t>(width);
+                program->needs |= sound::kDetailPoints | sound::kDetailMusic;
+                break;
+            }
             case NodeType::Curve: {
                 Program::Curve curve;
                 curve.count = static_cast<int>(points->size());
@@ -740,11 +787,16 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
         out.multiply = op.set[set::kOutMode] > 0.5f;
         out.steady = static_cast<OutLevel>(op.set[set::kOutLevel]) == OutLevel::Steady;
         program->steady = program->steady || out.steady;
-        if (targets != nullptr) {
+        if (targets) {
             const std::optional<Target> target = targets(out.name);
             if (!target) return fail(node.id, "there is no target " + shown(out.name));
             if (target->circular && out.multiply) return fail(node.id, out.name + " goes round, so it can only be added to");
             out.target = *target;
+        }
+        if (op.channels > out.target.width) {
+            const int least = std::max(out.target.width, 1);
+            return fail(node.id, least == 1 ? "out takes one channel, and " + setOf(node.in[0], op.channels) + ": put a combine or a select before it"
+                                            : out.name + " takes " + std::to_string(least) + " channels, and " + setOf(node.in[0], op.channels));
         }
         program->outs.push_back(std::move(out));
     }
@@ -783,7 +835,7 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
     return program;
 }
 
-Loaded load(const std::string& text, TargetLookup targets) {
+Loaded load(const std::string& text, const TargetLookup& targets) {
     Loaded loaded;
     if (const std::optional<Document> document = parse(text, loaded.error)) loaded.program = compile(*document, targets, loaded.error);
     return loaded;

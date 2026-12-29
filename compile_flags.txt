@@ -5,6 +5,11 @@
 -Icore
 -Icore/tests/stub
 -Itools/clangd-stubs
+-Icore/viz/styles/solids/jolt
+-isystem
+third_party/JoltPhysics
+-isystem
+third_party/effekseer
 -Ithird_party/cgltf
 -Ithird_party/meshoptimizer/src
 -Ithird_party/basis_universal

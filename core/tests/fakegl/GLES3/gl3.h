@@ -111,6 +111,26 @@ typedef struct __GLsync* GLsync;
 #define GL_DEPTH_COMPONENT24 0x81A6
 #define GL_DEPTH_ATTACHMENT 0x8D00
 
+/* The sparks inside a style's scene (core/viz/sparks/SparkLayer). */
+#define GL_ALWAYS 0x0207
+#define GL_DEPTH_COMPONENT16 0x81A5
+#define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME 0x8CD1
+
+/* Crystal Tumble's shadow picture and its pieces, sent anew every frame. */
+#ifndef GL_NONE
+#define GL_NONE 0
+#endif
+#define GL_LEQUAL 0x0203
+#define GL_STREAM_DRAW 0x88E0
+#define GL_TEXTURE_COMPARE_MODE 0x884C
+#define GL_TEXTURE_COMPARE_FUNC 0x884D
+#define GL_COMPARE_REF_TO_TEXTURE 0x884E
+/* and the light its pieces leave behind. */
+#ifndef GL_RGB10_A2
+#define GL_RGB10_A2 0x8059
+#endif
+#define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
+
 /* The fluid solver, its particles and the physics layers (core/tests/live_builds_test.cpp). */
 #define GL_POINTS 0x0000
 #define GL_TRIANGLE_STRIP 0x0005
@@ -218,6 +238,7 @@ void glTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, G
                      const void* pixels);
 void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
 GLenum glCheckFramebufferStatus(GLenum target);
+void glGetFramebufferAttachmentParameteriv(GLenum target, GLenum attachment, GLenum pname, GLint* params);
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 void glClearDepthf(GLfloat depth);
 void glClear(GLbitfield mask);
@@ -229,6 +250,7 @@ void glDeleteSync(GLsync sync);
 GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout);
 void glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum* attachments);
 void glDrawBuffers(GLsizei n, const GLenum* bufs);
+void glReadBuffer(GLenum src);
 void glGetIntegerv(GLenum pname, GLint* data);
 GLboolean glIsEnabled(GLenum cap);
 void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);

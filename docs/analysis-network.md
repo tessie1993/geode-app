@@ -87,6 +87,38 @@ There are two steps. `load()` finds everything that does not need the sample rat
 
 `levels`, `spectrumRow`, `tone`, `flux`, `energy`, `stereo`, `drums`, `attacks`, `events`, `melody`, `clocks`, `song` and `drive` are the operators of the default network. The comment at the top of each header in `core/sound/ops` lists its inputs and outputs, the `OperatorType` at its end their names. They have no settings: what a user can tune arrives as `engine.tuning`.
 
+`notes`, `glide`, `arp`, `runs` and `density` hear what is played instead of drum hits. They are in the [music network](#the-music-network) and not in the default one, so they cost nothing until a style or a graph asks:
+
+```json
+{
+  "format": "geode-analysis-network",
+  "version": 1,
+  "nodes": [
+    {"id": "engine", "type": "engine"},
+    {"id": "notes", "type": "notes", "in": ["engine.longMag", "engine.mag", "engine.flow"]},
+    {"id": "glide", "type": "glide", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "arp", "type": "arp", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "runs", "type": "runs", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "density", "type": "density", "in": ["engine.longMag", "engine.flow"]}
+  ],
+  "publish": [
+    {"name": "notes", "from": "notes.pitch"},
+    {"name": "slide", "from": "glide.glide"},
+    {"name": "arp", "from": "arp.active"},
+    {"name": "run", "from": "runs.run"},
+    {"name": "path", "from": "runs.trail"},
+    {"name": "density", "from": "density.density"},
+    {"name": "filled", "from": "density.bands"}
+  ]
+}
+```
+
+`notes` gives up to 12 notes at once, each in a slot it keeps from its start until it has faded (`core/sound/ops/NoteSet.hpp`), and `roll`, how likely each of 73 keys sounds. Its keys follow the music's own tuning, so a song at A = 432 Hz or a tape at another speed is heard as well as one at A = 440 Hz; `pitch` is always the true pitch, with its fraction. `glide` tells a note that slides, `arp` an arpeggio with its steps, speed and direction.
+
+`runs` follows notes that go somewhere one after another: a melody, a scale, a riff, an arp. It is made for movement through space: `height` goes up and down with the pitch, `distance` only goes on, one for each note, `direction` tells rising from falling, and `trail` holds the last 8 notes. `density` is how full the frequency range is, whatever the loudness: `now`, `slow` (the passage), `low`, `middle`, `high`, `change` (filling up or thinning out), and `bands`, how filled each of 24 bands is.
+
+What they listen for is set in the file, not in the code: `notes` takes `startsAt` and `staysAbove`; `glide` takes `away` and `slowest`; `arp` takes `minSteps`, `fastest`, `slowest`, `sureFrom` and `sureUntil`; `runs` takes `fewest`, `longest` and `farthest`; `density` takes `empty`, `full`, `tilt`, `forget` and `passage`. The defaults are what the detectors were tuned with.
+
 Things to know:
 
 - `engine` copies nothing. Its wires are the caller's own buffers, wired once by `configure()`. An output that the caller does not hand over is an error only when something reads it.
@@ -207,6 +239,20 @@ bash tools/host-tests.sh --only default_analysis_test      # builds the new one
 The test compares the two on every run, so CI refuses one without the other.
 
 **A new input for the operators.** A field that `ops::Sources` gains is an output of `engine` as well: its name in `Engine.cpp`, and its line in `DefaultAnalysis.cpp`. The test does not build until that is done.
+
+## The music network
+
+`core/sound/network/music-network.json` is a second network: notes, slides, arps, runs and density. It runs after the default one on the same hop, only while a style's links or a sound graph read it (`kDetailMusic` in `SoundDetail.hpp`), so the frame and the default network never change by it. `Detailer` runs it on the engine's buffers. Style graphs read what it publishes by name with a `channel` node (`docs/sound-nodes.md`).
+
+It is compiled in like the default network, and its published names with it. After an edit:
+
+```
+bash tools/host-tests.sh --only default_analysis_test      # builds it; it fails, and says that the two differ
+./default_analysis_test --write core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc
+bash tools/host-tests.sh --only default_analysis_test      # builds the new one
+```
+
+To give the styles another channel: add its operator to the file, publish it, and run the above. The places of a channel are named by its operator's outputs.
 
 ## Changing an analysis
 

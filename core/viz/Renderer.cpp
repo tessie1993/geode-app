@@ -13,6 +13,7 @@
 #include "util/Trace.hpp"
 #include "viz/gl/BuildReport.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/styles/catalogue/StyleProperties.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/gl/GlProber.hpp"
@@ -44,8 +45,18 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
                           [this] { return marchScale_.load(std::memory_order_relaxed); },
                           [this] { return settingsLatch_.directorSeed(); },
                           [this] { return offscreen_.load(std::memory_order_relaxed); },
-                          [this] { return &shapeGraph_.packed(); }}),
+                          [this] { return &shapeGraph_.packed(); },
+                          [this] { return userPostFx_.load(std::memory_order_relaxed); }}),
       compositePass_(assets_, &programCache_),
+      links_([this](const std::string& path) { return assets_.readAsset(path); },
+             [this](const std::string& id) {
+                 std::string why;
+                 std::vector<nodes::Property> properties =
+                     propertiesOf(id, [this](const std::string& path) { return assets_.readAsset(path); }, &why);
+                 if (!why.empty()) GEODE_LOGW(kTag, "%s: %s", id.c_str(), why.c_str());
+                 return properties;
+             },
+             [](const std::string& wrong) { GEODE_LOGW(kTag, "%s", wrong.c_str()); }),
       pcm_(kPcmCapacity),
       pcmDeliverScratch_(kPcmCapacity, 0.0f),
       pcmSideScratch_(kPcmCapacity, 0.0f) {
@@ -116,6 +127,7 @@ void Renderer::writeAudio(const float* interleaved, int frames, int channels, in
     // The waveform has its own lock, so the player's thread never waits on the frame's long hold of soundLock_;
     // a live renderer, which a shared analysis hears for, takes that lock not at all.
     soundWave_.write(interleaved, frames, channels, sampleRateHz);
+    linkExport();
     if (!sharedHeard_.load(std::memory_order_acquire)) {
         std::lock_guard<std::mutex> lock(soundLock_);
         if (!sharedSound_) hearOwn(interleaved, frames, channels, sampleRateHz);
@@ -125,6 +137,21 @@ void Renderer::writeAudio(const float* interleaved, int frames, int channels, in
     if (!pcmWanted_.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(stateLock_);
     pcm_.write(interleaved, frames, channels, sampleRateHz);
+}
+
+// An export's audio is written on the thread that draws it, its pre-roll before the first frame: the analysis works out
+// what its style's links need from there, so its slow parts have settled by then.
+void Renderer::linkExport() {
+    if (!offscreen_.load(std::memory_order_relaxed)) return;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        if (requestedSceneId_ == linkedIds_[0]) return;
+        linkedIds_[0] = requestedSceneId_;
+    }
+    if (!links_.play(linkedIds_)) return;
+    std::lock_guard<std::mutex> lock(soundLock_);
+    linksNeed_ = links_.needs();
+    askLinksDetail();
 }
 
 // Under soundLock_: audio only this renderer hears, into its own ring and analysis.
@@ -155,6 +182,7 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
         soundGraphRestart_ = true;
         // Before its first sample, so an export's graph hears the whole of it, the pre-roll too.
         askGraphDetail();
+        askLinksDetail();
     }
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kOwnRingRunway);
@@ -179,6 +207,7 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     soundReader_.restart();
     soundGraphRestart_ = true;
     askGraphDetail();
+    askLinksDetail();
     heardTo_ = -1;
     if (!sharedSound_) return;
     // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
@@ -354,6 +383,10 @@ void Renderer::setSoundGraph(nodes::Setup setup) {
 void Renderer::askGraphDetail() {
     const std::uint32_t needs = soundGraphSet_.program ? soundGraphSet_.program->needs : 0u;
     graphAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, needs);
+}
+
+void Renderer::askLinksDetail() {
+    linksAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, linksNeed_);
 }
 
 bool Renderer::setSoundKnob(std::string_view id, float value) {
@@ -597,7 +630,7 @@ void Renderer::dropScene(const std::string& id) {
         if (it->first != id) continue;
         Scene* s = it->second.get();
         if (s == activeScene_ || s == outgoingScene_) return;
-        s->release();
+        s->close();
         scenes_.erase(it);
         residency_.remove(id);
         return;
@@ -641,13 +674,13 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
     for (const std::string& victim : residency_.evict(pinned, budget)) {
         for (auto it = scenes_.begin(); it != scenes_.end(); ++it) {
             if (it->first != victim) continue;
-            it->second->release();
+            it->second->close();
             scenes_.erase(it);
             break;
         }
     }
     if (shed.sceneScratch) {
-        for (auto& entry : scenes_) entry.second->shedScratch();
+        for (auto& entry : scenes_) entry.second->rest();
     }
 }
 
@@ -655,12 +688,13 @@ void Renderer::restSpares(float wallDt) {
     const auto drawn = [&](const std::string& id) {
         // The style warmed for a drop keeps what its first frame needs, however long the build before it. One that was
         // already at rest when it was foreseen makes its scratch again on that frame, as any returning spare does.
-        if (id == dropWarm_.id()) return true;
+        // Liquid mode's next style is drawn every frame too.
+        if (id == dropWarm_.id() || id == bornSceneId_) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_);
     };
     for (const std::string& id : residency_.rested(drawn, wallDt)) {
-        if (Scene* s = builtScene(id)) s->shedScratch();
+        if (Scene* s = builtScene(id)) s->rest();
     }
 }
 
@@ -779,14 +813,14 @@ Scene* Renderer::attemptScene(const std::string& id) {
     {
         ProgramStager::Attempt attempt(stager_);
         scene = buildScene(id);
-        if (scene) scene->prepare();
+        if (scene) scene->build();
         deferred = attempt.deferred();
     }
     holdingErrors_ = false;
     std::vector<std::string> errors;
     errors.swap(heldErrors_);
     if (deferred) {
-        if (scene) scene->release();
+        if (scene) scene->close();
         // Placeholders are unlinked programs; whatever the setup asked of them raised GL errors.
         prober::drainErrors();
         return nullptr;
@@ -800,7 +834,7 @@ Scene* Renderer::sceneFor(const std::string& id) {
     holdingErrors_ = true;
     heldErrors_.clear();
     auto built = buildScene(id);
-    if (built) built->prepare();
+    if (built) built->build();
     holdingErrors_ = false;
     std::vector<std::string> errors;
     errors.swap(heldErrors_);
@@ -830,7 +864,7 @@ void Renderer::failBuild(const std::string& id, const std::string& report) {
 // released and remembered as failed, so the frame keeps the scene it had instead of drawing nothing.
 Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene) {
     if (!scene || scene->buildFailed()) {
-        if (scene) scene->release();
+        if (scene) scene->close();
         prep_.fail(id);
         return nullptr;
     }
@@ -841,7 +875,7 @@ Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene)
 }
 
 std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
-    auto scene = registry_.create(id, quadVert_);
+    auto scene = registry_.create(id, quadVert_, links_.of(id));
     if (!scene) return nullptr;
     // Copied under the lock, so no scene call below happens while stateLock_ is held.
     SceneParams initialParams;
@@ -854,7 +888,7 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     // Before init, so it builds at the settings the first frame draws with (a fluid's quality tier) and that frame has
     // nothing left to build again (Scene::prepare); after it, for the scenes it makes inside (FieldPresent).
     scene->setParams(initialParams);
-    scene->init();
+    scene->start();
     scene->setParams(initialParams);
     // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.
     const ProgramStager* const staging = ProgramStager::current();
@@ -867,7 +901,7 @@ void Renderer::releaseScenes() {
     quarantine_.release();
     stager_.clear();
     prep_.done();
-    for (auto& entry : scenes_) entry.second->release();
+    for (auto& entry : scenes_) entry.second->close();
     scenes_.clear();
     residency_.clear();
     activeScene_ = nullptr;

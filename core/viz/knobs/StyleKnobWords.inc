@@ -44,6 +44,11 @@
     X("marble_burst", "stay", Look, "From short puffs to long clouds that hang in the air.") \
     X("marble_burst", "air", Look, "From dots that fly far to dots that stop close by.") \
     X("marble_burst", "wildness", Look, "From straight jets to whirling clouds.") \
+    X("crystal_tumble", "stir", Sound, "How far deep bass blows the crystals round and swells them.") \
+    X("crystal_tumble", "size", Look, "From fine splinters to big blocks.") \
+    X("crystal_tumble", "stay", Look, "How long a crystal plays before a new one falls in.") \
+    X("crystal_tumble", "air", Look, "From crystals that fall hard to crystals that float.") \
+    X("crystal_tumble", "wildness", Look, "From still air to a whirling wind.") \
     X("pool", "hits", Sound, "How hard each kick strikes the water.") \
     X("pool", "chop", Look, "From still water to a rough surface.") \
     X("pool", "depth", Look, "From shallow water to deep.") \

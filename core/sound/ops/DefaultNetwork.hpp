@@ -32,7 +32,7 @@ struct Sources {
     std::span<const float> tuning;    // kTuningWidth
     std::span<const float> slices;    // slice::kWidth, and the next two
     std::span<const float> punch;
-    std::span<const float> punchAge;
+    std::span<const float> punchAge;  // for ops::Drums, which this network does not run
     std::span<const float> power;     // Rhythm::kBands
     std::span<const float> attack;    // Attacks::kReportWidth
     std::span<const float> meter;     // Drive::kMeterWidth
@@ -189,6 +189,11 @@ public:
         put(f.chromaSlow, song_.out(Song::kChromaSlow));
     }
 
+    // Another song on the same stream, between two hops (flow::kNewSong says it on one).
+    void newSong() {
+        song_.op().newSong();
+        drums_.op().newSong();
+    }
     Song& song() { return song_.op(); }
     const Song& song() const { return song_.op(); }
     // What the frame's spectrum is measured against.

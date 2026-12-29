@@ -430,6 +430,7 @@ int compareHiRes(const Run& at48, const Run& at96) {
         };
         const int only = alone(at48, at96) + alone(at96, at48);
         check(only == 0, name, only);
+        check(std::abs(a - b) <= 2, name, b - a);
     }
     if (bad == 0) std::printf("  96 kHz reads as 48 kHz\n");
     return bad;

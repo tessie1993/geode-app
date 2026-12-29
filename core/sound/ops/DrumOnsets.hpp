@@ -33,7 +33,8 @@
 // The FFT. The kick lane needs bins no wider than about 25 Hz, which puts four of them in 40-120 Hz: 2048 samples at
 // 48 kHz (23 Hz), the engine's default. With fewer, a mean over bins no longer asks for a whole band, and any low note
 // lights the lane as a kick does: 1024 leaves two, 512 one, and 256 none, where the lane reads the lowest bin there is
-// (188 Hz), the snare body's as well. All of them run; only the first tells a kick from a bass line.
+// (188 Hz), the snare body's as well. All of them run; only the first tells a kick from a bass line. A window
+// much longer than 2048 smears an attack over more hops than the lag looks back, and 8192 loses most kicks.
 //
 // Tried and left out, as they did not help on real drums: a maximum filter over neighbouring bins (see
 // OnsetFlux.hpp; it hides a kick, whose lane is only four bins wide) and a lag of one hop.
@@ -49,6 +50,7 @@ public:
     static constexpr float kMedianSeconds = 0.8f;       // "usual" is the median of this much flux
     static constexpr float kRefractorySeconds = 0.045f;  // between two crossings of one lane
     static constexpr float kMeasureSeconds = 0.011f;    // from the crossing to the report
+    static constexpr float kLongHop = 0.015f;           // a hop over this is wait enough
     static constexpr float kLevelSeconds = 1.5f;        // the slow level: past a gap between hits, soon over a volume change
     static constexpr float kLevelFloor = 1e-3f;         // -60 dBFS RMS: the level never reads lower
     // How far a full reading of secondsSince goes, and what it says before the first hit.
@@ -76,7 +78,8 @@ public:
         spec_ = spec;
         const auto hops = [&](float seconds) { return static_cast<int>(std::lround(seconds / spec.dt)); };
         lag_ = std::max(1, hops(kLagSeconds));
-        measure_ = std::max(0, hops(kMeasureSeconds));
+        // Rounded down when hops are long (21 ms at 24 kHz): a whole one more would report the hit after its peak.
+        measure_ = spec.dt > kLongHop ? 0 : std::max(0, hops(kMeasureSeconds));
         window_ = std::max(3, hops(kMedianSeconds));
         int total = 0;
         for (int b = 0; b < kBands; b++) {

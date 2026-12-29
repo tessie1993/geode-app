@@ -79,15 +79,26 @@ void bass(Samples& x, int rate, double level) {
     }
 }
 
-std::vector<Hit> hits(const Samples& x, int rate, float GeodeSoundFrame::* field, float threshold = 0.6f) {
+// `boundary`: when the player names a new song, seconds; `stall`: when nothing is written for 0.35 s.
+std::vector<Hit> hits(const Samples& x, int rate, float GeodeSoundFrame::* field, float threshold = 0.6f, double boundary = -1.0,
+                      double stall = -1.0) {
     SoundEngine engine(rate);
     GeodeSoundTuning tuning = engine.tuning();
     tuning.drum[0] = threshold;
     engine.setTuning(tuning);
     std::vector<Hit> out;
     int64_t seen = 0;
+    const auto passes = [&](size_t i, size_t block, double at) {
+        return at >= 0.0 && static_cast<double>(i) / rate < at && static_cast<double>(i + block) / rate >= at;
+    };
     const size_t block = static_cast<size_t>(engine.hopSamples());
     for (size_t i = 0; i + block <= x.size(); i += block) {
+        if (passes(i, block, boundary)) engine.trackBoundary();
+        if (passes(i, block, stall)) {
+            GeodeSoundFrame frame;
+            for (int k = 0; k < 21; k++) engine.step(1.0f / 60.0f, frame);
+            seen = engine.hopsRun();
+        }
         engine.write(x.data() + i, static_cast<int>(block), 1);
         if (engine.hopsRun() == seen) continue;
         seen = engine.hopsRun();
@@ -159,6 +170,11 @@ void testUserThreshold() {
     const size_t usual = hits(x, 48000, &GeodeSoundFrame::kick).size();
     const size_t strict = hits(x, 48000, &GeodeSoundFrame::kick, 3.0f).size();
     CHECK(strict < usual, "the strictest threshold hears %zu, the usual one %zu", strict, usual);
+    // Its strict end still hears a plain kick.
+    Samples plain = silence(48000);
+    for (const double t : at) kick(plain, 48000, t, 220.0, 0.4, 0.3);
+    const int got = heard(hits(plain, 48000, &GeodeSoundFrame::kick, 3.0f), at);
+    CHECK(got >= static_cast<int>(at.size()) * 3 / 4, "the strictest threshold hears %d of %zu plain kicks", got, at.size());
 }
 
 // kick2 is every second kick, and the first after a silence is the first again.
@@ -170,6 +186,32 @@ void testCountStartsOver() {
           "%zu second kicks, the first at %.2f", second.size(), second.empty() ? 0.0 : second[0].at);
 }
 
+// A song 28 dB quieter than the last, from a boundary the player names: its first kicks are heard.
+void testQuietSongAfterLoud() {
+    Samples x = silence(48000);
+    const std::vector<double> loud = {0.6, 1.1, 1.7, 2.2, 2.8, 3.3, 3.9, 4.4, 5.0, 5.5};
+    const std::vector<double> quiet = {6.6, 7.2, 7.7, 8.4};
+    for (const double t : loud) kick(x, 48000, t, 220.0, 0.8, 0.3);
+    for (const double t : quiet) kick(x, 48000, t, 220.0, 0.032, 0.3);
+    const int got = heard(hits(x, 48000, &GeodeSoundFrame::kick, 0.6f, 6.1), quiet);
+    CHECK(got >= 3, "%d of 4 kicks of the quiet song", got);
+}
+
+// A held chord that stops arriving and comes back: no drum made either edge.
+void testStallIsNoDrum() {
+    Samples x = silence(48000, 6.0);
+    for (size_t i = 0; i < x.size(); i++) {
+        for (const double f : {110.0, 220.0, 277.2, 329.6, 440.0}) {
+            x[i] += static_cast<float>(0.08 * std::min(1.0, i / 24000.0) * std::sin(kTau * f * static_cast<double>(i) / 48000.0));
+        }
+    }
+    for (const auto field : {&GeodeSoundFrame::kick, &GeodeSoundFrame::snare, &GeodeSoundFrame::hat}) {
+        const std::vector<Hit> got = hits(x, 48000, field, 0.6f, -1.0, 4.0);
+        const auto late = std::count_if(got.begin(), got.end(), [](const Hit& h) { return h.at > 3.5; });
+        CHECK(late == 0, "%d hits after the stall", static_cast<int>(late));
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -178,6 +220,8 @@ int main() {
     testStrength();
     testUserThreshold();
     testCountStartsOver();
+    testQuietSongAfterLoud();
+    testStallIsNoDrum();
     std::printf(failures == 0 ? "drum_hits_test: all passed\n" : "drum_hits_test: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

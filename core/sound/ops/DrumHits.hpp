@@ -48,6 +48,9 @@ public:
     // How far back from a kick's report its click and its punch are looked for: the attack and the wait after it.
     static constexpr float kAttackSeconds = 0.043f;
 
+    // After a stall: the window filling with sound again, and an onset's lag and wait.
+    static constexpr float kStallSeconds = 0.085f;
+
     bool configure(const Format& format, std::span<const float>, std::span<const int> in, std::span<int> out) override {
         if (out.size() != kOutputs || in.size() != kInputs || !spectrumFits(format, in[kMag])) return false;
         if (!widthsAre(in, {in[kMag], slice::kWidth, flow::kWidth, kTuningWidth, 1, 1})) return false;
@@ -67,6 +70,9 @@ public:
         state_ = {};
     }
 
+    // Another song on the same stream: its level is its own, or a quiet song after a loud one would have no drums.
+    void newSong() { onsets_.newSong(); }
+
     void step(const Hop& hop, In in, Out outputs) override {
         static constexpr float kAttack = policy::kDrumEnvelope.attack;
         const float dt = hop.seconds;
@@ -79,10 +85,15 @@ public:
             s.kickCount = 0;
             s.snareCount = 0;
         }
-        if (on(in[kFlow][flow::kNewSong])) onsets_.newSong();
+        if (on(in[kFlow][flow::kNewSong])) newSong();
+        // A stall's zeros and the sound's return are both edges no drum made: nothing fires until the hops an onset
+        // is judged by are all of the sound again.
+        s.sinceStall = on(in[kFlow][flow::kStarved]) ? 0.0f : std::min(1.0f, s.sinceStall + dt);
         std::array<float, 3> scale{};
         for (size_t d = 0; d < 3; d++) {
-            scale[d] = std::max(0.1f, drum[d]) / tuning::slots()[GEODE_SOUND_TUNING_DRUM + d].def;
+            // The root, as an onset's range is narrower than a punch's: at the setting's ends (0.1 and 3) in proportion,
+            // no kick would be heard, or everything would be a snare.
+            scale[d] = std::sqrt(std::max(0.1f, drum[d]) / tuning::slots()[GEODE_SOUND_TUNING_DRUM + d].def);
         }
         onsets_.setThresholdScale(scale);
         DrumOnsets::Out heard;
@@ -101,7 +112,7 @@ public:
 
         // Detection is relative (a rise over what is usual here); what a hit is worth is absolute: none in the
         // near-silence below kHitFloorLufs, and its strength scales with the drive of the music playing.
-        const bool allowed = on(in[kFlow][flow::kAllowed]);
+        const bool allowed = on(in[kFlow][flow::kAllowed]) && s.sinceStall > kStallSeconds;
         const float worth = hitWorth(in[kDrive][0]);
         for (size_t d = 0; d < 3; d++) {
             // The root keeps the order and lifts the middle, so the usual hit moves the picture about as much as
@@ -135,7 +146,8 @@ private:
         std::array<Envelope, 3> envelope;  // kick, snare, hat
         uint32_t kickCount = 0;
         uint32_t snareCount = 0;
-        size_t at = 0;  // the oldest of recent_
+        size_t at = 0;            // the oldest of recent_
+        float sinceStall = 1.0f;  // seconds, up to 1
     };
 
     DrumOnsets onsets_;

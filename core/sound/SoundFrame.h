@@ -229,7 +229,7 @@ typedef struct GeodeSoundTuning {
     float offset[3];        /* -1..1, default 0: added last */
     float attack[3];        /* seconds to rise, 0..1, default 0.03 */
     float release[3];       /* seconds to fall, 0..2, default 0.15 */
-    float drum[3];          /* punch a hit must reach, 0.1..3; defaults 0.6, 0.5, 0.5 */
+    float drum[3];          /* how hard a hit must be, 0.1..3, lower hears softer ones; defaults 0.6, 0.5, 0.5 */
     float drumDecay[3];     /* envelope decay in seconds; defaults 0.18, 0.15, 0.08 */
     float reactivity;       /* one multiplier on every shaped band, 0..3, default 1 */
     float speed;            /* one multiplier on every clock, 0..4, default 1 */

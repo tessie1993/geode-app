@@ -8,9 +8,9 @@
 
 namespace geode::viz::nodes {
 
-void GraphPlayer::set(std::shared_ptr<const Program> program) {
-    program_ = std::move(program);
-    if (program_ == nullptr) {
+void GraphPlayer::set(Setup setup) {
+    setup_ = std::move(setup);
+    if (!loaded()) {
         runner_.reset();
         sectionChangeOwed_ = false;
         return;
@@ -31,8 +31,8 @@ void GraphPlayer::restart() {
 }
 
 void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::int64_t position, std::int64_t length) {
-    if (program_ == nullptr) return;
-    const int outs = static_cast<int>(program_->outs.size());
+    if (!loaded()) return;
+    const int outs = static_cast<int>(setup_.program->outs.size());
     const auto keep = [&] {
         for (int i = 0; i < outs; ++i) before_[static_cast<size_t>(i)] = runner_->out(i);
         gainBefore_ = gain_;
@@ -41,10 +41,10 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
     if (sectionChangeOwed_) {
         GeodeSoundFrame told = frame;
         told.sectionChange = 1.0f;
-        runner_->step(*program_, told, time);
+        runner_->step(*setup_.program, told, time, &setup_.knobs);
         sectionChangeOwed_ = false;
     } else {
-        runner_->step(*program_, frame, time);
+        runner_->step(*setup_.program, frame, time, &setup_.knobs);
     }
     gain_ = sound::driveGain(frame);
     if (!heard_) keep();
@@ -54,23 +54,23 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
 }
 
 void GraphPlayer::at(std::int64_t position) {
-    if (program_ == nullptr) return;
+    if (!loaded()) return;
     const double part = length_ > 0 ? static_cast<double>(position - position_) / static_cast<double>(length_) : 1.0;
     part_ = static_cast<float>(std::clamp(part, 0.0, 1.0));
 }
 
 float GraphPlayer::out(int i) const {
-    if (!heard_ || i < 0 || i >= static_cast<int>(program_->outs.size())) return 0.0f;
+    if (!heard_ || i < 0 || i >= static_cast<int>(setup_.program->outs.size())) return 0.0f;
     const float from = before_[static_cast<size_t>(i)];
     return from + (runner_->out(i) - from) * part_;
 }
 
 void GraphPlayer::apply(SceneParams& p) const {
-    if (program_ == nullptr || !heard_) return;
+    if (!loaded() || !heard_) return;
     const float scale = std::clamp(p.reactAmount, 0.0f, 2.0f) * (gainBefore_ + (gain_ - gainBefore_) * part_);
     if (!(scale > 0.0f)) return;
-    for (size_t i = 0; i < program_->outs.size(); ++i) {
-        const Program::Out& out = program_->outs[i];
+    for (size_t i = 0; i < setup_.program->outs.size(); ++i) {
+        const Program::Out& out = setup_.program->outs[i];
         if (out.target.slot < 0) continue;
         const size_t slot = static_cast<size_t>(out.target.slot);
         const float value = p.getSlot(out.target.slot);

@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <unordered_map>
+#include <utility>
 
 #include "sound/OutputPolicy.hpp"
 #include "util/Json.hpp"
@@ -48,6 +49,91 @@ bool finiteNumber(const json::Value& v) { return v.kind() == json::Value::Kind::
 // A bound of the table as the page writes it: 0.05f is a hair over the 0.05 a file gives. No bound has more decimals.
 double written(float bound) { return std::round(static_cast<double>(bound) * 1.0e4) / 1.0e4; }
 
+// What is wrong with a setting's value, "" when nothing is.
+std::string wrongWith(const SettingInfo& info, const Document::Setting& s) {
+    const std::string key = info.key;
+    switch (info.kind) {
+        case SettingKind::Number:
+        case SettingKind::Whole:
+            if (!std::isfinite(s.number)) return key + " must be a number";
+            if (s.number < written(info.lo) || s.number > written(info.hi)) {
+                return key + " is " + json::numberText(s.number) + ", outside " + json::numberText(written(info.lo)) + " to " +
+                       json::numberText(written(info.hi)) + (*info.unit != '\0' ? std::string(" ") + info.unit : std::string());
+            }
+            if (info.kind == SettingKind::Whole && s.number != std::floor(s.number)) return key + " must be a whole number";
+            return {};
+        case SettingKind::Flag:
+            return s.number == 0.0 || s.number == 1.0 ? std::string() : key + " must be true or false";
+        case SettingKind::Choice: {
+            const bool known = s.number >= 0.0 && s.number < 256.0 && s.number == std::floor(s.number) &&
+                               !choiceAt(info.choices, static_cast<int>(s.number)).empty();
+            return known ? std::string() : key + " must be one of: " + wordsOf(info.choices);
+        }
+        case SettingKind::Sound:
+        case SettingKind::Target:
+            if (s.word.empty()) return key + " must be a name";
+            return s.word.size() > kMaxNameBytes ? key + " is too long" : std::string();
+        case SettingKind::Text: {
+            const bool line = std::none_of(s.word.begin(), s.word.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7F; });
+            return !s.word.empty() && s.word.size() <= kMaxNameBytes && line
+                       ? std::string()
+                       : key + " must be one line of 1 to " + std::to_string(kMaxNameBytes) + " bytes";
+        }
+        case SettingKind::Points:
+            if (s.points.size() < 2 || s.points.size() > static_cast<size_t>(kMaxPoints)) {
+                return key + " must hold 2 to " + std::to_string(kMaxPoints) + " pairs, not " + std::to_string(s.points.size());
+            }
+            for (size_t i = 0; i < s.points.size(); ++i) {
+                const auto& [x, y] = s.points[i];
+                if (!(std::fabs(x) <= 1.0e6 && std::fabs(y) <= 1.0e6)) return "a point is out of range, -1000000 to 1000000";
+                // As floats, which is what the curve is read in.
+                if (i > 0 && static_cast<float>(x) <= static_cast<float>(s.points[i - 1].first)) return "the points' x must rise from each to the next";
+            }
+            return {};
+    }
+    return key + " cannot be read";
+}
+
+// "hold takes 2 inputs: the value, then the trigger".
+std::string inputsWanted(const NodeInfo& info) {
+    const std::string takes = std::string(info.name) + " takes ";
+    const std::string least = std::to_string(info.minInputs);
+    const std::string most = std::to_string(info.maxInputs);
+    if (info.maxInputs == 0) return takes + "no input";
+    if (info.minInputs == 0) return takes + "at most " + most + " input: the " + info.inputs;
+    const std::string count = info.minInputs == info.maxInputs ? most : least + (info.maxInputs == 2 ? " or " : " to ") + most;
+    const std::string_view second = choiceAt(info.inputs, 1);
+    return takes + count + (info.maxInputs == 1 ? " input" : " inputs") +
+           (second.empty() ? std::string()
+                           : ": the " + std::string(choiceAt(info.inputs, 0)) + ", then the " + std::string(second) + (info.maxInputs > 2 ? "s" : ""));
+}
+
+// What is wrong with a node by itself, its id apart; "" when nothing is.
+std::string wrongWith(const Document::Node& node) {
+    if (static_cast<int>(node.type) >= kNodeTypeCount) return "there is no such node type";
+    const NodeInfo& info = nodeInfo(node.type);
+    if (node.in.size() < static_cast<size_t>(info.minInputs) || node.in.size() > static_cast<size_t>(info.maxInputs)) return inputsWanted(info);
+    if (node.pos && !(std::isfinite((*node.pos)[0]) && std::isfinite((*node.pos)[1]))) return "pos must be a pair of numbers, [x, y]";
+    std::array<bool, kMaxSettings> given{};
+    for (const Document::Setting& s : node.settings) {
+        if (s.place < 0 || static_cast<size_t>(s.place) >= info.settings.size()) return "it holds a setting its type does not have";
+        const SettingInfo& known = info.settings[static_cast<size_t>(s.place)];
+        if (std::exchange(given[static_cast<size_t>(s.place)], true)) return std::string(known.key) + " is given twice";
+        if (std::string why = wrongWith(known, s); !why.empty()) return why;
+    }
+    for (size_t place = 0; place < info.settings.size(); ++place) {
+        const SettingKind kind = info.settings[place].kind;
+        const bool needed = kind == SettingKind::Sound || kind == SettingKind::Target || kind == SettingKind::Points;
+        if (needed && !given[place]) return std::string(info.settings[place].key) + " is missing";
+    }
+    return {};
+}
+
+std::string wrongId(std::string_view id) {
+    return "a node's id must be 1 to " + std::to_string(kMaxIdBytes) + " letters, digits, _ or -" + (id.empty() ? std::string() : ", not " + shown(id));
+}
+
+// Takes a node out of the JSON: what each part has to be. What it has to say is wrongWith's to judge.
 struct Reader {
     Error& error;
     std::string node;
@@ -57,96 +143,58 @@ struct Reader {
         return false;
     }
 
-    bool points(const json::Value& v, Document::Setting& out) {
-        if (v.kind() != json::Value::Kind::Array) return fail("points must be a list of [x, y] pairs");
-        const std::vector<json::Value>& pairs = v.array();
-        if (pairs.size() < 2 || pairs.size() > static_cast<size_t>(kMaxPoints)) {
-            return fail("points must hold 2 to " + std::to_string(kMaxPoints) + " pairs, not " + std::to_string(pairs.size()));
-        }
-        for (const json::Value& pair : pairs) {
-            if (pair.kind() != json::Value::Kind::Array || pair.array().size() != 2 || !finiteNumber(pair.array()[0]) ||
-                !finiteNumber(pair.array()[1])) {
-                return fail("each point must be a pair of numbers, [x, y]");
-            }
-            const double x = pair.array()[0].number();
-            const double y = pair.array()[1].number();
-            if (std::fabs(x) > 1.0e6 || std::fabs(y) > 1.0e6) return fail("a point is out of range, -1000000 to 1000000");
-            // As floats, which is what the curve is read in.
-            if (!out.points.empty() && static_cast<float>(x) <= static_cast<float>(out.points.back().first)) {
-                return fail("the points' x must rise from each to the next");
-            }
-            out.points.emplace_back(x, y);
-        }
-        return true;
-    }
-
     bool setting(const SettingInfo& info, const json::Value& v, Document::Setting& out) {
         const std::string key = info.key;
         switch (info.kind) {
             case SettingKind::Number:
             case SettingKind::Whole:
-                if (!finiteNumber(v)) return fail(key + " must be a number");
-                if (v.number() < written(info.lo) || v.number() > written(info.hi)) {
-                    return fail(key + " is " + json::numberText(v.number()) + ", outside " + json::numberText(written(info.lo)) + " to " +
-                                json::numberText(written(info.hi)) + (*info.unit != '\0' ? std::string(" ") + info.unit : std::string()));
-                }
-                if (info.kind == SettingKind::Whole && v.number() != std::floor(v.number())) return fail(key + " must be a whole number");
+                if (v.kind() != json::Value::Kind::Number) return fail(key + " must be a number");
                 out.number = v.number();
                 return true;
             case SettingKind::Flag:
                 if (v.kind() != json::Value::Kind::Bool) return fail(key + " must be true or false");
                 out.number = v.boolValue() ? 1.0 : 0.0;
                 return true;
-            case SettingKind::Choice: {
-                const int place = v.kind() == json::Value::Kind::String ? choiceOf(info.choices, v.string()) : -1;
-                if (place < 0) return fail(key + " must be one of: " + wordsOf(info.choices));
-                out.number = place;
+            case SettingKind::Choice:
+                out.number = v.kind() == json::Value::Kind::String ? choiceOf(info.choices, v.string()) : -1;
                 return true;
-            }
             case SettingKind::Sound:
             case SettingKind::Target:
-                if (v.kind() != json::Value::Kind::String || v.string().empty()) return fail(key + " must be a name");
-                if (v.string().size() > kMaxNameBytes) return fail(key + " is too long");
+            case SettingKind::Text:
+                if (v.kind() != json::Value::Kind::String) return fail(key + (info.kind == SettingKind::Text ? " must be text" : " must be a name"));
                 out.word = v.string();
                 return true;
             case SettingKind::Points:
-                return points(v, out);
+                if (v.kind() != json::Value::Kind::Array) return fail("points must be a list of [x, y] pairs");
+                for (const json::Value& pair : v.array()) {
+                    if (pair.kind() != json::Value::Kind::Array || pair.array().size() != 2 || !finiteNumber(pair.array()[0]) ||
+                        !finiteNumber(pair.array()[1])) {
+                        return fail("each point must be a pair of numbers, [x, y]");
+                    }
+                    out.points.emplace_back(pair.array()[0].number(), pair.array()[1].number());
+                }
+                return true;
         }
         return fail(key + " cannot be read");
     }
 
-    bool links(const json::Value& v, const NodeInfo& info, std::vector<std::string>& out) {
+    bool links(const json::Value& v, std::vector<std::string>& out) {
         if (v.kind() == json::Value::Kind::String) {
             out.push_back(v.string());
-        } else if (v.kind() == json::Value::Kind::Array) {
-            for (const json::Value& link : v.array()) {
-                if (link.kind() != json::Value::Kind::String) return fail("in must name nodes by their ids");
-                out.push_back(link.string());
-                if (out.size() > static_cast<size_t>(kMaxInputs)) break;
-            }
-        } else {
-            return fail("in must be a node's id or a list of ids");
+            return true;
         }
-        const int n = static_cast<int>(out.size());
-        if (n < info.minInputs || n > info.maxInputs) return fail(inputsWanted(info));
+        if (v.kind() != json::Value::Kind::Array) return fail("in must be a node's id or a list of ids");
+        for (const json::Value& link : v.array()) {
+            if (link.kind() != json::Value::Kind::String) return fail("in must name nodes by their ids");
+            out.push_back(link.string());
+        }
         return true;
-    }
-
-    static std::string inputsWanted(const NodeInfo& info) {
-        const std::string name = info.name;
-        if (info.maxInputs == 0) return name + " takes no input";
-        if (info.type == NodeType::Hold) return name + " takes 2 inputs: the value, then the trigger";
-        if (info.minInputs == info.maxInputs) return name + " takes 1 input";
-        return name + " takes " + std::to_string(info.minInputs) + " to " + std::to_string(info.maxInputs) + " inputs";
     }
 
     bool readNode(const json::Value& v, Document::Node& out) {
         if (v.kind() != json::Value::Kind::Object) return fail("each of nodes must be an object");
         const json::Value* id = v.get("id");
-        if (id == nullptr || id->kind() != json::Value::Kind::String || !validId(id->string())) {
-            return fail("a node's id must be 1 to " + std::to_string(kMaxIdBytes) + " letters, digits, _ or -" +
-                        (id != nullptr && id->kind() == json::Value::Kind::String ? ", not " + shown(id->string()) : std::string()));
-        }
+        if (id == nullptr || !validId(id->string())) return fail(wrongId(id != nullptr ? id->string() : std::string()));
         node = out.id = id->string();
         const json::Value* type = v.get("type");
         if (type == nullptr || type->kind() != json::Value::Kind::String) return fail("type is missing");
@@ -154,11 +202,7 @@ struct Reader {
         if (info == nullptr) return fail("there is no node type " + shown(type->string()));
         out.type = info->type;
         const json::Value* in = v.get("in");
-        if (in != nullptr) {
-            if (!links(*in, *info, out.in)) return false;
-        } else if (info->minInputs > 0) {
-            return fail(inputsWanted(*info));
-        }
+        if (in != nullptr && !links(*in, out.in)) return false;
         if (const json::Value* pos = v.get("pos")) {
             if (pos->kind() != json::Value::Kind::Array || pos->array().size() != 2 || !finiteNumber(pos->array()[0]) ||
                 !finiteNumber(pos->array()[1])) {
@@ -167,17 +211,11 @@ struct Reader {
             out.pos = {pos->array()[0].number(), pos->array()[1].number()};
         }
         for (size_t place = 0; place < info->settings.size(); ++place) {
-            const SettingInfo& known = info->settings[place];
-            const json::Value* given = v.get(known.key);
-            if (given == nullptr) {
-                if (known.kind == SettingKind::Sound || known.kind == SettingKind::Target || known.kind == SettingKind::Points) {
-                    return fail(std::string(known.key) + " is missing");
-                }
-                continue;
-            }
+            const json::Value* given = v.get(info->settings[place].key);
+            if (given == nullptr) continue;
             Document::Setting read;
             read.place = static_cast<int>(place);
-            if (!setting(known, *given, read)) return false;
+            if (!setting(info->settings[place], *given, read)) return false;
             out.settings.push_back(std::move(read));
         }
         // A misspelt setting would otherwise play as its default and say nothing.
@@ -186,7 +224,8 @@ struct Reader {
                                std::any_of(info->settings.begin(), info->settings.end(), [&](const SettingInfo& s) { return key == s.key; });
             if (!known) return fail(std::string(info->name) + " has no setting " + shown(key));
         }
-        return true;
+        std::string why = wrongWith(out);
+        return why.empty() || fail(std::move(why));
     }
 };
 
@@ -213,6 +252,17 @@ void swingOf(float seconds, float overshoot, float& omega, float& damping) {
     }
     omega = static_cast<float>(hi / std::max(static_cast<double>(seconds), 1.0e-4));
     damping = static_cast<float>(zeta);
+}
+
+// The speed that takes a spring at rest out to 1 at its furthest, whatever its damping.
+float pushSpeed(float frequency, float damping) {
+    const double omega = 2.0 * std::numbers::pi * static_cast<double>(frequency);
+    const double zeta = static_cast<double>(damping);
+    const double root = std::sqrt(std::fabs(1.0 - zeta * zeta));
+    // How far a push of `omega` gets it.
+    double top = std::exp(-1.0);
+    if (root > 1.0e-3) top = zeta < 1.0 ? std::exp(-zeta / root * std::acos(zeta)) : std::pow(zeta + root, -zeta / root);
+    return static_cast<float>(omega / top);
 }
 
 // What a kind's settings must hold between them.
@@ -250,6 +300,38 @@ bool checkSettings(Program::Op& op, std::string& why) {
             float& release = s[set::kHoldReleaseThreshold];
             if (std::isnan(release)) release = s[set::kHoldThreshold];
             if (release > s[set::kHoldThreshold]) why = "releaseThreshold must not be above threshold";
+            break;
+        }
+        case NodeType::Spring:
+            if (static_cast<SpringMode>(s[set::kSpringMode]) == SpringMode::Push) op.swing[0] = pushSpeed(s[set::kSpringFrequency], s[set::kSpringDamping]);
+            break;
+        case NodeType::Count: {
+            float& release = s[set::kCountReleaseThreshold];
+            if (std::isnan(release)) release = s[set::kCountThreshold];
+            if (release > s[set::kCountThreshold]) why = "releaseThreshold must not be above threshold";
+            break;
+        }
+        case NodeType::Logic: {
+            float& release = s[set::kLogicReleaseThreshold];
+            if (std::isnan(release)) release = s[set::kLogicThreshold];
+            const LogicOp how = static_cast<LogicOp>(s[set::kLogicOp]);
+            if (release > s[set::kLogicThreshold]) {
+                why = "releaseThreshold must not be above threshold";
+            } else if (how == LogicOp::Not && op.inputs != 1) {
+                why = "not takes 1 input";
+            } else if ((how == LogicOp::Greater || how == LogicOp::Less) && op.inputs != 2) {
+                why = "greater and less take 2 inputs: is the first above, or below, the second";
+            }
+            break;
+        }
+        case NodeType::Knob: {
+            float& rest = s[set::kKnobDefault];
+            if (std::isnan(rest)) rest = s[set::kKnobMin];
+            if (s[set::kKnobMax] <= s[set::kKnobMin]) {
+                why = "max must be above min";
+            } else if (rest < s[set::kKnobMin] || rest > s[set::kKnobMax]) {
+                why = "default must be between min and max";
+            }
             break;
         }
         default:
@@ -301,7 +383,25 @@ std::optional<Document> parse(const std::string& text, Error& error) {
     return document;
 }
 
+bool check(const Document& document, Error& error) {
+    error = {};
+    const auto fail = [&](const std::string& node, std::string message) {
+        error = {node, std::move(message)};
+        return false;
+    };
+    if (document.name.size() > kMaxNameBytes) return fail("", "name must be text of at most " + std::to_string(kMaxNameBytes) + " bytes");
+    if (document.nodes.size() > static_cast<size_t>(kMaxNodes)) {
+        return fail("", std::to_string(document.nodes.size()) + " nodes, over the limit of " + std::to_string(kMaxNodes));
+    }
+    for (const Document::Node& node : document.nodes) {
+        if (!validId(node.id)) return fail("", wrongId(node.id));
+        if (std::string why = wrongWith(node); !why.empty()) return fail(node.id, std::move(why));
+    }
+    return true;
+}
+
 std::string write(const Document& document) {
+    if (Error error; !check(document, error)) return {};
     std::string out = "{\n  \"format\": " + quote(kFormatName) + ",\n  \"version\": " + std::to_string(kFormatVersion);
     if (!document.name.empty()) out += ",\n  \"name\": " + json::quoted(document.name);
     out += ",\n  \"nodes\": [";
@@ -327,7 +427,8 @@ std::string write(const Document& document) {
                 case SettingKind::Flag: out += s.number > 0.5 ? "true" : "false"; break;
                 case SettingKind::Choice: out += quote(choiceAt(known.choices, static_cast<int>(s.number))); break;
                 case SettingKind::Sound:
-                case SettingKind::Target: out += json::quoted(s.word); break;
+                case SettingKind::Target:
+                case SettingKind::Text: out += json::quoted(s.word); break;
                 case SettingKind::Points:
                     out += "[";
                     for (size_t i = 0; i < s.points.size(); ++i) {
@@ -341,17 +442,16 @@ std::string write(const Document& document) {
         out += "}";
     }
     out += document.nodes.empty() ? "]\n}\n" : "\n  ]\n}\n";
-    return out;
+    return out.size() <= kMaxTextBytes ? out : std::string();
 }
 
 std::shared_ptr<const Program> compile(const Document& document, TargetLookup targets, Error& error) {
-    error = {};
+    if (!check(document, error)) return nullptr;
     const auto fail = [&](const std::string& node, std::string message) -> std::shared_ptr<const Program> {
         error = {node, std::move(message)};
         return nullptr;
     };
     const size_t count = document.nodes.size();
-    if (count > static_cast<size_t>(kMaxNodes)) return fail("", std::to_string(count) + " nodes, over the limit of " + std::to_string(kMaxNodes));
 
     std::unordered_map<std::string_view, size_t> byId;
     for (size_t i = 0; i < count; ++i) {
@@ -360,9 +460,6 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
     std::vector<std::vector<size_t>> reads(count);
     for (size_t i = 0; i < count; ++i) {
         const Document::Node& node = document.nodes[i];
-        const NodeInfo& info = nodeInfo(node.type);
-        const int n = static_cast<int>(node.in.size());
-        if (n < info.minInputs || n > info.maxInputs) return fail(node.id, Reader::inputsWanted(info));
         for (const std::string& link : node.in) {
             const auto found = byId.find(link);
             if (found == byId.end()) return fail(node.id, "in names " + shown(link) + ", and there is no such node");
@@ -409,20 +506,30 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
         const std::string* word = nullptr;
         const std::vector<std::pair<double, double>>* points = nullptr;
         for (const Document::Setting& s : node.settings) {
-            if (s.place < 0 || static_cast<size_t>(s.place) >= info.settings.size()) return fail(node.id, "it holds a setting its type does not have");
             const SettingKind kind = info.settings[static_cast<size_t>(s.place)].kind;
             op.set[static_cast<size_t>(s.place)] = static_cast<float>(s.number);
-            if (kind == SettingKind::Sound || kind == SettingKind::Target) word = &s.word;
+            if (kind == SettingKind::Sound || kind == SettingKind::Text) word = &s.word;
             if (kind == SettingKind::Points) points = &s.points;
         }
         std::string why;
         if (!checkSettings(op, why)) return fail(node.id, why);
 
         switch (node.type) {
+            case NodeType::Band:
+                program->needs |= sound::kDetailPoints;
+                if (static_cast<BandPart>(op.set[set::kBandPart]) != BandPart::All) program->needs |= sound::kDetailSplit;
+                if (static_cast<BandDetect>(op.set[set::kBandDetect]) == BandDetect::Pan) program->needs |= sound::kDetailPan;
+                break;
             case NodeType::Source: {
-                const policy::Row* field = word != nullptr ? soundField(*word) : nullptr;
-                if (field == nullptr) return fail(node.id, "there is no sound source " + shown(word != nullptr ? *word : std::string()));
                 const int index = static_cast<int>(op.set[set::kSourceIndex]);
+                if (*word == "drums" || *word == "notes") {
+                    if (index != 0) return fail(node.id, *word + " is a single value and takes no index");
+                    op.at = *word == "drums" ? kDrumsSource : kNotesSource;
+                    program->needs |= sound::kDetailPoints | sound::kDetailSplit;
+                    break;
+                }
+                const policy::Row* field = soundField(*word);
+                if (field == nullptr) return fail(node.id, "there is no sound source " + shown(*word));
                 if (index < 0 || index >= field->count) {
                     return fail(node.id, field->count == 1 ? *word + " is a single value and takes no index"
                                                            : "index is " + std::to_string(index) + ", and " + *word + " ends at " + std::to_string(field->count - 1));
@@ -431,7 +538,6 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
                 break;
             }
             case NodeType::Curve: {
-                if (points == nullptr || points->size() < 2 || points->size() > static_cast<size_t>(kMaxPoints)) return fail(node.id, "points is missing");
                 Program::Curve curve;
                 curve.count = static_cast<int>(points->size());
                 for (size_t i = 0; i < points->size(); ++i) {
@@ -448,6 +554,17 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
                     return fail(node.id, "over the limit of " + std::to_string(kMaxHistories) + " envelopes and filters");
                 }
                 op.at = program->histories++;
+                break;
+            case NodeType::Delay:
+            case NodeType::Echo:
+                if (program->delays == kMaxDelays) return fail(node.id, "over the limit of " + std::to_string(kMaxDelays) + " delays and echoes");
+                op.at = program->delays++;
+                break;
+            case NodeType::Knob:
+                if (program->knobs.size() == static_cast<size_t>(kMaxKnobs)) return fail(node.id, "over the limit of " + std::to_string(kMaxKnobs) + " knobs");
+                // A knob reads nothing, so they come here in the file's order.
+                op.at = static_cast<int>(program->knobs.size());
+                program->knobs.push_back({node.id, word != nullptr ? *word : node.id, op.set[set::kKnobMin], op.set[set::kKnobMax], op.set[set::kKnobDefault]});
                 break;
             default:
                 break;

@@ -27,7 +27,9 @@ constexpr std::array kSource{
 constexpr std::array kBand{
     number("low", 20.0f, 20.0f, 20000.0f, "Hz"),
     number("high", 20000.0f, 20.0f, 20000.0f, "Hz"),
-    choice("detect", "peak|rms"),
+    choice("detect", "peak|rms|pan"),
+    choice("level", "relative|absolute"),
+    choice("part", "all|drums|notes"),
 };
 constexpr std::array kConstant{number("value", 0.0f, -kBig, kBig)};
 constexpr std::array kMath{
@@ -89,12 +91,40 @@ constexpr std::array kLimit{
     choice("rounding", "floor|round|ceil", static_cast<float>(Rounding::Round)),
 };
 constexpr std::array kHold{number("threshold", 0.0f, -kBig, kBig), number("releaseThreshold", kUnset, -kBig, kBig)};
-constexpr std::array kSpring{number("frequency", 2.0f, 0.05f, 20.0f, "Hz"), number("damping", 0.3f, 0.01f, 4.0f)};
+constexpr std::array kSpring{number("frequency", 2.0f, 0.05f, 20.0f, "Hz"), number("damping", 0.3f, 0.01f, 4.0f), choice("mode", "follow|push")};
 constexpr std::array kNoise{
     choice("shape", "smooth|step"),
     number("period", 1.0f, 0.02f, 600.0f, "s"),
     SettingInfo{"seed", SettingKind::Whole, 0.0f, 0.0f, 65535.0f, "", ""},
     number("amplitude", 1.0f, 0.0f, kBig),
+};
+constexpr std::array kArea{number("speed", 1.0f, -kBig, kBig), number("wrap", 0.0f, 0.0f, kBig)};
+constexpr std::array kCount{
+    number("threshold", 0.0f, -kBig, kBig),
+    number("releaseThreshold", kUnset, -kBig, kBig),
+    number("step", 1.0f, -kBig, kBig),
+    number("wrap", 0.0f, 0.0f, kBig),
+};
+constexpr std::array kDelay{number("time", 0.25f, 0.0f, 2.0f, "s")};
+constexpr std::array kEcho{number("time", 0.25f, 0.02f, 2.0f, "s"), number("feedback", 0.5f, 0.0f, 0.9f)};
+constexpr std::array kWave{
+    choice("shape", "sine|triangle|ramp|square|pulse"),
+    choice("timing", "seconds|beats"),
+    number("frequency", 1.0f, 0.001f, 20.0f, "Hz"),
+    number("beats", 1.0f, 0.25f, 256.0f),
+    number("phase", 0.0f, 0.0f, 1.0f),
+    number("width", 0.5f, 0.0f, 1.0f),
+};
+constexpr std::array kLogic{
+    choice("op", "and|or|xor|not|greater|less"),
+    number("threshold", 0.5f, -kBig, kBig),
+    number("releaseThreshold", kUnset, -kBig, kBig),
+};
+constexpr std::array kKnob{
+    SettingInfo{"label", SettingKind::Text, 0.0f, 0.0f, 0.0f, "", ""},
+    number("min", 0.0f, -kBig, kBig),
+    number("max", 1.0f, -kBig, kBig),
+    number("default", kUnset, -kBig, kBig),
 };
 constexpr std::array kOut{
     named("target", SettingKind::Target),
@@ -119,6 +149,15 @@ constexpr std::array<NodeInfo, kNodeTypeCount> kNodeTypes{{
     {NodeType::Hold, "hold", 2, 2, "value|trigger", kHold},
     {NodeType::Spring, "spring", 1, 1, "value", kSpring},
     {NodeType::Noise, "noise", 0, 0, "", kNoise},
+    {NodeType::Area, "area", 1, 2, "value|reset", kArea},
+    {NodeType::Count, "count", 1, 2, "trigger|reset", kCount},
+    {NodeType::Delay, "delay", 1, 1, "value", kDelay},
+    {NodeType::Echo, "echo", 1, 1, "value", kEcho},
+    {NodeType::Wave, "wave", 0, 1, "reset", kWave},
+    {NodeType::Switch, "switch", 3, kMaxInputs, "index|value", {}},
+    {NodeType::Blend, "blend", 3, kMaxInputs, "index|value", {}},
+    {NodeType::Logic, "logic", 1, kMaxInputs, "value", kLogic},
+    {NodeType::Knob, "knob", 0, 0, "", kKnob},
     {NodeType::Out, "out", 1, 1, "value", kOut},
 }};
 
@@ -130,7 +169,10 @@ constexpr bool tableIsWhole() {
 }
 static_assert(tableIsWhole(), "kNodeTypes follows NodeType's order, no kind over kMaxSettings");
 static_assert(kTrigger.size() == set::kTriggerComplete + 1 && kLimit.size() == set::kLimitRounding + 1 &&
-                  kLag.size() == set::kLagMaxFall + 1 && kOut.size() == set::kOutMode + 1 && kNoise.size() == set::kNoiseAmplitude + 1,
+                  kLag.size() == set::kLagMaxFall + 1 && kOut.size() == set::kOutMode + 1 && kNoise.size() == set::kNoiseAmplitude + 1 &&
+                  kSpring.size() == set::kSpringMode + 1 && kArea.size() == set::kAreaWrap + 1 && kCount.size() == set::kCountWrap + 1 &&
+                  kEcho.size() == set::kEchoFeedback + 1 && kWave.size() == set::kWaveWidth + 1 &&
+                  kLogic.size() == set::kLogicReleaseThreshold + 1 && kKnob.size() == set::kKnobDefault + 1,
               "the set:: places follow the rows");
 
 }  // namespace

@@ -2,6 +2,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <string_view>
+#include <utility>
 
 #include "sound/SoundFrame.h"
 #include "viz/nodes/NodeGraph.hpp"
@@ -20,16 +22,25 @@ namespace geode::viz::nodes {
 // One thread. set() allocates; nothing else does.
 class GraphPlayer {
 public:
-    // Null takes the graph away. A new graph starts at rest.
-    void set(std::shared_ptr<const Program> program);
-    bool loaded() const { return program_ != nullptr; }
-    const Program* program() const { return program_.get(); }
+    // No program takes the graph away. A new graph starts at rest, its knobs where the setup has them.
+    void set(Setup setup);
+    void set(std::shared_ptr<const Program> program) { set(Setup(std::move(program))); }
+    // Turns a knob, by its node's id, from the next hop on: eased (NodeRunner::kKnobEase) once the graph has heard one,
+    // so a turn makes no jump. It stays there over a seek and a new play. False when the graph has no such knob. On this
+    // player's thread; from any other, Renderer::setSoundKnob.
+    bool setKnob(std::string_view id, float value) { return setup_.turn(id, value); }
+    // All of them, by place in Program::knobs.
+    void setKnobs(const KnobValues& knobs) { setup_.knobs = knobs; }
+    bool loaded() const { return setup_.program != nullptr; }
+    const Program* program() const { return setup_.program.get(); }
     const NodeRunner* runner() const { return runner_.get(); }
 
     // The play's seed (the director's), before its hops: another one is another play, and the graph starts at rest.
     void play(std::uint32_t seed);
     // At rest, until the next hop: a seek, a new source.
     void restart();
+    // Whether it has heard a hop since it was last at rest.
+    bool started() const { return heard_; }
     // The player named a track boundary, which no hop carries: the next hop hears sectionChange at full strength.
     void oweSectionChange() { sectionChangeOwed_ = loaded(); }
 
@@ -45,7 +56,7 @@ public:
     void apply(SceneParams& p) const;
 
 private:
-    std::shared_ptr<const Program> program_;
+    Setup setup_;
     std::unique_ptr<NodeRunner> runner_;
     std::array<float, kMaxOuts> before_{};  // the outs a hop before the runner's
     float gainBefore_ = 1.0f;

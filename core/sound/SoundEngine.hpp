@@ -6,6 +6,7 @@
 #include "sound/AnalysisSettings.hpp"
 #include "sound/FilterBank.hpp"
 #include "sound/Decimate.hpp"
+#include "sound/Detailer.hpp"
 #include "sound/Emotion.hpp"
 #include "sound/Fft.hpp"
 #include "sound/Form.hpp"
@@ -173,6 +174,10 @@ public:
     void setAutoGain(GainSource source);
     // On is the mic on the Unprocessed preset, the source the gain was first tuned for.
     void setAutoGain(bool on) { setAutoGain(on ? GainSource::kMic : GainSource::kNone); }
+    // What a sound graph hears beyond the frame (sound/SoundDetail), worked out after each hop into the `detailer` lent
+    // here for the DetailNeed bits `needs`; null, the default, for none. It reads what the hop computed and changes
+    // nothing, so every frame is the same bit for bit with it or without. The detailer's settings are this engine's.
+    void setDetail(Detailer* detailer, uint32_t needs);
     // The automatic input gain the newest hop ends on, dB; 0 while it is off. The engine's thread only: another
     // thread reads it from a published hop (Hop::autoGainDb).
     float autoGainDb() const { return heardGainDb_; }
@@ -287,6 +292,7 @@ private:
     void clocks(float dt, GeodeSoundFrame& out);
     void musical(float dt, bool warm, bool silent, GeodeSoundFrame& out);
     void absolute(float dt, GeodeSoundFrame& out);
+    void detail(bool silent);
     // A kick, snare, onset, transient or hard cut may fire: the gate is open and the momentary loudness is above the
     // floor a hit needs, so a soft swell in a quiet ambient passage cannot fire a full-strength hit.
     bool hitsAllowed() const { return meter_.open() && meter_.momentaryLufs() >= kHitFloorLufs; }
@@ -424,6 +430,7 @@ private:
     bool boundaryPending_ = false;
     float fadeGain_ = 1.0f;
     bool playerSource_ = false;
+    Detailer* detailer_ = nullptr;
 
     State state_;
 };

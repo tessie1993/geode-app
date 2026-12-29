@@ -1,8 +1,8 @@
 // Host test of the sound graphs (core/viz/nodes, docs/sound-nodes.md): each node's maths against worked numbers, the
 // lag's 90% and the trigger's stages against what the page says they mean, every refusal with the node it names, the
-// text's round trip, the capacity, hostile text; then a graph on the real sound engine through FrameReader and HopFeed,
-// equal bit for bit at 30, 60 and 120 frames a second, a reset that starts it over exactly, no allocation while it
-// steps; then on the resolver: no graph is bit-identical to a resolver that never heard of one, and an out is held by
+// text's round trip, the capacity, hostile text, documents no text could give, ten hours of adding up, knobs; then a
+// graph on the real sound engine through FrameReader and HopFeed, equal bit for bit at 30, 60 and 120 frames a second, a
+// reset that starts it over exactly, no allocation while it steps; then on the resolver: no graph is bit-identical to a resolver that never heard of one, and an out is held by
 // safety::apply and the flash floors. Prints what a step costs.
 //
 //   sound_nodes_test [app/src/main/assets/sound_nodes/]
@@ -380,6 +380,300 @@ void testShapers() {
     check(jump < 0.31f, "smooth noise has no jump");
 }
 
+void testAreaAndCount() {
+    Bench area(node("\"type\":\"area\",\"speed\":2", "[\"a\",\"b\"]"));
+    float y = 0;
+    for (int i = 0; i < 50; ++i) y = area.step(3);
+    near(y, 3, 1e-5f, "area: 3 for half a second at speed 2");
+    for (int i = 0; i < 25; ++i) y = area.step(-2);
+    near(y, 2, 1e-5f, "area goes back down under 0");
+    near(area.step(5, 0.3f), 0, 0, "area starts over on its reset");
+    near(area.step(5, 0.3f), 0, 0, "and stays there while it is on");
+    near(area.step(5), 0.1f, 1e-6f, "and adds up again after");
+    Bench round(node("\"type\":\"area\",\"wrap\":1.5"));
+    for (int i = 0; i < 200; ++i) y = round.step(1);
+    near(y, 0.5f, 1e-5f, "area wraps");
+    for (int i = 0; i < 100; ++i) y = round.step(-1);
+    near(y, 1.0f, 1e-5f, "area wraps under 0");
+    Bench most(node("\"type\":\"area\",\"speed\":1000000"));
+    for (int i = 0; i < 200; ++i) y = most.step(1);
+    near(y, 1.0e6f, 0, "area stops at a million");
+    near(most.step(-1), 990000, 1, "and turns back from there at once");
+
+    // Ten hours at the engine's own hop: where it stands and how far one more hop takes it, against the exact sum.
+    constexpr long kHops = 10L * 3600 * 48000 / 512;
+    Bench hours(node("\"type\":\"area\",\"speed\":0.25,\"wrap\":1"));
+    Bench plain(node("\"type\":\"area\""));
+    Bench turning("{\"id\":\"x\",\"type\":\"wave\",\"shape\":\"ramp\",\"frequency\":0.375}");
+    hours.dt = plain.dt = turning.dt = HopTime{}.seconds;
+    float turned = 0;
+    for (long i = 0; i < kHops; ++i) {
+        y = hours.step(0.3f);
+        plain.step(0.3f);
+        turned = turning.step(0);
+    }
+    const long double dt = static_cast<long double>(HopTime{}.seconds);
+    const long double sum = static_cast<long double>(kHops) * dt * static_cast<long double>(0.3f);
+    near(y, static_cast<float>(std::fmod(sum * 0.25L, 1.0L)), 1e-5f, "area is where it should be after ten hours");
+    near(hours.step(0.3f) - y, static_cast<float>(dt * 0.3L * 0.25L), 1e-6f, "and still moves by a hop's worth");
+    near(plain.step(0), static_cast<float>(sum), 0.002f, "area without a wrap after ten hours");
+    near(turned, static_cast<float>(std::fmod(static_cast<long double>(kHops - 1) * dt * 0.375L, 1.0L)), 1e-5f, "a wave after ten hours");
+
+    Bench count(node("\"type\":\"count\",\"threshold\":0.5,\"releaseThreshold\":0.2,\"wrap\":3", "[\"a\",\"b\"]"));
+    std::vector<float> got;
+    for (const float x : {0.0f, 0.5f, 0.6f, 0.9f, 0.3f, 0.7f, 0.2f, 0.7f, 0.0f, 0.8f}) got.push_back(count.step(x));
+    check(got == std::vector<float>{0, 0, 1, 1, 1, 1, 1, 2, 2, 0}, "count: a rise past threshold, once until the release threshold, round at wrap");
+    count.step(0);
+    near(count.step(1, 1), 0, 0, "a reset with a hit is 0");
+    near(count.step(1), 0, 0, "and that hit is not counted after");
+    count.step(0);
+    near(count.step(1), 1, 0, "the next one is");
+    const auto after = [](const std::string& rest, int hits) {
+        Bench b(node("\"type\":\"count\"" + rest));
+        float v = 0;
+        for (int i = 0; i < 2 * hits; ++i) v = b.step(i % 2 == 0 ? 0.3f : 0.0f);
+        return v;
+    };
+    near(after("", 1000), 1000, 0, "count without a wrap");
+    near(after(",\"step\":-1,\"wrap\":4", 1), 3, 0, "count down wraps");
+    near(after(",\"step\":0.1,\"wrap\":1", 10), 0, 0, "ten steps of 0.1 come round");
+    near(after(",\"step\":0.1,\"wrap\":1", 100003), 0.3f, 1e-4f, "and still do after ten thousand rounds");
+    near(after(",\"step\":0.7,\"wrap\":7", 10), 0, 0, "ten steps of 0.7 come round");
+    near(after(",\"step\":5,\"wrap\":3", 2), 1, 0, "a step over the wrap");
+}
+
+void testDelays() {
+    // A tenth of a second at 0.01 a hop is ten hops.
+    Bench delay(node("\"type\":\"delay\",\"time\":0.1"));
+    bool late = true;
+    for (int i = 0; i < 1000; ++i) late = delay.step(static_cast<float>(i + 1)) == (i < 10 ? 0.0f : static_cast<float>(i - 9)) && late;
+    check(late, "delay gives its input as it was, 0 before there was any");
+    near(Bench(node("\"type\":\"delay\",\"time\":0")).step(3), 3, 0, "a delay of 0 is its input");
+    // The longest one at the engine's fastest hop (512 samples just under 88.2 kHz) fits, and so does a one-hop hit in one piece.
+    Bench longest(node("\"type\":\"delay\",\"time\":2"));
+    longest.dt = 512.0f / 88000.0f;
+    int at = -1;
+    float sum = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const float y = longest.step(i == 0 ? 0.8f : 0.0f);
+        sum += y;
+        if (y > 0.0f) at = i;
+    }
+    check(at == 344 && sum == 0.8f, "the longest delay at the fastest hop is two seconds");
+
+    Bench echo(node("\"type\":\"echo\",\"time\":0.05,\"feedback\":0.5"));
+    std::vector<float> tail;
+    for (int i = 0; i < 2000; ++i) tail.push_back(echo.step(i == 0 ? 0.8f : 0.0f));
+    near(tail[0], 0.8f, 0, "echo passes its input on");
+    near(tail[5], 0.4f, 1e-6f, "its first repeat");
+    near(tail[10], 0.2f, 1e-6f, "and its second");
+    near(tail[4] + tail[6], 0, 0, "nothing between them");
+    near(tail[1999], 0, 0, "and it ends");
+    Bench loud(node("\"type\":\"echo\",\"time\":0.02,\"feedback\":0.9"));
+    float most = 0;
+    for (int i = 0; i < 20000; ++i) most = std::max(most, loud.step(1));
+    near(most, 10, 1e-3f, "the most feedback on a held 1 stops at 10");
+}
+
+void testWave() {
+    const auto wave = [](const std::string& rest) { return Bench("{\"id\":\"x\",\"type\":\"wave\"," + rest + "}"); };
+    // 1 Hz at 0.01 a hop: hop i is i hundredths of a cycle.
+    const auto at = [&](const std::string& rest, int hop) {
+        Bench b = wave(rest);
+        float y = 0;
+        for (int i = 0; i <= hop; ++i) y = b.step(0);
+        return y;
+    };
+    near(at("\"shape\":\"sine\"", 0), 0, 0, "sine starts at 0");
+    near(at("\"shape\":\"sine\"", 25), 1, 1e-5f, "sine at a quarter");
+    near(at("\"shape\":\"sine\",\"phase\":0.5", 25), -1, 1e-5f, "sine half a cycle on");
+    near(at("\"shape\":\"triangle\"", 25), 1, 1e-5f, "triangle at a quarter");
+    near(at("\"shape\":\"triangle\"", 40), 0.4f, 1e-5f, "triangle on its way down");
+    near(at("\"shape\":\"triangle\"", 75), -1, 1e-5f, "triangle at three quarters");
+    near(at("\"shape\":\"ramp\"", 80), 0.8f, 1e-5f, "ramp");
+    near(at("\"shape\":\"ramp\"", 100), 0, 1e-6f, "ramp starts over");
+    near(at("\"shape\":\"square\",\"width\":0.25", 24), 1, 0, "square is up for its width");
+    near(at("\"shape\":\"square\",\"width\":0.25", 26), -1, 0, "and down after");
+    Bench pulse = wave("\"shape\":\"pulse\",\"frequency\":2");
+    int fired = 0;
+    for (int i = 0; i < 1000; ++i) {
+        if (pulse.step(0) == 1.0f) fired += i % 50 == 0 ? 1 : 1000;
+    }
+    check(fired == 20, "pulse is on for one hop as each cycle starts");
+    Bench reset(node("\"type\":\"wave\",\"shape\":\"ramp\""));
+    for (int i = 0; i < 30; ++i) reset.step(0);
+    near(reset.step(0.4f), 0, 0, "a reset starts the wave over");
+    near(reset.step(0), 0.01f, 1e-6f, "from there");
+
+    // In beats, on a beat clock of 90 a minute: hop i is 0.015 i beats.
+    const auto beatAt = [](int i) { return static_cast<float>(std::fmod(0.015 * i, 1.0)); };
+    Bench beats = wave("\"shape\":\"ramp\",\"timing\":\"beats\",\"beats\":4");
+    Bench ticks = wave("\"shape\":\"pulse\",\"timing\":\"beats\"");
+    bool with = true;
+    int ticked = 0;
+    for (int i = 0; i < 6000; ++i) {
+        beats.frame.beatPhase = ticks.frame.beatPhase = beatAt(i);
+        const float off = beats.step(0) - static_cast<float>(std::fmod(0.015 * i / 4.0, 1.0));
+        with = with && std::fabs(off - std::round(off)) < 1e-4f;
+        ticked += ticks.step(0) > 0.0f ? 1 : 0;
+    }
+    check(with, "a wave of 4 beats goes round once in 4 beats, on the beat clock");
+    check(ticked == 90, "a wave of a beat ticks once a beat");
+    // The clock steps back a little (the tracker corrects itself): no second tick, and never backward. Then it jumps.
+    float last = -1;
+    bool forward = true;
+    int again = 0;
+    Bench smooth = wave("\"shape\":\"ramp\",\"timing\":\"beats\",\"beats\":256");
+    Bench tick = wave("\"shape\":\"pulse\",\"timing\":\"beats\"");
+    for (const float phase : {0.95f, 0.99f, 0.01f, 0.98f, 0.99f, 0.02f, 0.05f, 0.5f, 0.52f, 0.54f, 0.56f, 0.58f, 0.6f, 0.62f}) {
+        smooth.frame.beatPhase = tick.frame.beatPhase = phase;
+        const float y = smooth.step(0) * 256.0f;
+        forward = forward && y >= last && (last < 0.0f || y - last < 0.11f);
+        last = y;
+        again += tick.step(0) > 0.0f ? 1 : 0;
+    }
+    check(forward, "a clock that corrects itself or jumps never turns the wave back or makes it jump");
+    check(again == 1, "and a beat ticks once");
+    near(last, 1.62f, 1e-4f, "the wave has caught up");
+    // Corrected every tenth hop for a hundred beats, it gains and loses none.
+    Bench shaken = wave("\"shape\":\"ramp\",\"timing\":\"beats\",\"beats\":256");
+    for (int i = 0; i <= 6660; ++i) {
+        shaken.frame.beatPhase = static_cast<float>(std::fmod(1.0 + 0.015 * i - (i % 10 == 5 ? 0.05 : 0.0), 1.0));
+        last = shaken.step(0) * 256.0f;
+    }
+    near(last, 99.9f, 1e-3f, "a wave keeps count over a clock that corrects itself");
+    // No beat and no hits: the clock stands still, and so does the wave.
+    Bench still = wave("\"timing\":\"beats\"");
+    still.frame.beatPhase = 0.25f;
+    for (int i = 0; i < 100; ++i) last = still.step(0);
+    near(last, 1, 1e-6f, "a clock that stands still holds the wave");
+}
+
+// Two numbers and the frame's bass as the index.
+void testChoosers() {
+    const auto of = [](const char* type, float index) {
+        Bench b("{\"id\":\"c\",\"type\":\"constant\",\"value\":10},{\"id\":\"d\",\"type\":\"constant\",\"value\":-4}," +
+                node(std::string("\"type\":\"") + type + "\"", "[\"a\",\"b\",\"c\",\"d\"]"));
+        return b.step(index, 2);
+    };
+    near(of("switch", 0), 2, 0, "switch 0 is the first value");
+    near(of("switch", 0.99f), 2, 0, "switch rounds down");
+    near(of("switch", 1), 10, 0, "switch 1 is the second");
+    near(of("switch", 0.99999f), 10, 0, "a hair under a whole number is that number");
+    near(of("switch", -3), 2, 0, "switch under 0 is the first");
+    near(of("switch", 99), -4, 0, "switch past the end is the last");
+    near(of("blend", 0), 2, 0, "blend 0 is the first value");
+    near(of("blend", 0.25f), 4, 1e-5f, "blend a quarter of the way");
+    near(of("blend", 1.5f), 3, 1e-5f, "blend half way between the second and the third");
+    near(of("blend", 2), -4, 0, "blend at the last");
+    near(of("blend", 7), -4, 0, "blend past the end");
+    near(of("blend", -7), 2, 0, "blend before the start");
+}
+
+void testLogic() {
+    const auto table = [](const char* op, bool one = false) {
+        std::string got;
+        for (const auto& [a, b] : {std::pair{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}}) {
+            got += Bench(node(std::string("\"type\":\"logic\",\"op\":\"") + op + "\"", one ? "\"a\"" : "[\"a\",\"b\"]")).step(a, b) == 1.0f ? '1' : '0';
+        }
+        return got;
+    };
+    check(table("and") == "0001", "logic and");
+    check(table("or") == "0111", "logic or");
+    check(table("xor") == "0110", "logic xor");
+    check(table("not", true) == "1010", "logic not");
+    check(table("greater") == "0100", "logic greater");
+    check(table("less") == "0010", "logic less");
+    Bench gate(node("\"type\":\"logic\",\"threshold\":0.6,\"releaseThreshold\":0.3"));
+    std::string got;
+    for (const float x : {0.5f, 0.6f, 0.7f, 0.4f, 0.3f, 0.5f, 0.61f}) got += gate.step(x) == 1.0f ? '1' : '0';
+    check(got == "0011001", "logic: on past threshold, off at the release threshold (" + got + ")");
+}
+
+void testPush() {
+    // A hit of 1 for one hop takes it out to 1 whatever the damping, and it settles at 0.
+    for (const char* damping : {"0.05", "0.3", "0.9999", "1", "1.0001", "3"}) {
+        Bench hit(node(std::string("\"type\":\"spring\",\"mode\":\"push\",\"frequency\":1,\"damping\":") + damping));
+        float top = 0;
+        float y = 0;
+        for (int i = 0; i < 6000; ++i) top = std::max(top, y = hit.step(i == 0 ? 1.0f : 0.0f));
+        near(top, 1, 2e-3f, std::string("a push of 1 goes out to 1, damping ") + damping);
+        near(y, 0, 1e-3f, "and comes back to rest");
+    }
+    // The same rise over many hops, held or let go, is the one push; a fall is none; under 0 it pushes the other way.
+    const std::string push = "\"type\":\"spring\",\"mode\":\"push\",\"frequency\":0.2,\"damping\":0.3";
+    Bench once(node(push));
+    Bench slowly(node(push));
+    Bench down(node(push));
+    float a = 0;
+    float b = 0;
+    float c = 0;
+    for (int i = 0; i < 100; ++i) {
+        a = once.step(i == 0 ? 0.8f : 0.0f);
+        b = slowly.step(std::min(0.8f, 0.2f * static_cast<float>(i + 1)));
+        c = down.step(i == 0 ? -0.8f : 0.0f);
+    }
+    near(b, a, 0.01f, "a rise over four hops pushes as one does");
+    near(c, -a, 1e-6f, "a push under 0 goes the other way");
+}
+
+void testKnobs() {
+    const std::string knob = "{\"id\":\"k\",\"type\":\"knob\",\"label\":\"Punch\",\"min\":-2,\"max\":6,\"default\":2},{\"id\":\"o\",\"type\":\"out\",\"in\":\"k\",\"target\":\"zoom\"}";
+    const Loaded loaded = loadForParams(graph("{\"id\":\"plain\",\"type\":\"knob\"}," + knob));
+    check(loaded.program != nullptr, loaded.error.text());
+    if (!loaded.program) return;
+    const std::vector<Program::Knob>& knobs = loaded.program->knobs;
+    check(knobs.size() == 2 && knobs[0].id == "plain" && knobs[0].label == "plain" && knobs[0].min == 0 && knobs[0].max == 1 && knobs[0].fallback == 0,
+          "a bare knob is 0 to 1, starts at its lowest and is named by its id");
+    check(knobs[1].id == "k" && knobs[1].label == "Punch" && knobs[1].min == -2 && knobs[1].max == 6 && knobs[1].fallback == 2, "a program lists its knobs");
+
+    GraphPlayer live;
+    check(!live.setKnob("k", 1), "no graph, no knob");
+    live.set(loaded.program);
+    std::int64_t position = 0;
+    const GeodeSoundFrame f = [] {
+        GeodeSoundFrame quiet{};
+        quiet.drive = 1.0f;
+        return quiet;
+    }();
+    const auto hop = [&](GraphPlayer& player) {
+        position += 512;
+        player.hop(f, {kDt, 20000.0f}, position, 512);
+        player.at(position + 512);
+        return player.out(0);
+    };
+    near(hop(live), 2, 0, "a knob starts at its default");
+    check(!live.setKnob("gone", 1) && !live.setKnob("k", std::nanf("")) && !live.setKnob("o", 1), "only a knob turns, and only to a number");
+    check(live.setKnob("k", 6), "a knob is turned by its id");
+    const float first = hop(live);
+    check(first > 2 && first < 3, "a turn eases in");
+    float y = 0;
+    for (int i = 0; i < 9; ++i) y = hop(live);
+    near(y, 5.6f, 1e-3f, "90% of the way in its time");
+    for (int i = 0; i < 100; ++i) y = hop(live);
+    near(y, 6, 0, "and arrives exactly");
+    live.setKnob("k", 99);
+    for (int i = 0; i < 100; ++i) y = hop(live);
+    near(y, 6, 0, "a knob is held to its range");
+    live.setKnob("k", -1);
+    live.restart();
+    near(hop(live), -1, 0, "after a seek it stands where it was turned to, with no ease");
+    live.play(77);
+    near(hop(live), -1, 0, "and after a new play");
+
+    // What the screen's setup carries: another player given it plays the same from the first hop.
+    Setup setup(loaded.program);
+    check(setup.turn("k", -1) && !setup.turn("gone", 0) && setup.knobs[1] == -1.0f && setup.knobs[0] == 0.0f, "a setup is turned by id");
+    GraphPlayer exported;
+    exported.set(setup);
+    near(hop(exported), hop(live), 0, "an export given the setup shows what the screen does, from its first hop");
+    exported.set(loaded.program);
+    near(hop(exported), 2, 0, "a graph set without a setup is at its defaults");
+    exported.setKnobs(setup.knobs);
+    exported.set(nullptr);
+    check(!exported.loaded() && !exported.setKnob("k", 1), "and its knobs go with it");
+}
+
 void refused(const std::string& text, const std::string& where, const std::string& why) {
     const Loaded loaded = loadForParams(text);
     if (loaded.program == nullptr && loaded.error.node == where && loaded.error.message.find(why) != std::string::npos) return;
@@ -439,10 +733,78 @@ void testErrors() {
     refused(graph(a + ",{\"id\":\"q\",\"type\":\"out\",\"in\":\"a\",\"target\":\"colorShift\",\"mode\":\"multiply\"}"), "q", "only be added");
     refused(graph(a + ",{\"id\":\"q\",\"type\":\"out\",\"in\":\"a\",\"target\":\"zoom\",\"amount\":9}"), "q", "outside -2 to 2");
     refused(graph("{\"id\":\"q\",\"type\":\"constant\",\"pos\":[1]}"), "q", "pos must be");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"area\",\"in\":[\"a\",\"a\",\"a\"]}"), "q", "area takes 1 or 2 inputs: the value, then the reset");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"area\",\"in\":\"a\",\"wrap\":-1}"), "q", "wrap is -1, outside 0 to");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"count\",\"in\":\"a\",\"releaseThreshold\":1}"), "q", "must not be above threshold");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"delay\",\"in\":\"a\",\"time\":2.1}"), "q", "time is 2.1, outside 0 to 2 s");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"echo\",\"in\":\"a\",\"feedback\":1}"), "q", "feedback is 1, outside 0 to 0.9");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"wave\",\"in\":[\"a\",\"a\"]}"), "q", "wave takes at most 1 input: the reset");
+    refused(graph("{\"id\":\"q\",\"type\":\"wave\",\"frequency\":0}"), "q", "outside 0.001 to 20 Hz");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"switch\",\"in\":[\"a\",\"a\"]}"), "q", "switch takes 3 to 8 inputs: the index, then the values");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"blend\",\"in\":\"a\"}"), "q", "the index, then the values");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"logic\",\"in\":[\"a\",\"a\"],\"op\":\"not\"}"), "q", "not takes 1 input");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"logic\",\"in\":\"a\",\"op\":\"less\"}"), "q", "take 2 inputs");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"logic\",\"in\":\"a\",\"releaseThreshold\":0.6}"), "q", "must not be above threshold");
+    refused(graph(a + ",{\"id\":\"q\",\"type\":\"spring\",\"in\":\"a\",\"mode\":\"kick\"}"), "q", "one of: follow, push");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"min\":1}"), "q", "max must be above min");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"default\":2}"), "q", "default must be between");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"label\":3}"), "q", "label must be text");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"label\":\"\"}"), "q", "one line of 1 to 80 bytes");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"label\":\"a\\nb\"}"), "q", "one line of 1 to 80 bytes");
+    refused(graph("{\"id\":\"q\",\"type\":\"knob\",\"label\":\"" + std::string(81, 'x') + "\"}"), "q", "one line of 1 to 80 bytes");
     // A bound itself is inside, and a message spells it as the page does.
     check(loadForParams(graph(a + ",{\"id\":\"q\",\"type\":\"spring\",\"in\":\"a\",\"frequency\":0.05,\"damping\":0.01}")).program != nullptr, "a spring at its lowest");
     check(loadForParams(graph(a + ",{\"id\":\"q\",\"type\":\"function\",\"in\":\"a\",\"function\":\"log\",\"base\":1.1}")).program != nullptr, "the lowest base");
     refused(graph(a + ",{\"id\":\"q\",\"type\":\"function\",\"in\":\"a\",\"base\":0.5}"), "q", "base is 0.5, outside 1.1 to 1000");
+}
+
+// Documents no text could give, as an editor's mistake would: compile() names what is wrong, write() gives nothing.
+void testDocuments() {
+    const auto start = [] {
+        Error error;
+        return *parse(graph("{\"id\":\"a\",\"type\":\"source\",\"source\":\"bass\"},{\"id\":\"q\",\"type\":\"lag\",\"in\":\"a\",\"rise\":1},"
+                            "{\"id\":\"c\",\"type\":\"curve\",\"in\":\"q\",\"points\":[[0,0],[1,1]]},{\"id\":\"m\",\"type\":\"math\",\"in\":\"c\",\"op\":\"min\"},"
+                            "{\"id\":\"f\",\"type\":\"remap\",\"in\":\"m\",\"clamp\":true},{\"id\":\"o\",\"type\":\"out\",\"in\":\"f\",\"target\":\"zoom\"}"),
+                      error);
+    };
+    enum { kA, kQ, kC, kM, kF, kO };
+    Error error;
+    check(compile(start(), &paramTarget, error) != nullptr, "the document is good to begin with: " + error.text());
+    const auto wrong = [&](const auto& change, const std::string& where, const std::string& why) {
+        Document document = start();
+        change(document.nodes);
+        const bool said = compile(document, &paramTarget, error) == nullptr && error.node == where && error.message.find(why) != std::string::npos;
+        check(said, "a document refused for \"" + why + "\", got " + error.text());
+        check(write(document).empty(), "and not written: " + why);
+    };
+    using Nodes = std::vector<Document::Node>;
+    const double nan = std::nan("");
+    wrong([](Nodes& n) { n[kQ].type = static_cast<NodeType>(200); }, "q", "no such node type");
+    wrong([](Nodes& n) { n[kQ].id = std::string(5000, 'x'); }, "", "id must be");
+    wrong([](Nodes& n) { n[kQ].id.clear(); }, "", "id must be");
+    wrong([](Nodes& n) { n[kQ].settings[0].place = 99; }, "q", "does not have");
+    wrong([](Nodes& n) { n[kQ].settings[0].place = -1; }, "q", "does not have");
+    wrong([](Nodes& n) { n[kQ].settings.push_back(n[kQ].settings[0]); }, "q", "rise is given twice");
+    wrong([&](Nodes& n) { n[kQ].settings[0].number = nan; }, "q", "rise must be a number");
+    wrong([](Nodes& n) { n[kQ].settings[0].number = 1e300; }, "q", "outside 0 to 60 s");
+    wrong([](Nodes& n) { n[kM].settings[0].number = 7; }, "m", "op must be one of");
+    wrong([](Nodes& n) { n[kM].settings[0].number = 0.5; }, "m", "op must be one of");
+    wrong([&](Nodes& n) { n[kM].settings[0].number = nan; }, "m", "op must be one of");
+    wrong([](Nodes& n) { n[kF].settings[0].number = 0.5; }, "f", "true or false");
+    wrong([](Nodes& n) { n[kC].settings[0].points.clear(); }, "c", "2 to 16 pairs, not 0");
+    wrong([](Nodes& n) { n[kC].settings[0].points.assign(17, {0, 0}); }, "c", "2 to 16 pairs, not 17");
+    wrong([&](Nodes& n) { n[kC].settings[0].points[1].first = nan; }, "c", "out of range");
+    wrong([](Nodes& n) { n[kC].settings[0].points[1].first = -1; }, "c", "x must rise");
+    wrong([](Nodes& n) { n[kC].settings.clear(); }, "c", "points is missing");
+    wrong([](Nodes& n) { n[kA].settings.clear(); }, "a", "source is missing");
+    wrong([](Nodes& n) { n[kA].settings[0].word.clear(); }, "a", "source must be a name");
+    wrong([](Nodes& n) { n[kO].settings.clear(); }, "o", "target is missing");
+    wrong([](Nodes& n) { n[kQ].in.assign(1000, "a"); }, "q", "takes 1 input");
+    wrong([&](Nodes& n) { n[kQ].pos = {0.0, nan}; }, "q", "pos must be");
+    wrong([](Nodes& n) { n.resize(100); }, "", "over the limit of 64");
+    Document named = start();
+    named.name = std::string(kMaxNameBytes + 1, 'x');
+    check(compile(named, nullptr, error) == nullptr, "a document's name is held to its length");
 }
 
 void testCapacity() {
@@ -458,6 +820,16 @@ void testCapacity() {
     refused(chain(kMaxHistories + 2, "\"type\":\"filter\""), "n17", "over the limit of 16 envelopes and filters");
     check(loadForParams(chain(kMaxOuts + 1, "\"type\":\"out\",\"target\":\"zoom\"")).program != nullptr, "16 outs load");
     refused(chain(kMaxOuts + 2, "\"type\":\"out\",\"target\":\"zoom\""), "n17", "over the limit of 16 outs");
+    // chain() makes its own first node, which feeds the rest.
+    check(loadForParams(chain(kMaxDelays + 1, "\"type\":\"echo\"")).program != nullptr, "8 echoes load");
+    refused(chain(kMaxDelays + 2, "\"type\":\"delay\""), "n9", "over the limit of 8 delays and echoes");
+    const auto knobs = [](int count) {
+        std::string nodes;
+        for (int i = 0; i < count; ++i) nodes += (i > 0 ? ",{\"id\":\"k" : "{\"id\":\"k") + std::to_string(i) + "\",\"type\":\"knob\"}";
+        return graph(nodes);
+    };
+    check(loadForParams(knobs(kMaxKnobs)).program != nullptr, "8 knobs load");
+    refused(knobs(kMaxKnobs + 1), "k8", "over the limit of 8 knobs");
     refused(std::string(kMaxTextBytes + 1, ' '), "", "over 64 KB");
     refused(std::string(5000, '['), "", "not a JSON object");
 }
@@ -477,7 +849,7 @@ struct Example {
 
 std::vector<Example> examples(const std::string& dir) {
     std::vector<Example> out;
-    for (const char* file : {"kick_punch.json", "bass_glow.json", "melody_drift.json"}) {
+    for (const char* file : {"kick_punch.json", "bass_glow.json", "melody_drift.json", "turn_and_kick.json"}) {
         Example e{file, readFile(dir + file), nullptr};
         const Loaded loaded = loadForParams(e.text);
         check(loaded.program != nullptr, std::string(file) + " loads: " + loaded.error.text());
@@ -488,6 +860,37 @@ std::vector<Example> examples(const std::string& dir) {
         check(document && write(*document) == e.text, std::string(file) + " comes back from write() as it was, positions too");
         out.push_back(std::move(e));
     }
+    // And one with a node of every kind, so that each is in the round trip, the hostile text, the frame rates and the reset.
+    Example every{"every kind", graph(R"(
+        {"id":"kick","type":"source","source":"kick"},{"id":"bass","type":"band","low":30,"high":160},{"id":"one","type":"constant","value":1},
+        {"id":"turn","type":"knob","label":"T\u00fcrn \"it\"","min":0,"max":3,"default":1},
+        {"id":"travel","type":"area","in":["bass","long"],"speed":0.5,"wrap":1},{"id":"hits","type":"count","in":["kick","long"],"wrap":3},
+        {"id":"late","type":"delay","in":"kick","time":0.2},{"id":"again","type":"echo","in":"late","time":0.15,"feedback":0.7},
+        {"id":"sway","type":"wave","shape":"triangle","timing":"beats","beats":2},{"id":"long","type":"wave","in":"kick","shape":"pulse","frequency":0.2},
+        {"id":"pick","type":"switch","in":["hits","sway","travel","again"]},{"id":"mix","type":"blend","in":["turn","pick","again","noise"]},
+        {"id":"both","type":"logic","in":["bass","sway"],"op":"or"},{"id":"push","type":"spring","in":"again","mode":"push"},
+        {"id":"noise","type":"noise","period":0.3},{"id":"sum","type":"math","in":["mix","both","push"],"op":"add"},
+        {"id":"range","type":"remap","in":"sum","toHigh":0.5},{"id":"fn","type":"function","in":"range","function":"abs"},
+        {"id":"curve","type":"curve","in":"fn","points":[[0,0],[1,0.7],[3,1]]},{"id":"lag","type":"lag","in":"curve","overshootRise":0.2},
+        {"id":"env","type":"envelope","in":"lag"},{"id":"hit","type":"trigger","in":"kick"},{"id":"slope","type":"slope","in":"env"},
+        {"id":"soft","type":"filter","in":"slope"},{"id":"lim","type":"limit","in":"soft","min":-1},{"id":"held","type":"hold","in":["lim","hit"]},
+        {"id":"all","type":"math","in":["held","env","hit"],"op":"add"},{"id":"o1","type":"out","in":"all","target":"zoom"},
+        {"id":"o2","type":"out","in":"travel","target":"colorShift","amount":2})"), nullptr};
+    Error error;
+    const std::optional<Document> document = parse(every.text, error);
+    check(document.has_value(), "every kind reads: " + error.text());
+    if (!document) std::exit(1);
+    for (const NodeInfo& info : nodeTypes()) {
+        const auto of = [&](const Document::Node& n) { return n.type == info.type; };
+        check(std::any_of(document->nodes.begin(), document->nodes.end(), of), std::string("the graph of every kind has a ") + info.name);
+    }
+    every.text = write(*document);
+    const std::optional<Document> back = parse(every.text, error);
+    check(back && write(*back) == every.text, "every kind comes back from write(): " + error.text());
+    every.program = compile(*document, &paramTarget, error);
+    check(every.program != nullptr, "every kind compiles: " + error.text());
+    if (!every.program) std::exit(1);
+    out.push_back(std::move(every));
     return out;
 }
 
@@ -585,6 +988,12 @@ std::vector<std::vector<float>> render(const std::shared_ptr<const Program>& pro
         }
         out.push_back(std::move(values));
         if (frame == seekAt * fps) player.restart();
+        // The user turns every knob all the way after three seconds.
+        if (frame == 3 * fps) {
+            const long held = allocations.load();
+            for (const Program::Knob& knob : program->knobs) player.setKnob(knob.id, knob.max);
+            if (allocations.load() != held) check(false, "a knob turns without allocating");
+        }
     }
     return out;
 }
@@ -841,7 +1250,15 @@ int main(int argc, char** argv) {
     testLag();
     testTrigger();
     testShapers();
+    testAreaAndCount();
+    testDelays();
+    testWave();
+    testChoosers();
+    testLogic();
+    testPush();
+    testKnobs();
     testErrors();
+    testDocuments();
     testCapacity();
     testHostile(all);
     testFrameRates(all);

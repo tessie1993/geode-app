@@ -761,6 +761,7 @@ void SoundEngine::analyse() {
     // The feeling hears the hop's frame like everything else, so it too is the same at every frame rate.
     emotion_.step(out, dt);
     accentHeld_ = std::max(accentHeld_, emotion_.state().degreeAccent);
+    if (detailer_ != nullptr) detail(silent);
     for (int k = 0; k < kTriggers; k++) held_[k] = std::max(held_[k], out.*kTriggerFields[k]);
 
     Hop& kept = history_[static_cast<size_t>(historyHead_)];
@@ -773,6 +774,22 @@ void SoundEngine::analyse() {
     hopsRun_++;
     historyHead_ = (historyHead_ + 1) % historyHops_;
     historyCount_ = std::min(historyCount_ + 1, historyHops_);
+}
+
+void SoundEngine::setDetail(Detailer* detailer, uint32_t needs) {
+    const bool fromStart = hopsRun_ == 0;
+    if (detailer != nullptr && detailer != detailer_) {
+        detailer->need(0, fromStart);
+        detailer->configure(sampleRateHz_);
+    }
+    detailer_ = detailer;
+    if (detailer_ != nullptr && detailer_->needs() != needs) detailer_->need(needs, fromStart);
+}
+
+// An open gate means this hop ran the long FFT (melody()), so pitchMag_ is its own.
+void SoundEngine::detail(bool silent) {
+    detailer_->hop({mag_.data(), tilted_.data(), fft_.bins(), pitchMag_.data(), left_.data(), right_.data(), hann_.data(),
+                    state_.spectrumPeak, silent});
 }
 
 bool SoundEngine::frameAt(int64_t samplePos, GeodeSoundFrame& out) const {
@@ -1500,6 +1517,7 @@ void SoundEngine::reset() {
     punchNow_ = {};
     punchAt_ = {};
     state_ = State{};
+    if (detailer_ != nullptr) detailer_->clear();
 }
 
 }  // namespace geode::sound

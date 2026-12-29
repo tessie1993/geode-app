@@ -138,9 +138,12 @@ float Renderer::beginFrame(double timeSeconds) {
             ownUnpumped_ = 0;
         }
         if (soundGraphDirty_) {
-            resolver_.soundGraph().set(std::move(soundGraphNext_));
+            resolver_.soundGraph().set(soundGraphSet_);
             soundGraphDirty_ = false;
+        } else if (soundKnobsDirty_) {
+            resolver_.soundGraph().setKnobs(soundGraphSet_.knobs);
         }
+        soundKnobsDirty_ = false;
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
             soundGraphRestart_ = false;
@@ -227,7 +230,7 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     nodes::GraphPlayer& graph = resolver_.soundGraph();
     graph.play(static_cast<std::uint32_t>(frameSettings_.director.seed));
     if (sectionChangeOwed_) graph.oweSectionChange();
-    nodes::HopFeed feed(graph, soundGraphLook_);
+    nodes::HopFeed feed(graph, soundGraphLook_, graphAsking_.ring());
     nodes::HopFeed* const hops = graph.loaded() ? &feed : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);

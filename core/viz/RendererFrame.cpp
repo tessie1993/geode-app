@@ -316,6 +316,7 @@ Scene* Renderer::resolveActiveScene() {
         const int formState = soundHeard_ && frameGrid_.known ? static_cast<int>(std::lround(soundFrame_.sectionState)) : -1;
         const transition_choice::Event event = transition_choice::eventOf(autoSwitch_.cause(), formState);
         if (event == transition_choice::Event::Drop && catalogue::fliesCamera(requested->id())) camera_.cutOnDrop();
+        if (requested != outgoingScene_) requested->arrive();  // one still leaving never left the picture
         if (activeScene_) {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
@@ -964,6 +965,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
         bornSceneId_ = pool[static_cast<size_t>(bornClock_.rollSeed() % pool.size())];
         if (!lastBornSceneId_.empty() && lastBornSceneId_ != bornSceneId_) dropScene(lastBornSceneId_);
         lastBornSceneId_ = bornSceneId_;
+        if (Scene* spare = builtScene(bornSceneId_)) spare->arrive();
     }
     Scene* next = readyScene(bornSceneId_);
     if (next == nullptr || next == &scene) return fboA_.tex();

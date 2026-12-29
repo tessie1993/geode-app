@@ -688,7 +688,8 @@ void Renderer::restSpares(float wallDt) {
     const auto drawn = [&](const std::string& id) {
         // The style warmed for a drop keeps what its first frame needs, however long the build before it. One that was
         // already at rest when it was foreseen makes its scratch again on that frame, as any returning spare does.
-        if (id == dropWarm_.id()) return true;
+        // Liquid mode's next style is drawn every frame too.
+        if (id == dropWarm_.id() || id == bornSceneId_) return true;
         const Scene* s = builtScene(id);
         return s != nullptr && (s == activeScene_ || s == outgoingScene_);
     };

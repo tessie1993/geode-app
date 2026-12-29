@@ -44,6 +44,7 @@ public:
     bool begin() override;
     // The sparks, and now and then the small copy.
     void end() override;
+    void clear() override { restart(); }
     void shed() override;
     void release() override;
 
@@ -79,7 +80,6 @@ private:
     // Set by update(), taken by the first draw after it: a second picture of the same frame (Liquid mode's re-roll) is another
     // scene, with other surfaces, and has no sparks.
     bool due_ = false;
-    double lastUpdate_ = 0.0;     // live, on the wall clock
     GlVertexArray vao_;
     GlVertexArray emptyVao_;
     GlBuffer corners_;

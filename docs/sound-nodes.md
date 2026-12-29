@@ -291,6 +291,7 @@ What to know:
 
 - Everything runs on: the links are read anew each frame, so a sound that changes also changes the particles that fly. No beat or note throws a burst. Send a level that rises and falls to `rate`, and only for many small things a note's start.
 - A style whose shader writes `gl_FragDepth` with `lib_depth` has them fly behind its shapes. Any other needs nothing in its source: its picture is taken for a relief, they leave the edges of what is bright, and nothing hides them.
+- `noteSet[lowest]` and `noteSet[highest]` are 0 while no note sounds, so a range or a slope of them swings at every rest. Hold the last real note first, as `top_note`, `top_note_now` and `top_last` do in `foam_ember.json`.
 - They come off bright places first. Not off black.
 - There are at most 1200 sparks in the air. Over 70 % of that, fewer come than are asked for. As a rule, sparks in the air = `rate` x `life` x 1.8 for `streaks`, 2.3 for `splinters`, 3 for `grains`, 2.5 for `motes`, 2.8 for `bubbles`.
 - They move on the style's own clock, so Speed is theirs too, and a stopped picture holds them.

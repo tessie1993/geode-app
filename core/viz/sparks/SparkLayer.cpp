@@ -1,7 +1,6 @@
 #include "viz/sparks/SparkLayer.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -16,11 +15,8 @@ namespace {
 
 constexpr const char* kTag = "SparkLayer";
 constexpr float kProbeEvery = 1.0f / 15.0f;   // seconds between two looks at the picture
-constexpr double kAway = 0.5;                 // seconds without a frame after which the style was off the screen
 constexpr float kFlat = 2.0f;                 // how far away a style without distances is taken to be; the sparks' unit follows it
 constexpr float kFull = 0.7f;                 // of the most sparks: from here on fewer come than asked for, until none do
-
-double nowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 }  // namespace
 
@@ -66,12 +62,6 @@ void SparkLayer::update(float dt, float clock) {
     if (!wanted) {
         restart();
         return;
-    }
-    if (live()) {
-        // Back after another style: what was in the air belonged to a picture that is gone.
-        const double now = nowSeconds();
-        if (lastUpdate_ > 0.0 && now - lastUpdate_ > kAway) restart();
-        lastUpdate_ = now;
     }
     due_ = true;
     if (!(clock > 0.0f)) return;
@@ -339,7 +329,6 @@ void SparkLayer::release() {
     emptyVao_.reset();
     corners_.reset();
     width_ = height_ = 0;
-    lastUpdate_ = 0.0;
 }
 
 }  // namespace geode::viz

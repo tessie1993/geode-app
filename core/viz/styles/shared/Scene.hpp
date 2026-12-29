@@ -118,6 +118,11 @@ public:
         redrawHeld();
         if (layered) layer_->end();
     }
+    // It comes up in place of another scene, having been drawn before. By the renderer's word and not by the time that
+    // passed: a picture that stands still is not drawn either, and an export must do as the screen does.
+    void arrive() {
+        if (layer_) layer_->clear();
+    }
     void rest() {
         shedScratch();
         if (layer_) layer_->shed();

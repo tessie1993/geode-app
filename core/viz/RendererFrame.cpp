@@ -385,6 +385,8 @@ Scene* Renderer::resolveActiveScene() {
         const int formState = soundHeard_ && frameGrid_.known ? static_cast<int>(std::lround(soundFrame_.sectionState)) : -1;
         const transition_choice::Event event = transition_choice::eventOf(autoSwitch_.cause(), formState);
         if (event == transition_choice::Event::Drop && catalogue::fliesCamera(requested->id())) camera_.cutOnDrop();
+        // One still leaving, or drawn as the layer, never left the picture.
+        if (requested != outgoingScene_ && requested != layerScene_) requested->arrive();
         if (!cuts && activeScene_) {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
@@ -635,6 +637,7 @@ void Renderer::resolveLayerScene() {
         layerAsked_ = layerId;
         layer = readySecondary(layerId, bornAskedBefore_);
     }
+    if (layer != nullptr && layer != layerScene_ && layer != activeScene_ && layer != outgoingScene_) layer->arrive();
     if (layer) layerScene_ = layer;
     // A scene draws once a frame: never the one on screen or the one leaving it.
     if (layerScene_ == activeScene_ || layerScene_ == outgoingScene_) layerScene_ = nullptr;
@@ -1307,6 +1310,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
         bornSceneId_ = pool[static_cast<size_t>(bornClock_.rollSeed() % pool.size())];
         if (!lastBornSceneId_.empty() && lastBornSceneId_ != bornSceneId_) dropScene(lastBornSceneId_);
         lastBornSceneId_ = bornSceneId_;
+        if (Scene* spare = builtScene(bornSceneId_)) spare->arrive();
     }
     bornAsked_ = bornSceneId_;
     Scene* next = readySecondary(bornSceneId_, layerAsked_);

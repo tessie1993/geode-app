@@ -21,6 +21,8 @@ public:
     virtual bool begin() = 0;
     // Right after it.
     virtual void end() = 0;
+    // The scene comes up in place of another picture: what was in the air belonged to one that is gone.
+    virtual void clear() = 0;
     // Not drawn for a while (Scene::shedScratch): gives its targets back and starts afresh when it is.
     virtual void shed() = 0;
     virtual void release() = 0;

@@ -68,7 +68,9 @@ void CurlFlowScene::resize(int width, int height) {
 void CurlFlowScene::update(const GeodeSoundFrame& features, float dt) {
     pending_ = features;
     hasPending_ = true;
-    lastDt_ = std::clamp(dt, 0.0f, 1.0f / 30.0f);
+    // The whole frame's time, as FluidScene takes it (#383), in one step: the field is rebuilt every frame, not solved.
+    const bool exporting = host_.offscreen && host_.offscreen();
+    lastDt_ = exporting ? fluid::math::frameSimDt(dt) : fluid::math::liveFrameSimDt(dt);
     pcmKick_ = std::clamp(tickPcm(dt), 0.0f, 1.0f);
 }
 

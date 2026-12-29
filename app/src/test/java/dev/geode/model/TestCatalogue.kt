@@ -5,7 +5,7 @@ import dev.geode.engine.bridge.CatalogueNative
 
 /**
  * A small catalogue for JVM tests, which cannot load the native library: a few real styles of each
- * kind, two families with their openers, the retired id and the one held control. A test that reaches
+ * kind, two families with their openers and the retired id. A test that reaches
  * [StyleCatalogue] calls [install] first.
  *
  * What the real catalogue holds is `core/tests/catalogue_test.cpp`'s to prove;
@@ -51,7 +51,7 @@ object TestCatalogue : StyleCatalogue.Reads {
     fun install() {
         StyleCatalogue.install(this)
         TestParams.install()
-        NativeLookDefaults.install { "neon_chrome_sea\nfade\n1200\n0.6\n0.12\n20\n30\n8\n" }
+        NativeLookDefaults.install { "neon_chrome_sea\n0.6\n0.12\n20\n30\n8\n" }
     }
 
     override fun styleIds(trait: Int): List<String> =
@@ -60,15 +60,9 @@ object TestCatalogue : StyleCatalogue.Reads {
             CatalogueNative.STYLE_SHADER -> shader
             CatalogueNative.STYLE_FAMILY_FOLLOWER -> picker.getValue("arbor") + picker.getValue("terrain") - OPENERS.toSet()
             CatalogueNative.STYLE_AUTO_DRAW -> picker.getValue("silk") + shader
-            CatalogueNative.STYLE_FLUID -> fluid
             CatalogueNative.STYLE_CYMATICS -> cymatics
             else -> emptyList()
         }
-
-    override fun styleHas(
-        trait: Int,
-        styleId: String,
-    ): Boolean = styleId in styleIds(trait)
 
     override fun pickerNames(): List<String> = picker.keys.toList()
 
@@ -82,22 +76,4 @@ object TestCatalogue : StyleCatalogue.Reads {
             in cymatics -> cymatics.first()
             else -> styleId
         }
-
-    /** No control scopes here: every control reaches every style. */
-    override fun scopeOf(paramKey: String): String = ParamScope.UNIVERSAL.name
-
-    override fun reaches(
-        scope: String,
-        styleId: String,
-    ): Boolean = true
-
-    override fun holds(
-        styleId: String,
-        paramKey: String,
-    ): Boolean = styleId == "kundt_tube" && paramKey == "Geometry"
-
-    override fun held(
-        styleId: String,
-        paramKey: String,
-    ): Float = if (holds(styleId, paramKey)) 1f else Float.NaN
 }

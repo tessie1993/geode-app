@@ -44,7 +44,7 @@ out vec4 fragColor;
 //
 //   PULSE Pressure, TEXTURE Inlay, FLOW Swapping, TONE Glaze, BUILD Openness, SPACE Depth
 //
-// Complexity (Morph) opens the cells too, Warp and Turbulence wring the foam, Fractal makes the inlay finer, Spawn
+// Morph opens the cells too, Warp and Turbulence wring the foam, Fractal makes the inlay finer, Spawn
 // loosens the seeds, Front layer the hive, Back layer the cave.
 //
 // Written from Weaire and Phelan's structure; no code was taken from any published shader.

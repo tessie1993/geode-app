@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   BUILD    Mass        loose drops and slivers .. one great flower of metal
 //   SPACE    Depth       a dome of few long lobes .. a deep bowl of many turns
 //
-// Complexity (Morph) moves on through the nets, Warp and Turbulence stir and wring them, Fractal adds the third
+// Morph moves on through the nets, Warp and Turbulence stir and wring them, Fractal adds the third
 // engraving, Spawn doubles the drops, Front layer throws them at the eye, Back layer opens the sky's net.
 //
 // Written from scratch; no code was taken from any published shader.

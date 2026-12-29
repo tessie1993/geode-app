@@ -62,7 +62,7 @@ class TourViewModelTest {
     private val onLibrary = TourFacts(shown = tabs, place = TourPlace.LIBRARY)
     private val onVisuals = TourFacts(shown = tabs + TourChapter.VISUALS.spots, place = TourPlace.VISUALS, playing = true)
     private val onPlayer = TourFacts(shown = tabs + TourSpot.PLAYER_VISUAL, place = TourPlace.PLAYER, playing = true)
-    private val onCustomize = TourFacts(shown = tabs + TourChapter.CUSTOMIZE.spots, place = TourPlace.VISUALS, playing = true)
+    private val onStudio = TourFacts(shown = tabs + TourChapter.STUDIO.spots, place = TourPlace.ELSEWHERE, playing = true)
     private val startDone = TourProgress(done = setOf(TourChapter.START))
 
     private fun TestScope.tour(
@@ -166,14 +166,14 @@ class TourViewModelTest {
     fun `a control that leaves mid-step is passed over`() =
         runTest(main) {
             val data = FakeUserData(startDone)
-            val vm = tour(data, onCustomize)
-            vm.onFacts(onCustomize.copy(shown = setOf(TourSpot.CUSTOMIZE_LIST)))
+            val vm = tour(data, onStudio)
+            vm.onFacts(onStudio.copy(shown = setOf(TourSpot.STUDIO_MY_VIDEOS)))
             settle()
-            assertEquals(TourSpot.CUSTOMIZE_LIST, vm.spot())
-            vm.onFacts(onCustomize.copy(shown = emptySet()))
+            assertEquals(TourSpot.STUDIO_MY_VIDEOS, vm.spot())
+            vm.onFacts(onStudio.copy(shown = emptySet()))
             settle()
             assertNull(vm.uiState.value.step)
-            assertTrue(TourChapter.CUSTOMIZE in data.progress.done)
+            assertTrue(TourChapter.STUDIO in data.progress.done)
         }
 
     @Test
@@ -208,19 +208,19 @@ class TourViewModelTest {
     fun `a chapter left half way picks up there next launch`() =
         runTest(main) {
             val data = FakeUserData(startDone)
-            val vm = tour(data, onCustomize)
+            val vm = tour(data, onStudio)
             vm.onPrimary()
             settle()
-            assertEquals(TourSpot.CUSTOMIZE_LIST, data.progress.resume)
+            assertEquals(TourSpot.STUDIO_MY_VIDEOS, data.progress.resume)
 
-            val next = tour(FakeUserData(data.progress), onCustomize)
-            assertEquals(TourSpot.CUSTOMIZE_LIST, next.spot())
+            val next = tour(FakeUserData(data.progress), onStudio)
+            assertEquals(TourSpot.STUDIO_MY_VIDEOS, next.spot())
         }
 
     @Test
     fun `the tour waits while it is held back and comes back on the same step`() =
         runTest(main) {
-            val vm = tour(FakeUserData(startDone), onCustomize)
+            val vm = tour(FakeUserData(startDone), onStudio)
             vm.onPrimary()
             settle()
             vm.onCover(TourCover(paywall = true))
@@ -228,7 +228,7 @@ class TourViewModelTest {
             assertNull(vm.uiState.value.step)
             vm.onCover(TourCover())
             settle()
-            assertEquals(TourSpot.CUSTOMIZE_LIST, vm.spot())
+            assertEquals(TourSpot.STUDIO_MY_VIDEOS, vm.spot())
         }
 
     @Test
@@ -286,11 +286,11 @@ class TourViewModelTest {
     fun `a replay still plays while tips are off`() =
         runTest(main) {
             val vm = tour(FakeUserData(TourProgress.Finished.copy(off = true)), TourFacts())
-            vm.replay(listOf(TourChapter.CUSTOMIZE))
+            vm.replay(listOf(TourChapter.STUDIO))
             vm.onNavigated()
-            vm.onFacts(TourFacts(shown = TourChapter.CUSTOMIZE.spots.toSet(), place = TourPlace.VISUALS))
+            vm.onFacts(TourFacts(shown = TourChapter.STUDIO.spots.toSet(), place = TourPlace.VISUALS))
             advanceTimeBy(REPLAY_WAIT + SETTLE)
-            assertEquals(TourSpot.CUSTOMIZE_KNOBS, vm.spot())
+            assertEquals(TourSpot.STUDIO_RENDER, vm.spot())
         }
 
     @Test
@@ -298,15 +298,15 @@ class TourViewModelTest {
         runTest(main) {
             val data = FakeUserData(TourProgress.Finished)
             val vm = tour(data, TourFacts())
-            vm.replay(listOf(TourChapter.STUDIO, TourChapter.CUSTOMIZE))
-            assertEquals(TourNav.CUSTOMIZE, vm.uiState.value.navigate)
+            vm.replay(listOf(TourChapter.STUDIO, TourChapter.VISUALS))
+            assertEquals(TourNav.VISUALS, vm.uiState.value.navigate)
             vm.onNavigated()
-            vm.onFacts(TourFacts(shown = TourChapter.CUSTOMIZE.spots.toSet(), place = TourPlace.VISUALS))
+            vm.onFacts(TourFacts(shown = TourChapter.VISUALS.spots.toSet(), place = TourPlace.VISUALS))
             // The facts have settled, but the replay's own wait (longer than the debounce) has not run out.
             advanceTimeBy(FACTS_SETTLE)
             assertNull(vm.uiState.value.step)
             advanceTimeBy(REPLAY_WAIT)
-            assertEquals(TourSpot.CUSTOMIZE_KNOBS, vm.spot())
+            assertEquals(TourSpot.VISUALS_TABS, vm.spot())
             assertTrue(vm.uiState.value.replay)
 
             vm.onSkip()

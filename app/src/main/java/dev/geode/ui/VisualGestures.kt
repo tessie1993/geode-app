@@ -82,7 +82,6 @@ internal class VisualActions(
     val stepStyle: (Int) -> Unit,
     val stepPreset: (Int) -> Unit,
     val stepPlaylist: (Int) -> Unit,
-    val macros: () -> Unit,
     val record: () -> Unit,
     val randomizeAll: () -> Unit,
     val touchPulse: () -> Unit,
@@ -101,7 +100,6 @@ internal class VisualActions(
             GestureAction.STEP_STYLE -> stepStyle(dir)
             GestureAction.STEP_PRESET -> stepPreset(dir)
             GestureAction.STEP_PLAYLIST -> stepPlaylist(dir)
-            GestureAction.MACROS -> macros()
             GestureAction.RECORD -> record()
             GestureAction.RANDOMIZE_ALL -> randomizeAll()
             // A discrete gesture given touch play stirs the visual once, the way TalkBack's action does.
@@ -121,7 +119,7 @@ internal class VisualActions(
  * it answers. Whichever pair gesture is given [GestureAction.TOUCH_PLAY] hands the fingers to the
  * visualizer's touch field ([onTouchPoints], in y-up NDC) while it lasts, which is what touch play
  * is. While [onPinch] is given (Settings › Gestures & controls › Touch › Pinch and twist the canvas), a pinch also
- * hands it each event's scale factor and twist in degrees, which move the Zoom and Rotation sliders
+ * hands it each event's scale factor and twist in degrees, which move the Zoom and Rotation params
  * (clamped natively, `core/viz/TouchTransform`). One finger never touches the visual (ui-flow
  * decisions).
  *
@@ -161,10 +159,8 @@ internal fun Modifier.visualGestures(
     onPinch: ((zoomFactor: Float, degrees: Float) -> Unit)?,
     a11yActions: List<CustomAccessibilityAction>,
     a11yTap: VisualTap,
-    onTapDown: (Long) -> Unit = {},
 ): Modifier {
     val action by rememberUpdatedState(actionFor)
-    val tapDown by rememberUpdatedState(onTapDown)
     val split by rememberUpdatedState(tapSplitPx)
     val armed by rememberUpdatedState(holdArmed)
     val fire by rememberUpdatedState(onGesture)
@@ -248,9 +244,7 @@ internal fun Modifier.visualGestures(
                         if (gesture != null && decided[1] == 0) {
                             fire(gesture, decided[0])
                         } else if (gesture != null) {
-                            tapDown(down.uptimeMillis)
                             val second = if (decided[2] > 0) awaitSecondTap(reader, decided[2].toLong()) else SecondTap.NONE
-                            if (second.double) tapDown(second.downMs)
                             fire(if (second.double) CanvasGesture.DOUBLE_TAP else gesture, 0)
                             next = second.next
                         }
@@ -379,7 +373,6 @@ private fun pressedInto(
 private class SecondTap(
     val double: Boolean,
     val next: PointerInputChange?,
-    val downMs: Long = 0L,
 ) {
     companion object {
         val NONE = SecondTap(double = false, next = null)
@@ -413,7 +406,7 @@ private suspend fun AwaitPointerEventScope.awaitSecondTap(
         val change = awaitPointerEvent().changes.firstOrNull { it.id == second.id }
         val at = change?.position ?: Offset.Zero
         when (TouchNative.gestureSecondMove(reader, change != null, at.x, at.y, change?.pressed == true)) {
-            TouchNative.GESTURE_SECOND_DOUBLE -> return SecondTap(double = true, next = null, downMs = second.uptimeMillis)
+            TouchNative.GESTURE_SECOND_DOUBLE -> return SecondTap(double = true, next = null)
             TouchNative.GESTURE_SECOND_NEW_TOUCH -> return SecondTap(double = false, next = second)
         }
     }
@@ -538,7 +531,6 @@ internal fun rememberVisualA11yActions(
             GestureAction.SHOW_MINI_PLAYER to stringResource(R.string.visuals_gesture_show_mini_player),
             GestureAction.QUICK_SETTINGS to stringResource(R.string.visuals_gesture_quick_settings),
             GestureAction.TOGGLE_SHEET to stringResource(R.string.visuals_gesture_toggle_sheet),
-            GestureAction.MACROS to stringResource(R.string.visuals_gesture_macros),
             GestureAction.RECORD to stringResource(R.string.visuals_gesture_record),
             GestureAction.RANDOMIZE_ALL to stringResource(R.string.visuals_gesture_randomize),
             GestureAction.TOUCH_PLAY to stringResource(R.string.visuals_gesture_touch_play),

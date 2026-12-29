@@ -50,10 +50,9 @@ Java_dev_geode_engine_bridge_CastNative_castRenderStart(JNIEnv* env, jobject, jl
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_CastNative_castRenderSetLook(JNIEnv* env, jobject, jlong handle, jstring sceneId,
-                                                           jfloatArray params, jstring lfos, jstring adsrs,
-                                                           jfloatArray tuning, jstring reactions, jboolean reducedMotion,
-                                                           jstring transitionId, jlong transitionMs) {
-    geode::jni::LookArgs look(env, sceneId, params, lfos, adsrs, tuning, reactions, reducedMotion, transitionId, transitionMs);
+                                                           jfloatArray params, jfloatArray tuning,
+                                                           jboolean reducedMotion) {
+    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion);
     if (look.ok()) geode_cast_render_set_look(reinterpret_cast<geode_cast_render*>(handle), look.get());
 }
 

@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   BUILD    Crowding     a few great balls to swarms of small ones
 //   SPACE    Closing      from the open wheel to the closed globe
 //
-// Speed runs the clocks. Complexity (Morph) tips the cone, Warp and Turbulence stir, Intensity the light. Spawn grows a
+// Speed runs the clocks. Morph tips the cone, Warp and Turbulence stir, Intensity the light. Spawn grows a
 // second flower, Fractal cuts the inlay one generation deeper, Front layer the cables, Back layer the liquid.
 //
 // Written from scratch; no code was taken from any published shader.

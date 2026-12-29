@@ -8,21 +8,17 @@ import dev.geode.data.BackgroundPrefsStore
 import dev.geode.data.BehaviourCodec
 import dev.geode.data.BookmarkStore
 import dev.geode.data.BootAnimationStore
-import dev.geode.data.CustomizeGroupsCodec
 import dev.geode.data.ExportPrefsStore
 import dev.geode.data.FavouritesStore
 import dev.geode.data.GeneralSettingsCodec
-import dev.geode.data.KeepSetStore
-import dev.geode.data.LfoStore
 import dev.geode.data.LibraryPrefsStore
 import dev.geode.data.LibrarySettingsCodec
 import dev.geode.data.LookStore
 import dev.geode.data.MEDIA_ROOTS_PREF_KEYS
-import dev.geode.data.MacroStore
-import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
 import dev.geode.data.PlayerPrefsCodec
 import dev.geode.data.RecordPrefsStore
+import dev.geode.data.RetiredPrefs
 import dev.geode.data.SoundInputSettingsCodec
 import dev.geode.data.StudioPrefsStore
 import dev.geode.data.StyleShelfCodec
@@ -79,12 +75,11 @@ object BackupFormat {
     internal val declaredKeys: List<PrefKey> by lazy {
         GeneralSettingsCodec.keys + SoundInputSettingsCodec.keys + VisualsSettingsCodec.keys + LibrarySettingsCodec.keys +
             AppStateCodec.keys + BehaviourCodec.keys + ExportPrefsStore.PREF_KEYS + StudioPrefsStore.PREF_KEYS +
-            BootAnimationStore.PREF_KEYS + CustomizeGroupsCodec.keys + MacroStore.PREF_KEYS + PaletteStackStore.PREF_KEYS +
-            LfoStore.PREF_KEYS + AutoDirectorCodec.keys + RecordPrefsStore.PREF_KEYS +
+            BootAnimationStore.PREF_KEYS + RetiredPrefs.PREF_KEYS + AutoDirectorCodec.keys + RecordPrefsStore.PREF_KEYS +
             WatermarkPrefsCodec.keys + PerformanceStore.PREF_KEYS + LookStore.PREF_KEYS + AutoVisualsPrefsStore.PREF_KEYS +
             StyleShelfCodec.keys + PlayerPrefsCodec.keys + BookmarkStore.PREF_KEYS +
             AudioFxController.PREF_KEYS + LibraryPrefsStore.PREF_KEYS + MEDIA_ROOTS_PREF_KEYS + BackgroundPrefsStore.PREF_KEYS +
-            FavouritesStore.PREF_KEYS + KeepSetStore.PREF_KEYS
+            FavouritesStore.PREF_KEYS
     }
 
     /**

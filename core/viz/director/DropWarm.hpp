@@ -7,7 +7,7 @@
 // One renderer's warm of a drop's style (owner: "build/drop show"). While Form hears a build, the director foresees the
 // moment its drop will make (Director::foreseenDrop) and Auto's pick names the style that moment will land on
 // (DirectorStyle's foresee, on a copy of Auto's bag, so nothing is drawn). The renderer stages that style in the
-// frames before the drop, as it stages the layer: only once the requested style is whole and no transition runs, one
+// frames before the drop: only once the requested style is whole and no transition runs, one
 // target at a time, inside the shared build budget. So when the drop comes and Auto asks for it, it is whole, and its
 // change lands on the drop's beat (viz/director/ChangeGate) on a frame that builds nothing.
 //

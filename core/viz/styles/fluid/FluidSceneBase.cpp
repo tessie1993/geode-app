@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "viz/fields/FieldSet.hpp"
 #include "viz/styles/fluid/FluidMath.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/shared/LiveSignal.hpp"
@@ -48,7 +47,7 @@ GeodeSoundFrame FluidSceneBase::idleAudioFeatures(float bass, float mid, float t
 void FluidSceneBase::applyQualityTier() {
     const bool userChanged = params_.fluidQuality != lastUserQuality_;
     if (userChanged) lastUserQuality_ = params_.fluidQuality;
-    // The tier is the user's: nothing lowers it for frame time.
+    // The tier is the look's: nothing lowers it for frame time.
     const int idx = std::clamp(params_.fluidQuality, 0, fluid::quality::kTierCount - 1);
     if (idx == appliedTier_ && tierApplied()) return;
     appliedTier_ = idx;
@@ -64,26 +63,13 @@ void FluidSceneBase::configureChoreography() {
     choreography_.speed = fluid::Choreography::sceneSpeed(p.speed);
 }
 
-void FluidSceneBase::applyChoreographyTo(fluid::Particles& particles, float aspect) {
+void FluidSceneBase::applyChoreographyTo(fluid::Particles& particles) {
     const SceneParams& p = params_;
     particles.drag = std::clamp(p.fluidParticleDrag, 0.02f, 1.0f);
     particles.life = std::clamp(p.fluidParticleLife, 1.0f, 20.0f);
     choreography_.packSpawns(spawnPack_.data());
     choreography_.packCatches(catchPack_.data(), std::clamp(p.fluidCatchPull, 0.0f, 3.0f), std::clamp(p.fluidCatchRadius, 0.03f, 0.3f));
-    int catches = std::clamp(choreography_.catchCount, 0, fluid::Choreography::kMaxCatch);
-    const fields::FieldSet* live = host_.fieldSet ? host_.fieldSet() : nullptr;
-    for (int i = 0; live != nullptr && i < fields::kMaxFields && catches < fluid::Choreography::kMaxCatch; ++i) {
-        const fields::View v = live->view(i);
-        if (!v.alive || v.kind != fields::Kind::Attract || !(v.strength > 0.0f)) continue;
-        // Sim space: x runs -aspect..aspect, y -1..1.
-        float* o = catchPack_.data() + catches * 4;
-        o[0] = (v.x * 2.0f - 1.0f) * aspect;
-        o[1] = v.y * 2.0f - 1.0f;
-        o[2] = std::clamp(v.strength, 0.0f, 3.0f);
-        o[3] = std::clamp(p.fluidCatchRadius, 0.03f, 0.3f);
-        ++catches;
-    }
-    particles.setChoreography(spawnPack_.data(), choreography_.spawnCount, catchPack_.data(), catches);
+    particles.setChoreography(spawnPack_.data(), choreography_.spawnCount, catchPack_.data(), std::clamp(choreography_.catchCount, 0, fluid::Choreography::kMaxCatch));
 }
 
 void FluidSceneBase::saveFramebufferAndViewport() {

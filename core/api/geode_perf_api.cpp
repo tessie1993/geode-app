@@ -2,7 +2,6 @@
 #include <mutex>
 
 #include "api/geode_api.h"
-#include "viz/frame/ExtraEffects.hpp"
 #include "viz/frame/LiveFps.hpp"
 #include "viz/frame/Quality.hpp"
 #include "viz/frame/ResolutionState.hpp"
@@ -78,7 +77,6 @@ void geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int
     Shared& s = shared();
     std::lock_guard<std::mutex> lock(s.lock);
     s.state.setSettings({resolution, fps_cap, march_scale, post_fx != 0});
-    frame::setExtraEffects(post_fx != 0);
 }
 
 int geode_perf_resolution_read(int* out, int capacity) {

@@ -53,11 +53,10 @@ import dev.geode.ui.theme.StoneIcon
 import dev.geode.ui.theme.canvasCard
 import dev.geode.ui.theme.selectedGlow
 
-// The building blocks of Settings, in the pattern of the new Customize (CustomizePanel): a list
-// of groups, a group's page with ← its title and ‹ › to the groups beside it, a Basics card that is
-// always open, then sections that drop open below it, several at once. The cards are Customize's
-// own look (a card on the canvas, its corners from the Look setting, the accent glow when open, the ▾ that turns over), so
-// Settings and Customize read as one app. The rows are the standard Android settings row: icon,
+// The building blocks of Settings: a list of groups, a group's page with ← its title and ‹ › to the
+// groups beside it, a Basics card that is always open, then sections that drop open below it, several
+// at once. A card sits on the canvas: its corners from the Look setting, the accent glow when open, the ▾
+// that turns over. The rows are the standard Android settings row: icon,
 // title, one-line summary (prior art: #265's SettingsComponents, reused for its rows only).
 
 /** Settings never grows wider than this; on a tablet the list sits centred (#265, M3 readable width). */
@@ -196,7 +195,7 @@ internal fun SettingsHint(
 
 /**
  * A group's header inside its page: ← back to the list, the title, "2 of 9", and ‹ › to the group
- * before and after, as Customize › Advanced steps its groups. Stepping sideways adds no back entry:
+ * before and after. Stepping sideways adds no back entry:
  * back always returns to the list.
  */
 @Composable
@@ -246,7 +245,7 @@ internal fun SettingsBasicsCard(content: @Composable ColumnScope.() -> Unit) {
 /**
  * One of a group's sections below Basics: its title and a ▾ that turns over; a tap drops its
  * controls open in place, growing from the header with the theme's spatial spring (none under
- * reduced motion). Unlike Customize's cards, opening one leaves the others as they are: Settings
+ * reduced motion). Opening one leaves the others as they are: Settings
  * is read side by side more than it is edited one card at a time.
  */
 @Composable
@@ -260,8 +259,8 @@ internal fun SettingsSectionCard(
     val motion = LocalGeodeMotion.current
     val turn by animateFloatAsState(if (expanded) HALF_TURN else 0f, motion.fastSpatialSpec(), label = "section chevron")
     val shape = MaterialTheme.shapes.large
-    val stateText = stringResource(if (expanded) R.string.customize_card_expanded else R.string.customize_card_collapsed)
-    val actionText = stringResource(if (expanded) R.string.customize_card_collapse else R.string.customize_card_expand)
+    val stateText = stringResource(if (expanded) R.string.card_expanded else R.string.card_collapsed)
+    val actionText = stringResource(if (expanded) R.string.card_collapse else R.string.card_expand)
     Column(
         modifier
             .fillMaxWidth()

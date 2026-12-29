@@ -301,7 +301,7 @@ void main() {
     float hitBarH = 0.0;
     float hitQy = 0.0;
     for (int i = 0; i < GR_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
+        // uSteps is the look's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
         float d = bars(ro + rd * t);
         if (d < 0.0015 + 0.0008 * t) {

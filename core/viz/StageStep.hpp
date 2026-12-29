@@ -10,7 +10,7 @@
 // open Visuals tab lists:
 // - Presets: the saved looks the user may apply, in the page's order: with the sheet hidden only while the stage
 //   still shows one of them (style and params as saved).
-// - Styles, Customize, Settings, or a tab with nothing to step: the styles, in the Styles page's order, as before.
+// - Styles, Settings, or a tab with nothing to step: the styles, in the Styles page's order.
 //
 // The walk itself ([pickIndex]) wraps at the ends, never lands on the item already on screen, skips what the
 // entitlement locks (a swipe that opened the paywall would stop the browse dead) and starts from an end when
@@ -20,7 +20,6 @@ namespace geode::viz::stage_step {
 // The open Visuals page. Values are the ABI (GEODE_STAGE_STEP_PAGE_* in geode_api.h).
 enum Page : int {
     kPageStyles = 0,
-    kPageCustomize = 1,
     kPagePresets = 2,
     kPageTextures = 4,
     kPageSettings = 5,

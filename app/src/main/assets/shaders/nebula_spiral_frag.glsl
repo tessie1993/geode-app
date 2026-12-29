@@ -50,7 +50,7 @@ out vec4 fragColor;
 //   4 BUILD    Funnel           a spire .. a wheel .. a deep funnel
 //   5 SPACE    Pitch            many tight turns .. a few wide ones
 //
-// Speed is in uTime and uSoundTimeSped. Complexity (uMorph) gives the sea more iterations
+// Speed is in uTime and uSoundTimeSped. Morph gives the sea more iterations
 // and the fan more forks. Chaos (uWarp, uTurbulence) wrings the sea and the ribbon. Energy
 // scales the reactions. Spawn, Fractal, Life and the layers grow more ladders.
 

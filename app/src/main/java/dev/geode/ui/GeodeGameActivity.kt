@@ -201,12 +201,6 @@ internal class SharedLinkReads(
     }
 }
 
-/** The confirm dialog's text: what the link holds, then, for a look with shader code, that it does. */
-internal fun sharedLinkBody(
-    body: String,
-    shaderNote: String?,
-): String = if (shaderNote == null) body else "$body\n\n$shaderNote"
-
 /** "Import shared preset?" / "Replace template?" for the link waiting in [SharedLinkInbox]. */
 @Composable
 internal fun SharedLinkConfirm() {
@@ -240,11 +234,10 @@ internal fun SharedLinkConfirm() {
             replaces != null -> R.string.link_offer_replace
             else -> R.string.link_offer_import
         }
-    val shaderNote = if (offer.hasShader) stringResource(R.string.link_offer_shader_note) else null
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(sharedLinkBody(body, shaderNote)) },
+        text = { Text(body) },
         confirmButton = {
             TextButton(onClick = {
                 dismiss()

@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Gaps           from balls standing apart to balls pressed into each other
 //   SPACE    Nearness       from the whole cluster far off to an eye right at the gap
 //
-// Speed runs the clocks. Complexity (Morph) and Fractal add bounces and filigree, Formula glides from four balls to
+// Speed runs the clocks. Morph and Fractal add bounces and filigree, Formula glides from four balls to
 // six, Warp and Turbulence dent the mirrors, Spawn brings in the last two balls, Front layer sizes the balls, Back
 // layer the skies.
 //

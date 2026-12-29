@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   BUILD    Petals       bare bowls to long pointed petals
 //   SPACE    Tower        a sunken dish, a flower, a tower of cups
 //
-// Speed runs the clocks. Complexity (Morph) twists the petals, Warp and Turbulence stir the sky and the water, Intensity the light.
+// Speed runs the clocks. Morph twists the petals, Warp and Turbulence stir the sky and the water, Intensity the light.
 // Spawn floats a second lotus, Fractal adds the last generation, Front layer the lotus's size, Back layer the sky.
 //
 // Written from scratch; no code was taken from any published shader.

@@ -229,7 +229,7 @@ burst::View BurstScene::view(float aspect) const {
 void BurstScene::drawBody() {
     eye_ = view(static_cast<float>(width_) / static_cast<float>(height_));
     if (!ensureBody()) return;
-    const auto palette = burst::PaletteTerms::of(params_, host_.paletteRamp ? host_.paletteRamp() : 0);
+    const auto palette = burst::PaletteTerms::of(params_);
     glBindFramebuffer(GL_FRAMEBUFFER, bodyFbo_.get());
     glViewport(0, 0, bodyWidth_, bodyHeight_);
     glDisable(GL_BLEND);
@@ -250,10 +250,6 @@ void BurstScene::drawBody() {
         tones[3 * i + 2] = c.b;
     }
     glUniform3fv(meshProgram_.loc("uTones"), 1 + burst::kBands, tones.data());
-    meshProgram_.set1f(Uniform::uPalLutMix, palette.ramp != 0 ? 1.0f : 0.0f);
-    meshProgram_.set1i(Uniform::uPalLut, 1);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, palette.ramp);
     glUniform1fv(meshProgram_.loc("uLevels"), burst::kBands, levels_.now().data());
     glUniform1f(meshProgram_.loc("uReach"), kReach);
     meshProgram_.set1f(Uniform::uGlow, particle_look::glow(params_.bloom));
@@ -267,7 +263,7 @@ void BurstScene::drawBody() {
 void BurstScene::composite(const burst::PaletteTerms& palette) {
     glDisable(GL_BLEND);
     glUseProgram(compositeProgram_.program());
-    palette.upload(compositeProgram_, 1);
+    palette.upload(compositeProgram_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, bodyColour_.get());
     compositeProgram_.set1i(Uniform::uTex, 0);
@@ -323,7 +319,7 @@ void BurstScene::redrawHeld() {
 
 // The bust's picture and the dots into the target bound.
 void BurstScene::present(int width, int height) {
-    const auto palette = burst::PaletteTerms::of(params_, host_.paletteRamp ? host_.paletteRamp() : 0);
+    const auto palette = burst::PaletteTerms::of(params_);
     if (bodyFbo_) composite(palette);
 
     burst::SurfaceParticles::Look look;

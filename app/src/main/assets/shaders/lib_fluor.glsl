@@ -137,7 +137,7 @@ float fluorStrip(float h, float d, float w, float top) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
-/** The user's palette at t, from the five reads of fluorSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of fluorSetup(): there and back, so no seam. */
 vec3 fluorCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gFluorPal0, gFluorPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

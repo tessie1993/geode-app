@@ -35,16 +35,11 @@ GEODE_API void geode_loop_job_set_track(geode_loop_job*, int fd, int64_t offset,
    outlive the run. */
 GEODE_API void geode_loop_job_set_scene(geode_loop_job*, AAssetManager* assets,
                                         const char* scene_id, int entitled);
-/* The look, each part in the frame the geode_viz setter of the same name takes; all copied. The waves,
-   envelopes and reactions are the saved texts (reactions NULL: Auto); the tuning is the saved one (NULL: the
-   defaults). */
+/* The look, each part in the frame the geode_viz setter of the same name takes; all copied. The tuning is the saved
+   one (NULL: the defaults). */
 GEODE_API void geode_loop_job_set_params(geode_loop_job*, const float* values, int count);
-GEODE_API void geode_loop_job_set_lfos(geode_loop_job*, const char* lfos);
-GEODE_API void geode_loop_job_set_adsrs(geode_loop_job*, const char* adsrs);
 GEODE_API void geode_loop_job_set_sound_tuning(geode_loop_job*, const float* saved, int count);
-GEODE_API void geode_loop_job_set_reactions(geode_loop_job*, const char* reactions);
-GEODE_API void geode_loop_job_set_motion(geode_loop_job*, int reduced_motion, const char* transition_id,
-                                         int64_t transition_ms);
+GEODE_API void geode_loop_job_set_motion(geode_loop_job*, int reduced_motion);
 /* pixels NULL, or fewer than width * height of them (count): no image. */
 GEODE_API void geode_loop_job_set_underlay(geode_loop_job*, const uint32_t* pixels, int count, int width, int height,
                                            int blend, float amount);

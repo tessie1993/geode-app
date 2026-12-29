@@ -1,7 +1,6 @@
 #include "viz/panel/RandomizeAll.hpp"
 
 #include "viz/styles/catalogue/Catalogue.hpp"
-#include "viz/panel/CustomizeMap.hpp"
 
 namespace geode::viz::randomize_all {
 namespace {
@@ -14,10 +13,7 @@ uint64_t mix(uint64_t x) {
     return x ^ (x >> 31);
 }
 
-// The pick and the roll each take their own stream from the one seed, so the shell can hand the
-// same seed to both calls and neither repeats the other's draws.
 constexpr uint64_t kPickStream = 0x5348554646ull;  // "SHUFF"
-constexpr uint64_t kRollStream = 0x524F4C4Cull;    // "ROLL"
 
 int below(uint64_t& state, int n) {
     state = mix(state);
@@ -49,24 +45,6 @@ Pick pick(uint64_t seed, const std::string& current, const std::set<std::string>
         if (lookStyles[static_cast<size_t>(i)] == out.style) fits.push_back(i);
     }
     if (!fits.empty()) out.look = fits[static_cast<size_t>(below(state, static_cast<int>(fits.size())))];
-    return out;
-}
-
-SceneParams roll(const SceneParams& before, const SceneParams& base, uint64_t seed, const std::string& styleId,
-                 const std::set<std::string>& locked, bool rollCategories) {
-    // Keep puts a control back to the look before the gesture; "#PRO" (the roll without Pro, the dice's
-    // free rule) only holds the controls below a Basics through the roll, at the new preset's values.
-    SceneParams out = base;
-    for (const auto& key : customize::expandKeeps(locked)) {
-        for (const char* field : customize::fieldsOf(key)) out.set(field, before.get(field));
-    }
-    if (!rollCategories) return out;
-    const std::set<std::string> held = customize::expandLocks(locked);
-    uint64_t state = seed ^ kRollStream;
-    for (int i = 0; i < customize::kCategoryCount; ++i) {
-        state = mix(state);
-        out = customize::randomize(out, state, static_cast<customize::Category>(i), styleId, held);
-    }
     return out;
 }
 

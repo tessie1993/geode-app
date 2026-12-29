@@ -61,13 +61,4 @@ object TestParams : SceneParams.Reads {
         frame: FloatArray,
         name: String,
     ): Boolean = get(frame, name) > 0.5f
-
-    /** Native's rule on the same rows: the id stays while a hue override or the first stop is set. */
-    override fun paletteIdOn(
-        frame: FloatArray,
-        lookId: String,
-    ): String {
-        val own = get(frame, "paletteBaseOverride") >= 0f || get(frame, "paletteRangeOverride") >= 0f || get(frame, "paletteStop0") >= 0f
-        return if (own) lookId else ""
-    }
 }

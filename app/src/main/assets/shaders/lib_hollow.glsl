@@ -175,7 +175,7 @@ float hollowSmax(float a, float b, float k) {
     return -hollowSmin(-a, -b, k);
 }
 
-/** The user's palette at t, from the five reads of hollowSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of hollowSetup(): there and back, so no seam. */
 vec3 hollowCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gHollowPal0, gHollowPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

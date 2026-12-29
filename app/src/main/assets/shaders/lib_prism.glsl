@@ -145,7 +145,7 @@ float prismBox(vec2 v, vec2 size) {
     return length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
 }
 
-/** The user's palette at t, from the five reads of prismSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of prismSetup(): there and back, so no seam. */
 vec3 prismCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gPrismPal0, gPrismPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

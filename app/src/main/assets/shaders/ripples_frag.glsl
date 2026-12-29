@@ -254,7 +254,7 @@ void main() {
         float tPrev = t;
         float gPrev = 1.0;
         for (int i = 0; i < RP_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
+            // uSteps is the look's Detail; this loop's own bound is the constant.
             if (float(i) >= uSteps) break;
             if (t > RP_FAR) break;
             vec3 p = ro + rd * t;

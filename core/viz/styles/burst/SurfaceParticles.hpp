@@ -38,13 +38,10 @@ struct PaletteTerms {
     int stopCount = 0;
     std::array<float, 3 * colour::kMaxStops> stops{};
     std::array<int, colour::kMaxStops> packed{};
-    GLuint ramp = 0;   // the palette stack's ramp, 0 while the look keeps none
 
-    static PaletteTerms of(const SceneParams& p, GLuint ramp);
-    // Takes texture unit `unit` for the ramp.
-    void upload(UniformCache& to, int unit) const;
-    // The colour at `t`, as lib_palette's pal() reads it. A ramp lives on the GPU only: there it is the place along
-    // the ramp, in r, for the shader to look up.
+    static PaletteTerms of(const SceneParams& p);
+    void upload(UniformCache& to) const;
+    // The colour at `t`, as lib_palette's pal() reads it.
     colour::Rgb at(float t) const;
 };
 

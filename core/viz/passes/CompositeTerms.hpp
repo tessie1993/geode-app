@@ -13,10 +13,10 @@ namespace geode::viz::composite {
 // test the shader used to make per pixel (the gate for that texture, then the param's own threshold), so a stage
 // runs exactly when it ran before; a stage whose params are neutral costs one uniform branch.
 //
-// Flags, not #defines: every one of these values can modulate (a wave, a knob, Auto Director), and a modulated
+// Flags, not #defines: every one of these values can move (a motion wave, Auto Director), and a moving
 // value must never compile a program on a frame.
 
-// Per texture (uFxA, uFxB, uFxL): the stages its gate and the params ask for.
+// Per texture (uFxA, uFxB): the stages its gate and the params ask for.
 inline constexpr int kCamera = 1 << 0;      // camFlat: the camera rig's flat projection, not at rest
 inline constexpr int kCameraFold = 1 << 1;  // the mirror fold after the camera (on whenever the camera applies)
 inline constexpr int kRotate = 1 << 2;      // rotation and sway
@@ -47,7 +47,7 @@ inline constexpr int kChroma = 1 << 2;
 inline constexpr int kScanlines = 1 << 3;
 inline constexpr int kGrain = 1 << 4;
 inline constexpr int kVignette = 1 << 5;
-// The screen effects (Customize › Effects › Stylise): looks laid over every texture's picture whatever its gate,
+// The screen effects: looks laid over every texture's picture whatever its gate,
 // since no style shader draws them. Each has a flag here, its rows of uPostScreen below (screenTerms) and one stage
 // in postFx behind the flag, so at 0 it costs a uniform branch. A new one appends all three.
 inline constexpr int kEdgeGlow = 1 << 6;
@@ -195,7 +195,7 @@ inline std::array<std::array<float, 4>, kScreenRows> screenTerms(const Look& l) 
     const float ratio = l.ratio > 0.0f ? l.ratio : 1.0f;
     rows[kScreenEdge] = {kEdgeReach / ratio, kEdgeReach, std::clamp(l.edgeGlow, 0.0f, 1.0f), 0.0f};
     rows[kScreenEdgeHue] = {std::cos(hueAngle), std::sin(hueAngle), 0.0f, 0.0f};
-    // The grid is laid on the output's own pixels (gl_FragCoord), so every texture, transition and layer shares it:
+    // The grid is laid on the output's own pixels (gl_FragCoord), so both textures of a transition share it:
     // a pixel is cells / height cells, turned by the screen's angle (an unknown height reads as a thousand pixels).
     const float cells = mix(kDotsFine, kDotsCoarse, std::clamp(l.halftoneSize, 0.0f, 1.0f));
     const float pixel = cells / (l.outputHeight > 0.0f ? l.outputHeight : 1000.0f);

@@ -35,7 +35,6 @@ enum class StoneIcon(
     private val mirrored: Boolean = false,
     private val filledAtRest: Boolean = false,
 ) {
-    ADD(MaterialSymbols.ADD_OUTLINED, MaterialSymbols.ADD_FILLED),
     CAST(MaterialSymbols.CAST_OUTLINED, MaterialSymbols.CAST_FILLED),
     CHECK(MaterialSymbols.CHECK_OUTLINED, MaterialSymbols.CHECK_FILLED),
     CHEVRON_LEFT(MaterialSymbols.CHEVRON_LEFT_OUTLINED, MaterialSymbols.CHEVRON_LEFT_FILLED, mirrored = true),

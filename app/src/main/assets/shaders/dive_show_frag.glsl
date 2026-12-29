@@ -416,7 +416,7 @@ void main() {
         c -= 0.85 * min(c.r, min(c.g, c.b));
         c *= mix(1.0, 0.95 / max(max(c.r, max(c.g, c.b)), 0.2), 0.7);
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);
-        gInk[i] = mix(c, pal(t), mix(0.15, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.15);
     }
 
     gWide = mix(0.32, 0.72, k5) + 0.055 * (1.0 - abs(2.0 * k5 - 1.0));

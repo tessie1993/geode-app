@@ -17,14 +17,6 @@ import androidx.compose.ui.unit.dp
  * variant and no dynamic colour.
  */
 object GeodeColors {
-    /**
-     * A macro knob's second arc: who turns it besides the user's hand, Serum's way. Hues apart from each other and
-     * from the blue fallback accent, each readable on black at the knob's stroke.
-     */
-    val ModWave = Color(0xFF6FE3C6)
-    val ModEnvelope = Color(0xFFFFB86B)
-    val ModBoth = Color(0xFFF08CF5)
-
     val Canvas = Color(0xFF000000)
 
     /** The lightest ground a screen draws text on (a raised row on its greenest tint, [GroundTint]): what text is checked against. */
@@ -136,14 +128,13 @@ internal class GroundTint private constructor(
 }
 
 /**
- * The glass. The few surfaces that float over the live visual (the Macros drawer, the tour's cards) are matte black at [MATTE_FILL] over the live visual, lifted by a soft shadow
- * ([GeodeElevation.Floating]) instead of an edge: draw them with `Modifier.floatingGlass`.
+ * The glass. The few surfaces that float over the live visual (the tour's cards) are matte black at [MATTE_FILL],
+ * lifted by a soft shadow ([GeodeElevation.Floating]) instead of an edge: draw them with `Modifier.floatingGlass`.
  *
  * WHY the alphas are what they are: text on the glass has to stay readable over any frame the
  * visual draws, and the worst frame is pure white. Black at alpha α over white leaves a grey of
- * 1 − α (Android blends in sRGB), and nothing
- * under it darkens that white. So the floor is set by contrast against that grey,
- * [WorstBackdrop], with a raised fill ([FILL_RAISED]) on top, because a chosen row lightens it
+ * 1 − α (Android blends in sRGB), and nothing under it darkens that white. So the floor is set by
+ * contrast against that grey, [WorstBackdrop], with a raised fill ([FILL_RAISED]) on top, because a chosen row lightens it
  * further. Material 3 › Typography › Color & contrast: "Small text should achieve a contrast ratio
  * of 4.5:1" and "Large text should achieve a contrast ratio of 3:1"
  * (m3.material.io/styles/typography/applying-type), WCAG 2.1's 1.4.3 and, for icons and control

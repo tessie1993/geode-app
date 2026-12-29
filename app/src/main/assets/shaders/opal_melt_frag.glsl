@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Degree       on through the surfaces, few great sheets to many beads
 //   SPACE    Nesting      one vast figure .. figures within figures close together
 //
-// Complexity (Morph) moves on through the surfaces, Warp and Turbulence stir the melt, Fractal doubles the beads,
+// Morph moves on through the surfaces, Warp and Turbulence stir the melt, Fractal doubles the beads,
 // Spawn draws the balls closer, Front layer the thickness of the skins, Back layer the depth of the haze.
 //
 // The equations are Clebsch's, Kummer's, Barth's and Chmutov's; the code is written from scratch.

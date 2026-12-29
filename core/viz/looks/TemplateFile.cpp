@@ -80,15 +80,6 @@ int intAt(const Value* source, const char* key, int fallback) {
     return (v ? json::asInt(*v) : std::nullopt).value_or(fallback);
 }
 
-// Present, not null and not empty: a custom shader.
-std::optional<std::string> textOrNone(const Value* source, const char* key) {
-    const Value* v = source ? source->get(key) : nullptr;
-    if (!v || v->isNull()) return std::nullopt;
-    std::string text = json::asString(*v).value_or("");
-    if (text.empty()) return std::nullopt;
-    return text;
-}
-
 // A closed-set token: missing or blank is the default, a known one in any case is its own spelling, anything else
 // is kept as written (trimmed).
 template <size_t N>
@@ -179,8 +170,20 @@ Carried foreignOf(const Value* source, const Value& emitted) {
     return out;
 }
 
+// The look's: foreignOf less the keys an older build wrote for what is gone, which nobody will read again.
+Carried lookForeignOf(const Value* source, const Value& emitted) {
+    Carried out = foreignOf(source, emitted);
+    std::erase_if(out, [](const auto& entry) {
+        const std::string& key = entry.first;
+        const int slot = SceneParams::slotOf(key);
+        return (slot >= 0 && SceneParams::retired(static_cast<ParamSlot>(slot))) || key == "customShader" ||
+               key == "customPaletteId" || key == "customPalette2Id" || key == "modulation";
+    });
+    return out;
+}
+
 Value paramsValue(const TemplateLook& look) {
-    const std::optional<Value> params = json::parse(writeParamsJson(look.params, look.customPaletteId, ""));
+    const std::optional<Value> params = json::parse(writeParamsJson(look.params));
     Object out;
     if (params) {
         for (const std::string& key : params->keys()) out.put(key, params->object().at(key));
@@ -194,7 +197,6 @@ Value lookValue(const TemplateLook& look) {
         .put("attack", number(look.attack, 0.6f))
         .put("decay", number(look.decay, 0.12f))
         .put("params", paramsValue(look));
-    if (look.customShader) out.put("customShader", str(*look.customShader));
     return out.merge(look.foreign).build();
 }
 
@@ -296,20 +298,14 @@ TemplateLook readLook(const Value* source, const std::string& body) {
     if (!catalogue::knows(look.sceneId)) look.sceneId = catalogue::allIds().front();
     look.attack = std::clamp(floatAt(source, "attack", 0.6f), kAttackMin, kAttackMax);
     look.decay = std::clamp(floatAt(source, "decay", 0.12f), kDecayMin, kDecayMax);
-    look.customShader = textOrNone(source, "customShader");
     const Value* params = objectAt(source, "params");
     if (params) {
         // From the text itself where it is standard JSON, as the preset reader does (viz/looks/LookFiles).
         SceneParams read;
-        std::string paletteId;
-        std::string ignored;
-        if (readParamsJson(body, kParamsPath, json::orgJsonText(*params).value_or(""), read, paletteId, ignored)) {
-            look.params = read;
-            look.customPaletteId = paletteId;
-        }
-        look.paramsForeign = foreignOf(params, paramsValue(look));
+        if (readParamsJson(body, kParamsPath, json::orgJsonText(*params).value_or(""), read)) look.params = read;
+        look.paramsForeign = lookForeignOf(params, paramsValue(look));
     }
-    look.foreign = foreignOf(source, lookValue(look));
+    look.foreign = lookForeignOf(source, lookValue(look));
     return look;
 }
 

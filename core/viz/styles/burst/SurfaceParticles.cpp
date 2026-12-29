@@ -33,7 +33,7 @@ void View::upload(UniformCache& to) const {
     glUniformMatrix4fv(to.loc("uClip"), 1, GL_FALSE, clip.data());
 }
 
-PaletteTerms PaletteTerms::of(const SceneParams& p, GLuint ramp) {
+PaletteTerms PaletteTerms::of(const SceneParams& p) {
     PaletteTerms t;
     t.base = p.paletteBase();
     t.range = p.paletteRange();
@@ -49,27 +49,20 @@ PaletteTerms PaletteTerms::of(const SceneParams& p, GLuint ramp) {
         t.stops[static_cast<size_t>(3 * i + 1)] = c.g;
         t.stops[static_cast<size_t>(3 * i + 2)] = c.b;
     }
-    t.ramp = ramp;
     return t;
 }
 
-void PaletteTerms::upload(UniformCache& to, int unit) const {
+void PaletteTerms::upload(UniformCache& to) const {
     to.set1f(Uniform::uPalBase, base);
     to.set1f(Uniform::uPalRange, range);
     to.set1f(Uniform::uHueRange, hueRange);
     to.set1f(Uniform::uColorShift, shift);
     to.set1f(Uniform::uPalStopCount, static_cast<float>(stopCount));
     to.setFloats(Uniform::uPalStops, 3, to.arrayCount(Uniform::uPalStops, colour::kMaxStops), stops.data());
-    to.set1f(Uniform::uPalLutMix, ramp != 0 ? 1.0f : 0.0f);
-    to.set1f(Uniform::uPalLutRow, 0.5f);
-    // Its own unit with or without a ramp: left at 0 it would share one with another sampler.
-    to.set1i(Uniform::uPalLut, unit);
-    if (ramp != 0) bindTexture(unit, GL_TEXTURE_2D, ramp);
 }
 
 colour::Rgb PaletteTerms::at(float t) const {
     const float along = t * hueRange + shift;
-    if (ramp != 0) return {colour::wrap01(along), 0.0f, 0.0f};
     if (stopCount > 0) return colour::ramp(packed.data(), stopCount, along);
     return colour::procedural(base + shift, range * hueRange, t);
 }
@@ -202,7 +195,7 @@ void SurfaceParticles::draw(const View& view, const PaletteTerms& palette, const
     glUniform1i(draw_.loc("uSide"), side_);
     glUniform1f(draw_.loc("uOwed"), static_cast<float>(owed_));
     view.upload(draw_);
-    palette.upload(draw_, 4);
+    palette.upload(draw_);
     draw_.set2f(Uniform::uViewport, static_cast<float>(std::max(width, 1)), static_cast<float>(std::max(height, 1)));
     draw_.set1f(Uniform::uPointScale, look.size * view.focal * 0.5f * static_cast<float>(std::max(height, 1)));
     glUniform1f(draw_.loc("uMaxRadius"), std::max(look.maxRadiusPx, 1.0f));

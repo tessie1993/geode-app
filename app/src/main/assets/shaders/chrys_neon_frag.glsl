@@ -227,9 +227,9 @@ void main() {
         float t = float(i) / float(CN_INKS);
         vec3 c = 0.5 + 0.5 * cos(CN_TAU * (vec3(0.0, 0.36, 0.68) + t + tone));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
-    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the slider
+    float beat = 2.0 * k0 + 4.0 * max(k0 - 0.5, 0.0);    // 1 as designed, 4 at the end of the knob
     gFine = 2.0 * k1 + uFractal;
     gSilk = 0.72 * (1.0 - 0.8 * smoothstep(0.5, 0.0, k3)) + 0.25 * smoothstep(0.5, 1.0, k3) + 0.3 * uFrontLayer;
     gWire = 1.0 + 0.8 * smoothstep(0.5, 0.0, k3) - 0.65 * smoothstep(0.5, 1.0, k3);

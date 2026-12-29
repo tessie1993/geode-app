@@ -58,7 +58,7 @@ out vec4 fragColor;
 //   4 BUILD    "Light tree"     from a few buds to a branching crown over the whole sky
 //   5 SPACE    "World bend"     from inside a bowl, close to the jewel, to a small planet seen from afar
 //
-// Complexity and Fractal carve deeper; Chaos (Warp, Turbulence) melts and wrings the blocks, Twist wrings them (and turns the
+// Morph and Fractal carve deeper; Chaos (Warp, Turbulence) melts and wrings the blocks, Twist wrings them (and turns the
 // picture, as everywhere); Energy scales every reaction; Speed the slow changes; Spawn brings on the drop's tree and open
 // mother block without a drop; the front layer draws the jewel near, the back layer the mother block; Life lets
 // spirit lights loose round the jewel. Detail (uSteps) is the budget of the walk.
@@ -454,7 +454,7 @@ float leapMap(vec3 p, float px) {
 
 // ---- colour -----------------------------------------------------------------
 
-/** Sea green, tangerine, rose, cream, ultramarine: the world's five inks, a third of each from the user's palette. */
+/** Sea green, tangerine, rose, cream, ultramarine: the world's five inks, a third of each from the look's palette. */
 vec3 ink(float t) {
     const vec4 S[5] = vec4[5](vec4(0.02, 0.62, 0.56, 0.52), vec4(1.0, 0.40, 0.10, 0.00), vec4(0.96, 0.14, 0.42, 0.10),
                               vec4(1.0, 0.80, 0.46, -0.10), vec4(0.10, 0.20, 0.86, 0.32));

@@ -64,7 +64,7 @@ constexpr bool everyLiveRowHasOneMeta() {
 static_assert(everyLiveRowHasOneMeta(), "ParamTable.inc: every live row needs exactly one GEODE_PARAM_META row, a retired row none");
 
 // A mod row (a modulation target, viz/modulation/ModTable.hpp) only under a live Float or Circular row that fades and has a
-// Customize label (not "@": a field read before the modulation runs), at most one per field, and kMod in the field's meta
+// control's label (not "@": a field read before the modulation runs), at most one per field, and kMod in the field's meta
 // flags exactly when it has one: an offset on a pick, a count, a switch or a held value would jump, not glide.
 constexpr bool modRowsOnContinuousFields() {
     constexpr int n = SceneParams::kFieldCount;
@@ -126,11 +126,6 @@ const std::array<ParamMeta, SceneParams::kFieldCount>& SceneParams::metaTable() 
     return kMeta;
 }
 
-void SceneParams::keepInputs(const float* current, const float* incoming, float* out) {
-    const auto& meta = metaTable();
-    for (size_t i = 0; i < meta.size(); ++i) out[i] = (meta[i].flags & kInput) != 0 ? current[i] : incoming[i];
-}
-
 const std::string& SceneParams::schemaText() {
     static const std::string kText = [] {
         std::string out = "params|" + std::to_string(kSchemaTextVersion) + "|" + std::to_string(kFieldCount) + "\n";
@@ -141,8 +136,8 @@ const std::string& SceneParams::schemaText() {
                    "|" + tableNumber(s.min) + "|" + tableNumber(s.max) + "|" + (s.fade == ParamFade::Fade ? "FADE" : "HOLD") +
                    (retired(static_cast<ParamSlot>(slot)) ? "|RETIRED\n" : "|LIVE\n");
         }
-        // The listed built-in palettes' names: Customize's labels for the `palette` index, so Kotlin keeps no copy.
-        // The retired rows after them are not offered, so not named.
+        // The listed built-in palettes' names, by `palette` index, so Kotlin keeps no copy.
+        // The retired rows after them are not dealt, so not named.
         for (int i = 0; i < kListedPalettes; ++i) out += "palette|" + std::to_string(i) + "|" + palettes()[static_cast<size_t>(i)].name + "\n";
         // Every picker's labels, the same way.
         for (int slot = 0; slot < kFieldCount; ++slot) {

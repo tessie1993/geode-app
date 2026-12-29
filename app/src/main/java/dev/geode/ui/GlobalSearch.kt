@@ -55,7 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.MusicPlaylist
 import dev.geode.data.Preset
-import dev.geode.engine.bridge.CustomizeNative
+import dev.geode.engine.bridge.CatalogueNative
 import dev.geode.engine.bridge.TagsNative
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryTrack
@@ -99,7 +99,7 @@ private fun searchLooks(presets: List<Preset>): SearchLooks {
     val families =
         buildMap {
             StyleCatalogue.picker.forEach { (family, ids) ->
-                val label = CustomizeNative.styleFamilyLabel(family)
+                val label = CatalogueNative.styleFamilyLabel(family)
                 ids.forEach { put(it, label) }
             }
         }

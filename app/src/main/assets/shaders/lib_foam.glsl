@@ -67,11 +67,11 @@
 //   2026-11-12, no style spins to the music): they turn slowly on time alone,
 //   at the rate the mid clock (SND_MID_TIME) used to set at a typical level.
 //
-// ---- the Customize macros ---------------------------------------------------
+// ---- the shared controls ----------------------------------------------------
 //
 // Speed: uTime already runs at its rate, so it hurries the fold's sway and the
-// slide. Complexity: uMorph leans the folds. Chaos: uWarp and uTurbulence wobble
-// the bore's twist and slide the packing further. Energy: foamEnergy(), the
+// slide. Morph: uMorph leans the folds. Chaos: uWarp and uTurbulence wobble
+// the bore's twist and slide the packing further. Intensity: foamEnergy(), the
 // gain on every in-shader reaction, 0..2. Colour: pal(). Space: the rig.
 //
 // The six style knobs (uKnob), with the roles lib_flame, lib_opal and
@@ -252,7 +252,7 @@ FoamIn foamIn() {
     FoamIn n;
     n.radius = foamKnob(5);
     n.bend = foamKnob(2);
-    // Warp's share (FLOW added, never below none, 0..1.25) and Turbulence's (0..1.5 on its slider), as one amount.
+    // Warp's share (FLOW added, never below none, 0..1.25) and Turbulence's (0..1.5), as one amount.
     n.warp = clamp((max(clamp(uWarp, 0.0, 2.0) + 0.5 * (foamKnob(2) - 0.5), 0.0) + clamp(uTurbulence, 0.0, 2.0)) / 2.75, 0.0, 1.0);
     n.lean = foamSat(uMorph);
     n.bubble = foamKnob(1);
@@ -358,7 +358,7 @@ void foamSetup() {
     float hold = smoothstep(0.0, 1.0, foamSat(SND_HELD_HARD_CUT));
     gFoamSection = sec;
     gFoamWedgeHold = hold;
-    // The user's count rounded: a fractional wedge count tears a seam where atan jumps.
+    // The look's count rounded: a fractional wedge count tears a seam where atan jumps.
     float userWedges = floor(uSymmetry + 0.5);
     gFoamWedgesNew = (uKaleido > 0.5) ? userWedges : foamWedgesFor(sec);
     gFoamWedgesOld = (uKaleido > 0.5) ? userWedges : foamWedgesFor(sec - 1.0);
@@ -382,8 +382,8 @@ void foamSetup() {
     gFoamSpin = uTime * FOAM_SCENE_RATE(473.0);
     gFoamShell = 0.012 * gFoamThick * (1.0 + 0.8 * gFoamKick);
     float detail = foamSat((uSteps - 64.0) / 64.0);
-    // Detail only: it is a quality setting, not a live control. Complexity moving a whole
-    // level would pop the packing as it crossed a threshold, so Complexity leans the fold instead.
+    // Detail only: it is a quality setting, not a live control. Morph moving a whole
+    // level would pop the packing as it crossed a threshold, so Morph leans the fold instead.
     gFoamIters = 6.0 + floor(n.iters * 3.0 + 0.5);
 
     // Colour: the key slides the palette, each section turns it a little.
@@ -798,7 +798,7 @@ vec3 foamAtmosphere(vec3 col, FoamHit h, float fogRate, float glowGain) {
     return col;
 }
 
-/** Tone map, screen-space vignette and the user's grade. */
+/** Tone map, screen-space vignette and the look's grade. */
 vec4 foamFinish(vec3 col) {
     col *= (0.85 + 0.25 * foamSat(SND_INTENSITY)) * gFoamEmit;
     col = vec3(1.0) - exp(-max(col, 0.0) * 1.4);

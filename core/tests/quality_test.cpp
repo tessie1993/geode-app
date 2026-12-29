@@ -111,6 +111,34 @@ void bufferSizes() {
     check(bufferSize(540, 1080, 2400, 1, 1).width == 1, "at least one pixel");
 }
 
+// Sharper upscaling: the picture inside a window of the view's own size.
+void pictureSizes() {
+    const BufferSize off = pictureSize(0, 1080, 2400);
+    check(off.width == 1080 && off.height == 2400, "off: the picture is the window");
+    const BufferSize up = pictureSize(540, 1080, 2400);
+    check(up.width == 540 && up.height == 1200, "540 in a 1080 x 2400 window: 540 x 1200");
+    const BufferSize turned = pictureSize(540, 2400, 1080);
+    check(turned.width == 1200 && turned.height == 540, "a turned window turns the picture with it");
+    const BufferSize old = pictureSize(540, 540, 1200);
+    check(old.width == 540 && old.height == 1200, "a window not yet resized is not scaled down again");
+    check(pictureSize(1440, 1080, 2400).width == 1080, "never more than the window");
+    check(pictureSize(1, 4000, 2).height == 1, "at least one pixel");
+}
+
+void sharpUpscaling() {
+    ResolutionState s;
+    s.setPanel({1080, 2400, 1080, 2400});
+    s.setView({1080, 2400});
+    s.setSettings({540, 30, 0.5f, false, true});
+    check(s.descriptor()[kFieldBufferWidth] == 1080 && s.descriptor()[kFieldBufferHeight] == 2400, "the window is the view");
+    check(s.pictureShort() == 540 && s.descriptor()[kFieldDrawnWidth] == 540, "the picture is still drawn at 540");
+    check(s.descriptor()[kFieldPreset] == 0, "Saver with it on is still Saver");
+    s.setSettings({kNativeResolution, 60, 1.0f, true, true});
+    check(s.pictureShort() == 0 && s.descriptor()[kFieldBufferWidth] == 1080, "Native has nothing to scale up");
+    s.setSettings({540, 30, 0.5f, false, false});
+    check(s.pictureShort() == 0 && s.descriptor()[kFieldBufferWidth] == 540, "off: the display scales the smaller window");
+}
+
 // The first-run pick, a default the user may change (decision 44: nothing lowers it for load).
 void devicePick() {
     check(modeForDevice(2 * gb, false, 0, 1080, 2400) == QualityMode::Saver, "2 GB starts on Saver");
@@ -211,7 +239,7 @@ void resolutionStateThroughTheAbi() {
           "a short out reads nothing");
     geode_perf_panel_set(1440, 3200, 1080, 2400);
     geode_perf_view_set(1080, 2400);
-    geode_perf_settings_set(1080, 60, 0.75f, 1);
+    geode_perf_settings_set(1080, 60, 0.75f, 1, 0);
     check(geode_perf_resolution_read(d, GEODE_PERF_DESCRIPTOR_INTS) == GEODE_PERF_DESCRIPTOR_INTS, "geode_perf_resolution_read");
     check(d[GEODE_PERF_FIELD_RESOLUTION] == 1080 && d[GEODE_PERF_FIELD_STEP_COUNT] == 5 && d[GEODE_PERF_FIELD_SELECTED] == 3 &&
               d[GEODE_PERF_FIELD_STEPS + 4] == GEODE_PERF_NATIVE,
@@ -247,6 +275,8 @@ int main() {
     devicePick();
     presetMatch();
     migration();
+    pictureSizes();
+    sharpUpscaling();
     resolutionState();
     resolutionStateThroughTheAbi();
     throughTheAbi();

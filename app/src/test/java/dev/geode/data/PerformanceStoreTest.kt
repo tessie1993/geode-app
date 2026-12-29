@@ -122,6 +122,17 @@ class PerformanceStoreTest {
         assertEquals(120, bridge.sent.single().fpsCap)
     }
 
+    @Test
+    fun sharperUpscalingIsOffUntilPickedAndThenKept() {
+        val prefs = prefs("performance-sharp")
+        val store = store(prefs, FakeBridge(), deviceMode = { PerformanceMode.SAVER })
+        assertFalse(store.settings.value.sharpUpscale)
+
+        store.set(store.settings.value.copy(sharpUpscale = true))
+
+        assertEquals(PerformanceSettings(540, 30, 0.5f, false, sharpUpscale = true), store(prefs, FakeBridge()).settings.value)
+    }
+
     private fun prefs(name: String): SharedPreferences =
         context
             .getSharedPreferences(name, Context.MODE_PRIVATE)

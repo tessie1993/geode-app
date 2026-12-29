@@ -4,6 +4,7 @@
 #include "api/geode_api.h"
 #include "viz/frame/ExtraEffects.hpp"
 #include "viz/frame/LiveFps.hpp"
+#include "viz/frame/PictureShort.hpp"
 #include "viz/frame/Quality.hpp"
 #include "viz/frame/ResolutionState.hpp"
 
@@ -66,18 +67,21 @@ void geode_perf_panel_set(int panel_width, int panel_height, int mode_width, int
     Shared& s = shared();
     std::lock_guard<std::mutex> lock(s.lock);
     s.state.setPanel({panel_width, panel_height, mode_width, mode_height});
+    frame::setPictureShort(s.state.pictureShort());
 }
 
 void geode_perf_view_set(int view_width, int view_height) {
     Shared& s = shared();
     std::lock_guard<std::mutex> lock(s.lock);
     s.state.setView({view_width, view_height});
+    frame::setPictureShort(s.state.pictureShort());
 }
 
-void geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int post_fx) {
+void geode_perf_settings_set(int resolution, int fps_cap, float march_scale, int post_fx, int sharp_upscale) {
     Shared& s = shared();
     std::lock_guard<std::mutex> lock(s.lock);
-    s.state.setSettings({resolution, fps_cap, march_scale, post_fx != 0});
+    s.state.setSettings({resolution, fps_cap, march_scale, post_fx != 0, sharp_upscale != 0});
+    frame::setPictureShort(s.state.pictureShort());
     frame::setExtraEffects(post_fx != 0);
 }
 

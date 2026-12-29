@@ -45,6 +45,9 @@
     <string name="perf_resolution_value">%1$dp</string>
     <string name="perf_resolution_native">Native</string>
     <string name="perf_resolution_hint">Draws %1$d × %2$d on this %3$d × %4$d screen; the display scales it up. The controls stay sharp.</string>
+    <string name="perf_resolution_hint_sharp">Draws %1$d × %2$d and sharpens it up to this %3$d × %4$d screen. The controls stay sharp.</string>
+    <string name="perf_sharp_upscale">Sharper upscaling</string>
+    <string name="perf_sharp_upscale_hint">Edges look crisper when the render resolution is below Native. Uses a little more battery than plain scaling; at Native it does nothing.</string>
     <string name="perf_fps_cap">Frame rate</string>
     <string name="perf_fps_value">%1$d fps</string>
     <string name="perf_fps_cap_hint">Higher rates use more battery and heat the phone sooner; 90 and 120 appear only on screens that run that fast.</string>

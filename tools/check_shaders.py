@@ -38,6 +38,8 @@ DEFINES = {
     + [f"#define LOOK {look}\n#define SHADING\n#define BLOOM\n#define SUNRAYS\n" for look in range(9)],
     # TransitionPrograms: the full composite, and the steady one with no transition, layer or underlay.
     "composite_frag.glsl": ["", "#define MV_STEADY 1\n"],
+    # UpscalePass: GL ES 3.0's texel fetches, and 3.1's textureGather.
+    "upscale_frag.glsl": ["", "#define MV_GATHER 1\n"],
 }
 INCLUDE = re.compile(r"^[ \t]*//#include[ \t]+(\w+)[ \t]*$", re.M)
 

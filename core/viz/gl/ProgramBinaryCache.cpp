@@ -160,7 +160,7 @@ GLuint ProgramBinaryCache::load(const ProgramKey& key) {
     }
     const GLuint program = glCreateProgram();
     if (program == 0) return 0;
-    loadGuarded(program, *entry);
+    loadGuarded(program, entry->format, entry->payload.get(), entry->size);
     prober::drainErrors();
 
     GLint status = 0;
@@ -188,6 +188,29 @@ void ProgramBinaryCache::store(const ProgramKey& key, GLuint program) {
     if (written <= 0 || written > size) return;
     payload.resize(static_cast<size_t>(written));
     submit([this, key, format, payload = std::move(payload)]() mutable { write(key, format, std::move(payload)); });
+}
+
+bool ProgramBinaryCache::has(const ProgramKey& key) const {
+    return state_ == State::On && (isFile(proven_ + "/" + key.hex) || isFile(probation_ + "/" + key.hex));
+}
+
+GLuint ProgramBinaryCache::adopt(const ProgramBinary& binary) {
+    if (state_ != State::On || binary.bytes.empty()) return 0;
+    const GLuint program = glCreateProgram();
+    if (program == 0) return 0;
+    loadGuarded(program, binary.format, binary.bytes.data(), binary.bytes.size());
+    prober::drainErrors();
+    GLint status = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &status);
+    if (status != 0) return program;
+    glDeleteProgram(program);
+    GEODE_LOGW(kTag, "driver rejected a binary from its own second context");
+    return 0;
+}
+
+void ProgramBinaryCache::keep(const ProgramKey& key, const ProgramBinary& binary) {
+    if (state_ != State::On || binary.bytes.empty() || binary.bytes.size() > static_cast<size_t>(kMaxEntryBytes)) return;
+    submit([this, key, binary]() mutable { write(key, binary.format, std::move(binary.bytes)); });
 }
 
 void ProgramBinaryCache::openStore() {
@@ -264,7 +287,7 @@ std::optional<ProgramBinaryCache::Entry> ProgramBinaryCache::readEntry(int fd, u
     return entry;
 }
 
-void ProgramBinaryCache::loadGuarded(GLuint program, const Entry& entry) {
+void ProgramBinaryCache::loadGuarded(GLuint program, GLenum format, const unsigned char* bytes, size_t size) {
     // Counted across the process: renderers loading at once share one sentinel file, which exists
     // from the first one's start to the last one's end.
     const bool arming = !sentinelSpent_;
@@ -272,7 +295,7 @@ void ProgramBinaryCache::loadGuarded(GLuint program, const Entry& entry) {
         sentinelSpent_ = true;
         CacheSentinels::process().arm(sentinel_, [this] { std::ofstream(sentinel_).close(); });
     }
-    glProgramBinary(program, entry.format, entry.payload.get(), static_cast<GLsizei>(entry.size));
+    glProgramBinary(program, format, bytes, static_cast<GLsizei>(size));
     if (arming) CacheSentinels::process().disarm(sentinel_, [this] { std::remove(sentinel_.c_str()); });
 }
 

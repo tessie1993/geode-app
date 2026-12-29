@@ -27,6 +27,30 @@ GLuint newTexture(GLenum target, GLint filter) {
 
 }  // namespace
 
+View View::around(const CameraPose& c, float yaw, float pitch, float radius, const Vec3& at, float aspect) {
+    const float ca = std::cos(yaw), sa = std::sin(yaw);
+    const auto turn = [&](const std::array<float, 3>& v) { return Vec3{ca * v[0] + sa * v[2], v[1], -sa * v[0] + ca * v[2]}; };
+    const Vec3 right = turn(c.right), up = turn(c.up), fwd = turn(c.fwd);
+    const float cp = std::cos(pitch), sp = std::sin(pitch);
+    View v;
+    v.aspect = aspect;
+    v.focal = c.focal;
+    for (size_t i = 0; i < 3; ++i) {
+        const float ahead = cp * fwd[i] - sp * up[i];
+        v.eye[i] = at[i] - ahead * radius;
+        v.basis[i] = right[i];
+        v.basis[3 + i] = cp * up[i] + sp * fwd[i];
+        v.basis[6 + i] = ahead;
+    }
+    constexpr float n = kNear, f = kFar;
+    v.clip[0] = c.focal / aspect;
+    v.clip[5] = c.focal;
+    v.clip[10] = (f + n) / (f - n);
+    v.clip[11] = 1.0f;
+    v.clip[14] = -2.0f * f * n / (f - n);
+    return v;
+}
+
 void View::upload(UniformCache& to) const {
     glUniform3fv(to.loc("uEye"), 1, eye.data());
     glUniformMatrix3fv(to.loc("uBasis"), 1, GL_FALSE, basis.data());

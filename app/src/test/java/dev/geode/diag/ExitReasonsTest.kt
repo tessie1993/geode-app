@@ -277,6 +277,7 @@ class ExitReasonsTest {
         }
         assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeStage")))
         assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeCast")))
+        assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeShaders")))
         assertEquals(VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "GeodeExport")))
         assertEquals("a driver worker", VizNative.DEATH_CRASH, verdict(tombstone(DRIVER_FRAMES, thread = "mali-cmar-backe")))
         assertEquals("HWUI's render thread", VizNative.DEATH_OTHER, verdict(tombstone(DRIVER_FRAMES, thread = "RenderThread")))

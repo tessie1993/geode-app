@@ -44,7 +44,8 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
                           [this] { return marchScale_.load(std::memory_order_relaxed); },
                           [this] { return settingsLatch_.directorSeed(); },
                           [this] { return offscreen_.load(std::memory_order_relaxed); },
-                          [this] { return &shapeGraph_.packed(); }}),
+                          [this] { return &shapeGraph_.packed(); },
+                          [this] { return userPostFx_.load(std::memory_order_relaxed); }}),
       compositePass_(assets_, &programCache_),
       pcm_(kPcmCapacity),
       pcmDeliverScratch_(kPcmCapacity, 0.0f),
@@ -356,6 +357,11 @@ void Renderer::onSurfaceCreated() {
     programCache_.prime();
     // The old context's staged programs died with it: drop their ids before releaseScenes clears.
     stager_.onContext(profile_.report.extensions.count("GL_KHR_parallel_shader_compile") > 0);
+    // The helper hands programs over as binaries, so it needs a driver and a cache that take them. An export builds inline.
+    const bool helped = programCache_.on() && !blockingBuilds_.load(std::memory_order_relaxed) && !offscreen_.load(std::memory_order_relaxed);
+    stager_.setHelper(helped ? &compileHelper_ : nullptr);
+    aheadSent_.clear();
+    aheadCalm_ = 0.0f;
     // Deleted, as the passes' names below are: nothing asked of the old context is answered in this one.
     stagedPrograms_.release();
     stagedPrograms_.onContext(stager_.parallel());
@@ -685,6 +691,7 @@ Scene* Renderer::readyScene(const std::string& id) {
         scene = sceneFor(id);
     } else {
         if (prep_.retarget(id)) stager_.clear();
+        stager_.setStyle(id);
         const double now = monotonicSeconds();
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
             case ScenePrep::Step::Wait: {

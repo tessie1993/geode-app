@@ -247,7 +247,7 @@ struct geode_viz {
 
     static geode::viz::StyleTraits styleTraits(std::string_view id) {
         const std::string s(id);
-        return {geode::viz::SceneRegistry::spinRate(s), geode::viz::SceneRegistry::isShaderStyle(s)};
+        return {geode::viz::SceneRegistry::spinRate(s), geode::viz::SceneRegistry::isShaderStyle(s), geode::viz::catalogue::holdsShape(s)};
     }
 };
 

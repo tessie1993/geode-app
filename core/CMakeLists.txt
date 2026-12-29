@@ -275,6 +275,10 @@ add_library(geode_core STATIC
     viz/styles/fluid/FluidSceneBase.cpp
     viz/styles/fluid/FluidScene.cpp
     viz/styles/fluid/CurlFlowScene.cpp
+    viz/styles/burst/BurstScene.cpp
+    viz/styles/burst/BustModel.cpp
+    viz/styles/burst/SurfaceMesh.cpp
+    viz/styles/burst/SurfaceParticles.cpp
     util/Json.cpp
 )
 target_include_directories(geode_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

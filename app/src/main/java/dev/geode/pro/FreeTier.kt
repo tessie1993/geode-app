@@ -39,7 +39,7 @@ object FreeTier {
             "truchet_arcs",
         )
 
-    /** How many styles there are in all, for the paywall's comparison ("10 of 333"). */
+    /** How many styles there are in all, for the paywall's comparison ("10 of 334"). */
     val styleCount: Int by lazy { StyleCatalogue.picker.values.sumOf { it.size } }
 
     /**

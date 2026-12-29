@@ -64,9 +64,16 @@ public:
     virtual void setCamera(const CameraPose* pose) { (void) pose; }
     // True when the scene draws the rig's 3D pose itself, so the composite must not also apply its flat projection.
     virtual bool drawsCamera() const { return false; }
+    // True when the scene also bends its own shape and grades its own colour by the look's controls, so the composite
+    // must do neither a second time (grade::gateFor). A scene that draws the rig through the shared shader block does; one
+    // that only projects geometry of its own from the pose says false, and the composite finishes its picture.
+    virtual bool finishesItself() const { return drawsCamera(); }
     // A held scene (Renderer::holds) that draws the rig itself, when the rig moved since the frame it holds:
     // draw what it holds again from the new pose without stepping it, so the eye never freezes with the field.
     virtual void redrawHeld() {}
+    // GL thread: a part of the picture is still on its way (Marble Burst's body, built on a worker) and only drawing
+    // on brings it in, so the renderer does not leave the frame undrawn while the picture stands still.
+    virtual bool owesPicture() const { return false; }
     // > 0 keeps the previous frame in the scene target (Curl Flow); 0 clears it.
     virtual float trailRetention(const SceneParams& params) const { (void) params; return 0.0f; }
     virtual GLuint velocityTexture() const { return 0; }

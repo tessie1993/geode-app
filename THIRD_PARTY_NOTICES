@@ -412,6 +412,13 @@ Kotlin Standard Library and kotlinx.coroutines
 ----------------------------------------------
 Copyright JetBrains s.r.o. Licensed under the Apache License, Version 2.0.
 
+Reorderable
+-----------
+Dragging songs in Up next uses Reorderable
+(https://github.com/Calvin-LL/Reorderable). Copyright 2023 Calvin Liang.
+Licensed under the Apache License, Version 2.0 (full text at the end of this
+file).
+
 Dagger and Hilt
 ---------------
 The dependency injection behind the app's screens

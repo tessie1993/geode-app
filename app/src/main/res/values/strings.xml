@@ -253,6 +253,9 @@
     <string name="queue_save_as_playlist">Save as playlist</string>
     <string name="queue_save_dialog_title">Save queue as playlist</string>
     <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <!-- The handle of a queue row, dragged or tapped: %1$s is the song. -->
+    <string name="queue_move_track">Move %1$s</string>
     <string name="action_remove_from_queue">Remove from queue</string>
 
     <!-- Library: tabs, permission recovery, playlists and folders. -->

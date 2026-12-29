@@ -427,6 +427,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     ksp(libs.hilt.compiler)
+    implementation(libs.reorderable)
     ksp(libs.kotlin.metadata.jvm)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)

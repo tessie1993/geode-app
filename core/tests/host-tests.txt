@@ -512,7 +512,7 @@ world_genome_test | stub | core/tests/world_genome_test.cpp core/viz/styles/shad
 # and the bust's one build in the process, on its own thread, shared by every scene.
 surface_mesh_test | stub-mt | core/tests/surface_mesh_test.cpp core/viz/styles/burst/SurfaceMesh.cpp core/viz/styles/burst/BustModel.cpp \
     core/viz/styles/shader/WorldAssets.cpp | app/src/main/assets/shaders/world_shapes.bin
-# Crystal Tumble's solid pieces on the real Jolt Physics: sound throws them and silence puts all to sleep, one band its own columns, the
+# Crystal Tumble's solid pieces on the real Jolt Physics: sound throws them and silence puts all to sleep, each column stands as told, light ones rise, the
 # same steps the same pieces, the controls, nonsense in, the drawn hulls closed; and the app's own eigenvalue header.
 @pre jolt
 solid_world_test | jolt | core/tests/solid_world_test.cpp core/viz/styles/solids/SolidWorld.cpp jolt_obj/*.o |

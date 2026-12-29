@@ -28,8 +28,8 @@ namespace geode::signal {
 //   → auto-director (its look lies under everything after it)
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //     → what a turned knob sets, back where the look has it: the director leaves it alone
-//   → reaction routes (the style's DNA; the director plays no route)
-//   → the style's own links (viz/nodes/StyleLinks) → the style knobs' outs that hear the sound → the sound graph's other outs, when one is loaded (viz/nodes)
+//   → the style's own links (viz/nodes/StyleLinks), or for a style without any its reaction routes (its DNA; the director
+//     plays no route) → the style knobs' outs that hear the sound → the sound graph's other outs, when one is loaded (viz/nodes)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
 //

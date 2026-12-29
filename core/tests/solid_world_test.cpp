@@ -35,11 +35,11 @@ void check(bool ok, const std::string& what) {
 
 constexpr float kFrame = 1.0f / 60.0f;
 
-// Eight bands that swell in turn, twice a second.
-Levels music(float s) {
-    Levels l{};
-    for (size_t b = 0; b < l.size(); ++b) l[b] = std::exp(-5.0f * std::fmod(2.0f * s + 0.13f * static_cast<float>(b), 1.0f));
-    return l;
+// Eight stretches of columns that swell in turn, twice a second.
+Heights music(float s) {
+    Heights h{};
+    for (size_t i = 0; i < h.size(); ++i) h[i] = std::exp(-5.0f * std::fmod(2.0f * s + 0.13f * static_cast<float>(i / 8), 1.0f));
+    return h;
 }
 
 float highest(SolidWorld& w) {
@@ -60,7 +60,7 @@ bool sound(SolidWorld& w) {
             if (!std::isfinite(v) || std::fabs(v) > 8.0f) return false;
         }
         if (!(std::fabs(turn - 1.0f) < 0.01f) || !(p.size > 0.0f && p.size < 0.6f) || !(p.heat >= 0.0f && p.heat <= 1.0f) ||
-            !(p.tone >= 0.0f && p.tone <= 7.0f) || p.form < 0 || p.form >= kForms) {
+            !(p.tone >= 0.0f && p.tone <= 1.0f) || p.form < 0 || p.form >= kForms) {
             return false;
         }
     }
@@ -70,13 +70,13 @@ bool sound(SolidWorld& w) {
 void soundThrowsAndSilenceRests() {
     SolidWorld w(240);
     const SolidWorld::Motion m;
-    for (int i = 0; i < 240; ++i) w.step(kFrame, Levels{}, m);
+    for (int i = 0; i < 240; ++i) w.step(kFrame, Heights{}, m);
     const float lying = highest(w);
     check(w.awake() == 0 && heat(w) == 0.0f, "in silence all sleep and none glows, " + std::to_string(w.awake()) + " awake");
     const size_t still = w.pieces().size();
     check(still > 120, "and most lie in the dish, " + std::to_string(still));
     const std::vector<Placed> before = w.pieces();
-    for (int i = 0; i < 120; ++i) w.step(kFrame, Levels{}, m);
+    for (int i = 0; i < 120; ++i) w.step(kFrame, Heights{}, m);
     const std::vector<Placed> after = w.pieces();
     check(before.size() == after.size() && std::memcmp(before.data(), after.data(), before.size() * sizeof(Placed)) == 0, "a silent picture stands still");
 
@@ -94,7 +94,7 @@ void soundThrowsAndSilenceRests() {
     check(w.pieces().size() > 60, "ten loud seconds leave a dish with pieces in it, " + std::to_string(w.pieces().size()));
     int until = 0;
     while (w.awake() > 0 && until < 60 * 8) {
-        w.step(kFrame, Levels{}, m);
+        w.step(kFrame, Heights{}, m);
         ++until;
     }
     check(w.awake() == 0, "and when it stops all come to rest within eight seconds");
@@ -104,23 +104,75 @@ void soundThrowsAndSilenceRests() {
     check(low > 0.0f, "on the dish, not in it");
 }
 
-void oneBandMovesItsOwnColumns() {
-    for (size_t band = 0; band < static_cast<size_t>(kBands); ++band) {
-        SolidWorld w(1);
-        const auto rest = w.columns();
-        Levels l{};
-        l[band] = 1.0f;
-        for (int i = 0; i < 60; ++i) w.step(kFrame, l, {});
-        int up = 0;
-        bool others = false;
+void everyColumnStandsAsItIsTold() {
+    SolidWorld w(1);
+    const auto rest = w.columns();
+    for (size_t at = 0; at < rest.size(); at += 7) {
+        Heights h{};
+        h[at] = 1.0f;
+        for (int i = 0; i < 60; ++i) w.step(kFrame, h, {});
         const auto& now = w.columns();
+        bool own = false, others = false;
         for (size_t i = 0; i < now.size(); ++i) {
-            const bool rose = now[i].pos[1] > rest[i].pos[1] + 0.1f;
-            if (static_cast<size_t>(now[i].tone) == band) up += rose ? 1 : -100;
-            else others = others || rose;
+            const bool rose = now[i].pos[1] > rest[i].pos[1] + 0.05f;
+            own = own || (i == at && rose);
+            others = others || (i != at && rose);
         }
-        check(up >= 5 && !others, "band " + std::to_string(band) + " lifts its columns and no other's, " + std::to_string(up));
+        check(own && !others, "column " + std::to_string(at) + " rises and no other");
+        for (int i = 0; i < 90; ++i) w.step(kFrame, Heights{}, {});
     }
+    float before = -1.0f;
+    bool outward = true;
+    for (const Placed& c : rest) {
+        const float far = std::sqrt(c.pos[0] * c.pos[0] + c.pos[2] * c.pos[2]);
+        outward = outward && far > before - 0.13f;
+        before = std::max(before, far);
+    }
+    check(outward && rest.front().tone == 0.0f && rest.back().tone == 1.0f, "the first is in the middle and they wind outward");
+}
+
+// The middle of the pieces: how high, and how far to the side.
+struct Middle {
+    float x = 0.0f, y = 0.0f;
+};
+Middle middle(SolidWorld& w) {
+    Middle m;
+    for (const Placed& p : w.pieces()) {
+        m.x += p.pos[0];
+        m.y += p.pos[1];
+    }
+    const float n = static_cast<float>(std::max<size_t>(w.pieces().size(), 1));
+    return {m.x / n, m.y / n};
+}
+
+void theyWeighAndLeanAsTold() {
+    const auto after = [](const SolidWorld::Motion& m, float seconds) {
+        SolidWorld w(200);
+        for (int i = 0; i < 180; ++i) w.step(kFrame, Heights{}, {});
+        for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) w.step(kFrame, music(static_cast<float>(i) * kFrame), m);
+        check(sound(w), "all in range");
+        return middle(w);
+    };
+    SolidWorld::Motion up, down, afloat, right, left;
+    up.rise = 1.0f;
+    down.rise = -1.0f;
+    afloat.afloat = 1.0f;
+    right.leanX = 0.5f;
+    left.leanX = -0.5f;
+    const float usual = after({}, 1.5f).y, light = after(up, 1.5f).y, heavy = after(down, 1.5f).y, hanging = after(afloat, 1.5f).y;
+    check(light > usual + 0.1f && heavy < usual && hanging > usual + 0.05f,
+          "light ones rise and heavy ones stay low: " + std::to_string(heavy) + " " + std::to_string(usual) + " " + std::to_string(hanging) + " " + std::to_string(light));
+    check(after(right, 1.0f).x > 0.04f && after(left, 1.0f).x < -0.04f, "and they go to the side they are drawn to");
+    // What lies asleep is woken when it is told to weigh less, and all fall back.
+    SolidWorld w(200);
+    for (int i = 0; i < 240; ++i) w.step(kFrame, Heights{}, {});
+    const float lying = middle(w).y;
+    for (int i = 0; i < 60; ++i) w.step(kFrame, Heights{}, up);
+    const float risen = middle(w).y;
+    for (int i = 0; i < 1200; ++i) w.step(kFrame, Heights{}, up);
+    check(sound(w), "what goes on rising for twenty seconds stays in range");
+    for (int i = 0; i < 480; ++i) w.step(kFrame, Heights{}, {});
+    check(risen > lying + 0.05f && w.awake() == 0, "sleepers rise and come to rest again, " + std::to_string(lying) + " " + std::to_string(risen) + " " + std::to_string(w.awake()));
 }
 
 void theSameStepsGiveTheSamePieces() {
@@ -150,7 +202,7 @@ void theControlsReachThePieces() {
     m.size = 2.5f;
     m.form = static_cast<int>(Form::Ball);
     m.stir = 1.5f;
-    for (int i = 0; i < 240; ++i) w.step(kFrame, Levels{}, m);
+    for (int i = 0; i < 240; ++i) w.step(kFrame, Heights{}, m);
     bool all = true;
     for (const Placed& p : w.pieces()) all = all && p.form == static_cast<int>(Form::Ball);
     check(all && mean(w) > 1.8f * usual, "Particle size and Particle shape change what lies there, in silence too");
@@ -169,7 +221,7 @@ void theControlsReachThePieces() {
 
 void nonsenseIsHarmless() {
     SolidWorld w(-5);
-    Levels bad{};
+    Heights bad{};
     bad.fill(std::numeric_limits<float>::quiet_NaN());
     bad[3] = 1.0e9f;
     for (const float dt : {0.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0e6f, 1.0e-9f}) w.step(dt, bad, {});
@@ -242,7 +294,8 @@ void theEigenvaluesAreRight() {
 
 int main() {
     soundThrowsAndSilenceRests();
-    oneBandMovesItsOwnColumns();
+    everyColumnStandsAsItIsTold();
+    theyWeighAndLeanAsTold();
     theSameStepsGiveTheSamePieces();
     theControlsReachThePieces();
     nonsenseIsHarmless();

@@ -248,7 +248,7 @@ What to know:
 
 - A property is where it rests + amount × value, added up over its outs and kept in its range. Reaction strength and how loud the music is scale it, as every out. One that `turns` is not scaled.
 - The links come in over their first 0.8 seconds, and the style asked for hears the song while it still builds.
-- They run after the reactions and before the style's knobs and a loaded sound graph. The flash and motion limits run after all of them, but see only the controls. What a property does to the picture is up to the shader.
+- They take the place of the reactions a style is dealt by its id (`core/viz/modulation/ReactionDna.hpp`), most of which kick on the drums. A style with links hears nothing but its links, its knobs and a loaded sound graph, in that order. The flash and motion limits run after all of them, but see only the controls. What a property does to the picture is up to the shader.
 - A steady `out` can move a property, and not a control: where a control stands without sound is the look's.
 - A shader that declares properties has to have a file. A file has to move every property of its style. `bash tools/host-tests.sh --only style_links_test` checks this, and that every file loads.
 

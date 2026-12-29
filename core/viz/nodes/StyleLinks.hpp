@@ -1,4 +1,5 @@
 #pragma once
+#include <cctype>
 #include <memory>
 #include <span>
 #include <string>
@@ -40,7 +41,11 @@ struct Property {
 // what is wrong with it in `why`.
 std::vector<Property> propertiesIn(std::string_view source, std::string* why = nullptr);
 // "rise" to "uRise".
-std::string uniformOf(const Property& property);
+inline std::string uniformOf(const Property& property) {
+    std::string name = "u" + property.name;
+    name[1] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[1])));
+    return name;
+}
 
 class StyleLinks {
 public:
@@ -51,6 +56,9 @@ public:
 
     // Its hops and its restarts, as any graph's; without a graph when it only rests.
     GraphPlayer& player() { return player_; }
+    // It has a graph: what the music moves in this style stands there, and the reactions dealt to it by its id do not play
+    // (viz/resolver). False when it only rests.
+    bool playing() const { return player_.loaded(); }
     std::uint32_t needs() const { return player_.loaded() ? player_.program()->needs : 0u; }
 
     // One drawn frame, once player() knows where it is: works out the properties for a look with this Reaction strength, by

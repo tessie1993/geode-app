@@ -32,6 +32,7 @@ constexpr float kColumnTall = 8.0f;
 constexpr float kBowl = 0.058f;                // how much higher a column stands by its distance squared
 constexpr float kInward = 1.5f;                // a pull to the middle on what flies wide, a second squared and a metre
 constexpr float kStroke = 1.9f;                // how far a column rises at level 1
+constexpr float kLean = 9.0f;                  // the pull of a full lean, a second squared
 constexpr float kRiseSpeed = 11.5f;            // metres a second, what throws a piece about three metres up
 constexpr float kFallSpeed = 5.0f;
 constexpr float kPieceSize = 0.50f;            // a middling piece's half length
@@ -210,31 +211,38 @@ struct Column {
     float x = 0.0f, z = 0.0f;
     float rest = 0.0f;     // its top's height in silence
     float gain = 1.0f;
-    int band = 0;
     float up = 0.0f, upBefore = 0.0f;   // over its rest
     JPH::BodyID body;
 };
 
-// Five rings of a honeycomb. The lowest band has the middle, where a throw goes straight up; the higher the band, the
-// further out, in three or six patches round the ring so that every side of the dish moves.
-std::array<Column, SolidWorld::kColumns> layColumns() {
-    std::array<Column, SolidWorld::kColumns> out;
-    size_t n = 0;
+// Five rings of a honeycomb, from the middle outward and each ring round from the same side: a line of neighbours is a
+// path that winds out over the dish.
+std::array<Column, kColumns> layColumns() {
+    struct Cell {
+        int ring;
+        float round;   // whole turns, 0..1
+        Column column;
+    };
+    std::vector<Cell> cells;
     for (int q = -4; q <= 4; ++q) {
         for (int r = -4; r <= 4; ++r) {
             const int ring = std::max({std::abs(q), std::abs(r), std::abs(q + r)});
             if (ring > 4) continue;
-            Column& c = out[n];
+            Column c;
             c.x = kColumnApart * (static_cast<float>(q) + 0.5f * static_cast<float>(r));
             c.z = kColumnApart * 0.8660254f * static_cast<float>(r);
-            const float far = c.x * c.x + c.z * c.z;
-            const float round = std::atan2(c.z, c.x) / 6.2831853f + 1.0f;   // whole turns
-            const auto patch = [round](int patches, int bands) { return static_cast<int>(std::floor(round * static_cast<float>(patches) + 0.02f)) % bands; };
-            c.band = ring <= 1 ? 0 : ring == 2 ? 1 + patch(6, 2) : ring == 3 ? 3 + patch(6, 2) : 5 + patch(9, 3);
-            c.rest = kBowl * far;
-            c.gain = 0.82f + 0.36f * hash01(static_cast<uint32_t>(n) + 101u);
-            ++n;
+            const float round = std::atan2(c.z, c.x) / 6.2831853f + 1.0001f;
+            cells.push_back({ring, round - std::floor(round), c});
         }
+    }
+    std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.ring != b.ring ? a.ring < b.ring : a.round < b.round; });
+    std::array<Column, kColumns> out;
+    for (size_t i = 0; i < out.size(); ++i) {
+        Column& c = out[i];
+        c = cells[i].column;
+        c.rest = kBowl * (c.x * c.x + c.z * c.z);
+        // The outer ones throw towards the rim, so they throw less high.
+        c.gain = (0.90f + 0.22f * hash01(static_cast<uint32_t>(i) + 101u)) * (1.0f - 0.07f * static_cast<float>(cells[i].ring));
     }
     return out;
 }
@@ -258,6 +266,8 @@ struct Piece {
     JPH::Quat turn = JPH::Quat::sIdentity(), turned = JPH::Quat::sIdentity();
 };
 
+float toneOf(size_t column) { return static_cast<float>(column) / static_cast<float>(kColumns - 1); }
+
 }  // namespace
 
 struct SolidWorld::Impl final : JPH::ContactListener {
@@ -269,14 +279,16 @@ struct SolidWorld::Impl final : JPH::ContactListener {
     JPH::PhysicsSystem physics;
     std::array<Column, kColumns> columns = layColumns();
     std::vector<Piece> pieces;
-    Levels levels{};
+    Heights levels{};
     int count = 0;
     double owed = 0.0;
     float births = 0.0f;
     uint32_t born = 0;
     size_t nextReshape = 0;
     float damping = -1.0f;
-    float still = 0.0f;      // seconds since a column moved
+    float weight = 1.0f;     // how much of kGravity there is now, and there was when all were last woken for it
+    float woken = 1.0f;
+    float still = 0.0f;      // seconds since a column moved or the weight changed
     double windClock = 0.0;
     std::vector<Placed> drawn;
     std::array<Placed, kColumns> drawnColumns{};
@@ -337,7 +349,7 @@ struct SolidWorld::Impl final : JPH::ContactListener {
             Piece& p = pieces[static_cast<size_t>(i)];
             enter(p, i, JPH::Vec3(columns[c].x + 0.5f * (hash01(n) - 0.5f), columns[c].rest + 0.42f + 0.62f * layerOf, columns[c].z + 0.5f * (hash01(n + 2u) - 0.5f)), JPH::Vec3::sZero(), 1.0f);
             p.shown = 1.0f;
-            p.tone = static_cast<float>(columns[c].band);
+            p.tone = toneOf(c);
             p.age = hash01(n + 1u) * 12.0f;
         }
     }
@@ -389,14 +401,15 @@ struct SolidWorld::Impl final : JPH::ContactListener {
             sum += l;
             most = std::max(most, l);
         }
-        return std::clamp(0.6f * most + 0.8f * sum / static_cast<float>(kBands), 0.0f, 1.0f);
+        return std::clamp(0.6f * most + 1.6f * sum / static_cast<float>(kColumns), 0.0f, 1.0f);
     }
 
     void moveColumns(float h) {
         bool moved = false;
-        for (Column& c : columns) {
+        for (size_t i = 0; i < columns.size(); ++i) {
+            Column& c = columns[i];
             c.upBefore = c.up;
-            const float want = kStroke * c.gain * std::clamp(levels[static_cast<size_t>(c.band)], 0.0f, 1.0f);
+            const float want = kStroke * c.gain * levels[i];
             float speed = std::clamp((want - c.up) * 24.0f, -kFallSpeed, kRiseSpeed);
             if (std::fabs(want - c.up) < 0.002f) speed = 0.0f;
             c.up += speed * h;
@@ -412,8 +425,12 @@ struct SolidWorld::Impl final : JPH::ContactListener {
     }
 
     void rain(float h, float sound, const Motion& m) {
-        // As many a second as grow old: a piece stays for about 2 x life seconds of full sound.
-        births = std::min(births + h * sound * static_cast<float>(count) / std::max(2.0f * m.life, 2.0f), 3.0f);
+        // As many a second as grow old, a piece stays for about 2 x life seconds of full sound; and when more are asked for
+        // than there are, the missing ones within about a second and a half.
+        int here = 0;
+        for (int i = 0; i < count; ++i) here += pieces[static_cast<size_t>(i)].stage != Stage::Waiting ? 1 : 0;
+        const float missing = std::max(static_cast<float>(count - here) - 0.15f * static_cast<float>(count), 0.0f);
+        births = std::min(births + h * sound * (static_cast<float>(count) / std::max(2.0f * m.life, 2.0f) + missing / 1.5f), 5.0f);
         for (int i = 0; i < count && births >= 1.0f; ++i) {
             Piece& p = pieces[static_cast<size_t>(i)];
             if (p.stage != Stage::Waiting) continue;
@@ -421,7 +438,7 @@ struct SolidWorld::Impl final : JPH::ContactListener {
             const float a = 2.3999632f * static_cast<float>(born % 4096u);   // the golden angle: never twice in one place running
             const float r = 3.6f * std::sqrt(hash01(born + 77u));
             enter(p, i, JPH::Vec3(r * std::cos(a), kDropFrom + 1.5f * hash01(born + 78u), r * std::sin(a)), JPH::Vec3(0.0f, -2.0f, 0.0f), m.size);
-            p.tone = static_cast<float>(born % static_cast<uint32_t>(kBands));
+            p.tone = toneOf(born * 23u % static_cast<uint32_t>(kColumns));
         }
     }
 
@@ -469,6 +486,37 @@ struct SolidWorld::Impl final : JPH::ContactListener {
         }
     }
 
+    // How heavy everything is and which way it is drawn. What floats high is slowed, or it would sail off.
+    void weigh(float h, const Motion& m) {
+        const float up = std::clamp(m.rise, -1.0f, 1.0f);
+        const float want = (1.0f - 0.92f * std::clamp(m.afloat, 0.0f, 1.0f)) * (1.0f - 1.10f * up);
+        weight += (want - weight) * (1.0f - std::exp(-h / 0.10f));
+        if (std::fabs(want - weight) < 0.002f) weight = want;
+        physics.SetGravity(JPH::Vec3(0.0f, -kGravity * weight, 0.0f));
+        if (std::fabs(weight - woken) > 0.1f) {
+            // Jolt wakes nothing for another gravity.
+            woken = weight;
+            still = 0.0f;
+            for (const Piece& p : pieces) {
+                if (p.stage != Stage::Waiting) bodies().ActivateBody(p.body);
+            }
+        }
+        const JPH::Vec3 lean = kLean * h * JPH::Vec3(std::clamp(m.leanX, -1.0f, 1.0f), 0.0f, std::clamp(m.leanZ, -1.0f, 1.0f));
+        const bool leans = lean.LengthSq() > 1.0e-8f;
+        const bool light = weight < 0.98f;
+        if (!leans && !light) return;
+        for (const Piece& p : pieces) {
+            if (p.stage != Stage::Playing || p.at.GetY() < 0.5f) continue;
+            JPH::Vec3 more = leans ? lean : JPH::Vec3::sZero();
+            if (light) {
+                const float high = std::clamp((p.at.GetY() - 2.0f) / 6.0f, 0.0f, 1.0f);
+                more -= bodies().GetLinearVelocity(p.body) * ((0.5f + 2.5f * high) * (1.0f - std::max(weight, 0.0f)) * h);
+                more -= JPH::Vec3(0.0f, 5.0f * high * h, 0.0f);
+            }
+            bodies().AddLinearVelocity(p.body, more);
+        }
+    }
+
     // A heap leans and creeps for minutes, too slowly to see, and one creeping piece keeps all it touches awake. Once
     // nothing moves that anyone could see, everything sleeps and a silent picture costs next to nothing.
     void rest() {
@@ -495,6 +543,7 @@ struct SolidWorld::Impl final : JPH::ContactListener {
         reshape(m);
         gatherIn(h);
         if (m.stir > 0.0f) blow(h, m.stir);
+        weigh(h, m);
         const float air = 0.02f + 0.9f * std::clamp(m.air, 0.0f, 1.0f) * std::clamp(m.air, 0.0f, 1.0f);
         if (std::fabs(air - damping) > 0.005f) {
             damping = air;
@@ -539,11 +588,8 @@ struct SolidWorld::Impl final : JPH::ContactListener {
         const float speed = std::fabs((b.GetPointVelocity(at) - a.GetPointVelocity(at)).Dot(where.mWorldSpaceNormal));
         const float hit = fresh ? std::clamp((speed - 1.6f) / 8.5f, 0.0f, 1.0f) : 0.0f;
         if (other.GetUserData() >= kColumnMark) {
-            const Column& c = columns[other.GetUserData() - kColumnMark];
-            const float awake = levels[static_cast<size_t>(c.band)];
+            const float awake = levels[other.GetUserData() - kColumnMark];
             p.hit = std::max({p.hit, awake * std::min(hit * 1.6f + 0.35f, 1.0f), 0.35f * hit});
-            // What a band throws takes that band's colour.
-            p.tone += (static_cast<float>(c.band) - p.tone) * std::min(awake * 0.35f, 1.0f);
         } else if (other.GetUserData() < pieces.size() && hit > 0.0f) {
             Piece& o = pieces[other.GetUserData()];
             p.hit = std::max(p.hit, 0.75f * hit);
@@ -562,9 +608,9 @@ SolidWorld::~SolidWorld() = default;
 
 void SolidWorld::setCount(int count) { impl_->count = std::clamp(count, 1, kMostPieces); }
 
-void SolidWorld::step(float dt, const Levels& levels, const Motion& motion) {
+void SolidWorld::step(float dt, const Heights& heights, const Motion& motion) {
     if (!(dt > 0.0f) || !std::isfinite(dt)) return;
-    for (size_t b = 0; b < levels.size(); ++b) impl_->levels[b] = std::isfinite(levels[b]) ? std::clamp(levels[b], 0.0f, 1.0f) : 0.0f;
+    for (size_t i = 0; i < heights.size(); ++i) impl_->levels[i] = std::isfinite(heights[i]) ? std::clamp(heights[i], 0.0f, 1.0f) : 0.0f;
     impl_->owed += static_cast<double>(dt);
     // A long stall is not caught up with: a tenth of a second at most.
     impl_->owed = std::min(impl_->owed, 6.5 * kTick);
@@ -596,7 +642,7 @@ const std::vector<Placed>& SolidWorld::pieces() {
     return w.drawn;
 }
 
-const std::array<Placed, SolidWorld::kColumns>& SolidWorld::columns() {
+const std::array<Placed, kColumns>& SolidWorld::columns() {
     Impl& w = *impl_;
     const auto along = static_cast<float>(w.owed / kTick);
     for (size_t i = 0; i < w.columns.size(); ++i) {
@@ -604,7 +650,7 @@ const std::array<Placed, SolidWorld::kColumns>& SolidWorld::columns() {
         Placed& d = w.drawnColumns[i];
         d.pos = {c.x * kMetre, (c.rest + c.upBefore + (c.up - c.upBefore) * along) * kMetre, c.z * kMetre};
         d.size = 1.0f;
-        d.tone = static_cast<float>(c.band);
+        d.tone = toneOf(i);
         d.heat = std::clamp((c.upBefore + (c.up - c.upBefore) * along) / (kStroke * c.gain), 0.0f, 1.0f);
         d.shade = 0.8f + 0.4f * hash01(static_cast<uint32_t>(i) + 300u);
     }

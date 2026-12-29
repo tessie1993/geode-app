@@ -193,7 +193,7 @@ private const val SHEET_LISTS = 4
 private const val ARTIST = 1
 
 /**
- * One search over songs, playlists, styles and presets. A style is found here because the Styles page has 334 of them
+ * One search over songs, playlists, styles and presets. A style is found here because the Styles page has 335 of them
  * and no search of its own; [onStyle] puts the chosen one on and shows it there. [stylesFirst] is for a search opened
  * from Looks, where a name typed is most likely a look's.
  */

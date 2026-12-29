@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "sound/SoundDetail.hpp"
@@ -53,6 +54,11 @@ public:
         return (of.heard ? values_ : steady_)[of.first + static_cast<size_t>(channel)];
     }
     float out(int i) const { return outs_[static_cast<size_t>(i)]; }
+    // All the channels of an out that takes a set, as they came: the floors of a light are for one value alone.
+    std::span<const float> outSet(int i) const {
+        const Program::Op& of = program_->ops[static_cast<size_t>(program_->outs[static_cast<size_t>(i)].op)];
+        return std::span<const float>(of.heard ? values_ : steady_).subspan(of.first, of.channels);
+    }
 
 private:
     // What an op reads: a wire of one gives every channel its value.
@@ -83,8 +89,8 @@ private:
     struct State {
         double t = 0.0;      // Trigger: into its stage. Noise: periods since the reset. Wave: into its cycle, 0..1.
         double since = 0.0;  // Trigger: seconds since it last fired
-        double y = 0.0;      // what it stands at; Wave: the beat phase it has reached
-        double v = 0.0;
+        double y = 0.0;      // what it stands at; Wave: the beat phase it has reached; Range: the least
+        double v = 0.0;      // its speed; Range: the most
         float last = 0.0f;  // the input a hop ago; Trigger: the level its stage began at; Band and Source: what it last heard
         float lo = 0.0f;    // Band: its ends in spectrum points, for topHz
         float hi = 0.0f;
@@ -113,6 +119,7 @@ private:
     float band(const Program::Op& op, State& s, float low, float high, const GeodeSoundFrame& frame, const HopTime& hop, float topHz, size_t& from);
     // The same from the frame's 64 points, for a hop that came without its detail.
     static float coarseBand(const Program::Op& op, State& s, float low, float high, const GeodeSoundFrame& frame, float topHz);
+    static float range(const Program::Op& op, State& s, float x, float dt);
     static float lag(const Program::Op& op, State& s, float x, float dt, const Pace& pace);
     static float trigger(const Program::Op& op, State& s, float x, float dt);
     static float spring(const Program::Op& op, State& s, float x, float dt, const Swing& swing);

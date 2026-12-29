@@ -4,6 +4,7 @@
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "sound/SoundFrame.h"
 #include "viz/nodes/NodeGraph.hpp"
@@ -44,6 +45,8 @@ public:
     void restart();
     // Whether it has heard a hop since it was last at rest.
     bool started() const { return heard_; }
+    // How many seconds of hops, up to a minute.
+    float heardFor() const { return heardFor_; }
     // The player named a track boundary, which no hop carries: the next hop hears sectionChange at full strength.
     void oweSectionChange() { sectionChangeOwed_ = loaded(); }
 
@@ -55,9 +58,17 @@ public:
     // An out's value where the frame is, by its place in Program::outs; 0 before the first hop, or a steady one's first
     // settle().
     float out(int i) const;
+    // The same for an out that takes a set: channel `channel` of it.
+    float out(int i, int channel) const;
+    // The same as a place on a circle, `turns` turns an out's 1: one that wrapped between the two hops goes on the short way.
+    float turned(int i, int channel, float turns) const;
+    // The music's drive where the frame is (sound/DriveGain), which a reaction is scaled by.
+    float gain() const { return gainBefore_ + (gain_ - gainBefore_) * part_; }
+    int channels(int i) const { return setup_.program->ops[static_cast<size_t>(setup_.program->outs[static_cast<size_t>(i)].op)].channels; }
     // Adds or multiplies each out into its param, held to the param's range, scaled as a reaction route is: by
     // reactAmount and the music's drive (sound/DriveGain). Ahead of safety::apply. The steady ones are not in it.
-    void apply(SceneParams& p) const;
+    // `reach` 0..1 takes less of them all.
+    void apply(SceneParams& p, float reach = 1.0f) const;
 
     bool steady() const { return loaded() && setup_.program->steady; }
     // One drawn frame: the steady outs `dt` seconds on, a turned knob easing there. A new graph's stand where its knobs
@@ -68,9 +79,13 @@ public:
     void applySteady(SceneParams& p) const;
 
 private:
+    // Channel `channel` of out `i`: a hop before the last, and at the last.
+    std::pair<float, float> hops(int i, int channel) const;
+
     Setup setup_;
     std::unique_ptr<NodeRunner> runner_;
     std::array<float, kMaxOuts> before_{};  // the outs a hop before the runner's
+    std::vector<float> setsBefore_;  // the same of the outs that take a set, side by side
     float gainBefore_ = 1.0f;
     float gain_ = 1.0f;
     std::int64_t position_ = 0;
@@ -78,6 +93,7 @@ private:
     float part_ = 1.0f;  // of the way from the hop before to the last one
     std::uint32_t seed_ = 0;
     bool heard_ = false;
+    float heardFor_ = 0.0f;
     bool sectionChangeOwed_ = false;
 };
 

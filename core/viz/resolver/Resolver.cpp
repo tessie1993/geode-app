@@ -143,8 +143,13 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(*look)));
     p = directorReach_.applyModulation(p);
     styleKnobs_.keep(p, *look);
-    // The reaction matrix: per-style routes from the sound frame to many targets, ahead of the safety clamp.
-    reactions_.apply(p);
+    // What the music moves in the style: its own links, or for a style without any the reaction matrix, the routes its id is
+    // dealt. Never both: the routes would kick, on the drums, what the links move with the music.
+    if (style.links != nullptr && style.links->playing()) {
+        style.links->apply(p);
+    } else {
+        reactions_.apply(p);
+    }
     if (styleKnobs_.playing()) styleKnobs_.apply(p);
     // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
     if (soundGraph_.loaded()) soundGraph_.apply(p);

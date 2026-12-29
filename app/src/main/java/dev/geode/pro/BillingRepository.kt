@@ -93,7 +93,7 @@ enum class BillingError {
     /** Play could not reach its servers. Transient. */
     NETWORK,
 
-    /** The product is not set up or not available in this country. */
+    /** Play offers no Pro here: the product is not active, or not sold in this account's country. Play does not say which. */
     PRODUCT_UNAVAILABLE,
 
     /** The payment method was declined for insufficient funds; another method can work. */

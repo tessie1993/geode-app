@@ -1,6 +1,7 @@
 // Host test of the sound graphs (core/viz/nodes, docs/sound-nodes.md): each node's maths against worked numbers, the
 // lag's 90% and the trigger's stages against what the page says they mean, every refusal with the node it names, the
 // text's round trip, the capacity, hostile text, documents no text could give, random ones, ten hours of adding up, knobs;
+// a hop's music channels and the range that follows them;
 // sets of channels: a node on a set against a node a channel, bit for bit, every mix of sizes; then a
 // graph on the real sound engine through FrameReader and HopFeed, equal bit for bit at 30, 60 and 120 frames a second, a
 // reset that starts it over exactly, no allocation while it steps; then on the resolver: no graph is bit-identical to a resolver that never heard of one, and an out is held by
@@ -824,8 +825,8 @@ void testCapacity() {
     refused(chain(kMaxNodes + 1, ""), "", "over the limit of 64");
     check(loadForParams(chain(kMaxHistories + 1, "\"type\":\"filter\"")).program != nullptr, "16 filters load");
     refused(chain(kMaxHistories + 2, "\"type\":\"filter\""), "n17", "over the limit of 16 envelopes and filters");
-    check(loadForParams(chain(kMaxOuts + 1, "\"type\":\"out\",\"target\":\"zoom\"")).program != nullptr, "16 outs load");
-    refused(chain(kMaxOuts + 2, "\"type\":\"out\",\"target\":\"zoom\""), "n17", "over the limit of 16 outs");
+    check(loadForParams(chain(kMaxOuts + 1, "\"type\":\"out\",\"target\":\"zoom\"")).program != nullptr, "as many outs as it may have load");
+    refused(chain(kMaxOuts + 2, "\"type\":\"out\",\"target\":\"zoom\""), "n25", "over the limit of 24 outs");
     // chain() makes its own first node, which feeds the rest.
     check(loadForParams(chain(kMaxDelays + 1, "\"type\":\"echo\"")).program != nullptr, "8 echoes load");
     refused(chain(kMaxDelays + 2, "\"type\":\"delay\""), "n9", "over the limit of 8 delays and echoes");
@@ -884,7 +885,8 @@ std::vector<Example> examples(const std::string& dir) {
         {"id":"o2","type":"out","in":"travel","target":"colorShift","amount":2},
         {"id":"eq","type":"source","source":"eq","all":true},{"id":"low","type":"select","in":"eq","first":1,"count":6},
         {"id":"six","type":"bands","low":40,"high":9000,"detect":"rms","count":6},{"id":"wild","type":"noise","count":6,"period":0.2},
-        {"id":"mixed","type":"math","in":["six","low","wild","one"],"op":"multiply"},{"id":"slow","type":"lag","in":"mixed","fall":0.4},
+        {"id":"mixed","type":"math","in":["six","low","wild","one","near"],"op":"multiply"},{"id":"heard","type":"channel","channel":"noteLevel[0..5]"},
+        {"id":"near","type":"range","in":"heard","memory":4},{"id":"slow","type":"lag","in":"mixed","fall":0.4},
         {"id":"rip","type":"spread","in":"hit","count":5,"delay":0.03},{"id":"joined","type":"merge","in":["slow","rip","one"]},
         {"id":"soften","type":"filter","in":"joined","width":0.05},{"id":"one2","type":"combine","in":"soften","op":"length"},
         {"id":"o3","type":"out","in":"one2","target":"warp","level":"sound"})"), nullptr};
@@ -1234,7 +1236,7 @@ std::vector<float> played(const std::shared_ptr<const Program>& program, const s
     std::mt19937 rng(9);
     const auto real = [&] { return static_cast<float>(rng() % 1000) / 1000.0f; };
     auto detail = std::make_unique<geode::sound::SoundDetail>();
-    detail->has = 7;
+    detail->has = 15;
     detail->fineHz = 11.7f;
     std::vector<float> out;
     for (int i = 0; i < hops; ++i) {
@@ -1248,6 +1250,7 @@ std::vector<float> played(const std::shared_ptr<const Program>& program, const s
             detail->drum[p] = real();
             detail->pan[p] = 2.0f * real() - 1.0f;
         }
+        for (float& x : detail->music) x = real();
         runner.step(f, {i < 100 ? kDt : HopTime{}.seconds, detail->topHz, detailed ? detail.get() : nullptr});
         for (const std::string& id : ids) {
             const auto at = std::find(program->ids.begin(), program->ids.end(), id) - program->ids.begin();
@@ -1737,7 +1740,7 @@ void printCost(const std::vector<Example>& all) {
     }
 
     const auto detail = std::make_unique<geode::sound::SoundDetail>();
-    detail->has = 7;
+    detail->has = 15;
     detail->fineHz = 11.7f;
     detail->topHz = 20000.0f;
     detail->level.fill(0.5f);

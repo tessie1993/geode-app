@@ -7,6 +7,8 @@ kind|ACID|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,BASS_BAND,MID_BAND,TREBLE_BAND,BAND_
 kind|FLUID|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,BASS_BAND,MID_BAND,TREBLE_BAND,BAND_GAINS,ENDLESS_ZOOM,DYE_DENSITY,PARTICLE_SPRITE,FLUID_SIM,EMITTERS,JOURNEY
 kind|CURL_FLOW|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,MID_BAND,TREBLE_BAND,BAND_GAINS,ENDLESS_ZOOM,TURBULENCE,TRAIL_TOGGLE,TRAIL_LENGTH,TRAIL_ECHO,PARTICLE_SPRITE,JOURNEY,FLOW_FIELD_SIM
 kind|CYMATICS|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,TREBLE_BAND,BAND_GAINS,ENDLESS_ZOOM,CYMATICS,FLOW_FIELD_SIM
+kind|BURST|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,ENDLESS_ZOOM,TURBULENCE,PARTICLE_SPRITE,FLOW_FIELD_SIM
+kind|SOLIDS|UNIVERSAL,SCENE_CLOCK,AUDIO_DRIVE,ENDLESS_ZOOM,TURBULENCE,PARTICLE_SPRITE,FLOW_FIELD_SIM
 style|silk_web|SILK|FLOWING
 style|silk_bloom|SILK|FLOWING
 style|silk_weave|SILK|FLOWING
@@ -329,6 +331,8 @@ style|fluid_lava|FLUID|FLOWING
 style|fluid_marble|FLUID|FLOWING
 style|fluid_aurora|FLUID|FLOWING
 style|curlflow|CURL_FLOW|FLOWING
+style|marble_burst|BURST|FLOWING
+style|crystal_tumble|SOLIDS|FLOWING
 style|cymatics|CYMATICS|PATTERNS
 style|chladni_sand|CYMATICS|PATTERNS
 style|bessel_drum|CYMATICS|PATTERNS
@@ -384,7 +388,7 @@ picker|loom|loom_braid,loom_net,loom_cloth,loom_cocoon,loom_spokes,loom_rope,loo
 picker|shard|shard_splinter,shard_burst,shard_panes,shard_spires,shard_wall,shard_stair,shard_needles,shard_tunnel,shard_rods,shard_ring
 picker|petal|petal_rose,petal_gates,petal_bells,petal_drift,petal_buds,petal_garland,petal_scales,petal_fern,petal_seed,petal_stair
 picker|fold|fold_lace,fold_nerve,fold_spire,fold_vault,fold_onion,fold_strata,fold_twin,fold_scaffold,fold_thorn,fold_quartz
-picker|fluid|fluid,fluid_ink,fluid_oilslick,fluid_neon,fluid_chrome,fluid_smoke,fluid_lava,fluid_marble,fluid_aurora,curlflow
+picker|fluid|fluid,fluid_ink,fluid_oilslick,fluid_neon,fluid_chrome,fluid_smoke,fluid_lava,fluid_marble,fluid_aurora,curlflow,marble_burst,crystal_tumble
 picker|cymatics|cymatics,chladni_sand,bessel_drum,harmonograph,faraday,harmonic_shell,caustic_sheet,levitator,standing_chamber,rosensweig,kundt_tube
 override|chladni_sand|Geometry|1
 override|bessel_drum|Geometry|0

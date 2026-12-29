@@ -33,6 +33,7 @@
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/gl/UniformId.hpp"
 #include "viz/liquid/WorldEcho.hpp"
+#include "viz/passes/CompositeGrade.hpp"
 #include "viz/styles/shader/SceneTerms.hpp"
 
 using namespace geode::viz;
@@ -398,15 +399,29 @@ void tileGrowsOutOfTheUntiledPicture(const std::string& assetsRoot) {
 // draws it as a ShaderScene); "" for one that draws flat.
 std::string presentShader(catalogue::Kind kind) { return kind == catalogue::Kind::Life ? "life_show_frag.glsl" : ""; }
 
-void theCatalogueFollowsTheShaders(const std::string& assetsRoot) {
+// The header of a dedicated renderer that draws the rig's 3D pose itself, with no style-like shader to read uCamBasis
+// from; "" for every other kind.
+std::string rigSceneHeader(catalogue::Kind kind) {
+    if (kind == catalogue::Kind::Burst) return "viz/styles/burst/BurstScene.hpp";
+    return kind == catalogue::Kind::Solids ? "viz/styles/solids/TumbleScene.hpp" : "";
+}
+
+void theCatalogueFollowsTheShaders(const std::string& assetsRoot, const std::string& coreRoot) {
     AAssetManager assets{assetsRoot};
     const ShaderSource source(&assets);
     int shaders = 0;
     for (const std::string& id : catalogue::allIds()) {
         const std::string present = presentShader(catalogue::kindOf(id));
         if (!catalogue::isShaderStyle(id) && present.empty()) {
-            check(!catalogue::fliesCamera(id) && !catalogue::isMarched(id),
-                  id + ": only a shader style or a 3D present flies the camera rig and marches");
+            const std::string header = rigSceneHeader(catalogue::kindOf(id));
+            if (!header.empty()) {
+                const std::string text = stripComments(readFile(coreRoot + header));
+                check(text.find("bool drawsCamera() const override { return true; }") != std::string::npos &&
+                          wordsOf(text).count("setCamera") != 0,
+                      id + ": the catalogue says it flies the rig, " + header + " does not draw the rig's pose");
+            }
+            check(catalogue::fliesCamera(id) == !header.empty() && !catalogue::isMarched(id),
+                  id + ": only a shader style, a 3D present or a scene that draws the rig flies the camera, and only the first two march");
             continue;
         }
         std::string error;
@@ -741,27 +756,55 @@ std::vector<std::string> kindSources(catalogue::Kind kind) {
         case K::Cymatics: return {"viz/styles/cymatics/CymaticsScene.cpp", "viz/styles/cymatics/CymaticsMath.cpp"};
         case K::Fluid: return with({"viz/styles/fluid/FluidScene.cpp"});
         case K::CurlFlow: return with({"viz/styles/fluid/CurlFlowScene.cpp"});
+        case K::Burst: return {"viz/styles/burst/BurstScene.cpp", "viz/styles/burst/SurfaceParticles.cpp"};
+        case K::Solids: return {"viz/styles/solids/TumbleScene.cpp", "viz/styles/burst/SurfaceParticles.cpp"};
         case K::Shader: break;
     }
     return {};
 }
 
+// The words a scene reads off its SceneParams, written `params_.word` or `p.word`: Marble Burst's sources have a
+// brightness and a life of their own that are no control's.
+std::set<std::string> paramReadsOf(const std::string& text) {
+    std::set<std::string> out;
+    for (const std::string holder : {"params_.", "p."}) {
+        for (size_t at = text.find(holder); at != std::string::npos; at = text.find(holder, at + 1)) {
+            const auto wordAt = [&](size_t i) { return i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) != 0 || text[i] == '_'); };
+            if (at > 0 && (wordAt(at - 1) || text[at - 1] == '.')) continue;
+            const size_t from = at + holder.size();
+            size_t to = from;
+            while (wordAt(to)) ++to;
+            if (to > from) out.insert(text.substr(from, to - from));
+        }
+    }
+    return out;
+}
+
 // What the composite applies to the finished picture of a scene outside the shader family (grade::gateFor):
 // the geometry and stylize group, mirror, invert and the colour grade
-// (zoom and rotation with it) to the fluid family.
-bool compositeApplies(catalogue::Kind, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",   "ripple", "tile", "twist",       "posterize", "driftX",
-                                               "driftY", "sway",   "life", "temperature", "solarize"};
-    static const std::set<std::string> kFluidOnly = {"mirror",   "invert",     "zoom",  "rotation",   "saturation", "brightness",
-                                                     "intensity", "contrast", "gamma", "colorShift"};
-    if (kGeo.count(field) != 0) return true;
-    return kFluidOnly.count(field) != 0;
+// (zoom and rotation with it) to the fluid family. A scene that draws the rig's 3D pose itself gets them only when its
+// header says that it does not finish its own picture (Scene::finishesItself); else it reads each or its control is dead.
+grade::Gate compositeGate(catalogue::Kind kind, const std::string& coreRoot) {
+    const std::string header = rigSceneHeader(kind);
+    const bool finishes = !header.empty() && stripComments(readFile(coreRoot + header)).find("bool finishesItself() const override { return false; }") == std::string::npos;
+    return grade::gateFor(SceneFamily::Fluid, finishes);
+}
+
+bool compositeApplies(const grade::Gate& gate, const std::string& field) {
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "tile",        "twist",    "posterize",
+                                               "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
+    static const std::set<std::string> kGrade = {"zoom",     "rotation", "saturation", "brightness", "intensity",
+                                                 "contrast", "gamma",    "colorShift"};
+    static const std::set<std::string> kMirrorInvert = {"mirror", "invert"};
+    if (kGeo.count(field) != 0) return gate.geo;
+    if (kMirrorInvert.count(field) != 0) return gate.mirrorInvert;
+    return kGrade.count(field) != 0 && gate.grade;
 }
 
 // The words a dedicated renderer's sources name that carry each field it is shown, where the field's own
 // name is not one: the palette through SceneParams::paletteBase/Range, the band trims through the frame's
 // band fields.
-bool kindReads(catalogue::Kind kind, const std::string& styleId, const std::string& field, const std::set<std::string>& words) {
+bool kindReads(const grade::Gate& gate, const std::string& styleId, const std::string& field, const std::set<std::string>& words) {
     static const std::map<std::string, std::vector<const char*>> kVia = {
         {"palette", {"paletteBase"}},
         {"paletteBaseOverride", {"paletteBase"}},
@@ -781,11 +824,11 @@ bool kindReads(catalogue::Kind kind, const std::string& styleId, const std::stri
     if (field == "motionDrift") return catalogue::spinRate(styleId) != 0.0f;
     // TrailPass echoes (zooms and warps) the kept frame of any scene that keeps one (Scene::trailRetention).
     if (field == "trailZoom" || field == "trailWarp") return words.count("trailRetention") != 0;
-    if (compositeApplies(kind, field)) return true;
+    if (compositeApplies(gate, field)) return true;
     const auto via = kVia.find(field);
     if (via == kVia.end()) return words.count(field) != 0;
     for (const char* w : via->second) {
-        if (compositeApplies(kind, w) || words.count(w) != 0) return true;
+        if (compositeApplies(gate, w) || words.count(w) != 0) return true;
     }
     return false;
 }
@@ -821,7 +864,7 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
                 for (const auto& file : kindSources(kind)) {
                     const std::string text = readFile(coreRoot + file);
                     check(!text.empty(), "cannot read " + coreRoot + file);
-                    kindWords[kind].merge(wordsOf(stripComments(text)));
+                    kindWords[kind].merge(!rigSceneHeader(kind).empty() ? paramReadsOf(stripComments(text)) : wordsOf(stripComments(text)));
                 }
             }
             words = kindWords[kind];
@@ -847,7 +890,7 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
             if (!shader && field == "paletteShift") continue;
             if (shader) check(carrierOf(field) != nullptr, id + ": " + field + " (" + label + ") has no carrier; classify it in style_reads_test");
             ++cells;
-            if (shader ? readsField(id, field, words, heard) : kindReads(kind, id, field, words)) continue;
+            if (shader ? readsField(id, field, words, heard) : kindReads(compositeGate(kind, coreRoot), id, field, words)) continue;
             ++gaps;
             ++missingByField[field];
             missing += " " + field;
@@ -892,7 +935,7 @@ int main(int argc, char** argv) {
     theReaderFollowsCallsNotDeclarations();
     theSceneTermsMatchTheSharedHelpers();
     tileGrowsOutOfTheUntiledPicture(root);
-    theCatalogueFollowsTheShaders(root);
+    theCatalogueFollowsTheShaders(root, core);
     everyShaderStyleReadsTheLookParams(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);

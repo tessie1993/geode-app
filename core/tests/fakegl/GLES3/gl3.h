@@ -102,6 +102,35 @@ typedef struct __GLsync* GLsync;
 #define GL_TEXTURE5 0x84C5
 #define GL_TEXTURE_2D_ARRAY 0x8C1A
 
+/* Marble Burst's bust, drawn against a depth picture of its own (core/tests/live_builds_test.cpp). */
+#define GL_DEPTH_BUFFER_BIT 0x00000100
+#define GL_LESS 0x0201
+#define GL_SHORT 0x1402
+#define GL_UNSIGNED_INT 0x1405
+#define GL_DEPTH_COMPONENT 0x1902
+#define GL_DEPTH_COMPONENT24 0x81A6
+#define GL_DEPTH_ATTACHMENT 0x8D00
+
+/* The sparks inside a style's scene (core/viz/sparks/SparkLayer). */
+#define GL_ALWAYS 0x0207
+#define GL_DEPTH_COMPONENT16 0x81A5
+#define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME 0x8CD1
+
+/* Crystal Tumble's shadow picture and its pieces, sent anew every frame. */
+#ifndef GL_NONE
+#define GL_NONE 0
+#endif
+#define GL_LEQUAL 0x0203
+#define GL_STREAM_DRAW 0x88E0
+#define GL_TEXTURE_COMPARE_MODE 0x884C
+#define GL_TEXTURE_COMPARE_FUNC 0x884D
+#define GL_COMPARE_REF_TO_TEXTURE 0x884E
+/* and the light its pieces leave behind. */
+#ifndef GL_RGB10_A2
+#define GL_RGB10_A2 0x8059
+#endif
+#define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
+
 /* The fluid solver, its particles and the physics layers (core/tests/live_builds_test.cpp). */
 #define GL_POINTS 0x0000
 #define GL_TRIANGLE_STRIP 0x0005
@@ -164,6 +193,7 @@ void glGetActiveUniformsiv(GLuint program, GLsizei uniformCount, const GLuint* u
 void glUseProgram(GLuint program);
 void glUniform1f(GLint location, GLfloat v0);
 void glUniform1i(GLint location, GLint v0);
+void glUniform1ui(GLint location, GLuint v0);
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1);
 void glUniform2i(GLint location, GLint v0, GLint v1);
 void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
@@ -174,6 +204,7 @@ void glUniform2fv(GLint location, GLsizei count, const GLfloat* value);
 void glUniform3fv(GLint location, GLsizei count, const GLfloat* value);
 void glUniform4fv(GLint location, GLsizei count, const GLfloat* value);
 void glUniformMatrix3fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value);
+void glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value);
 
 /* State and drawing. */
 void glBindFramebuffer(GLenum target, GLuint framebuffer);
@@ -190,6 +221,7 @@ void glEnableVertexAttribArray(GLuint index);
 void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void* pointer);
 void glColorMask(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
 void glDepthMask(GLboolean flag);
+void glDepthFunc(GLenum func);
 void glStencilMask(GLuint mask);
 void glPixelStorei(GLenum pname, GLint param);
 void glBindSampler(GLuint unit, GLuint sampler);
@@ -206,7 +238,9 @@ void glTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, G
                      const void* pixels);
 void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
 GLenum glCheckFramebufferStatus(GLenum target);
+void glGetFramebufferAttachmentParameteriv(GLenum target, GLenum attachment, GLenum pname, GLint* params);
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
+void glClearDepthf(GLfloat depth);
 void glClear(GLbitfield mask);
 void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels);
 void* glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
@@ -216,6 +250,7 @@ void glDeleteSync(GLsync sync);
 GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout);
 void glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum* attachments);
 void glDrawBuffers(GLsizei n, const GLenum* bufs);
+void glReadBuffer(GLenum src);
 void glGetIntegerv(GLenum pname, GLint* data);
 GLboolean glIsEnabled(GLenum cap);
 void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);

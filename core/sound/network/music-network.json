@@ -1,0 +1,37 @@
+{
+  "format": "geode-analysis-network",
+  "version": 1,
+  "name": "Music",
+  "nodes": [
+    {"id": "engine", "type": "engine"},
+    {"id": "notes", "type": "notes", "in": ["engine.longMag", "engine.mag", "engine.flow"]},
+    {"id": "glide", "type": "glide", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "arp", "type": "arp", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "runs", "type": "runs", "in": ["notes.pitch", "notes.level", "notes.start", "notes.age", "notes.held", "engine.flow"]},
+    {"id": "density", "type": "density", "in": ["engine.longMag", "engine.flow"]}
+  ],
+  "publish": [
+    {"name": "notePitch", "from": "notes.pitch"},
+    {"name": "noteLevel", "from": "notes.level"},
+    {"name": "noteStart", "from": "notes.start"},
+    {"name": "noteAge", "from": "notes.age"},
+    {"name": "noteHeld", "from": "notes.held"},
+    {"name": "keysLow", "from": "notes.roll[0..35]"},
+    {"name": "keysHigh", "from": "notes.roll[36..72]"},
+    {"name": "noteSet", "from": "notes.summary"},
+    {"name": "slide", "from": "glide.glide"},
+    {"name": "noteSlide", "from": "glide.speed"},
+    {"name": "arpActive", "from": "arp.active"},
+    {"name": "arpStep", "from": "arp.step"},
+    {"name": "arpPlace", "from": "arp.place"},
+    {"name": "arpHeight", "from": "arp.height"},
+    {"name": "arpDirection", "from": "arp.direction"},
+    {"name": "arpRate", "from": "arp.rate"},
+    {"name": "arpSize", "from": "arp.size"},
+    {"name": "arpSpan", "from": "arp.span"},
+    {"name": "run", "from": "runs.run"},
+    {"name": "runTrail", "from": "runs.trail"},
+    {"name": "density", "from": "density.density"},
+    {"name": "densityBands", "from": "density.bands"}
+  ]
+}

@@ -136,6 +136,20 @@ jobs:
             echo "- Bundles uploaded: $(play "$api/edits/$edit/bundles" | jq -r '[.bundles[]? | "\(.versionCode)"] | if . == [] then "none" else join(", ") end')"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+          # Only looks, and never fails the run: without an active product nobody can buy Pro, and the app can only
+          # say that Play is not selling it. PRO_PRODUCT_ID in app/.../pro/BillingRepository.kt.
+          product=$(mktemp)
+          seen=$(curl -sS --max-time 60 -o "$product" -w '%{http_code}' -H "Authorization: Bearer $token" \
+            "$api/oneTimeProducts/beatrealms3d_pro") || seen="no answer"
+          case "$seen" in
+            200) pro=$(jq -r '[.purchaseOptions[]? | "\(.state) in \([.regionalPricingAndAvailabilityConfigs[]? | select(.availability == "AVAILABLE")] | length) countries"]
+                   | if . == [] then "created, but without a buy option" else join("; ") end' "$product" || echo "unreadable answer") ;;
+            404) pro="not created in Play Console" ;;
+            *) pro="unknown, Play answered $seen: $(jq -r '.error.message? // ""' "$product" 2>/dev/null | tr '\n' ' ' | head -c 300)" ;;
+          esac
+          echo "- Pro product beatrealms3d_pro: $pro" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$pro" == *ACTIVE\ in* && "$pro" != *INACTIVE* ]] || echo "::warning::Pro product beatrealms3d_pro: $pro"
+
           if [ "$ACTION" = check ]; then
             play -X DELETE "$api/edits/$edit" > /dev/null
             exit 0

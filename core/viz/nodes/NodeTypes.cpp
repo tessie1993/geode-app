@@ -34,6 +34,7 @@ constexpr std::array kBand{
     choice("part", "all|drums|notes"),
 };
 constexpr std::array kBands{kBand[0], kBand[1], kBand[2], kBand[3], kBand[4], whole("count", 16.0f, 1.0f, kMaxChannels)};
+constexpr std::array kChannel{named("channel", SettingKind::Sound)};
 constexpr std::array kConstant{number("value", 0.0f, -kBig, kBig)};
 constexpr std::array kMath{
     choice("op", "add|subtract|multiply|divide|min|max|average"),
@@ -46,6 +47,7 @@ constexpr std::array kRemap{
     number("toLow", 0.0f, -kBig, kBig),   number("toHigh", 1.0f, -kBig, kBig),
     flag("clamp", false),
 };
+constexpr std::array kRange{number("memory", 10.0f, 0.1f, 300.0f, "s"), number("least", 0.1f, 0.0001f, kBig), choice("from", "lowest|zero")};
 constexpr std::array kFunction{
     choice("function", "abs|pow|sqrt|log|sin"),
     number("exponent", 2.0f, -8.0f, 8.0f),
@@ -144,9 +146,11 @@ constexpr std::array<NodeInfo, kNodeTypeCount> kNodeTypes{{
     {NodeType::Source, "source", 0, 0, "", kSource},
     {NodeType::Band, "band", 0, 0, "", kBand},
     {NodeType::Bands, "bands", 0, 0, "", kBands},
+    {NodeType::Channel, "channel", 0, 0, "", kChannel},
     {NodeType::Constant, "constant", 0, 0, "", kConstant},
     {NodeType::Math, "math", 1, kMaxInputs, "value", kMath},
     {NodeType::Remap, "remap", 1, 1, "value", kRemap},
+    {NodeType::Range, "range", 1, 1, "value", kRange},
     {NodeType::Function, "function", 1, 1, "value", kFunction},
     {NodeType::Curve, "curve", 1, 1, "value", kCurve},
     {NodeType::Lag, "lag", 1, 1, "value", kLag},
@@ -187,7 +191,7 @@ static_assert(kTrigger.size() == set::kTriggerComplete + 1 && kLimit.size() == s
                   kEcho.size() == set::kEchoFeedback + 1 && kWave.size() == set::kWaveWidth + 1 &&
                   kLogic.size() == set::kLogicReleaseThreshold + 1 && kKnob.size() == set::kKnobDefault + 1 &&
                   kSource.size() == set::kSourceAll + 1 && kBands.size() == set::kBandsCount + 1 && kSpread.size() == set::kSpreadDelay + 1 &&
-                  kSelect.size() == set::kSelectCount + 1,
+                  kSelect.size() == set::kSelectCount + 1 && kRange.size() == set::kRangeFrom + 1,
               "the set:: places follow the rows");
 
 }  // namespace

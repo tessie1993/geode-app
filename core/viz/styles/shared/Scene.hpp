@@ -10,10 +10,15 @@
 #include "api/geode_api.h"
 #include "viz/CameraRig.hpp"
 #include "viz/params/Params.hpp"
+#include "viz/sparks/SceneLayer.hpp"
 #include "viz/styles/shared/ShapeGraph.hpp"
 #include "viz/input/TouchField.hpp"
 
 namespace geode::viz {
+
+namespace nodes {
+class StyleLinks;
+}
 
 enum class SceneFamily { Shader, Fluid };
 
@@ -59,19 +64,76 @@ public:
         (void) side;
         acceptPcm(mono, count);
     }
+    // Before init: the style's own links, stepped by the renderer before each update(); null for a style without. A scene
+    // draws its properties from where they stand (nodes::StyleLinks::values).
+    virtual void setLinks(std::shared_ptr<const nodes::StyleLinks> links) { (void) links; }
     virtual void setTouchField(const TouchField* field) { (void) field; }
     // The renderer's camera rig pose, stable for the scene's lifetime; stepped once per frame before draw.
     virtual void setCamera(const CameraPose* pose) { (void) pose; }
     // True when the scene draws the rig's 3D pose itself, so the composite must not also apply its flat projection.
     virtual bool drawsCamera() const { return false; }
+    // True when the scene also bends its own shape and grades its own colour by the look's controls, so the composite
+    // must do neither a second time (grade::gateFor). A scene that draws the rig through the shared shader block does; one
+    // that only projects geometry of its own from the pose says false, and the composite finishes its picture.
+    virtual bool finishesItself() const { return drawsCamera(); }
     // A held scene (Renderer::holds) that draws the rig itself, when the rig moved since the frame it holds:
     // draw what it holds again from the new pose without stepping it, so the eye never freezes with the field.
     virtual void redrawHeld() {}
+    // GL thread: a part of the picture is still on its way (Marble Burst's body, built on a worker) and only drawing
+    // on brings it in, so the renderer does not leave the frame undrawn while the picture stands still.
+    virtual bool owesPicture() const { return false; }
     // > 0 keeps the previous frame in the scene target (Curl Flow); 0 clears it.
     virtual float trailRetention(const SceneParams& params) const { (void) params; return 0.0f; }
     virtual GLuint velocityTexture() const { return 0; }
     // The fluid scene runs its own flow field.
     virtual bool isFluid() const { return false; }
+
+    // What is drawn into this scene's picture beside the scene itself, whatever kind it is; none for most. Set before start().
+    void setLayer(std::unique_ptr<SceneLayer> layer) { layer_ = std::move(layer); }
+
+    // The scene with its layer: what the renderer calls in place of init, prepare, update, draw, redrawHeld, shedScratch
+    // and release.
+    void start() {
+        init();
+        if (layer_) layer_->init();
+    }
+    void build() {
+        prepare();
+        if (layer_) layer_->prepare();
+    }
+    // clock: setClockStep's.
+    void step(const GeodeSoundFrame& sound, float speed, float clock, float dt) {
+        setClockStep(clock);
+        update(sound, dt);
+        if (layer_) layer_->update(dt, speed * clock);
+    }
+    void paint(float timeSeconds) {
+        const bool layered = layer_ && layer_->begin();
+        draw(timeSeconds);
+        if (layered) layer_->end();
+    }
+    void repaintHeld() {
+        if (layer_) layer_->update(0.0f, 0.0f);
+        const bool layered = layer_ && layer_->begin();
+        redrawHeld();
+        if (layered) layer_->end();
+    }
+    // It comes up in place of another scene, having been drawn before. By the renderer's word and not by the time that
+    // passed: a picture that stands still is not drawn either, and an export must do as the screen does.
+    void arrive() {
+        if (layer_) layer_->clear();
+    }
+    void rest() {
+        shedScratch();
+        if (layer_) layer_->shed();
+    }
+    void close() {
+        release();
+        if (layer_) layer_->release();
+    }
+
+private:
+    std::unique_ptr<SceneLayer> layer_;
 };
 
 struct SceneHost {
@@ -90,6 +152,8 @@ struct SceneHost {
     // its params resolve, so every scene it draws (the style and the one leaving) melts in the same shapes,
     // and live and an export each draw their own renderer's. Unset reads as an empty graph.
     std::function<const shapes::Packed*()> shapeGraph;
+    // Settings > Performance's extra effects, which a scene's optional parts (sparks) keep to. Unset reads as on.
+    std::function<bool()> extraEffects;
 };
 
 }  // namespace geode::viz

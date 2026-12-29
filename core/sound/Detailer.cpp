@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cassert>
 
+#include "sound/network/MusicAnalysis.hpp"
+
 namespace geode::sound {
 
 using namespace ops;
@@ -11,7 +13,10 @@ Detailer::Detailer(AnalysisSettings settings, int keptHops)
     : n_(settings.checked().fftSize),
       hopSamples_(static_cast<float>(settings.checked().hopSamples())),
       keeps_(keptHops > 0),
-      ring_(std::max(keptHops, 1)) {
+      ring_(std::max(keptHops, 1)),
+      mag_(static_cast<size_t>(n_ / 2 + 1)),
+      fine_(static_cast<size_t>(n_ + 1)),
+      music_(net::musicProgram()) {
     configure(48000);
 }
 
@@ -22,6 +27,13 @@ void Detailer::configure(int sampleRateHz) {
     [[maybe_unused]] bool fits = points_.configure(format_, {}, std::array{half, half, n_ + 1, 1, int{flow::kWidth}}, out);
     fits = pan_.configure(format_, {}, std::array{n_, n_, n_, n_, int{flow::kWidth}}, std::span(out).first(1)) && fits;
     assert(fits);
+    if (!music_.ready() || music_.format().rate != format_.rate) {
+        net::Error error;
+        const std::array<net::Given, 3> given{{{"longMag", fine_}, {"mag", mag_}, {"flow", flow_}}};
+        fits = music_.configure(format_, error, given) && music_.published().size() == static_cast<size_t>(kMusicValues);
+        assert(fits);
+    }
+    music_.reset();
     splitFrom(true);
 }
 
@@ -33,10 +45,26 @@ void Detailer::splitFrom(bool start) {
 
 void Detailer::need(uint32_t needs, bool fromStart) {
     if ((needs & ~needs_ & kDetailSplit) != 0) splitFrom(fromStart);
+    if ((needs & ~needs_ & kDetailMusic) != 0) music_.reset();
     needs_ = needs;
 }
 
-void Detailer::clear() { splitFrom(true); }
+void Detailer::clear() {
+    splitFrom(true);
+    music_.reset();
+}
+
+void Detailer::hearMusic(const Hop& in, const net::Hop& hop) {
+    std::copy_n(in.mag, mag_.size(), mag_.begin());
+    std::copy_n(in.fine, fine_.size(), fine_.begin());
+    flow_[flow::kSilent] = in.silent ? 1.0f : 0.0f;
+    flow_[flow::kNewSong] = in.newSong ? 1.0f : 0.0f;
+    music_.step(hop, {});
+    // Short only of a network that could not run at this rate: it gives out nothing, and reads as silence.
+    out_.music.fill(0.0f);
+    const std::span<const float> heard = music_.published();
+    std::copy_n(heard.begin(), std::min(heard.size(), out_.music.size()), out_.music.begin());
+}
 
 void Detailer::hop(const Hop& in) {
     const auto n = static_cast<size_t>(n_);
@@ -62,6 +90,11 @@ void Detailer::hop(const Hop& in) {
         pan_.step(hop, std::array<std::span<const float>, 5>{bins, left, right, window, flow}, std::array<std::span<float>, 1>{out_.pan});
     } else {
         out_.pan.fill(0.0f);
+    }
+    if ((needs_ & kDetailMusic) != 0) {
+        hearMusic(in, hop);
+    } else {
+        out_.music.fill(0.0f);
     }
     if (keeps_) ring_.write(index_++, out_);
 }

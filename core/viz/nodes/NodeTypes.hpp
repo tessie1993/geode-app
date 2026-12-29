@@ -11,7 +11,7 @@ namespace geode::viz::nodes {
 
 // The order of kNodeTypes. The file names a kind by its word, never by this number.
 enum class NodeType : uint8_t {
-    Source, Band, Bands, Constant, Math, Remap, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise,
+    Source, Band, Bands, Channel, Constant, Math, Remap, Range, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise,
     Area, Count, Delay, Echo, Wave, Switch, Blend, Logic, Spread, Merge, Select, Combine, Knob, Out,
 };
 inline constexpr int kNodeTypeCount = static_cast<int>(NodeType::Out) + 1;
@@ -21,7 +21,7 @@ enum class SettingKind : uint8_t {
     Whole,   // a whole number
     Flag,    // true or false
     Choice,  // one of `choices`, kept as its place in the list
-    Sound,   // the name of a GeodeSoundFrame field
+    Sound,   // the name of a GeodeSoundFrame field, or of a music channel (sound/MusicChannels.hpp)
     Target,  // the name of what an Out moves
     Text,    // words for a person; left out, the page says what stands in
     Points,  // a curve's [x, y] pairs
@@ -59,9 +59,11 @@ namespace set {
 enum Source { kSourceName, kSourceIndex, kSourceAll };
 // Bands has Band's own in the same places, then its count.
 enum Band { kBandLow, kBandHigh, kBandDetect, kBandLevel, kBandPart, kBandsCount };
+enum Channel { kChannelName };
 enum Constant { kConstantValue };
 enum Math { kMathOp, kMathPreAdd, kMathMultiply, kMathPostAdd };
 enum Remap { kRemapFromLow, kRemapFromHigh, kRemapToLow, kRemapToHigh, kRemapClamp };
+enum Range { kRangeMemory, kRangeLeast, kRangeFrom };
 enum Function { kFunctionName, kFunctionExponent, kFunctionBase };
 enum Curve { kCurvePoints, kCurveShape };
 enum Lag { kLagRise, kLagFall, kLagOvershootRise, kLagOvershootFall, kLagMaxRise, kLagMaxFall };
@@ -93,6 +95,7 @@ enum class BandDetect { Peak, Rms, Pan };
 enum class BandLevel { Relative, Absolute };
 enum class BandPart { All, Drums, Notes };
 enum class MathOp { Add, Subtract, Multiply, Divide, Min, Max, Average };
+enum class RangeFrom { Lowest, Zero };
 enum class FunctionName { Abs, Pow, Sqrt, Log, Sin };
 enum class CurveShape { Linear, Smooth, Hold };
 enum class LimitMode { Off, Clamp, Loop, Zigzag };

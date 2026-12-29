@@ -36,7 +36,7 @@ object TestCatalogue : StyleCatalogue.Reads {
                 ),
             "arbor" to listOf("arbor_grove", "arbor_willow", "arbor_coral"),
             "terrain" to listOf("terra_ridge", "terra_dunes"),
-            "fluid" to listOf("fluid", "fluid_ink", "curlflow"),
+            "fluid" to listOf("fluid", "fluid_ink", "curlflow", "marble_burst", "crystal_tumble"),
             "cymatics" to listOf("cymatics", "kundt_tube"),
         )
     private val all: List<String> = picker.values.flatten()

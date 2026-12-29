@@ -1287,6 +1287,19 @@ void dnaRespectsStyleTraits() {
     }
 }
 
+// A style that is one solid object the composite finishes (Marble Burst) is dealt nothing that bends its picture: a
+// twist on every kick wound the bust into an S.
+void aSolidObjectIsNeverBent() {
+    for (int seed = 0; seed < 400; ++seed) {
+        const StyleDna dna = buildStyleDna("marble_burst", seed, StyleTraits{0.0f, false, true});
+        for (int r = 0; r < dna.count; ++r) {
+            const LfoTarget target = dna.routes[static_cast<size_t>(r)].target;
+            check(target != LfoTarget::Twist && target != LfoTarget::Warp && target != LfoTarget::Ripple, "a solid object is never bent");
+        }
+        check(dna.count >= 5, "and still reacts");
+    }
+}
+
 void dnaLeavesRoomAndStaysInRange() {
     for (int i = 0; i < kStyleCount; ++i) {
         for (int seed = 0; seed < 6; ++seed) {
@@ -2591,6 +2604,7 @@ int main() {
     dnaSourcesVaryAcrossStyles();
     dnaRespectsStyleTraits();
     dnaLeavesRoomAndStaysInRange();
+    aSolidObjectIsNeverBent();
     everyStyleHearsTransients();
     everyStyleHearsTheSongsTime();
     everyStyleHearsTheMusicNotTheVolume();

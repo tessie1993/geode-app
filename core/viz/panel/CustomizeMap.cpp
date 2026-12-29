@@ -433,8 +433,10 @@ bool reaches(std::string_view key, const std::string& styleId) {
     // second Brightness slider. Hidden there; the param still holds, modulates and glides.
     if (key == "Intensity") {
         const Kind kind = catalogue::kindOf(styleId);
-        if (kind == Kind::Fluid || kind == Kind::CurlFlow) return false;
+        if (kind == Kind::Fluid || kind == Kind::CurlFlow || kind == Kind::Burst) return false;
     }
+    // Marble Burst counts its dots by the same quality tiers but throws no splats, so it is not on Emitters' scope.
+    if (key == "Fluid quality" && catalogue::kindOf(styleId) == Kind::Burst) return true;
     // Both work on a flat picture only: Travel zoom scales one as the camera flies (CameraRig::flatDive), and Born
     // inside picks what forms at the centre of Liquid's zoom, which a style that flies the camera itself never draws.
     // Hidden there; what the user set still holds for the next flat style.

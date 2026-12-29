@@ -1,8 +1,8 @@
 // Host-side checks that no feature a user switches on compiles its programs on the frame that needs them: Liquid mode's
 // and Smear's flow field (core/viz/passes/Overlays.hpp), the physics layers (core/viz/physics/PhysicsLayers.hpp) and a
 // fluid style's quality and injection shaders (core/viz/styles/fluid). A link the frame waits for is the longest thing a
-// frame can do, and a slider, a macro or a wave can ask for one at any moment. Also the time Curl Flow gives a frame,
-// read from the uniforms it uploads.
+// frame can do, and a slider, a macro or a wave can ask for one at any moment. Also the time Curl Flow and Marble Burst
+// give a frame, read from the uniforms they upload.
 //
 // The real shaders, StagedPrograms, ProgramStager, solver and scenes run; GL is a small context model of the names
 // alive, the links, and the link results waited for. The binary cache is a link seam that holds nothing, the slowest
@@ -29,6 +29,7 @@
 #include "viz/passes/Overlays.hpp"
 #include "viz/physics/PhysicsLayers.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/styles/burst/BurstScene.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -94,6 +95,7 @@ struct Context {
     std::map<GLuint, std::set<GLuint>> attached;
     std::vector<std::string> uniforms;  // by location
     std::map<std::string, std::vector<float>> floats;  // every glUniform1f, by name, in order
+    std::map<std::string, std::vector<float>> last;    // the last glUniform1fv, glUniform4f or glUniform1ui, by name
 
     size_t alive() const {
         return programs.size() + shaders.size() + textures.size() + framebuffers.size() + buffers.size() + arrays.size() + samplers.size();
@@ -106,6 +108,9 @@ void gen(std::set<GLuint>& into, GLsizei n, GLuint* names) {
 }
 void del(std::set<GLuint>& from, GLsizei n, const GLuint* names) {
     for (GLsizei i = 0; i < n; ++i) from.erase(names[i]);
+}
+void keep(GLint location, std::vector<float> value) {
+    if (location >= 0 && location < static_cast<GLint>(gl.uniforms.size())) gl.last[gl.uniforms[static_cast<size_t>(location)]] = std::move(value);
 }
 
 }  // namespace fake
@@ -184,12 +189,16 @@ void glUniform2f(GLint, GLfloat, GLfloat) {}
 void glUniform2i(GLint, GLint, GLint) {}
 void glUniform3f(GLint, GLfloat, GLfloat, GLfloat) {}
 void glUniform3i(GLint, GLint, GLint, GLint) {}
-void glUniform4f(GLint, GLfloat, GLfloat, GLfloat, GLfloat) {}
-void glUniform1fv(GLint, GLsizei, const GLfloat*) {}
+void glUniform4f(GLint location, GLfloat x, GLfloat y, GLfloat z, GLfloat w) { fake::keep(location, {x, y, z, w}); }
+void glUniform1ui(GLint location, GLuint value) { fake::keep(location, {static_cast<float>(value)}); }
+void glUniform1fv(GLint location, GLsizei count, const GLfloat* values) { fake::keep(location, {values, values + count}); }
 void glUniform2fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform3fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+void glDepthFunc(GLenum) {}
+void glClearDepthf(GLfloat) {}
 void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
 void glEnable(GLenum) {}
@@ -635,6 +644,84 @@ void curlFlowRunsAtTheMusicsPaceAtAnyFrameRate() {
     check(near(play(10, false).particles, 100.0 / 15.0), "a slow phone's frame steps it 1/15 s at most");
 }
 
+// Kills a Marble Burst whose dots fly, whose air churns or whose regions rise and fall by the frame count, one that goes on
+// shedding dots into silence, and one that leaves a name behind once it has drawn.
+void marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate() {
+    struct Clocks {
+        double dots = 0.0;           // the dots' steps, summed
+        float air = 0.0f;            // how far the stirring noise has drifted
+        std::vector<float> rising;   // the regions' levels a tenth of a second into a sound
+        std::vector<float> ringing;  // and ten seconds in
+        std::vector<float> falling;  // and a tenth of a second after it stops
+        std::vector<float> silent;   // and three seconds after
+    };
+    const auto play = [](int fps, bool exporting) {
+        fake::gl = {};
+        Clocks out;
+        {
+            SceneHost host;
+            host.onShaderError = [](const std::string& error) { check(false, "Marble Burst reported: " + error); };
+            host.offscreen = [exporting] { return exporting; };
+            BurstScene scene(loader, host);
+            scene.setParams(SceneParams{});
+            scene.init();
+            scene.resize(kWidth, kHeight);
+            scene.prepare();
+            GeodeSoundFrame sound{};
+            const int links = fake::gl.links;
+            float step = 0.0f;  // sent when it changes
+            float steps = 0.0f;
+            const auto frame = [&] {
+                fake::gl.floats.clear();
+                scene.update(sound, 1.0f / static_cast<float>(fps));
+                scene.simulate();
+                scene.draw(0.0f);
+                if (const std::vector<float>& sent = fake::gl.floats["uDt"]; !sent.empty()) step = sent.back();
+                const std::vector<float>& index = fake::gl.last["uStepIndex"];
+                if (index.empty()) return;
+                out.dots += static_cast<double>(step) * static_cast<double>(index.front() - steps);
+                steps = index.front();
+            };
+            for (float& v : sound.spectrum) v = 0.6f;
+            for (int i = 0; i < 10 * fps; ++i) {
+                frame();
+                if (i + 1 == fps / 10) out.rising = fake::gl.last["uLevels"];
+            }
+            out.ringing = fake::gl.last["uLevels"];
+            for (float& v : sound.spectrum) v = 0.0f;
+            for (int i = 0; i < 3 * fps; ++i) {
+                frame();
+                if (i + 1 == fps / 10) out.falling = fake::gl.last["uLevels"];
+            }
+            out.silent = fake::gl.last["uLevels"];
+            if (const std::vector<float>& stir = fake::gl.last["uStir"]; stir.size() == 4) out.air = stir[2];
+            check(fake::gl.links == links, "Marble Burst links nothing while it plays");
+        }
+        check(fake::gl.alive() == 0, "Marble Burst takes every name with it, its picture and depth too");
+        return out;
+    };
+    const auto near = [](const std::vector<float>& a, const std::vector<float>& b, float by) {
+        bool ok = !a.empty() && a.size() == b.size();
+        for (size_t i = 0; ok && i < a.size(); ++i) ok = std::fabs(a[i] - b[i]) < by;
+        return ok;
+    };
+    // 60 against rates a tenth of a second divides evenly.
+    const Clocks want = play(60, true);
+    check(std::fabs(want.dots - 13.0) < 0.01 && want.air > 0.1f, "Marble Burst's dots move thirteen seconds in thirteen, they moved " + std::to_string(want.dots));
+    check(want.ringing.size() == 8 && *std::min_element(want.ringing.begin(), want.ringing.end()) > 0.2f, "a sound in every band wakes every region");
+    check(!want.silent.empty() && *std::max_element(want.silent.begin(), want.silent.end()) < 0.01f, "silence puts every region to sleep, so no dot is born");
+    for (const bool exporting : {true, false}) {
+        for (const int fps : {30, 60, 120}) {
+            const Clocks c = play(fps, exporting);
+            const std::string at = std::string("Marble Burst, ") + (exporting ? "an export" : "a live frame") + " at " + std::to_string(fps) + " fps: ";
+            check(std::fabs(c.dots - want.dots) < 0.01, at + "the dots' time, " + std::to_string(c.dots));
+            check(std::fabs(c.air - want.air) < 0.01f, at + "the air's drift, " + std::to_string(c.air));
+            check(near(c.rising, want.rising, 0.02f) && near(c.ringing, want.ringing, 0.01f), at + "the regions rise alike");
+            check(near(c.falling, want.falling, 0.02f) && near(c.silent, want.silent, 0.01f), at + "and fall alike");
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -648,9 +735,12 @@ int main() {
     host.onShaderError = [](const std::string& error) { check(error.empty(), "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    aFluidStylesQualityLinksNothing("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
     curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
+    marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate();
     aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
@@ -658,6 +748,10 @@ int main() {
     aStyleTheDriverRefusesSaysSo("the fluid", "uCurlStrength",
                                  [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aStyleTheDriverRefusesSaysSo("Curl Flow", "uPeriod", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    // One name from each of its programs: the dots' step, the dots, the bust and the bust over its background.
+    for (const char* name : {"uBirthTex", "uDepthTerms", "aRegion", "uTexel"}) {
+        aStyleTheDriverRefusesSaysSo(std::string("Marble Burst without ") + name, name, [&] { return std::make_unique<BurstScene>(loader, host); });
+    }
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -791,9 +791,9 @@ void Renderer::composite(const SceneParams& p, float progress, GLuint targetFbo,
     src.camFlat = cam.flat;
     src.camTilt = cam.tilt;
     src.twistSeed = styleVariantSeed(activeScene_->id());
-    src.gateA = grade::gateFor(activeScene_->family(), activeScene_->drawsCamera());
-    src.gateB = grade::gateFor(other->family(), other->drawsCamera());
-    src.gateL = grade::gateFor(layer->family(), layer->drawsCamera());
+    src.gateA = grade::gateFor(activeScene_->family(), activeScene_->finishesItself());
+    src.gateB = grade::gateFor(other->family(), other->finishesItself());
+    src.gateL = grade::gateFor(layer->family(), layer->finishesItself());
     src.cameraA = !activeScene_->drawsCamera();
     src.cameraB = !other->drawsCamera();
     src.cameraL = !layer->drawsCamera();

@@ -255,7 +255,8 @@ void aKeptCategoryHoldsThroughARollOfEverything() {
 
 // One style of each engine kind the panel treats differently, and the looks a roll starts from.
 const char* const kRollStyles[] = {"julia", "crystal_canyon", "silk_web", "life_orbium",
-                                   "fluid", "curlflow",       "pool",     "cymatics"};
+                                   "fluid", "curlflow",       "pool",     "cymatics",
+                                   "marble_burst"};
 
 std::set<std::string> movedControls(const SceneParams& from, const SceneParams& to) {
     std::set<std::string> out;
@@ -505,6 +506,17 @@ void categoriesAndSectionsFollowTheStyle() {
               shownSection("fluid", "SHAPE/fluid_quality"),
           "Fluid's emitters, stirrers and quality in Shape");
     check(!shownSection("fluid", "ENGINE/plate"), "only its own engine on Fluid");
+    // Marble Burst counts its dots by Fluid's quality tiers and shares its sprite controls; it has no splat, path, trail or solver.
+    check(shownSection("marble_burst", "SHAPE/particles") && shownSection("marble_burst", "SHAPE/fluid_quality") &&
+              customize::offered("Fluid quality", "marble_burst") && customize::offered("Turbulence", "marble_burst"),
+          "Marble Burst's dots and quality in Shape");
+    check(!customize::offered("Density", "marble_burst") && !customize::offered("Intensity", "marble_burst") &&
+              !shownSection("marble_burst", "SHAPE/emitters") && !shownSection("marble_burst", "SHAPE/stirrers") &&
+              !shownSection("marble_burst", "SHAPE/journey") && !shownSection("marble_burst", "EFFECTS/trail_detail") &&
+              !customize::shows(Category::Engine, "marble_burst") && !shownSection("marble_burst", "EXPERT/shader_code"),
+          "and nothing its scene does not read");
+    check(!customize::offered("Fluid quality", "curlflow") && !customize::offered("Fluid quality", "silk_web"),
+          "Fluid quality shows on no other style off the solver");
     check(customize::shows(Category::Engine, "cymatics") && !customize::shows(Category::Engine, "julia") &&
               !customize::shows(Category::Engine, "curlflow"),
           "Engine only on a style with an engine to tune");

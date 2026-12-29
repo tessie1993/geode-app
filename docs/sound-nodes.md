@@ -6,7 +6,7 @@ A sound graph is a small file that says how the music moves the picture. Nodes a
 kick -> trigger -> multiply -> out (zoom)
 ```
 
-It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Four examples are in `app/src/main/assets/sound_nodes`. No style uses a graph yet, and there is no editor yet. The flying particles (Customize › Effects, `core/viz/flying`) do: `flying_particles.json` moves them, as far as their "Follow the music" slider lets it.
+It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Four examples are in `app/src/main/assets/sound_nodes`. What the music moves in a style by itself is such a graph too (`sound_nodes/styles`, see [A style's own links](#a-styles-own-links)), and so is what moves the flying particles (Customize › Effects, `core/viz/flying`): `flying_particles.json`, as far as their "Follow the music" slider lets it. There is no editor yet.
 
 ## The file
 
@@ -39,9 +39,11 @@ Times are in seconds. The default is in brackets. For a choice, the first word i
 | `source` | 0 | One value the sound engine hears | `source`: a field name in `core/sound/SoundFrame.h`, such as `kick`, `bassAtt`, `pitchHeight`, `drive`. Also `drums` and `notes`, see below. `index` (0) for `eq`, `spectrum`, `chroma`, `chromaFast` and `chromaSlow`, or `all` (false) for the whole list as a set |
 | `band` | 0 | How loud a range of the spectrum is, 0 to 1, or where it sits between left and right | `low` (20), `high` (20000) in Hz. `detect`: `peak`, `rms`, `pan`. `level`: `relative`, `absolute`. `part`: `all`, `drums`, `notes`. See below |
 | `bands` | 0 | A set of bands side by side, evenly spaced in pitch, the lowest first | `count` (16, up to 64), and the settings of `band`: `low` and `high` are the ends of them all |
+| `channel` | 0 | What the music network hears: notes, slides, arps, runs, density. One value or a set | `channel`: a name from `core/sound/network/MusicChannels.inc`, with a place or a stretch of it: `run[height]`, `noteLevel[3]`, `noteLevel[0..5]`, `densityBands`. See below |
 | `constant` | 0 | A fixed number | `value` (0) |
 | `math` | 1 to 8 | Combines its inputs in order, then adds, multiplies and adds | `op`: `add`, `subtract`, `multiply`, `divide`, `min`, `max`, `average`. `preAdd` (0), `multiply` (1), `postAdd` (0). Dividing by 0 gives 0 |
 | `remap` | 1 | Moves one range onto another | `fromLow` (0), `fromHigh` (1), `toLow` (0), `toHigh` (1), `clamp` (false) |
+| `range` | 1 | Where its input stands between the least and the most it has been lately, 0 to 1 | `memory` (10): the seconds in which it forgets 90% of an old extreme. `least` (0.1): a range smaller than this counts as this, so near silence stays near 0. `from`: `lowest`, `zero` |
 | `function` | 1 | One function | `function`: `abs`, `pow`, `sqrt`, `log`, `sin`. `exponent` (2), `base` (10). `sin` takes turns: 1 is a full circle. `pow` keeps the sign |
 | `curve` | 1 | Reads a drawn curve | `points`: 2 to 16 `[x, y]` pairs, x rising. `shape`: `linear`, `smooth`, `hold`. Past the ends it keeps the end value |
 | `lag` | 1 | Follows its input late | `rise` (0.1), `fall` (0.1): the time to cover 90% of a change. `overshootRise`, `overshootFall` (0): how far past it swings, 0.25 is a quarter of the change. `maxRise`, `maxFall` (0 = no limit): the most it moves in a second |
@@ -75,7 +77,7 @@ A wire carries one value or a set of them, up to 64. Each value is a channel. `b
 - A node that reads a set works on each channel by itself and gives a set of the same size. A `lag`, `trigger` or `count` on 16 bands is 16 of them, each with its own memory.
 - A node with more inputs pairs them up by place: channel 3 with channel 3. One channel goes to all of them.
 - Any other mix is an error that names both sizes: `node "sum": sizes must match, or be 1: "eq" gives 16 channels and "chroma" gives 12 channels`.
-- `spread` and `out` take one channel. Put a `combine` or a `select` before them.
+- `spread` takes one channel, and so does an `out` on a control. Put a `combine` or a `select` before them. An `out` on a property of a style takes a set of up to as many as the property has.
 - All channels share a node's settings. To treat them differently, `merge` a few `constant` nodes into a set and use it in a `math`.
 
 A worked example: a glow that grows with how much of the music hits at once.
@@ -109,6 +111,27 @@ Two bass notes read apart: a band around 45 Hz stays low while only 75 Hz plays.
 - `detect` at `pan`: -1 is all left, 1 is all right. 0 is the middle, a mono sound or silence. `level` does nothing here. It can jump from step to step, so put a `lag` after it.
 
 A band under about 400 Hz rises some 10 ms later than a higher one.
+
+### Channel
+
+`channel` reads the music network (`core/sound/network/music-network.json`), a second analysis that hears music and not hits. It runs only while a graph uses it. What it publishes, with the places of each:
+
+| Channel | Places | What it is |
+|---|---|---|
+| `notePitch`, `noteLevel`, `noteStart`, `noteAge`, `noteHeld` | 12 each | The notes that sound, each in a slot of its own: MIDI pitch with a fraction, loudness, 1 on the step it starts, seconds since then, whether it is held |
+| `noteSet` | `count`, `lowest`, `highest`, `strongest` | How many sound, and the pitches of three of them |
+| `keysLow`, `keysHigh` | 36, 37 | How likely each of 73 keys sounds, the lowest first |
+| `slide` | `amount`, `begin`, `end`, `direction`, `travel`, `velocity`, `target` | One note that glides to another |
+| `noteSlide` | 12 | How fast each slot's note slides, in semitones a second |
+| `arpActive`, `arpStep`, `arpPlace`, `arpHeight`, `arpDirection`, `arpRate`, `arpSize`, `arpSpan` | 1 each | A chord played as a repeating row of notes |
+| `run` | `active`, `step`, `height`, `move`, `direction`, `travel`, `distance`, `pace`, `length` | Quick notes up or down a scale. `distance` only goes on, one for each note, so it can be a way travelled |
+| `runTrail` | 8 | The last eight heights of the run |
+| `density` | `now`, `slow`, `low`, `middle`, `high`, `change` | How full the spectrum is |
+| `densityBands` | 24 | The same, band by band |
+
+`docs/analysis-network.md` says how each is heard. How far to trust each, from 12 songs with known sounds hidden in them: density and which notes sound are solid, so are runs, though in a full mix a run is often the bass's. An arp is right two times in three and comes about a second late. A slide is right half the time. The start of a single note is the weakest: good for many small things, not for one big one.
+
+Most of these do not run from 0 to 1, and a loud song keeps a fixed range at its top. Put a `range` after them: it follows the song.
 
 ### Drums and notes
 
@@ -192,6 +215,43 @@ One graph may have both kinds of out, and one knob may feed both.
 {"id": "zoom", "type": "out", "in": "size", "target": "zoom", "level": "steady"}
 ```
 
+## A style's own links
+
+What the music moves in one style is a graph of its own: `app/src/main/assets/sound_nodes/styles/<style id>.json`. The renderer reads it with the style, whatever kind of style it is. A style without the file has none. To change which sound moves what, how far or how fast, edit that file and nothing else.
+
+Its outs can go to two kinds of target:
+
+- Any control an ordinary `out` can move, such as `zoom` or `warp`.
+- The style's **properties**: named values that the style itself can have moved.
+
+A fragment style declares its properties in its source, one uniform a line, with the least, the most and where it rests:
+
+```glsl
+uniform float uRise;      //#property -1 1 0
+uniform float uGlowing;   //#property 0 1 0 light
+uniform float uHue;       //#property 0 1 0 turns
+uniform float uBars[16];  //#property 0 1 0
+```
+
+The name in the graph is the uniform's without its `u`: `rise`, `glowing`, `hue`, `bars`. An array takes a set, or one value for all of its places. `light` says that it changes how light the picture is, and `turns` that 1 is 0 again. Say `light` whenever it is true: it holds the property to the flash floors. A `light` array takes one value only.
+
+A style drawn in C++ lists its properties in a table beside its scene, which `core/viz/styles/catalogue/StyleProperties.cpp` names. The scene reads them from what `Scene::setLinks()` gives it.
+
+```json
+{"id": "tune", "type": "channel", "channel": "noteSet[highest]"},
+{"id": "high", "type": "range", "in": "tune", "memory": 12, "least": 12},
+{"id": "slow", "type": "lag", "in": "high", "rise": 0.4, "fall": 0.8},
+{"id": "up", "type": "out", "in": "slow", "target": "rise", "amount": 1}
+```
+
+What to know:
+
+- A property is where it rests + amount × value, added up over its outs and kept in its range. Reaction strength and how loud the music is scale it, as every out. One that `turns` is not scaled.
+- The links come in over their first 0.8 seconds, and the style asked for hears the song while it still builds.
+- They run after the reactions and before a loaded sound graph. The flash and motion limits run after all of them, but see only the controls. What a property does to the picture is up to the shader.
+- A steady `out` can move a property, and not a control: where a control stands without sound is the look's.
+- A shader that declares properties has to have a file. A file has to move every property of its style. `bash tools/host-tests.sh --only style_links_test` checks this, and that every file loads.
+
 ## Time
 
 A graph, its steady outs apart, moves one step for each step of the sound analysis, 512 samples or about 11 ms, not for each drawn frame. The drawn frame shows the value between the last two steps. So 30, 60 and 120 frames a second show exactly the same value at the same sample, on screen and in a video.
@@ -202,9 +262,9 @@ What to know:
 - A graph starts from rest on a new play, a seek, a new sound source and at the first frame of a video. A video that starts in the middle of a song therefore differs from live playing at first, until the longest lag, spring or envelope has settled. Noise differs for as long as it plays.
 - Analysis steps fall on different samples in two different runs, by up to one step.
 - While live playback is paused the graph keeps hearing silence. A video has no pauses.
-- `band`, `bands`, `drums` and `notes` need extra sound analysis, which runs only while a graph uses them. Such a graph, set while a song plays, starts when the first step analysed for it is heard, up to about a second later. Until then the controls stand still, but for the steady ones.
+- `band`, `bands`, `channel`, `drums` and `notes` need extra sound analysis, which runs only while a graph uses them. Such a graph, set while a song plays, starts when the first step analysed for it is heard, up to about a second later. Until then the controls stand still, but for the steady ones.
 - The drums/notes split takes a few seconds to settle after a seek and at the start of a video.
-- The Bass, Mid and Treble gains change the named sources (`bass`, `low`, `fluxLow` and so on), as they do for reactions. They do not change `band`, `bands`, `drums`, `notes`, `eq` or `spectrum`.
+- The Bass, Mid and Treble gains change the named sources (`bass`, `low`, `fluxLow` and so on), as they do for reactions. They do not change `band`, `bands`, `channel`, `drums`, `notes`, `eq` or `spectrum`.
 
 ## Limits
 
@@ -216,7 +276,7 @@ Channels count too:
 - 1024 channels in a graph, those of every node added up.
 - 192 KB of remembered sound in a graph, for `envelope`, `filter`, `delay`, `echo` and `spread`. More channels and longer times take more: 64 channels delayed by 2 seconds take half of it.
 
-Loading allocates memory: about 1 KB for a small graph, up to about 260 KB for the largest. Running does not, and takes no lock. With no graph loaded nothing runs. A graph with a `band`, `bands`, `drums` or `notes` also keeps about 450 KB of extra analysis while it is loaded.
+Loading allocates memory: about 1 KB for a small graph, up to about 260 KB for the largest. Running does not, and takes no lock. With no graph loaded nothing runs. A graph with a `band`, `bands`, `channel`, `drums` or `notes` also keeps about 450 KB of extra analysis while it is loaded.
 
 A set costs less than a node for each channel: 16 bands with a `lag` and a `spring` each take about two thirds of the time, and 5 nodes instead of 52.
 

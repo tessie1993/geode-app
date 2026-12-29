@@ -720,7 +720,7 @@ void SoundEngine::setDetail(Detailer* detailer, uint32_t needs) {
 // An open gate means this hop ran the long FFT (longSpectrum()), so pitchMag_ is its own.
 void SoundEngine::detail(bool silent) {
     detailer_->hop({mag_.data(), tilted_.data(), fft_.bins(), pitchMag_.data(), left_.data(), right_.data(), hann_.data(),
-                    network_.spectrumPeak(), silent});
+                    network_.spectrumPeak(), silent, ops::on(flow_[ops::flow::kNewSong])});
 }
 
 bool SoundEngine::frameAt(int64_t samplePos, GeodeSoundFrame& out) const {

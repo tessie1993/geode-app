@@ -15,6 +15,7 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/Responder.hpp"
 #include "viz/nodes/GraphPlayer.hpp"
+#include "viz/nodes/StyleLinks.hpp"
 
 namespace geode::signal {
 
@@ -30,6 +31,7 @@ namespace geode::signal {
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
 //   → the modulation matrix (the user's LFOs and envelopes, viz/modulation/ModMatrix)
 //   → reaction routes (the user's or the style's DNA; the director plays no route)
+//   → the style's own links (viz/nodes/StyleLinks)
 //   → the sound graph's other outs, when one is loaded (viz/nodes), then the flying particles' (viz/flying)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
@@ -56,6 +58,7 @@ namespace geode::signal {
 struct StyleContext {
     const std::string* id = nullptr;  // null when no style is on screen
     float spin = 0.0f;                // SceneRegistry::spinRate of the style: 0 holds still
+    const viz::nodes::StyleLinks* links = nullptr;  // what the music moves in this style, stepped; null for none
 };
 
 // What a style that turns (spinRate 1, the Spin dial at 1, Speed 1) adds to Rotation, in radians a second: a steady

@@ -87,7 +87,7 @@ There are two steps. `load()` finds everything that does not need the sample rat
 
 `levels`, `spectrumRow`, `tone`, `flux`, `energy`, `stereo`, `drums`, `attacks`, `events`, `melody`, `clocks`, `passage`, `song` and `drive` are the operators of the default network. The comment at the top of each header in `core/sound/ops` lists its inputs and outputs, the `OperatorType` at its end their names. Only `passage` has settings: what a user can tune arrives as `engine.tuning`.
 
-`notes`, `glide`, `arp`, `runs` and `density` hear what is played instead of drum hits. None of them is in the default network yet, so they cost nothing until a file uses them:
+`notes`, `glide`, `arp`, `runs` and `density` hear what is played instead of drum hits. They are in the [music network](#the-music-network) and not in the default one, so they cost nothing until a style or a graph asks:
 
 ```json
 {
@@ -256,6 +256,20 @@ bash tools/host-tests.sh --only default_analysis_test      # builds the new one
 The test compares the two on every run, so CI refuses one without the other.
 
 **A new input for the operators.** A field that `ops::Sources` gains is an output of `engine` as well: its name in `Engine.cpp`, and its line in `DefaultAnalysis.cpp`. The test does not build until that is done.
+
+## The music network
+
+`core/sound/network/music-network.json` is a second network: notes, slides, arps, runs and density. It runs after the default one on the same hop, only while a style's links or a sound graph read it (`kDetailMusic` in `SoundDetail.hpp`), so the frame and the default network never change by it. `Detailer` runs it on the engine's buffers. Style graphs read what it publishes by name with a `channel` node (`docs/sound-nodes.md`).
+
+It is compiled in like the default network, and its published names with it. After an edit:
+
+```
+bash tools/host-tests.sh --only default_analysis_test      # builds it; it fails, and says that the two differ
+./default_analysis_test --write core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc
+bash tools/host-tests.sh --only default_analysis_test      # builds the new one
+```
+
+To give the styles another channel: add its operator to the file, publish it, and run the above. The places of a channel are named by its operator's outputs.
 
 ## Changing an analysis
 

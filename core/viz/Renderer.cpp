@@ -13,6 +13,7 @@
 #include "util/Trace.hpp"
 #include "viz/gl/BuildReport.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
+#include "viz/styles/catalogue/StyleProperties.hpp"
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/gl/GlProber.hpp"
@@ -52,6 +53,15 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
                           [this] { return &fields_; },
                           [this] { return userPostFx_.load(std::memory_order_relaxed); }}),
       compositePass_(assets_, &programCache_),
+      links_([this](const std::string& path) { return assets_.readAsset(path); },
+             [this](const std::string& id) {
+                 std::string why;
+                 std::vector<nodes::Property> properties =
+                     propertiesOf(id, [this](const std::string& path) { return assets_.readAsset(path); }, &why);
+                 if (!why.empty()) GEODE_LOGW(kTag, "%s: %s", id.c_str(), why.c_str());
+                 return properties;
+             },
+             [](const std::string& wrong) { GEODE_LOGW(kTag, "%s", wrong.c_str()); }),
       pcm_(kPcmCapacity),
       pcmDeliverScratch_(kPcmCapacity, 0.0f),
       pcmSideScratch_(kPcmCapacity, 0.0f) {
@@ -130,6 +140,7 @@ void Renderer::writeAudio(const float* interleaved, int frames, int channels, in
     // The waveform has its own lock, so the player's thread never waits on the frame's long hold of soundLock_;
     // a live renderer, which a shared analysis hears for, takes that lock not at all.
     soundWave_.write(interleaved, frames, channels, sampleRateHz);
+    linkExport();
     if (!sharedHeard_.load(std::memory_order_acquire)) {
         std::lock_guard<std::mutex> lock(soundLock_);
         if (!sharedSound_) hearOwn(interleaved, frames, channels, sampleRateHz);
@@ -139,6 +150,21 @@ void Renderer::writeAudio(const float* interleaved, int frames, int channels, in
     if (!pcmWanted_.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(stateLock_);
     pcm_.write(interleaved, frames, channels, sampleRateHz);
+}
+
+// An export's audio is written on the thread that draws it, its pre-roll before the first frame: the analysis works out
+// what its style's links need from there, so its slow parts have settled by then.
+void Renderer::linkExport() {
+    if (!offscreen_.load(std::memory_order_relaxed)) return;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        if (requestedSceneId_ == linkedIds_[0]) return;
+        linkedIds_[0] = requestedSceneId_;
+    }
+    if (!links_.play(linkedIds_)) return;
+    std::lock_guard<std::mutex> lock(soundLock_);
+    linksNeed_ = links_.needs();
+    askLinksDetail();
 }
 
 // Under soundLock_: audio only this renderer hears, into its own ring and analysis.
@@ -169,6 +195,7 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
         soundGraphRestart_ = true;
         // Before its first sample, so an export's graph hears the whole of it, the pre-roll too.
         askGraphDetail();
+        askLinksDetail();
     }
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kOwnRingRunway);
@@ -193,6 +220,7 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     soundReader_.restart();
     soundGraphRestart_ = true;
     askGraphDetail();
+    askLinksDetail();
     heardTo_ = -1;
     if (!sharedSound_) return;
     // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
@@ -408,6 +436,10 @@ void Renderer::setSoundGraph(nodes::Setup setup) {
 void Renderer::askGraphDetail() {
     const std::uint32_t needs = soundGraphSet_.program ? soundGraphSet_.program->needs : 0u;
     graphAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, needs);
+}
+
+void Renderer::askLinksDetail() {
+    linksAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, linksNeed_);
 }
 
 bool Renderer::setSoundKnob(std::string_view id, float value) {
@@ -1018,6 +1050,7 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
         dye = fluidDyeSrc_;
     }
     if (paletteLutTex_) scene->setPaletteLut(paletteLutTex_.get());
+    scene->setLinks(links_.of(id));
     scene->setTouchField(&touchField_);
     scene->setCamera(&camera_.pose());
     // Before init, so it builds at the settings the first frame draws with (a fluid's quality tier) and that frame has

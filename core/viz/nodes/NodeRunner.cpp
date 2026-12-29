@@ -734,6 +734,19 @@ float NodeRunner::knob(const Program::Knob& knob, State& s, float to, float dt) 
     return static_cast<float>(s.y);
 }
 
+// Where x stands between the least and the most it has been lately, each forgotten 90 % in `memory` seconds.
+float NodeRunner::range(const Program::Op& op, State& s, float x, float dt) {
+    const bool zero = static_cast<RangeFrom>(op.set[set::kRangeFrom]) == RangeFrom::Zero;
+    const double v = static_cast<double>(x);
+    if (!s.primed) s.y = s.v = v;
+    s.primed = true;
+    const double forget = static_cast<double>(reach(dt, op.set[set::kRangeMemory]));
+    s.y = std::min(v, s.y + forget * (v - s.y));
+    s.v = std::max(v, s.v + forget * (v - s.v));
+    const double low = zero ? 0.0 : s.y;
+    return static_cast<float>(std::clamp((v - low) / std::max(s.v - low, static_cast<double>(op.set[set::kRangeLeast])), 0.0, 1.0));
+}
+
 float NodeRunner::spring(const Program::Op& op, State& s, float x, float dt, const Swing& swing) {
     if (op.swing[0] > 0.0f) {
         // Pushed: by as much as the input went further from 0 since the last hop, so a hit pushes by its
@@ -786,7 +799,7 @@ void NodeRunner::stateless(const Program::Op& op, float* values) const {
             break;
         case NodeType::Select: std::copy_n(values + op.from[0] + static_cast<size_t>(op.set[set::kSelectFirst]), op.channels, y); break;
         case NodeType::Combine: y[0] = combine(static_cast<CombineOp>(op.set[set::kCombineOp]), {values + op.from[0], program_->ops[op.in[0]].channels}); break;
-        case NodeType::Out: y[0] = in.at(0, 0); break;
+        case NodeType::Out: each([](float x) { return x; }); break;
         default: break;
     }
 }
@@ -827,6 +840,13 @@ void NodeRunner::step(const GeodeSoundFrame& frame, const HopTime& hop, const Kn
             case NodeType::Source: source(op, y, frame, hop); break;
             case NodeType::Band:
             case NodeType::Bands: bands(op, y, frame, hop, topHz); break;
+            case NodeType::Channel:
+                // What it last heard stands through a hop that came without.
+                if (hop.detail != nullptr && (hop.detail->has & sound::kDetailMusic) != 0) {
+                    for (size_t c = 0; c < op.channels; ++c) y[c] = sane(static_cast<double>(hop.detail->music[static_cast<size_t>(op.at) + c]));
+                }
+                break;
+            case NodeType::Range: each([&](State& s, float x, size_t) { return range(op, s, x, dt); }); break;
             case NodeType::Lag: {
                 const Pace& pace = paceOf(op, dt);
                 each([&](State& s, float x, size_t) { return lag(op, s, x, dt, pace); });
@@ -875,8 +895,9 @@ void NodeRunner::step(const GeodeSoundFrame& frame, const HopTime& hop, const Kn
     for (size_t i = 0; i < program.outs.size(); ++i) {
         const Program::Out& out = program.outs[i];
         if (out.steady) continue;
-        const float x = values_[program.ops[static_cast<size_t>(out.op)].first];
-        if (!out.target.light) {
+        const Program::Op& op = program.ops[static_cast<size_t>(out.op)];
+        const float x = values_[op.first];
+        if (!out.target.light || op.channels > 1) {
             outs_[i] = x;
             continue;
         }

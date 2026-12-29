@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
@@ -50,6 +51,7 @@ public:
     }
 
     void setPaletteLut(GLuint texture) override { paletteLutTex_ = texture; }
+    void setLinks(std::shared_ptr<const nodes::StyleLinks> links) override;
     void setTouchField(const TouchField* field) override { touchField_ = field; }
     void setCamera(const CameraPose* pose) override { camera_ = pose; }
     bool drawsCamera() const override { return drawsCamera_; }
@@ -88,6 +90,7 @@ private:
     void uploadPool();
     void uploadField();
     void uploadShapes();
+    void uploadLinks();
     pool::Controls poolControls() const;
     void specializeWorld();
     void dropWorldVariant();
@@ -131,6 +134,8 @@ private:
     speedclock::DriftClock drift_{shader::kDriftPeriod};
 
     GLuint paletteLutTex_ = 0;
+    std::shared_ptr<const nodes::StyleLinks> links_;
+    std::vector<std::string> linkUniforms_;  // by place in its properties
     const TouchField* touchField_ = nullptr;
     const CameraPose* camera_ = nullptr;
     // The frame update() was given (the renderer's, with this scene's band trims) and this scene's own

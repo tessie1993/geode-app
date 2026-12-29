@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -85,8 +86,10 @@ struct Target {
     float scale = 1.0f;     // how far one unit of the Out moves it
     bool light = false;     // changes the picture's light: the Out rises and falls no faster than the flash floors
     bool circular = false;  // wraps, as a hue does
+    int width = 1;          // the channels it takes at most; a set of them goes to a style's property (viz/nodes/StyleLinks)
+    int property = -1;      // which of a style's properties it is; slot is then -1
 };
-using TargetLookup = std::optional<Target> (*)(std::string_view name);
+using TargetLookup = std::function<std::optional<Target>(std::string_view name)>;
 
 // A Source that no frame field holds: the detail's two (sound/SoundDetail).
 inline constexpr int kDrumsSource = GEODE_SOUND_FRAME_FLOATS;
@@ -112,7 +115,7 @@ struct Program {
         uint16_t ring = 0;                        // how many hops each channel remembers
         std::array<float, kMaxSettings> set{};
         // Source: the first float of GeodeSoundFrame it reads, or kDrumsSource or kNotesSource. Curve and Knob: its place in
-        // curves or knobs. Bands: its first end in edges. A kind with a ring: where its rings begin in the history.
+        // curves or knobs. Channel: its first value in SoundDetail::music. Bands: its first end in edges. A kind with a ring: where its rings begin in the history.
         int at = 0;
         // Lag with overshoot: the oscillator (natural frequency, damping) up, then down. overshoot says it is one. A
         // Spring that is pushed: the speed a push of 1 gives it.
@@ -184,13 +187,13 @@ struct Setup {
 };
 
 // check()s the document, then its links, sorts the nodes and looks up the names. A null `targets` takes any target name (slot -1).
-std::shared_ptr<const Program> compile(const Document& document, TargetLookup targets, Error& error);
+std::shared_ptr<const Program> compile(const Document& document, const TargetLookup& targets, Error& error);
 
 // parse() then compile().
 struct Loaded {
     std::shared_ptr<const Program> program;  // null when it failed
     Error error;
 };
-Loaded load(const std::string& text, TargetLookup targets = nullptr);
+Loaded load(const std::string& text, const TargetLookup& targets = nullptr);
 
 }  // namespace geode::viz::nodes

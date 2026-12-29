@@ -24,6 +24,7 @@ add_library(geode_sound STATIC
     sound/interp/Waveform.cpp
     sound/network/Builtins.cpp
     sound/network/DefaultAnalysis.cpp
+    sound/network/MusicAnalysis.cpp
     sound/network/Engine.cpp
     sound/network/Network.cpp
     sound/network/Plan.cpp
@@ -170,6 +171,8 @@ add_library(geode_core STATIC
     viz/nodes/NodeRunner.cpp
     viz/nodes/NodeTypes.cpp
     viz/nodes/ParamTargets.cpp
+    viz/nodes/LinkedStyles.cpp
+    viz/nodes/StyleLinks.cpp
     api/geode_export_pass_api.cpp
     api/geode_export_api.cpp
     api/geode_export_run_api.cpp
@@ -225,6 +228,7 @@ add_library(geode_core STATIC
     viz/gl/CompileHelper.cpp
     viz/gl/EglCompileBackend.cpp
     viz/gl/StagedPrograms.cpp
+    viz/styles/catalogue/StyleProperties.cpp
     viz/styles/catalogue/StyleSchedule.cpp
     viz/glsl/ShaderOverrides.cpp
     viz/gl/Texture.cpp

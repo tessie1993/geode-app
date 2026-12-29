@@ -158,6 +158,12 @@ sound_nodes_test | stub-mt | core/tests/sound_nodes_test.cpp core/viz/nodes/*.cp
     core/viz/modulation/Lfo.cpp core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp \
     core/viz/modulation/ModTargets.cpp core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp |
+# The styles' own links (core/viz/nodes/StyleLinks, LinkedStyles, sound_nodes/styles): the properties a shader declares, what moves them and how far, several
+# styles at once, a scale on the real engine heard through the music network, and every shipped file against its style.
+style_links_test | stub-mt | core/tests/style_links_test.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/sound/interp/FrameBlend.cpp \
+    core/sound/hop/AnalysisThread.cpp core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
+    core/viz/styles/catalogue/StyleProperties.cpp | app/src/main/assets/
 # What a sound graph hears beyond the frame (core/sound/Detailer): 45 Hz apart from 75 Hz, absolute levels, drums and notes, left and right; every frame
 # bit-identical with it and without; asked for mid-song, dropped and asked again, on the analysis's thread. Prints a hop's cost.
 sound_detail_test | stub-mt | core/tests/sound_detail_test.cpp core/viz/nodes/GraphPlayer.cpp core/viz/nodes/NodeGraph.cpp \
@@ -170,7 +176,8 @@ analysis_network_test | core | core/tests/analysis_network_test.cpp core/sound/n
 # The default network's file (core/sound/network/DefaultAnalysis) beside the wiring by hand it stands for, on a real engine's buffers at 44.1, 48 and
 # 96 kHz and on random ones: every field and published value the same bits, no allocation; its C++ is what the .json says. Prints a hop's cost.
 default_analysis_test | core | core/tests/default_analysis_test.cpp core/sound/network/*.cpp core/soundfile/NetworkFile.cpp core/util/Json.cpp core/sound/*.cpp | \
-    core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc
+    core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc \
+    core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc
 # Which built scenes stay on the GPU (#378): a bounded LRU with pins, a spare budget, lazy resize.
 scene_residency_test | core | core/tests/scene_residency_test.cpp |
 # The program-binary cache's crash sentinel, shared by every renderer in the process (#381).
@@ -898,7 +905,8 @@ fft_asan | asan | @fft_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPT
 analysis_thread_asan | asan | @analysis_thread_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 sound_detail_asan | asan-stub | @sound_detail_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 analysis_network_asan | asan | @analysis_network_test | docs/analysis-network.md | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
-default_analysis_asan | asan | @default_analysis_test | core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+default_analysis_asan | asan | @default_analysis_test | core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc \
+    core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 sound_nodes_asan | asan-stub | @sound_nodes_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 frame_blend_asan | asan | @frame_blend_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 heard_forget_asan | asan | @heard_forget_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS

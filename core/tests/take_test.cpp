@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 
@@ -29,6 +30,13 @@ take::State look(const std::string& scene, float slider) {
     s[take::kScene] = scene;
     s[take::kParams] = take::floats(std::vector<float>{slider, 0.25f});
     s[take::kDirector] = "0.000000 0";
+    return s;
+}
+
+// The whole look from event `n` on.
+take::State lookAfter(const take::Take& t, size_t n) {
+    take::State s;
+    for (size_t i = 0; i <= n; ++i) t.events[i].apply(&s);
     return s;
 }
 
@@ -66,7 +74,7 @@ void testChangesComeBack() {
     check(back && back->track == t->track && back->startMs == t->startMs && back->durationMs == 3000 && back->width == 1080 &&
               back->height == 2400 && back->fps == 30 && back->seed == 9 && back->events.size() == 3, "the file gives the take back");
     if (!back) return;
-    check(back->events[2].state == look("b", 0.9f), "with every look whole");
+    check(lookAfter(*back, 2) == look("b", 0.9f), "with every look whole");
 
     take::Player play(back);
     uint32_t changed = 0;
@@ -76,6 +84,63 @@ void testChangesComeBack() {
     const take::State* both = play.at(2500, &changed);
     check(both && *both == look("b", 0.9f) && changed == ((1u << take::kParams) | (1u << take::kScene)), "a slow frame takes all that passed");
     check(play.at(9000, &changed) == nullptr, "and nothing follows the last");
+}
+
+// Ten seconds in which now one part of the look moves, now another.
+take::State moving(int i) {
+    take::State s = look(i < 90 ? "a" : "b", static_cast<float>(i));
+    s[take::kBank] = std::string(800, static_cast<char>('a' + i / 50));
+    s[take::kPalettes] = i % 40 < 20 ? "" : "palettes";
+    s[take::kHand] = std::to_string(i / 30);
+    s[take::kDirector] = i / 70 == 1 ? "0.500000 1" : "0.000000 0";
+    return s;
+}
+
+void testOnlyChangesAreHeld() {
+    constexpr int kLooks = 200;
+    Recording r;
+    for (int i = 0; i < kLooks; ++i) {
+        r.version = static_cast<uint64_t>(i + 1);
+        r.run(i * 50.0, i * 50.0 + 1.0, 1000.0, moving(i));
+    }
+    const auto t = r.log.take(kLooks * 50, 1080, 1920, 30);
+    check(t && t->events.size() == kLooks, "every look is logged");
+    if (!t) return;
+    check(!r.log.take(kLooks * 50, 1080, 1920, 30), "the log hands its events over once");
+    r.log.add(look("late", 0.0f));
+    check(!r.log.take(kLooks * 50, 1080, 1920, 30), "and a frame after that is not logged");
+
+    const std::string file = take::encode(*t);
+    // What this version of the file has always been for these looks: its length and the checksum in its header.
+    uint32_t sum = 0;
+    for (size_t i = 0; i < 4; ++i) sum |= static_cast<uint32_t>(static_cast<uint8_t>(file[8 + i])) << (8 * i);
+    check(file.size() == 8296 && sum == 2609440876u, "the file is byte for byte what it was");
+
+    const auto back = take::decode(file);
+    check(back && take::encode(*back) == file, "and is written the same again");
+    if (!back) return;
+    check(t->directed() && back->directed(), "the director drove for a while");
+    for (const auto& held : {t, back}) {
+        size_t bank = 0;
+        for (const take::Event& e : held->events) {
+            check(e.values.size() == static_cast<size_t>(std::popcount(e.changed)), "an event holds the fields that changed");
+            bank += e.value(take::kBank).size();
+        }
+        check(held->events[1].values.size() == 1 && held->events[1].value(take::kParams) == moving(1)[take::kParams], "a moved slider and no more");
+        check(held->events[1].value(take::kBank).empty(), "a field that stayed is not held again");
+        check(bank == 4 * 800, "a bank changed three times is held four times");
+        take::Player play(held);
+        for (int i = 0; i < kLooks; ++i) {
+            uint32_t changed = 0;
+            const take::State* at = play.at(i * 50, &changed);
+            check(at && *at == moving(i) && changed == held->events[static_cast<size_t>(i)].changed, "every look is played whole");
+        }
+        take::Player slow(held);
+        for (int i = 0; i < kLooks; i += 7) {
+            const take::State* at = slow.at(i * 50, nullptr);
+            check(at && *at == moving(i), "also when frames pass several changes");
+        }
+    }
 }
 
 void testWhatCannotBeRenderedAgain() {
@@ -106,7 +171,7 @@ void testDragIsThinned() {
     check(added > 25 && added <= 41, "two seconds of dragging are at most twenty looks a second");
     r.run(2000, 2200, 0.0, look("a", 119.0f));
     const auto t = r.log.take(2200, 1080, 1920, 30);
-    check(t && t->events.back().state == look("a", 119.0f), "and where the finger stopped is kept");
+    check(t && lookAfter(*t, t->events.size() - 1) == look("a", 119.0f), "and where the finger stopped is kept");
 }
 
 void testFileOfTheVideo() {
@@ -145,6 +210,7 @@ void testFileOfTheVideo() {
 
 int main() {
     testChangesComeBack();
+    testOnlyChangesAreHeld();
     testWhatCannotBeRenderedAgain();
     testDragIsThinned();
     testFileOfTheVideo();

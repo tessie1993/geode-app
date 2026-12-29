@@ -97,9 +97,9 @@ const char* geode_take_find(int fd, int64_t offset, int64_t length) {
         const auto t = take::find(fd, offset, length);
         // A take from before the look's params changed cannot be played again as it was.
         const size_t params = static_cast<size_t>(geode_viz_param_count());
-        if (!t || take::floats(t->events.front().state[take::kParams]).size() != params) return out.c_str();
+        if (!t || take::floats(t->events.front().value(take::kParams)).size() != params) return out.c_str();
         out = t->track + '\n' + std::to_string(t->startMs) + '\n' + std::to_string(t->durationMs) + '\n' + std::to_string(t->width) +
-              '\n' + std::to_string(t->height) + '\n' + std::to_string(t->fps) + '\n' + t->events.front().state[take::kScene] + '\n' +
+              '\n' + std::to_string(t->height) + '\n' + std::to_string(t->fps) + '\n' + t->events.front().value(take::kScene) + '\n' +
               take::pathOf(fd, offset, length);
     } catch (...) {
         out.clear();

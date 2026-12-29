@@ -58,7 +58,7 @@ public:
         job_ = geode_export_job_create(viz_, fd, setup_.trackOffset, setup_.trackLength, scene.fps,
                                        setup_.rangeStartMs);
         if (!job_) return "export job not created";
-        const std::string& sceneId = setup_.take ? setup_.take->events.front().state[take::kScene] : setup_.sceneId;
+        const std::string& sceneId = setup_.take ? setup_.take->events.front().value(take::kScene) : setup_.sceneId;
         const int64_t handMask =
             geode_export_job_begin(job_, setup_.width, setup_.height, sceneId.c_str(),
                                    setup_.entitled ? 1 : 0,

@@ -97,7 +97,7 @@ fun CastHost() {
     DisposableEffect(player) {
         // Here, composed on every screen, not in the Cast button: a cast started from the Player's Share to PC tile
         // or the system's output switcher left the background renderer on the saved look.
-        val following = CastMirror.follow(player.vizState.map { CastMirror.Look(it.sceneId, it.params) })
+        val following = CastMirror.follow(player.vizState.map { CastMirror.Look(it.sceneId, it.params, it.styleKnobs) })
         onDispose { CastMirror.unfollow(following) }
     }
     val context = LocalContext.current

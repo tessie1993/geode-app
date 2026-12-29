@@ -25,6 +25,7 @@ import dev.geode.data.GeneralSettingsRepository
 import dev.geode.data.GeodePrefsFiles
 import dev.geode.data.LibrarySettingsCodec
 import dev.geode.data.LibrarySettingsRepository
+import dev.geode.data.LookKnobs
 import dev.geode.data.LookStore
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.OpenedAudioSource
@@ -105,6 +106,9 @@ class GeodeContainer(
 
     /** The saved look. */
     val looks = LookStore(prefsFiles, context.applicationContext.contentResolver)
+
+    /** The knobs of every style. Their files are read as the app starts ([warmPlaybackPrefs]). */
+    val styleKnobs = LookKnobs(context.applicationContext.assets)
 
     // The process-wide engine configuration: each hands its saved value to native as soon as the
     // read is back, so the app and an export both start from it.
@@ -247,7 +251,8 @@ class GeodeContainer(
      * to another process, so the seal is made here too, in a coroutine of its own to have it early.
      *
      * It also loads libgeode (`GeodeNative.ensureLoaded`, which the first `*Native` touch would otherwise
-     * run on Main) and opens the `general` file, so the settings repositories' `current()` is a lookup.
+     * run on Main) and opens the `general` file, so the settings repositories' `current()` is a lookup, and reads the style
+     * knobs' files, so a preset that turns some and Looks › Knobs find them there.
      */
     private fun warmPlaybackPrefs() {
         appScope.launch(Dispatchers.IO) {
@@ -260,6 +265,7 @@ class GeodeContainer(
             prefsFiles.audioFx
             prefsFiles.library
             prefsFiles.pro
+            bestEffort(TAG, "read the style knobs") { styleKnobs.load() }
         }
     }
 

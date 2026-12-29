@@ -8,7 +8,7 @@ import dev.geode.data.prefs.prefKeys
 /**
  * The look as the app last saved it (#345), for the surfaces that run without the app's session: the
  * Cast. It reads the same keys the session writes (`data/VizStateStore` for the
- * style and its params; [SoundInputSettingsCodec] for Settings › Audio, [SystemMotion] for reduce motion),
+ * style, its params and the styles' knobs; [SoundInputSettingsCodec] for Settings › Audio, [SystemMotion] for reduce motion),
  * so those surfaces can never draw a look the app does not.
  *
  * Here and not in `ui`, so `cast/` reads it without crossing the layer rule.
@@ -27,6 +27,7 @@ class LookStore(
             params = live?.params ?: defaults.params,
             soundTuning = SoundInputSettingsCodec.readSoundTuning(prefsFiles.general),
             reducedMotion = SystemMotion.isReduced(resolver),
+            styleKnobs = savedKnobs(prefsFiles.viz),
         )
     }
 
@@ -35,12 +36,18 @@ class LookStore(
         const val KEY_LOOK = "look"
         const val KEY_LIVE_STATE = "live_state"
 
+        /** The knobs of every style, one text. Not "style_knobs": that is retired ([RetiredPrefs]), and no backup carries it. */
+        const val KEY_KNOBS = "look_knobs"
+
         val PREF_KEYS =
             prefKeys(GeodePrefsFiles.VIZ) {
-                portable(PrefType.STRING, KEY_LOOK)
+                portable(PrefType.STRING, KEY_LOOK, KEY_KNOBS)
                 // The look an older build saved. Only its style is read, until a look is saved under the new key.
                 retired(PrefType.STRING, KEY_LIVE_STATE)
             }
+
+        /** The knobs of every style saved in [prefs]; "" while all rest. */
+        fun savedKnobs(prefs: SharedPreferences): String = prefs.getString(KEY_KNOBS, null).orEmpty()
 
         /**
          * The look saved in [prefs], [read] from its text, or null when none can be read. On an install that has saved

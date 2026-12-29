@@ -66,8 +66,8 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExpor
 
 // As vizSetLook: a look that could not be read is not handed over.
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetLook(
-    JNIEnv* env, jobject, jlong job, jfloatArray params, jfloatArray tuning, jboolean reducedMotion) {
-    geode::jni::LookArgs look(env, nullptr, params, tuning, reducedMotion);
+    JNIEnv* env, jobject, jlong job, jfloatArray params, jfloatArray tuning, jboolean reducedMotion, jstring knobs) {
+    geode::jni::LookArgs look(env, nullptr, params, tuning, reducedMotion, knobs);
     if (look.ok()) geode_video_export_set_look(jobOf(job), look.get());
 }
 

@@ -426,8 +426,8 @@ class VideoExporter(
         )
         val play = render.sceneFactory.play
         check(VideoExportNative.videoExportSetPlay(job, play.takePath, play.newSeed)) { "the recording's take cannot be read" }
-        val look = render.look
-        VideoExportNative.videoExportSetLook(job, look.params.frame(), look.soundTuning?.toFloatArray(), look.reducedMotion)
+        val l = render.look
+        VideoExportNative.videoExportSetLook(job, l.params.frame(), l.soundTuning?.toFloatArray(), l.reducedMotion, l.styleKnobs)
     }
 
     // What MediaExtractor and the AIFF reader were each handed for a content URI: the declared span, or the whole

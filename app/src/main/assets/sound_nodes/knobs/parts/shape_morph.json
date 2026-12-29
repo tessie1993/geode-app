@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Shape change",
+  "nodes": [
+    {"id": "shape_morph", "type": "knob", "label": "Shape change", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "shape_morph_morph", "type": "out", "in": "shape_morph", "target": "morph", "amount": 1, "level": "steady", "pos": [600, 0]}
+  ]
+}

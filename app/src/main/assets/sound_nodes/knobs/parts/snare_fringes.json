@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Snare colour split",
+  "nodes": [
+    {"id": "snare_fringes", "type": "knob", "label": "Snare colour split", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "snare_fringes_heard", "type": "source", "source": "snare", "pos": [0, 0]},
+    {"id": "snare_fringes_strength", "type": "hold", "in": ["snare_fringes_heard", "snare_fringes_heard"], "pos": [200, -50]},
+    {"id": "snare_fringes_shape", "type": "trigger", "in": "snare_fringes_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.3, "pos": [200, 50]},
+    {"id": "snare_fringes_turned", "type": "math", "in": ["snare_fringes_strength", "snare_fringes_shape", "snare_fringes"], "op": "multiply", "pos": [400, 100]},
+    {"id": "snare_fringes_chromaAb", "type": "out", "in": "snare_fringes_turned", "target": "chromaAb", "amount": 0.8, "pos": [600, 100]}
+  ]
+}

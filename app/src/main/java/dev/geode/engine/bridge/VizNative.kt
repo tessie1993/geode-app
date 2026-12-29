@@ -48,7 +48,8 @@ object VizNative {
 
     /**
      * The user's whole look (geode_viz_set_look): native passes on only the parts that differ from the look set last
-     * on this handle, all of them on a new one. Any thread.
+     * on this handle, all of them on a new one. [knobs] is the saved knobs of every style ([StyleKnobsNative]), "" while
+     * all rest. Any thread.
      */
     external fun vizSetLook(
         handle: Long,
@@ -56,6 +57,7 @@ object VizNative {
         params: FloatArray,
         tuning: FloatArray?,
         reducedMotion: Boolean,
+        knobs: String,
     )
 
     /**

@@ -147,6 +147,7 @@ private:
         geode_viz_set_sound_tuning(viz_, setup_.soundTuning.empty() ? nullptr : setup_.soundTuning.data(),
                                    static_cast<int>(setup_.soundTuning.size()));
         geode_viz_set_reduced_motion(viz_, setup_.reducedMotion ? 1 : 0);
+        geode_viz_set_style_knobs(viz_, setup_.styleKnobs.c_str());
         geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,
                                      setup_.underlayAmount);
     }

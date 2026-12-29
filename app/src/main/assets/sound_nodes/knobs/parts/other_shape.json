@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Shape type",
+  "nodes": [
+    {"id": "other_shape", "type": "knob", "label": "Shape type", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "other_shape_formula", "type": "out", "in": "other_shape", "target": "formula", "amount": 1, "level": "steady", "pos": [600, 0]}
+  ]
+}

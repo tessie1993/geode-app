@@ -66,6 +66,7 @@ object VideoExportNative {
         params: FloatArray,
         tuning: FloatArray?,
         reducedMotion: Boolean,
+        knobs: String,
     )
 
     external fun videoExportSetUnderlay(

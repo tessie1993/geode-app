@@ -13,6 +13,8 @@
 
 #include "audio/ingest/PcmRing.hpp"
 #include "sound/AnalysisSettings.hpp"
+#include "sound/DetailRing.hpp"
+#include "sound/Detailer.hpp"
 #include "sound/Emotion.hpp"
 #include "sound/Rhythm.hpp"
 #include "sound/SoundEngine.hpp"
@@ -112,6 +114,14 @@ public:
     void setAutoGain(SoundEngine::GainSource source);
     void setAutoGain(bool on) { setAutoGain(on ? SoundEngine::GainSource::kMic : SoundEngine::GainSource::kNone); }
 
+    // What a loaded sound graph hears beyond the frame (sound/SoundDetail): from the analysis's next hops on they carry it
+    // too, for the DetailNeed bits any asker still needs, each by its Heard::index in the ring returned; null when there is
+    // no memory for it (about 450 KB, made here, on the asker's thread). The ring lives as long as an asker holds it. With
+    // no asker nothing is computed or kept, and the published hops are the same bit for bit either way. Each askDetail is
+    // paired with one dropDetail of the same bits (SharedAnalysis::Asking does it). Any thread but the analysis's.
+    std::shared_ptr<const DetailRing> askDetail(uint32_t needs);
+    void dropDetail(uint32_t needs);
+
     // Readers, any thread. The hop at or before `position`, as SoundEngine::frameAt picks it (older than every
     // kept one reads the oldest, past the newest the newest), its phases moved on to `position`, fadeGain as
     // set now. False before the first hop, and when the writer lapped this reader on every try (it stalled for about
@@ -151,6 +161,8 @@ private:
         void* context = nullptr;
     };
     static constexpr int kControls = 32;
+    // Hops of detail kept: the published hops' seconds at the common top rate, a slower or faster one's in proportion.
+    static constexpr double kDetailRate = 48000.0;
 
     enum class Next { kNow, kWait, kWaitTimed, kWaitLimit };
 
@@ -178,6 +190,8 @@ private:
     bool startedOverForBoundary() const;
     void write(const float* interleaved, int frames, int channels);
     void publishNew();
+    // Before the engine runs: its next hop's detail goes by the index that hop will be published under.
+    void aimDetail();
     void publish(const SoundEngine::Hop& hop);
     // run()'s: one pass's work against the audio it covered (ADPF).
     void reportWork(std::chrono::steady_clock::time_point started);
@@ -210,6 +224,8 @@ private:
     int64_t hopsSeen_ = 0;       // engine_->hopsRun() as last published
     bool flowing_ = false;       // audio came, and the engine has not reported silence since
     float quietSeconds_ = 0.0f;  // since audio last came, while flowing
+    Detailer* detailLent_ = nullptr;  // detailer_'s, while any need stands; only applyControls() lets that go
+    uint32_t detailNeeds_ = 0;
     std::array<Control, kControls> applying_{};
     bool controlsDeferred_ = false;  // the last applyControls() could not take the lock
     std::array<uint32_t, kWords> staging_{};
@@ -219,6 +235,8 @@ private:
     std::mutex controlLock_;
     std::array<Control, kControls> controls_{};
     int controlCount_ = 0;
+    std::shared_ptr<Detailer> detailer_;            // under controlLock_, as the counts of askers of each need are
+    std::array<int, kDetailNeeds> detailAskers_{};
     std::atomic<float> fade_{1.0f};
     std::atomic<bool> player_{false};
     std::atomic<int> autoGain_{0};  // SoundEngine::GainSource

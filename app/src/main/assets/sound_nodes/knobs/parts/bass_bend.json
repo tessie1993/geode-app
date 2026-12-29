@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass bend",
+  "nodes": [
+    {"id": "bass_bend", "type": "knob", "label": "Bass bend", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "bass_bend_heard", "type": "source", "source": "low", "pos": [0, 0]},
+    {"id": "bass_bend_range", "type": "remap", "in": "bass_bend_heard", "fromLow": 0.35, "fromHigh": 0.95, "clamp": true, "pos": [200, 0]},
+    {"id": "bass_bend_eased", "type": "lag", "in": "bass_bend_range", "rise": 0.08, "fall": 0.4, "pos": [400, 0]},
+    {"id": "bass_bend_turned", "type": "math", "in": ["bass_bend_eased", "bass_bend"], "op": "multiply", "pos": [600, 100]},
+    {"id": "bass_bend_warp", "type": "out", "in": "bass_bend_turned", "target": "warp", "amount": 0.55, "pos": [800, 100]}
+  ]
+}

@@ -2,7 +2,7 @@
 // core/sound, scored for tempo, beat phase, meter and key. A measuring tool, not a test: it prints numbers
 // and exits 0. Constants in core/sound were chosen by ear; this says how close they land.
 //
-//   g++ -std=c++20 -O2 -Icore tools/sound_bench/sound_bench.cpp core/sound/*.cpp -o sound_bench
+//   g++ -std=c++20 -O2 -Icore tools/sound_bench/sound_bench.cpp core/sound/*.cpp core/sound/network/*.cpp -o sound_bench
 //   ./sound_bench            the whole set (~25 min of audio, under a minute)
 //   ./sound_bench --quick    a few cases of each kind, the CI smoke run
 //   ./sound_bench --seed 7   other melodies and noise over the same tempos and keys, to see a gain is not luck

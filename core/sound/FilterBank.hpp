@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <numbers>
 
 // The time-sliced half of the engine: each band is a filter running over every sample (4-pole), an envelope
@@ -74,7 +73,6 @@ public:
         if (hasLow_) x = hp_[1].process(hp_[0].process(x));
         if (hasHigh_) x = lp_[1].process(lp_[0].process(x));
         out_ = x;
-        samples_++;
         power_ += follow_ * (x * x - power_);
         if (power_ < 1e-20f) power_ = 0.0f;
         peak_ = std::max(peak_, power_);
@@ -89,10 +87,7 @@ public:
         const float ratio = std::min(level / mean_, 4.0f);
         // Until the reference has had one time constant to settle, every band "jumps" from nothing at
         // once, and the stream's first frame would fire every drum.
-        if (heard_ >= settleSamples_ && ratio - ref_ > punch_) {
-            punch_ = ratio - ref_;
-            punchAt_ = samples_;
-        }
+        if (heard_ >= settleSamples_) punch_ = std::max(punch_, ratio - ref_);
         ref_ += refFollow_ * (ratio - ref_);
     }
     // The slice's level (RMS-like, linear), then starts the next slice from where the envelope is now.
@@ -111,8 +106,6 @@ public:
         powerCount_ = 0;
         return mean;
     }
-    // When (in samples since clear) the slice's highest punch was; every band counts the same samples.
-    int64_t punchAt() const { return punchAt_; }
     // The slice's highest punch (0 when it held none), then starts the next slice.
     float takePunch() {
         const float p = punch_;
@@ -153,8 +146,6 @@ private:
     float ref_ = 1.0f;
     float punch_ = 0.0f;
     int heard_ = 0;
-    int64_t samples_ = 0;
-    int64_t punchAt_ = 0;
 };
 
 }  // namespace geode::sound

@@ -248,7 +248,7 @@ class LoopRender(
             sceneFactory.sceneId,
             ProSnapshot.gate(context).allows(ProFeature.AUTO_DIRECTOR),
         )
-        LoopJobNative.loopJobSetParams(job, look.params.frame())
+        LoopJobNative.loopJobSetParams(job, look.params.frame(), look.styleKnobs)
         LoopJobNative.loopJobSetSoundTuning(job, look.soundTuning?.toFloatArray())
         LoopJobNative.loopJobSetMotion(job, look.reducedMotion)
         val u = look.underlay

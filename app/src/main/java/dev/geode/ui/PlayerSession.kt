@@ -76,6 +76,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -151,6 +152,7 @@ class PlayerSession internal constructor(
         PresetLibraryController(
             application,
             presetRepository,
+            container.styleKnobs,
             container.mediaStore,
             scope,
             storeScope,
@@ -171,6 +173,7 @@ class PlayerSession internal constructor(
         TemplateController(
             application,
             templateRepository,
+            container.styleKnobs,
             container.mediaStore,
             scope,
             storeScope,
@@ -209,6 +212,7 @@ class PlayerSession internal constructor(
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds: Float get() = container.visuals.value.value.presetMorphSeconds
             },
+            container.styleKnobs,
         )
 
     val player: Player = playback.player
@@ -395,13 +399,13 @@ class PlayerSession internal constructor(
                 // Auto-visuals only cycles through styles the user may keep; it never opens the
                 // paywall on its own.
                 override fun selectScene(sceneId: String) {
-                    if (allowsStyle(sceneId)) visual.selectScene(sceneId)
+                    if (allowsStyle(sceneId)) visual.selectScene(sceneId, keepsKnobs = true)
                 }
 
                 override fun allowsStyle(sceneId: String) = this@PlayerSession.allowsStyle(sceneId)
 
                 override fun applyPreset(preset: Preset) {
-                    if (allowsStyle(preset.sceneId)) visual.applyPreset(preset)
+                    if (allowsStyle(preset.sceneId)) visual.applyPreset(preset, keepsKnobs = true)
                 }
             },
         )
@@ -614,10 +618,15 @@ class PlayerSession internal constructor(
     /** The chosen style, which a preview on the stage does not change (see [previewScene]). */
     val chosenSceneId: String get() = visual.chosenSceneId
 
-    fun applyPreset(preset: Preset) {
+    fun applyPreset(preset: Preset) = applyPreset(preset, keepsKnobs = false)
+
+    private fun applyPreset(
+        preset: Preset,
+        keepsKnobs: Boolean,
+    ) {
         pendingUnlockSceneId = null
         if (allowsStyle(preset.sceneId)) {
-            visual.applyPreset(preset)
+            visual.applyPreset(preset, keepsKnobs)
             autoVisuals.noteHandPick(preset.sceneId)
         } else {
             onStyleLocked()
@@ -628,7 +637,8 @@ class PlayerSession internal constructor(
      * Random look, the two-circle gesture and the dice: a new style and a preset for it. Native picks both from one seed
      * (core/viz/RandomizeAll): the style among those [allowsStyle] lets the user keep (Auto's rule, so the paywall never
      * opens) and a saved or bundled preset made for it. This only lists what the shell knows and applies the pick
-     * through [applyPreset] or [selectScene].
+     * through [applyPreset] or [selectScene]. The dice turns no knob itself: only a preset saved with
+     * turned knobs brings its own.
      *
      * The app then names the new style and offers Undo, which puts the whole look back.
      */
@@ -645,7 +655,7 @@ class PlayerSession internal constructor(
                 picks,
             ) ?: return
         val preset = viz.presets.getOrNull(picks[0])
-        if (preset != null) applyPreset(preset) else selectScene(style)
+        if (preset != null) applyPreset(preset, keepsKnobs = true) else selectScene(style)
         application.geodeContainer.notes.show(
             AppNote(
                 application.getString(R.string.random_look_now, sceneDisplayLabel(_vizState.value.sceneId)),
@@ -654,6 +664,27 @@ class PlayerSession internal constructor(
                 visual.restoreLook(viz)
                 autoVisuals.noteHandPick(viz.sceneId)
             },
+        )
+    }
+
+    /** The knobs of the style on screen, as it and they change ([styleDials]). */
+    val styleDials: Flow<StyleDials> = styleDials(_vizState, container.styleKnobs)
+
+    fun turnKnob(
+        styleId: String,
+        knobId: String,
+        value: Float,
+    ) = visual.turnKnob(styleId, knobId, value)
+
+    /** Puts the eight knobs of the style on screen back at rest, and offers Undo. */
+    fun resetKnobs() {
+        val before = _vizState.value
+        if (!visual.resetKnobs()) return
+        container.notes.show(
+            AppNote(
+                application.getString(R.string.knobs_reset_done, sceneDisplayLabel(before.sceneId)),
+                application.getString(R.string.action_undo),
+            ) { visual.restoreLook(before) },
         )
     }
 

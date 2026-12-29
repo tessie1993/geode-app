@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Voice glow",
+  "nodes": [
+    {"id": "voice_glow", "type": "knob", "label": "Voice glow", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "voice_glow_heard", "type": "source", "source": "middle", "pos": [0, 0]},
+    {"id": "voice_glow_range", "type": "remap", "in": "voice_glow_heard", "fromLow": 0.35, "fromHigh": 0.9, "clamp": true, "pos": [200, 0]},
+    {"id": "voice_glow_eased", "type": "lag", "in": "voice_glow_range", "rise": 0.5, "fall": 0.8, "pos": [400, 0]},
+    {"id": "voice_glow_turned", "type": "math", "in": ["voice_glow_eased", "voice_glow"], "op": "multiply", "pos": [600, 100]},
+    {"id": "voice_glow_bloom", "type": "out", "in": "voice_glow_turned", "target": "bloom", "amount": 0.5, "pos": [800, 100]}
+  ]
+}

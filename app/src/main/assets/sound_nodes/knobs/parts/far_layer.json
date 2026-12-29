@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Far layer",
+  "nodes": [
+    {"id": "far_layer", "type": "knob", "label": "Far layer", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "far_layer_backLayer", "type": "out", "in": "far_layer", "target": "backLayer", "amount": 1, "level": "steady", "pos": [600, 0]}
+  ]
+}

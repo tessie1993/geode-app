@@ -23,7 +23,7 @@
 
     <!-- Looks. -->
     <string name="tour_visuals_tabs_title">Choose your look</string>
-    <string name="tour_visuals_tabs_body">Pick a style or a preset. Save the look you like as your own preset.</string>
+    <string name="tour_visuals_tabs_body">Pick a style or a preset, and turn its knobs. Save the look you like as your own preset.</string>
 
     <!-- Studio. -->
     <string name="tour_studio_render_title">Make a video</string>

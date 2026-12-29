@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bend",
+  "nodes": [
+    {"id": "space_bend", "type": "knob", "label": "Bend", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "space_bend_warp", "type": "out", "in": "space_bend", "target": "warp", "amount": 0.9, "level": "steady", "pos": [600, 0]}
+  ]
+}

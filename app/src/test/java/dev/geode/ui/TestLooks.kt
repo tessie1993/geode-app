@@ -1,10 +1,12 @@
 package dev.geode.ui
 
 import dev.geode.data.AutoVisualsPrefsStore
+import dev.geode.data.LookKnobs
 import dev.geode.data.MemoryPrefs
 import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
 import dev.geode.model.TestCatalogue
+import dev.geode.model.TestKnobs
 import dev.geode.model.VizPlaylistEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -13,13 +15,16 @@ import kotlinx.coroutines.Job
 internal class TestLooks {
     init {
         TestCatalogue.install()
+        TestKnobs.install()
     }
+
+    val knobs = LookKnobs(Any())
 
     val prefs = MemoryPrefs()
     val texts = MemoryLooks()
 
     /** The styles Undo has a look of, the last change last. */
-    val undoable get() = undone.map { it.first }
+    val undoable get() = undone.map { it.first.substringBefore('\n') }
 
     private val undone = mutableListOf<Pair<String, FloatArray>>()
 
@@ -53,6 +58,7 @@ internal class TestLooks {
             object : VisualSettingsController.Host {
                 override val presetMorphSeconds = 0f
             },
+            knobs,
             history,
         )
 

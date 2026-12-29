@@ -412,6 +412,15 @@ void api() {
     check(c.name == "Mine" && c.author.empty() && c.createdAtMs == 99 && c.notes == r.notes, "a copy's identity");
     check(c.layout.ratio == "R1_1" && c.slots.size() == 2, "a copy keeps every setting");
 
+    // The shell writes the turned knobs beside these keys (PresetKnobs): what is made of the file still has them.
+    const std::string turned = document.substr(0, document.find_last_of('}')) + R"(,"knobs":{"glow":0.4,"color":-0.333333}})";
+    for (const std::string& text : {orEmpty(geode_template_renamed(turned.c_str(), "Other")), orEmpty(geode_template_new_copy(turned.c_str(), "Mine", 99))}) {
+        const auto read = json::parse(text);
+        const json::Value* knobs = read ? read->get("knobs") : nullptr;
+        check(knobs && knobs->get("glow") && static_cast<float>(knobs->get("glow")->number()) == 0.4f, "a renamed or copied template keeps its knobs");
+        check(knobs && knobs->get("color") && static_cast<float>(knobs->get("color")->number()) == -0.333333f, "to the last digit");
+    }
+
     SceneParams params{};
     params.speed = 0.5f;
     std::vector<float> wire(static_cast<size_t>(SceneParams::kFieldCount));

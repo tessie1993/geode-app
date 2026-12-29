@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Twist",
+  "nodes": [
+    {"id": "side_twist", "type": "knob", "label": "Twist", "min": -1, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "side_twist_twist", "type": "out", "in": "side_twist", "target": "twist", "amount": 0.85, "level": "steady", "pos": [600, 0]}
+  ]
+}

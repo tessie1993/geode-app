@@ -102,13 +102,14 @@ object StageNative {
         ring: Long,
     )
 
-    /** The user's look. Native passes on only the parts that differ from the look set last. */
+    /** The user's look. Native passes on only the parts that differ from the look set last; [knobs] as for [VizNative.vizSetLook]. */
     external fun stageSetLook(
         stage: Long,
         sceneId: String,
         params: FloatArray,
         tuning: FloatArray?,
         reducedMotion: Boolean,
+        knobs: String,
     )
 
     /** The picture under the style (ARGB ints, [width] x [height]); null clears it. */

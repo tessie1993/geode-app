@@ -52,6 +52,21 @@ constexpr float kBloomIdleSeconds = 2.0f;
 constexpr float kStepSumSlack = 1e-4f;
 // A speaker that stands this long is paused (the sound engine's own starve time).
 constexpr float kListenStillSeconds = 0.25f;
+
+// Each hop to the two that may want it, null for one that does not.
+class HopPair final : public sound::interp::HopListener {
+public:
+    HopPair(sound::interp::HopListener* a, sound::interp::HopListener* b) : a_(a), b_(b) {}
+    bool any() const { return a_ != nullptr || b_ != nullptr; }
+    void hop(const sound::AnalysisThread::Heard& heard) override {
+        if (a_ != nullptr) a_->hop(heard);
+        if (b_ != nullptr) b_->hop(heard);
+    }
+
+private:
+    sound::interp::HopListener* a_;
+    sound::interp::HopListener* b_;
+};
 }  // namespace
 
 float Renderer::beginFrame(double timeSeconds) {
@@ -60,11 +75,16 @@ float Renderer::beginFrame(double timeSeconds) {
     const float dt = frameStepSeconds(fixedFps_.load(std::memory_order_relaxed), lastTimeS_, timeSeconds);
     lastTimeS_ = timeSeconds;
     if (settleHoldSeconds_ > 0.0f) settleHoldSeconds_ -= dt;
-    if (soundGraphOn_.load(std::memory_order_acquire)) {
-        // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
-        // export's first hops are trimmed like the rest, at any frame rate.
+    {
         std::lock_guard<std::mutex> lock(stateLock_);
-        soundGraphLook_ = requestedParams_;
+        frameKnobs_ = styleKnobs_;
+        if (frameKnobs_ != nullptr || soundGraphOn_.load(std::memory_order_acquire)) {
+            // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
+            // export's first hops are trimmed like the rest, at any frame rate.
+            soundGraphLook_ = requestedParams_;
+        }
+        // Before the hops, with the style asked for while none is drawn: an export's first ones reach its knobs too.
+        resolver_.styleKnobs().aim(frameKnobs_, activeScene_ ? activeScene_->id() : requestedSceneId_);
     }
     {
         // Before anything reads it this frame. No analysis yet (nothing heard) leaves the frame silent.
@@ -103,11 +123,15 @@ float Renderer::beginFrame(double timeSeconds) {
             ownUnpumped_ = 0;
         }
         if (soundGraphDirty_) {
-            resolver_.soundGraph().set(std::move(soundGraphNext_));
+            resolver_.soundGraph().set(soundGraphSet_);
             soundGraphDirty_ = false;
+        } else if (soundKnobsDirty_) {
+            resolver_.soundGraph().setKnobs(soundGraphSet_.knobs);
         }
+        soundKnobsDirty_ = false;
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
+            resolver_.styleKnobs().restart();
             soundGraphRestart_ = false;
         }
         if (heard) {
@@ -117,6 +141,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // keep the picture moving (the clock runs on its presence) or its reactions fed.
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             resolver_.soundGraph().restart();
+            resolver_.styleKnobs().restart();
             soundHeard_ = false;
             frameInputGain_ = 1.0f;
             trimmedValid_ = false;
@@ -169,12 +194,22 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     // A sound graph is stepped by the very hops this read delivers, so it stands the same at a sample at any frame rate.
     nodes::GraphPlayer& graph = resolver_.soundGraph();
     graph.play(static_cast<std::uint32_t>(frameSettings_.director.seed));
-    if (sectionChangeOwed_) graph.oweSectionChange();
-    nodes::HopFeed feed(graph, soundGraphLook_);
-    nodes::HopFeed* const hops = graph.loaded() ? &feed : nullptr;
+    // So are the turned knobs of the style on screen, by a graph of their own.
+    nodes::GraphPlayer& knobs = resolver_.styleKnobs().graph();
+    knobs.play(static_cast<std::uint32_t>(frameSettings_.director.seed));
+    if (sectionChangeOwed_) {
+        graph.oweSectionChange();
+        knobs.oweSectionChange();
+    }
+    nodes::HopFeed feed(graph, soundGraphLook_, graphAsking_.ring());
+    std::optional<nodes::HopFeed> knobFeed;
+    if (resolver_.styleKnobs().hears()) knobFeed.emplace(knobs, soundGraphLook_);
+    HopPair pair(graph.loaded() ? &feed : nullptr, knobFeed ? &*knobFeed : nullptr);
+    HopPair* const hops = pair.any() ? &pair : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);
     graph.at(position);
+    knobs.at(position);
     if (heardNow) soundHeard_ = true;
     // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
     // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
@@ -217,6 +252,7 @@ Scene* Renderer::resolveActiveScene() {
         std::lock_guard<std::mutex> lock(stateLock_);
         requestedId = requestedSceneId_;
         frameParams_ = requestedParams_;
+        frameKnobs_ = styleKnobs_;
         fadeMs = fadeMs_;
     }
     // Picking a style that failed says why again; picking another takes that report down.
@@ -325,6 +361,7 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
     signal::StyleContext style;
     style.id = activeScene_ ? &activeScene_->id() : nullptr;
     style.spin = sceneSpin_.load(std::memory_order_relaxed);
+    style.knobs = frameKnobs_;
     // The feeling comes from the engine, stepped on the sample clock, so it is the same at every frame rate
     // and in an export. A new seed is a new play: the director forgets the song, the feeling too.
     const sound::Emotion::State* heard = nullptr;
@@ -914,9 +951,15 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     glBindFramebuffer(GL_FRAMEBUFFER, bornFbo_.fbo());
     glViewport(0, 0, renderWidth_, renderHeight_);
     glClear(GL_COLOR_BUFFER_BIT);
-    next->setParams(p);
+    // In the look of the style on screen, but with its own knobs.
+    SceneParams own = p;
+    resolver_.liftStyleKnobs(own);
+    bornKnobs_.aim(frameKnobs_, bornSceneId_);
+    bornKnobs_.settle(dt);
+    bornKnobs_.applySteady(own);
+    next->setParams(own);
     deliverPcm(*next);
-    updateScene(*next, trimmedSound(p), dt);
+    updateScene(*next, trimmedSound(own), dt);
     const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
     next->draw(static_cast<float>(timeSeconds_));
     quarantine_.drew(next->id());

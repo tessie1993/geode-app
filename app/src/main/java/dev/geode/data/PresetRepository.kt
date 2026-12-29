@@ -13,13 +13,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** A preset as native read it (core/viz/LookFiles): what the screens list and a look applies. */
+/** A preset as native read it (core/viz/LookFiles), and the [knobs] of its style that are off their rest ([PresetKnobs]). */
 data class Preset(
     val name: String,
     val sceneId: String,
     val attack: Float,
     val decay: Float,
     val params: SceneParams = SceneParams.DEFAULT,
+    val knobs: Map<String, Float> = emptyMap(),
 )
 
 /**
@@ -146,7 +147,8 @@ class PresetStore(
         if (folder.isEmpty()) dir else File(dir, LooksNative.presetFolderName(folder)).apply { mkdirs() }
 
     companion object {
-        fun toJson(p: Preset): String = checkNotNull(LooksNative.presetWrite(p.name, p.sceneId, p.attack, p.decay, p.params.frame()))
+        fun toJson(p: Preset): String =
+            PresetKnobs.write(checkNotNull(LooksNative.presetWrite(p.name, p.sceneId, p.attack, p.decay, p.params.frame())), p.knobs)
 
         /**
          * A preset's text as native reads it; throws when it is no preset, or names a style this build does
@@ -164,6 +166,7 @@ class PresetStore(
                 attack = envelope[0],
                 decay = envelope[1],
                 params = SceneParams.read(frame),
+                knobs = PresetKnobs.read(json),
             )
         }
 

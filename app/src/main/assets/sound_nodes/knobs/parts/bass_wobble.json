@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass wobble",
+  "nodes": [
+    {"id": "bass_wobble", "type": "knob", "label": "Bass wobble", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "bass_wobble_heard", "type": "source", "source": "low", "pos": [0, 0]},
+    {"id": "bass_wobble_range", "type": "remap", "in": "bass_wobble_heard", "fromLow": 0.35, "fromHigh": 0.95, "clamp": true, "pos": [200, 0]},
+    {"id": "bass_wobble_eased", "type": "lag", "in": "bass_wobble_range", "rise": 0.06, "fall": 0.35, "pos": [400, 0]},
+    {"id": "bass_wobble_turned", "type": "math", "in": ["bass_wobble_eased", "bass_wobble"], "op": "multiply", "pos": [600, 100]},
+    {"id": "bass_wobble_turbulence", "type": "out", "in": "bass_wobble_turned", "target": "turbulence", "amount": 0.8, "pos": [800, 100]}
+  ]
+}

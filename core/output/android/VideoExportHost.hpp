@@ -51,6 +51,7 @@ struct Setup {
     std::vector<float> params;
     std::vector<float> soundTuning;
     bool reducedMotion = false;
+    std::string styleKnobs;
     std::shared_ptr<const std::vector<uint8_t>> underlay;  // RGBA8, shared with the renderer; null for none
     int underlayWidth = 0;
     int underlayHeight = 0;

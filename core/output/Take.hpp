@@ -28,11 +28,12 @@ enum Field : int {
     kDirector = 10,       // the amount the director drove with, a space, its reach
     kDirectorTuning = 11,
     kMorph = 15,          // the preset glides asked for so far, a space, the last one's seconds
-    kFields = 16,
+    kKnobs = 16,          // the knobs of every style, as SavedKnobs' text; empty: all at rest, and in a take from before them
+    kFields = 17,
 };
 // The fields this version keeps, 1 << Field: what the first event changes. The rest of a file's are read past.
 inline constexpr uint32_t kKnown = 1u << kScene | 1u << kParams | 1u << kTuning | 1u << kReducedMotion | 1u << kTransition |
-                                   1u << kDirector | 1u << kDirectorTuning | 1u << kMorph;
+                                   1u << kDirector | 1u << kDirectorTuning | 1u << kMorph | 1u << kKnobs;
 using State = std::array<std::string, kFields>;
 
 std::string floats(const std::vector<float>& values);

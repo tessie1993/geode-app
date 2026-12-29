@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Snare ripples",
+  "nodes": [
+    {"id": "snare_rings", "type": "knob", "label": "Snare ripples", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "snare_rings_heard", "type": "source", "source": "snare", "pos": [0, 0]},
+    {"id": "snare_rings_strength", "type": "hold", "in": ["snare_rings_heard", "snare_rings_heard"], "pos": [200, -50]},
+    {"id": "snare_rings_shape", "type": "trigger", "in": "snare_rings_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.4, "pos": [200, 50]},
+    {"id": "snare_rings_turned", "type": "math", "in": ["snare_rings_strength", "snare_rings_shape", "snare_rings"], "op": "multiply", "pos": [400, 100]},
+    {"id": "snare_rings_ripple", "type": "out", "in": "snare_rings_turned", "target": "ripple", "amount": 0.55, "pos": [600, 100]}
+  ]
+}

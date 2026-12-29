@@ -40,6 +40,7 @@ GEODE_API void geode_loop_job_set_scene(geode_loop_job*, AAssetManager* assets,
 GEODE_API void geode_loop_job_set_params(geode_loop_job*, const float* values, int count);
 GEODE_API void geode_loop_job_set_sound_tuning(geode_loop_job*, const float* saved, int count);
 GEODE_API void geode_loop_job_set_motion(geode_loop_job*, int reduced_motion);
+GEODE_API void geode_loop_job_set_style_knobs(geode_loop_job*, const char* saved);
 /* pixels NULL, or fewer than width * height of them (count): no image. */
 GEODE_API void geode_loop_job_set_underlay(geode_loop_job*, const uint32_t* pixels, int count, int width, int height,
                                            int blend, float amount);

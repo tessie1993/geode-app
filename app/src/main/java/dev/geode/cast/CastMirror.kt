@@ -27,10 +27,11 @@ import kotlinx.coroutines.launch
  * ([unfollow]). Until something has fed it, [look] is null and [CastStream] falls back to the saved live state.
  */
 object CastMirror {
-    /** A style and its params, as the stage draws them. */
+    /** A style, its params and the styles' knobs, as the stage draws them. */
     data class Look(
         val sceneId: String,
         val params: SceneParams,
+        val styleKnobs: String,
     )
 
     @Volatile

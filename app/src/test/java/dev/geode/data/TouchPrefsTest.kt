@@ -76,6 +76,15 @@ class TouchPrefsTest {
         assertEquals(GestureAction.TOGGLE_SHEET, b.actionFor(CanvasGesture.DOUBLE_TAP))
     }
 
+    @Test
+    fun theSwipeDownCanBeGivenTheKnobsAndDoesNothingUntilItIs() {
+        val b = BehaviourCodec.read(prefs)
+        assertEquals(GestureAction.OFF, b.actionFor(CanvasGesture.SWIPE_DOWN))
+        saveBehaviour(b.copy(gestures = b.gestures + (CanvasGesture.SWIPE_DOWN to GestureAction.OPEN_KNOBS)))
+        assertEquals(GestureAction.OPEN_KNOBS, BehaviourCodec.read(prefs).actionFor(CanvasGesture.SWIPE_DOWN))
+        assertEquals("OPEN_KNOBS", prefs.getString("behaviour_gesture_SWIPE_DOWN", null))
+    }
+
     private fun saveVisuals(value: VisualsSettings) = prefs.edit().also { VisualsSettingsCodec.write(it, value) }.commit()
 
     private fun saveBehaviour(value: BehaviourPrefs) = prefs.edit().also { BehaviourCodec.write(it, value) }.commit()

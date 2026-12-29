@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
@@ -29,8 +30,10 @@ import dev.geode.R
 import dev.geode.data.BehaviourPrefs
 import dev.geode.data.CanvasGesture
 import dev.geode.data.GestureAction
+import dev.geode.data.LookKnobs
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.SoundNative
+import dev.geode.geodeContainer
 import dev.geode.model.StyleCatalogue
 import dev.geode.pro.FeatureGate
 import dev.geode.stage.StageView
@@ -168,16 +171,19 @@ internal fun rememberStageActions(
     stepStyle: (Int) -> Unit,
     onShowControls: () -> Unit,
     onQuickSettings: () -> Unit,
+    onOpenKnobs: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onRecord: () -> Unit,
 ): VisualActions {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
     val touchPulse = rememberTouchPulse(visualizerView.stage::submitTouchPoints)
     val gate = { viewModel.gate.value }
+    val knobs = LocalContext.current.geodeContainer.styleKnobs
     // Kept across recompositions (the screen recomposes often); each lambda reads the latest one when invoked.
     val stepStyleNow by rememberUpdatedState(stepStyle)
     val showControlsNow by rememberUpdatedState(onShowControls)
     val quickSettingsNow by rememberUpdatedState(onQuickSettings)
+    val openKnobsNow by rememberUpdatedState(onOpenKnobs)
     val toggleFullScreenNow by rememberUpdatedState(onToggleFullScreen)
     val recordNow by rememberUpdatedState(onRecord)
     val touchPulseNow by rememberUpdatedState(touchPulse)
@@ -185,9 +191,10 @@ internal fun rememberStageActions(
         VisualActions(
             showControls = { showControlsNow() },
             quickSettings = { quickSettingsNow() },
+            openKnobs = { openKnobsNow() },
             toggleFullScreen = { toggleFullScreenNow() },
             stepStyle = { step -> stepStyleNow(step) },
-            stepPreset = { step -> stepPreset(viewModel, gate(), step) },
+            stepPreset = { step -> stepPreset(viewModel, gate(), knobs, step) },
             // With fewer than two looks in the playlist, the styles step instead.
             stepPlaylist = { step -> if (!viewModel.stepVizPlaylist(step)) stepStyleNow(step) },
             record = { recordNow() },
@@ -217,11 +224,12 @@ internal fun stageStepTarget(
     gate: FeatureGate,
     page: VisualsPage,
     optionsShown: Boolean,
+    knobs: LookKnobs,
 ): Int {
     val looks = openLooks(viz, gate)
     var flags = 0
     if (optionsShown) flags = flags or SoundNative.STAGE_STEP_SHEET_SHOWN
-    if (lookOnStage(viz, looks) >= 0) flags = flags or SoundNative.STAGE_STEP_ON_LOOK
+    if (lookOnStage(viz, looks, knobs) >= 0) flags = flags or SoundNative.STAGE_STEP_ON_LOOK
     return SoundNative.stageStepTarget(page.stepPage, flags, looks.size)
 }
 
@@ -234,11 +242,12 @@ internal fun stepStage(
     gate: FeatureGate,
     page: VisualsPage,
     optionsShown: Boolean,
+    knobs: LookKnobs,
     step: Int,
 ) {
     val viz = viewModel.vizState.value
-    when (stageStepTarget(viz, gate, page, optionsShown)) {
-        SoundNative.STAGE_STEP_LOOKS -> stepPreset(viewModel, gate, step)
+    when (stageStepTarget(viz, gate, page, optionsShown, knobs)) {
+        SoundNative.STAGE_STEP_LOOKS -> stepPreset(viewModel, gate, knobs, step)
         else -> stepStageStyle(viewModel, gate, step)
     }
 }
@@ -273,7 +282,8 @@ internal fun stageStepLabels(target: Int): Pair<String, String> =
 private val VisualsPage.stepPage: Int
     get() =
         when (this) {
-            VisualsPage.STYLES -> SoundNative.STAGE_STEP_PAGE_STYLES
+            // The knobs are a style's own, so there the stage steps the styles.
+            VisualsPage.STYLES, VisualsPage.KNOBS -> SoundNative.STAGE_STEP_PAGE_STYLES
             VisualsPage.PRESETS -> SoundNative.STAGE_STEP_PAGE_PRESETS
             VisualsPage.SETTINGS -> SoundNative.STAGE_STEP_PAGE_SETTINGS
         }

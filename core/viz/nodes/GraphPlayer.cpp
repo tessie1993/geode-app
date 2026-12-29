@@ -8,14 +8,25 @@
 
 namespace geode::viz::nodes {
 
-void GraphPlayer::set(std::shared_ptr<const Program> program) {
-    program_ = std::move(program);
-    if (program_ == nullptr) {
+namespace {
+
+// `value` moved by an out that stands at x, which `reach` scales, and held to its param's range.
+float moved(const Program::Out& out, float value, float reach, float x) {
+    const float to = out.multiply ? value * (1.0f + reach * (x - 1.0f)) : value + reach * x * out.target.scale;
+    const ParamSpec& spec = SceneParams::schema()[static_cast<size_t>(out.target.slot)];
+    return std::clamp(to, spec.min, spec.max);
+}
+
+}  // namespace
+
+void GraphPlayer::set(Setup setup) {
+    setup_ = std::move(setup);
+    if (!loaded()) {
         runner_.reset();
         sectionChangeOwed_ = false;
         return;
     }
-    if (runner_ == nullptr) runner_ = std::make_unique<NodeRunner>();
+    runner_ = std::make_unique<NodeRunner>(setup_.program);
     restart();
 }
 
@@ -31,8 +42,8 @@ void GraphPlayer::restart() {
 }
 
 void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::int64_t position, std::int64_t length) {
-    if (program_ == nullptr) return;
-    const int outs = static_cast<int>(program_->outs.size());
+    if (!loaded()) return;
+    const int outs = static_cast<int>(setup_.program->outs.size());
     const auto keep = [&] {
         for (int i = 0; i < outs; ++i) before_[static_cast<size_t>(i)] = runner_->out(i);
         gainBefore_ = gain_;
@@ -41,10 +52,10 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
     if (sectionChangeOwed_) {
         GeodeSoundFrame told = frame;
         told.sectionChange = 1.0f;
-        runner_->step(*program_, told, time);
+        runner_->step(told, time, &setup_.knobs);
         sectionChangeOwed_ = false;
     } else {
-        runner_->step(*program_, frame, time);
+        runner_->step(frame, time, &setup_.knobs);
     }
     gain_ = sound::driveGain(frame);
     if (!heard_) keep();
@@ -54,25 +65,26 @@ void GraphPlayer::hop(const GeodeSoundFrame& frame, const HopTime& time, std::in
 }
 
 void GraphPlayer::at(std::int64_t position) {
-    if (program_ == nullptr) return;
+    if (!loaded()) return;
     const double part = length_ > 0 ? static_cast<double>(position - position_) / static_cast<double>(length_) : 1.0;
     part_ = static_cast<float>(std::clamp(part, 0.0, 1.0));
 }
 
 float GraphPlayer::out(int i) const {
-    if (!heard_ || i < 0 || i >= static_cast<int>(program_->outs.size())) return 0.0f;
+    if (!loaded() || i < 0 || i >= static_cast<int>(setup_.program->outs.size())) return 0.0f;
+    if (setup_.program->outs[static_cast<size_t>(i)].steady) return runner_->out(i);
+    if (!heard_) return 0.0f;
     const float from = before_[static_cast<size_t>(i)];
     return from + (runner_->out(i) - from) * part_;
 }
 
 void GraphPlayer::apply(SceneParams& p) const {
-    if (program_ == nullptr || !heard_) return;
+    if (!loaded() || !heard_) return;
     const float scale = std::clamp(p.reactAmount, 0.0f, 2.0f) * (gainBefore_ + (gain_ - gainBefore_) * part_);
     if (!(scale > 0.0f)) return;
-    for (size_t i = 0; i < program_->outs.size(); ++i) {
-        const Program::Out& out = program_->outs[i];
-        if (out.target.slot < 0) continue;
-        const size_t slot = static_cast<size_t>(out.target.slot);
+    for (size_t i = 0; i < setup_.program->outs.size(); ++i) {
+        const Program::Out& out = setup_.program->outs[i];
+        if (out.steady || out.target.slot < 0) continue;
         const float value = p.getSlot(out.target.slot);
         const float reach = scale * out.amount;
         if (out.target.circular) {
@@ -84,10 +96,22 @@ void GraphPlayer::apply(SceneParams& p) const {
             p.setSlot(out.target.slot, value + from + (gone - std::round(gone)) * part_);
             continue;
         }
-        const float x = this->out(static_cast<int>(i));
-        const float moved = out.multiply ? value * (1.0f + reach * (x - 1.0f)) : value + reach * x * out.target.scale;
-        const ParamSpec& spec = SceneParams::schema()[slot];
-        p.setSlot(out.target.slot, std::clamp(moved, spec.min, spec.max));
+        p.setSlot(out.target.slot, moved(out, value, reach, this->out(static_cast<int>(i))));
+    }
+}
+
+void GraphPlayer::settle(float dt) {
+    if (steady()) runner_->settle(dt, &setup_.knobs);
+}
+
+void GraphPlayer::applySteady(SceneParams& p) const {
+    if (!steady()) return;
+    for (size_t i = 0; i < setup_.program->outs.size(); ++i) {
+        const Program::Out& out = setup_.program->outs[i];
+        if (!out.steady || out.target.slot < 0) continue;
+        const float x = runner_->out(static_cast<int>(i));
+        const float value = p.getSlot(out.target.slot);
+        p.setSlot(out.target.slot, out.target.circular ? value + out.amount * x * out.target.scale : moved(out, value, out.amount, x));
     }
 }
 

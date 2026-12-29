@@ -1,0 +1,26 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Curl Flow",
+  "nodes": [
+    {"id": "hits", "type": "knob", "label": "Kick pulse", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "kick", "type": "source", "source": "kick", "pos": [0, -100]},
+    {"id": "strength", "type": "hold", "in": ["kick", "kick"], "pos": [200, -150]},
+    {"id": "hit", "type": "trigger", "in": "kick", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.02, "decay": 0.22, "pos": [200, -100]},
+    {"id": "punch", "type": "math", "in": ["strength", "hit", "hits"], "op": "multiply", "pos": [400, 200]},
+    {"id": "hits_particleSize", "type": "out", "in": "punch", "target": "particleSize", "amount": 0.6, "pos": [600, 200]},
+    {"id": "hits_turbulence", "type": "out", "in": "punch", "target": "turbulence", "amount": 0.4, "pos": [600, 300]},
+    {"id": "size", "type": "knob", "label": "Dot size", "min": 0, "max": 1, "default": 0.5, "pos": [0, 400]},
+    {"id": "size_particleSize_times", "type": "curve", "in": "size", "points": [[0, 0.4], [0.5, 1], [1, 2.5]], "pos": [300, 400]},
+    {"id": "size_particleSize", "type": "out", "in": "size_particleSize_times", "target": "particleSize", "mode": "multiply", "level": "steady", "pos": [600, 400]},
+    {"id": "trails", "type": "knob", "label": "Trail length", "min": 0, "max": 1, "default": 0.5, "pos": [0, 500]},
+    {"id": "trails_trailLength_by", "type": "curve", "in": "trails", "points": [[0, -0.45], [0.5, 0], [1, 0.48]], "pos": [300, 500]},
+    {"id": "trails_trailLength", "type": "out", "in": "trails_trailLength_by", "target": "trailLength", "level": "steady", "pos": [600, 500]},
+    {"id": "colour", "type": "knob", "label": "Colour", "min": -0.5, "max": 0.5, "default": 0, "pos": [0, 600]},
+    {"id": "colour_colorShift", "type": "out", "in": "colour", "target": "colorShift", "amount": 2, "level": "steady", "pos": [600, 600]},
+    {"id": "glow", "type": "knob", "label": "Glow", "min": 0, "max": 1, "default": 0, "pos": [0, 700]},
+    {"id": "glow_bloom", "type": "out", "in": "glow", "target": "bloom", "amount": 0.6, "level": "steady", "pos": [600, 700]},
+    {"id": "wildness", "type": "knob", "label": "Wild motion", "min": 0, "max": 1, "default": 0, "pos": [0, 800]},
+    {"id": "wildness_turbulence", "type": "out", "in": "wildness", "target": "turbulence", "amount": 1.5, "level": "steady", "pos": [600, 800]}
+  ]
+}

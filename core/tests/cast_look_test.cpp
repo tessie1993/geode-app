@@ -30,6 +30,8 @@ struct Seen {
     std::vector<float> params;
     int tuningCount = 0;
     int reduced = 0;
+    std::string knobs;
+    bool knobsNull = false;
 };
 
 Seen read(const CastLook& hold, uint64_t& seen, bool* applied) {
@@ -41,6 +43,8 @@ Seen read(const CastLook& hold, uint64_t& seen, bool* applied) {
         out.tuningCount = look.tuning_count;
         if (look.params) out.params.assign(look.params, look.params + look.param_count);
         out.reduced = look.reduced_motion;
+        out.knobs = look.knobs ? look.knobs : "";
+        out.knobsNull = look.knobs == nullptr;
     });
     return out;
 }
@@ -88,12 +92,15 @@ void deepCopyAndNulls() {
     CastLook hold;
     {
         std::string scene = "ember";
+        std::string knobs = "styleknobs|2\nember|speed=1";
         std::vector<float> tuning = {1.0f, 2.0f};
         geode_viz_look look{};
         look.scene_id = scene.c_str();
         look.tuning = tuning.data();
         look.tuning_count = 2;
+        look.knobs = knobs.c_str();
         hold.set(look);
+        knobs = "gone";
         scene = "gone";
         tuning.assign(2, 9.0f);
     }
@@ -101,12 +108,14 @@ void deepCopyAndNulls() {
     bool applied = false;
     const Seen kept = read(hold, seen, &applied);
     check(kept.scene == "ember", "the scene text is a copy");
+    check(kept.knobs == "styleknobs|2\nember|speed=1", "the knobs are a copy");
     check(kept.tuningCount == 2 && !kept.tuningNull, "the tuning crosses");
     check(kept.params.empty(), "no params: none cross");
 
     hold.set(geode_viz_look{});
     const Seen reset = read(hold, seen, &applied);
     check(applied && reset.sceneNull, "an unset scene stays null");
+    check(reset.knobsNull, "so do unset knobs");
     check(reset.tuningNull && reset.tuningCount == 0, "tuning set null again is none");
 }
 

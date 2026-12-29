@@ -12,10 +12,12 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "api/geode_api.h"
 #include "viz/resolver/Resolver.hpp"
+#include "viz/knobs/KnobGraphs.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/SoundEngine.hpp"
 #include "sound/hop/SharedAnalysis.hpp"
@@ -89,6 +91,11 @@ public:
     // The params of a look on `sceneId`, a style asked for but not set yet: live, they are drawn from the frame that
     // sets it (WaitingParams). An export sets its scene itself, so there they count at once.
     void setParams(const SceneParams& params, const std::string& sceneId);
+    // The person's knobs of every style, as SavedKnobs' text (viz/knobs); "" while they all rest. Each style is drawn with its
+    // own, however it came up, so they wait for none. Reads the graphs at the first text that turns one. Any thread.
+    void setStyleKnobs(std::string_view saved);
+    // The two at once: no frame draws one without the other.
+    void setParams(const SceneParams& params, const std::string* sceneId, std::string_view savedKnobs);
     void setReducedMotion(bool on) { reducedMotion_.store(on, std::memory_order_relaxed); }
     // Settings › Performance, live surfaces only: an offscreen (export) renderer never calls this,
     // so it keeps full quality. marchScale is a 0..1 multiplier; postFx = false drops the optional passes
@@ -181,7 +188,14 @@ public:
     bool directorStyleMomentsPending() const { return directorStyleMoments_.load(std::memory_order_acquire) > 0; }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
     // The sound graph (viz/nodes/ParamTargets, loadForParams), from the next frame's sound on; null takes it away. Any thread.
-    void setSoundGraph(std::shared_ptr<const nodes::Program> graph);
+    // Its knobs start at their defaults, or where the setup has them: an export is handed the screen's soundGraph().
+    void setSoundGraph(std::shared_ptr<const nodes::Program> graph) { setSoundGraph(nodes::Setup(std::move(graph))); }
+    void setSoundGraph(nodes::Setup setup);
+    // Turns one of its knobs, by its node's id, from the next frame's sound on, eased. False when the graph set last has
+    // no such knob or the value is not a number. Any thread.
+    bool setSoundKnob(std::string_view id, float value);
+    // The graph set last and where its knobs were turned to. Any thread.
+    nodes::Setup soundGraph() const;
     // W00: the full-frame underlay layer, latched here and uploaded to a GL texture at the
     // start of the next frame; see CompositePass.hpp for the pass itself. `pixels` is Android's
     // Bitmap.getPixels ARGB layout; null (or a non-positive size) clears the layer.
@@ -274,6 +288,8 @@ private:
     void updatePcmWanted();
     // Under soundLock_: what writeAudio hears without a shared analysis (an export, a layered live feed).
     void hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz);
+    // Under soundLock_: asks the analysis heard now for what the sound graph set last needs beyond the frame.
+    void askGraphDetail();
     void latchTuning();
     // Under soundLock_, once a frame: the frame at this renderer's sample, its triggers, feeling and waveform.
     void readSound(const sound::SharedAnalysis& heard, float dt, float fadeGain);
@@ -281,6 +297,9 @@ private:
     // the frame's step dt times musicRate_, and requests its change, if any. Still, it holds (#999 F3).
     void applyStyleSchedule(float dt);
     void resizeTargets();
+    // The turned knobs of a saved text, null for none.
+    std::shared_ptr<const knobs::TurnedKnobs> turnedKnobs(std::string_view saved) const;
+    void setParamsLocked(const SceneParams& params, const std::string* sceneId);
     Scene* resolveActiveScene();
     void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
@@ -389,6 +408,10 @@ private:
     // The scene params resolver (viz/resolver/Resolver): the per-frame chain from the requested params to the
     // drawn ones, director to safety clamp, and the stages' state. GL thread only; it is handed copies.
     signal::Resolver resolver_;
+    // The person's knobs, latched with the params; and those of Liquid mode's next style, drawn beside the one on screen.
+    std::shared_ptr<const knobs::TurnedKnobs> styleKnobs_;  // guarded by stateLock_
+    std::shared_ptr<const knobs::TurnedKnobs> frameKnobs_;
+    signal::StyleKnobPlayer bornKnobs_;
     // This frame's engine settings, latched once in beginFrame; the sound engine's tuning, the resolver,
     // the camera and the liquid all read this one copy.
     signal::EngineSettings frameSettings_{};
@@ -420,6 +443,7 @@ private:
     std::shared_ptr<audio::ingest::PcmRing> ownRing_;
     std::shared_ptr<sound::SharedAnalysis> ownSound_;
     sound::SharedAnalysis::Listening ownListening_;  // after ownSound_: it lets go first
+    sound::SharedAnalysis::Asking graphAsking_;      // what the sound graph hears beyond the frame, and so is this
     int64_t ownUnpumped_ = 0;     // export: frames written since the last pump
     int64_t listenPosition_ = -1;
     int64_t lastListen_ = -1;     // and how long it has stood still, for a paused speaker
@@ -428,12 +452,13 @@ private:
     bool sectionChangeOwed_ = false;  // a boundary: the next frame fires sectionChange, as the engine's step did
     sound::interp::FrameReader soundReader_;
     sound::interp::Hits soundHits_;
-    // setSoundGraph's latest, and a break in the sound the graph starts over at; the resolver's graph takes both on the
-    // GL thread before the frame's hops.
-    std::shared_ptr<const nodes::Program> soundGraphNext_;
+    // setSoundGraph's latest with setSoundKnob's turns, and a break in the sound the graph starts over at; the resolver's
+    // graph takes them on the GL thread before the frame's hops.
+    nodes::Setup soundGraphSet_;
     bool soundGraphDirty_ = false;
+    bool soundKnobsDirty_ = false;
     bool soundGraphRestart_ = false;
-    // Whether a graph was set, so a frame without one takes no lock for it; and the look its hops are heard through.
+    // Whether a graph was set; and the look its hops, and the turned style knobs', are heard through.
     std::atomic<bool> soundGraphOn_{false};
     SceneParams soundGraphLook_;
     // On the analysis settings every engine here runs (SharedAnalysis's thread takes AnalysisSettings{}).

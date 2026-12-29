@@ -1,0 +1,10 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Endless dive",
+  "nodes": [
+    {"id": "endless_dive", "type": "knob", "label": "Endless dive", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "endless_dive_camFlat", "type": "out", "in": "endless_dive", "target": "camFlat", "amount": 1, "level": "steady", "pos": [600, 0]},
+    {"id": "endless_dive_camFly", "type": "out", "in": "endless_dive", "target": "camFly", "amount": 0.7, "level": "steady", "pos": [600, 100]}
+  ]
+}

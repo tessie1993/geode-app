@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Kick copies",
+  "nodes": [
+    {"id": "kick_copies", "type": "knob", "label": "Kick copies", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "kick_copies_heard", "type": "source", "source": "kick", "pos": [0, 0]},
+    {"id": "kick_copies_strength", "type": "hold", "in": ["kick_copies_heard", "kick_copies_heard"], "pos": [200, -50]},
+    {"id": "kick_copies_shape", "type": "trigger", "in": "kick_copies_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.35, "pos": [200, 50]},
+    {"id": "kick_copies_turned", "type": "math", "in": ["kick_copies_strength", "kick_copies_shape", "kick_copies"], "op": "multiply", "pos": [400, 100]},
+    {"id": "kick_copies_spawn", "type": "out", "in": "kick_copies_turned", "target": "spawn", "amount": 0.8, "pos": [600, 100]}
+  ]
+}

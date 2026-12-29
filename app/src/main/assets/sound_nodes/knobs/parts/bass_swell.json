@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass swell",
+  "nodes": [
+    {"id": "bass_swell", "type": "knob", "label": "Bass swell", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "bass_swell_heard", "type": "source", "source": "low", "pos": [0, 0]},
+    {"id": "bass_swell_range", "type": "remap", "in": "bass_swell_heard", "fromLow": 0.35, "fromHigh": 0.95, "clamp": true, "pos": [200, 0]},
+    {"id": "bass_swell_eased", "type": "lag", "in": "bass_swell_range", "rise": 0.06, "fall": 0.35, "pos": [400, 0]},
+    {"id": "bass_swell_turned", "type": "math", "in": ["bass_swell_eased", "bass_swell"], "op": "multiply", "pos": [600, 100]},
+    {"id": "bass_swell_zoom", "type": "out", "in": "bass_swell_turned", "target": "zoom", "amount": 0.35, "pos": [800, 100]}
+  ]
+}

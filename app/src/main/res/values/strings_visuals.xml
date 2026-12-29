@@ -3,6 +3,20 @@
     <!-- Looks' page tabs (ui/VisualsNavigation.kt, VisualsPage). -->
     <string name="visuals_tab_styles">Styles</string>
     <string name="visuals_tab_presets">Presets</string>
+    <string name="visuals_tab_knobs">Knobs</string>
+
+    <!-- Looks › Knobs (ui/KnobsPage.kt): the eight dials of the style on screen. Their names and captions are native's. -->
+    <string name="knobs_sound">Sound</string>
+    <string name="knobs_look">Look</string>
+    <string name="knobs_hint">Drag a dial up or down to change this style. Tap it twice to put it back.</string>
+    <string name="knobs_reset">Reset</string>
+    <string name="knobs_reset_all">Reset all knobs</string>
+    <string name="knobs_put_back">Put this knob back</string>
+    <!-- %1$s is a style's name. -->
+    <string name="knobs_reset_done">%1$s: knobs reset</string>
+    <string name="knobs_none">There are no knobs to show for this style.</string>
+    <!-- What TalkBack says of a dial: its name, then what it does. -->
+    <string name="knobs_dial_spoken">%1$s. %2$s</string>
 
     <!-- Shown over a style that would not draw (ui/VisualsStage.kt). -->
 

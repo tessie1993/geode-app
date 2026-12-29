@@ -63,9 +63,11 @@ JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetScen
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetParams(JNIEnv* env, jobject, jlong job,
-                                                                                 jfloatArray values) {
+                                                                                 jfloatArray values, jstring knobs) {
     FloatElements data(env, values);
+    Utf8Chars turned(env, knobs);
     geode_loop_job_set_params(jobOf(job), data.get(), data.length());
+    geode_loop_job_set_style_knobs(jobOf(job), turned.get());
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_LoopJobNative_loopJobSetSoundTuning(JNIEnv* env, jobject, jlong job,

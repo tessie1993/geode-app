@@ -56,19 +56,43 @@ Renderer::~Renderer() = default;
 
 void Renderer::setParams(const SceneParams& params) {
     std::lock_guard<std::mutex> lock(stateLock_);
-    waitingParams_.set(params, requestedParams_);
+    setParamsLocked(params, nullptr);
 }
 
 void Renderer::setParams(const SceneParams& params, const std::string& sceneId) {
-    const std::string& id = catalogue::resolveId(sceneId);
-    const bool waits = !offscreen_.load(std::memory_order_relaxed) && registry_.knows(id);
     std::lock_guard<std::mutex> lock(stateLock_);
-    if (waits && id != requestedSceneId_) {
+    setParamsLocked(params, &sceneId);
+}
+
+void Renderer::setParams(const SceneParams& params, const std::string* sceneId, std::string_view savedKnobs) {
+    std::shared_ptr<const knobs::TurnedKnobs> turned = turnedKnobs(savedKnobs);
+    std::lock_guard<std::mutex> lock(stateLock_);
+    setParamsLocked(params, sceneId);
+    styleKnobs_ = std::move(turned);
+}
+
+void Renderer::setParamsLocked(const SceneParams& params, const std::string* sceneId) {
+    if (sceneId == nullptr) {
+        waitingParams_.set(params, requestedParams_);
+        return;
+    }
+    const std::string& id = catalogue::resolveId(*sceneId);
+    if (!offscreen_.load(std::memory_order_relaxed) && registry_.knows(id) && id != requestedSceneId_) {
         waitingParams_.wait(id, params);
     } else {
         waitingParams_.clear();
         requestedParams_ = params;
     }
+}
+
+void Renderer::setStyleKnobs(std::string_view saved) {
+    std::shared_ptr<const knobs::TurnedKnobs> turned = turnedKnobs(saved);
+    std::lock_guard<std::mutex> lock(stateLock_);
+    styleKnobs_ = std::move(turned);
+}
+
+std::shared_ptr<const knobs::TurnedKnobs> Renderer::turnedKnobs(std::string_view saved) const {
+    return knobs::TurnedKnobs::from(saved, [this](const std::string& path) { return assets_.readAsset(path); });
 }
 
 void Renderer::setFadeMs(int64_t ms) {
@@ -129,6 +153,8 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
         ownUnpumped_ = 0;
         soundReader_.restart();
         soundGraphRestart_ = true;
+        // Before its first sample, so an export's graph hears the whole of it, the pre-roll too.
+        askGraphDetail();
     }
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kOwnRingRunway);
@@ -152,6 +178,7 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
     soundReader_.restart();
     soundGraphRestart_ = true;
+    askGraphDetail();
     heardTo_ = -1;
     if (!sharedSound_) return;
     // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
@@ -316,11 +343,29 @@ void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kR
     reactionRoutesDirty_ = true;
 }
 
-void Renderer::setSoundGraph(std::shared_ptr<const nodes::Program> graph) {
+void Renderer::setSoundGraph(nodes::Setup setup) {
     std::lock_guard<std::mutex> lock(soundLock_);
-    soundGraphOn_.store(graph != nullptr, std::memory_order_release);
-    soundGraphNext_ = std::move(graph);
+    soundGraphOn_.store(setup.program != nullptr, std::memory_order_release);
+    soundGraphSet_ = std::move(setup);
     soundGraphDirty_ = true;
+    askGraphDetail();
+}
+
+void Renderer::askGraphDetail() {
+    const std::uint32_t needs = soundGraphSet_.program ? soundGraphSet_.program->needs : 0u;
+    graphAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, needs);
+}
+
+bool Renderer::setSoundKnob(std::string_view id, float value) {
+    std::lock_guard<std::mutex> lock(soundLock_);
+    if (!soundGraphSet_.turn(id, value)) return false;
+    soundKnobsDirty_ = true;
+    return true;
+}
+
+nodes::Setup Renderer::soundGraph() const {
+    std::lock_guard<std::mutex> lock(soundLock_);
+    return soundGraphSet_;
 }
 
 void Renderer::fail(const std::string& message) {

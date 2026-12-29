@@ -144,6 +144,7 @@ object CastNative {
         params: FloatArray,
         tuning: FloatArray?,
         reducedMotion: Boolean,
+        knobs: String,
     )
 
     /** Asks the thread to end and waits up to [timeoutMs] for it to close the encoders; true once it has. */

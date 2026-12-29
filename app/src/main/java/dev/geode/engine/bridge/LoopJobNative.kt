@@ -60,9 +60,11 @@ object LoopJobNative {
         entitled: Boolean,
     )
 
+    /** The look's params, and [knobs], the saved knobs of every style ([StyleKnobsNative]; "": all at rest). */
     external fun loopJobSetParams(
         job: Long,
         values: FloatArray,
+        knobs: String,
     )
 
     /** [saved] null: the default tuning. */

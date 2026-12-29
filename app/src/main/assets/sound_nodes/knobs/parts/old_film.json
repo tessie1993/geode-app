@@ -1,0 +1,11 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Old film look",
+  "nodes": [
+    {"id": "old_film", "type": "knob", "label": "Old film look", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "old_film_grain", "type": "out", "in": "old_film", "target": "grain", "amount": 0.55, "level": "steady", "pos": [600, 0]},
+    {"id": "old_film_scanlines", "type": "out", "in": "old_film", "target": "scanlines", "amount": 0.8, "level": "steady", "pos": [600, 100]},
+    {"id": "old_film_vignette", "type": "out", "in": "old_film", "target": "vignette", "amount": 0.6, "level": "steady", "pos": [600, 200]}
+  ]
+}

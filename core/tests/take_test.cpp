@@ -71,6 +71,18 @@ void testChangesComeBack() {
     check(t->events[0].changed == take::kKnown, "the first event is the whole look");
     check(t->events[1].changed == 1u << take::kParams && t->events[2].changed == 1u << take::kScene, "an event names only what changed");
     check(!t->directed(), "no director drove");
+    {
+        Recording turned;
+        take::State knobs = look("a", 0.1f);
+        turned.run(0, 1000, 42'000, knobs);
+        knobs[take::kKnobs] = "styleknobs|2\na|speed=1";
+        turned.version = 2;
+        turned.run(1000, 2000, 42'000, knobs);
+        const auto with = turned.log.take(2000, 1080, 2400, 30);
+        const auto read = with ? take::decode(take::encode(*with)) : nullptr;
+        check(read && read->events.size() == 2 && read->events[1].changed == 1u << take::kKnobs && lookAfter(*read, 1) == knobs,
+              "a turned knob is a change, and comes back");
+    }
 
     const auto back = take::decode(take::encode(*t));
     check(back && back->track == t->track && back->startMs == t->startMs && back->durationMs == 3000 && back->width == 1080 &&
@@ -172,7 +184,9 @@ void testOldTake() {
     for (int f = 0; f < take::kFields; ++f) {
         if ((kRetired >> f) & 1u) state[static_cast<size_t>(f)] = "old " + std::to_string(f);
     }
-    add(0, kAll);
+    // Kept before the style knobs were.
+    constexpr uint32_t kOld = kAll & ~(1u << take::kKnobs);
+    add(0, kOld);
     for (int f = 0; f < take::kFields; ++f) {
         if ((kRetired >> f) & 1u) state[static_cast<size_t>(f)] = "newer " + std::to_string(f);
     }
@@ -187,7 +201,7 @@ void testOldTake() {
     first[take::kTransition] = "1200 dissolve";
     take::State last = first;
     last[take::kScene] = "b";
-    check(back->events[0].changed == take::kKnown && lookAfter(*back, 0) == first, "its first look is whole, without them");
+    check(back->events[0].changed == take::kKnown && lookAfter(*back, 0) == first, "its first look is whole, without them, and its knobs rest");
     check(back->events[1].ms == 2000 && back->events[1].changed == 1u << take::kScene && lookAfter(*back, 1) == last,
           "a change of retired fields alone is no other look");
 }

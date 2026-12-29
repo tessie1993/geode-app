@@ -160,6 +160,7 @@ struct geode_viz {
             out[take::kParams] = take::floats(l.params);
             out[take::kTuning] = take::floats(l.tuning);
             out[take::kReducedMotion] = l.reducedMotion ? "1" : "0";
+            out[take::kKnobs] = l.knobs;
         }
         // How long the last change of style faded: Auto's own fades are not found again from the default.
         if (renderer.playedFadeMs() > 0) out[take::kTransition] = std::to_string(renderer.playedFadeMs());
@@ -292,15 +293,18 @@ std::shared_ptr<geode::sound::SharedAnalysis> ringAnalysis(const geode_pcm_ring&
     return ring.analysis;
 }
 
-// geode_viz_set_params, and the params of a look on a style just asked for (`sceneId`, null for none).
-void setParams(geode_viz& v, const float* values, int count, const std::string* sceneId) {
+// geode_viz_set_params, and the params of a look on a style just asked for (`sceneId`, null for none) with the knobs that
+// changed along with it (null: they did not).
+void setParams(geode_viz& v, const float* values, int count, const std::string* sceneId, const std::string* knobs) {
     if (!values || count != SceneParams::kFieldCount) return;
     const SceneParams p = SceneParams::fromWire(values);
     {
         std::lock_guard<std::mutex> lock(v.reactLock);
         v.reactions.setSeed(p.reactSeed);
     }
-    if (sceneId) {
+    if (knobs) {
+        v.renderer.setParams(p, sceneId, *knobs);
+    } else if (sceneId) {
         v.renderer.setParams(p, *sceneId);
     } else {
         v.renderer.setParams(p);
@@ -332,7 +336,16 @@ const char* geode_viz_param_name(int index) {
 }
 
 void geode_viz_set_params(geode_viz* v, const float* values, int count) {
-    if (v) setParams(*v, values, count, nullptr);
+    if (v) setParams(*v, values, count, nullptr, nullptr);
+}
+
+void geode_viz_set_style_knobs(geode_viz* v, const char* saved) {
+    if (!v) return;
+    try {
+        v->renderer.setStyleKnobs(text(saved));
+    } catch (...) {
+        // No memory for the knobs: the renderer keeps the ones it has.
+    }
 }
 
 void geode_viz_set_reduced_motion(geode_viz* v, int on) {
@@ -641,6 +654,7 @@ void geode::api::vizPerform(geode_viz* v, const output::take::State& state, uint
     look.tuning = tuning.empty() ? nullptr : tuning.data();
     look.tuning_count = static_cast<int>(tuning.size());
     look.reduced_motion = state[take::kReducedMotion] == "1" ? 1 : 0;
+    look.knobs = state[take::kKnobs].c_str();
     geode_viz_set_look(v, &look);
     if ((changed >> take::kScene) & 1u) geode_viz_set_scene(v, look.scene_id);
 }
@@ -749,6 +763,7 @@ void geode_viz_set_look(geode_viz* v, const geode_viz_look* look) {
         if (look->params && look->param_count > 0) next.params.assign(look->params, look->params + look->param_count);
         if (look->tuning && look->tuning_count > 0) next.tuning.assign(look->tuning, look->tuning + look->tuning_count);
         next.reducedMotion = look->reduced_motion != 0;
+        next.knobs = text(look->knobs);
         std::lock_guard<std::mutex> one(v->lookLock);
         const uint32_t parts = v->shellLook.take(std::move(next));
         const LookSnapshot& l = v->shellLook.look();
@@ -756,8 +771,11 @@ void geode_viz_set_look(geode_viz* v, const geode_viz_look* look) {
         // A new style takes its look's params with it, equal to the last ones or not, and before it is asked for: the
         // frame that sets the style finds them waiting, so none draws one look's style with another's params.
         const bool restyled = (parts & kLookScene) != 0;
-        if (restyled || (parts & kLookParams) != 0) {
-            setParams(*v, l.params.data(), static_cast<int>(l.params.size()), restyled ? &l.sceneId : nullptr);
+        const bool turned = (parts & kLookKnobs) != 0;
+        if ((restyled || (parts & kLookParams) != 0) && l.params.size() == static_cast<size_t>(SceneParams::kFieldCount)) {
+            setParams(*v, l.params.data(), static_cast<int>(l.params.size()), restyled ? &l.sceneId : nullptr, turned ? &l.knobs : nullptr);
+        } else if (turned) {
+            v->renderer.setStyleKnobs(l.knobs);
         }
         if (restyled) geode_viz_request_scene(v, l.sceneId.c_str());
         if ((parts & kLookTuning) != 0) {

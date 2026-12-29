@@ -137,14 +137,15 @@ private:
 // of memory): the caller then keeps the last look.
 class LookArgs {
 public:
-    LookArgs(JNIEnv* env, jstring sceneId, jfloatArray params, jfloatArray tuning, jboolean reducedMotion)
-        : scene_(env, sceneId), params_(env, params), tuning_(env, tuning), ok_(!env->ExceptionCheck()) {
+    LookArgs(JNIEnv* env, jstring sceneId, jfloatArray params, jfloatArray tuning, jboolean reducedMotion, jstring knobs)
+        : scene_(env, sceneId), knobs_(env, knobs), params_(env, params), tuning_(env, tuning), ok_(!env->ExceptionCheck()) {
         look_.scene_id = scene_.get();
         look_.params = params_.get();
         look_.param_count = params_.length();
         look_.tuning = tuning_.get();
         look_.tuning_count = tuning_.length();
         look_.reduced_motion = reducedMotion == JNI_TRUE ? 1 : 0;
+        look_.knobs = knobs_.get();
     }
     LookArgs(const LookArgs&) = delete;
     LookArgs& operator=(const LookArgs&) = delete;
@@ -153,6 +154,7 @@ public:
 
 private:
     Utf8Chars scene_;
+    Utf8Chars knobs_;
     FloatElements params_;
     FloatElements tuning_;
     bool ok_;

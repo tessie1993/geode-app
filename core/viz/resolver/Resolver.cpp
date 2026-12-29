@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include "viz/modulation/Slew.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -39,6 +40,7 @@ void Resolver::reset() {
     songPlace_ = {};
     directorReach_.reset();
     soundGraph_.restart();
+    styleKnobs_.restart();
 }
 
 void Resolver::newPlay() {
@@ -90,6 +92,25 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         stepped_ = true;
     }
 
+    // The style's knobs, then the graph's, on the glide's step and not the sound's: into the look and into what was asked, so
+    // the director finds a turned knob where it would find a moved slider. Never into displayed_, which the next frame fades
+    // from.
+    styleKnobs_.aim(style.knobs, styleId);
+    styleKnobs_.settle(glide);
+    const SceneParams* look = &displayed_;
+    const SceneParams* lookAsked = &requested;
+    std::optional<SceneParams> steadyLook;
+    std::optional<SceneParams> steadyAsked;
+    if (styleKnobs_.playing() || soundGraph_.steady()) {
+        soundGraph_.settle(glide);
+        for (SceneParams* to : {&steadyLook.emplace(displayed_), &steadyAsked.emplace(requested)}) {
+            styleKnobs_.applySteady(*to);
+            soundGraph_.applySteady(*to);
+        }
+        look = &*steadyLook;
+        lookAsked = &*steadyAsked;
+    }
+
     // The auto-director hears the frame first: the reactions and the safety clamp act on top of its look.
     // With its settings and the style on screen, which a section remembers and a style moment steps on from.
     director_.configure(settings.director, settings.directorTuning, styleId);
@@ -114,15 +135,17 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         in.commit = director_.moment();
         in.energy = director_.target().energy;
         in.wallDt = glide;
-        directorReach_.step(requested, sound, dt, in);
+        directorReach_.step(*lookAsked, sound, dt, in);
     }
     // The reaction matrix hears the feeling the director heard too (the degree accent, the mood and its tension are
     // sources like any other).
     reactions_.tick(sound, dt, &director_.emotion());
-    SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(displayed_)));
+    SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(*look)));
     p = directorReach_.applyModulation(p);
+    styleKnobs_.keep(p, *look);
     // The reaction matrix: per-style routes from the sound frame to many targets, ahead of the safety clamp.
     reactions_.apply(p);
+    if (styleKnobs_.playing()) styleKnobs_.apply(p);
     // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
     if (soundGraph_.loaded()) soundGraph_.apply(p);
     // No stage follows it with routes of its own: the director plays none (owner's rule).
@@ -132,8 +155,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         p.rotation = std::clamp(p.rotation + kSpinRadPerSecond * style.spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
     }
     p = viz::safety::apply(p, settings.reducedMotion);
-    // The screen effects move at most their flash-safe depth from the look asked for (the glided request).
-    p = viz::safety::limitSwing(p, displayed_);
+    // The screen effects move at most their flash-safe depth from the look asked for (the glided request, its knobs in).
+    p = viz::safety::limitSwing(p, *look);
     frame_.params = p;
     frame_.cameraMoves = director_.moves();
     return frame_;

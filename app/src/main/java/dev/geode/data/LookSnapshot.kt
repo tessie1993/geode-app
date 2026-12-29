@@ -24,6 +24,8 @@ data class LookSnapshot(
     /** Vestibular accessibility; the flash clamp is native and unconditional. */
     val reducedMotion: Boolean = false,
     val underlay: LookUnderlay? = null,
+    /** The knobs of every style, as [dev.geode.model.StyleKnobs]' text; "" while all rest. Native draws each style with its own. */
+    val styleKnobs: String = "",
 )
 
 /**

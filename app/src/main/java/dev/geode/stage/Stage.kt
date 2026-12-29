@@ -318,7 +318,7 @@ class Stage(
 
     @Synchronized
     private fun pushLook(l: LookSnapshot) {
-        StageNative.stageSetLook(handle, l.sceneId, l.params.frame(), l.soundTuning?.toFloatArray(), l.reducedMotion)
+        StageNative.stageSetLook(handle, l.sceneId, l.params.frame(), l.soundTuning?.toFloatArray(), l.reducedMotion, l.styleKnobs)
         // The picture is megabytes, so it crosses only when it is another one; a drag of its blend or amount is a new
         // object over the same picture and sends those two values alone.
         val u = l.underlay

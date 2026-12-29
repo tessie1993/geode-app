@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Kick push",
+  "nodes": [
+    {"id": "kick_push", "type": "knob", "label": "Kick push", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "kick_push_heard", "type": "source", "source": "kick", "pos": [0, 0]},
+    {"id": "kick_push_strength", "type": "hold", "in": ["kick_push_heard", "kick_push_heard"], "pos": [200, -50]},
+    {"id": "kick_push_shape", "type": "trigger", "in": "kick_push_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.35, "pos": [200, 50]},
+    {"id": "kick_push_turned", "type": "math", "in": ["kick_push_strength", "kick_push_shape", "kick_push"], "op": "multiply", "pos": [400, 100]},
+    {"id": "kick_push_camPush", "type": "out", "in": "kick_push_turned", "target": "camPush", "amount": 0.7, "pos": [600, 100]}
+  ]
+}

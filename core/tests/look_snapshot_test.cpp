@@ -47,6 +47,10 @@ void parts() {
     check(latch.take(next) == (kLookReducedMotion | kLookTuning), "reduced motion and tuning");
     next.tuning.clear();
     check(latch.take(next) == kLookTuning, "back to the engine's tuning");
+    next.knobs = "styleknobs|2\nbloom|speed=1";
+    check(latch.take(next) == kLookKnobs && latch.take(next) == 0, "a turned knob, and the same text again");
+    next.knobs.clear();
+    check(latch.take(next) == kLookKnobs, "back to rest");
     check(latch.look().sceneId == "bloom" && latch.look().reducedMotion && latch.look().tuning.empty(), "and it keeps the look last taken");
 
     LookLatch remade;

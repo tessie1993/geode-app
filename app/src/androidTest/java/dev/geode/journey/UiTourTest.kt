@@ -407,6 +407,64 @@ class UiTourTest {
         }
     }
 
+    /**
+     * Looks › Knobs as a Pro user: its page read to the end, a dial turned by a finger and put back, then styles of
+     * several engines at rest and with their newest knobs turned.
+     */
+    @Test
+    @TourCase(index = 11, area = "knobs", pro = true)
+    fun knobs() {
+        tour.requireShell("knobs", hasText(EMPTY_PLAYER))
+        tour.step("knobs", "open", "Looks › Knobs, eight dials and a line that says how to turn one") {
+            playTone()
+            tour.tap(VISUALS)
+            tour.waitFor(hasContentDescription(LIVE_VISUAL))
+            openPage(KNOBS)
+            "dials: ${tour.nodes(DIAL).size}"
+        }
+        tour.measureWindow()
+        tour.pages("knobs", "page", pages = 3)
+        tour.step("knobs", "drag", "the first dial higher, its name lit, the line above says what it does") {
+            openPage(KNOBS)
+            compose.onAllNodes(DIAL).onFirst().performScrollTo()
+            val dial = checkNotNull(tour.bounds(DIAL)) { "no dial" }
+            val before = reading(DIAL)
+            UiTourTouch.swipe(PointF(dial.center.x, dial.center.y), PointF(dial.center.x, dial.center.y - DIAL_DRAG_DP * dp()))
+            tour.pass(UiTour.SHORT_SETTLE_MS)
+            val after = reading(DIAL)
+            check(before != null && after != null && after > before) { "the dial went from $before to $after" }
+            "from $before to $after"
+        }
+        tour.step("knobs", "reset", "every dial at rest, and Undo offered") { tour.tap(RESET_KNOBS) }
+        tour.step("knobs", "undo", "the dial turned again") {
+            val rest = reading(DIAL)
+            tour.tap(UNDO)
+            "from $rest to ${reading(DIAL)}"
+        }
+        for ((family, style) in KNOB_STYLES) {
+            tour.step("knobs", "${slug(style)}-rest", "$style as it was built") {
+                openPage(STYLES)
+                tour.tap(family)
+                tour.tap(hasContentDescription(style))
+                openPage(KNOBS)
+                tour.pass(STYLE_MS)
+                "dials: ${tour.nodes(DIAL).size}"
+            }
+            tour.step("knobs", "${slug(style)}-sound", "$style with both sound knobs at the top") { turnDials(0, 1) }
+            tour.step("knobs", "${slug(style)}-look", "$style with its last look knob at the top as well") { turnDials(LAST_DIAL) }
+        }
+    }
+
+    /** Turns the dials at [places] all the way up, as TalkBack does, and gives the picture time to follow. */
+    private fun turnDials(vararg places: Int): String {
+        for (at in places) compose.onAllNodes(DIAL)[at].performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        tour.pass(PICTURE_MS)
+        return tour.nodes(DIAL).filterIndexed { at, _ -> at in places }.joinToString { node ->
+            val name = node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+            "$name ${node.config.getOrNull(SemanticsProperties.StateDescription)}"
+        }
+    }
+
     /** Taps the page called [label] and waits until it has come to rest: its name is lit before the page is there. */
     private fun openPage(label: String) {
         tour.tap(studioTab(label))
@@ -784,6 +842,27 @@ class UiTourTest {
          */
         const val CASE_LIMIT_MINUTES = 40L
 
+        /** A dial of the Knobs page: the one kind of control there with a value to set. */
+        val DIAL = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+        const val LAST_DIAL = 7
+        const val DIAL_DRAG_DP = 60f
+
+        /** A frame of a visual takes seconds on an emulator; a turned knob needs a few of them. */
+        const val PICTURE_MS = 6_000L
+
+        /** A style's first picture: the one before it fades out, and a simulation starts from nothing. */
+        const val STYLE_MS = 20_000L
+
+        /** Styles by the chip they are under, each at the top of its page: two shaders, silk, a fluid and a sound plate. */
+        val KNOB_STYLES =
+            listOf(
+                "Terrain" to "Terra Ridge",
+                "Nebula" to "Nebula Dust",
+                "Silk" to "Concentric Shells",
+                "Fluid" to "Dye",
+                "Sound plates" to "Resonant Field",
+            )
+
         // The app's English strings (res/values), as the user reads them.
         const val PLAYER = "Player"
         const val NOW_PLAYING = "Now playing"
@@ -807,6 +886,9 @@ class UiTourTest {
         const val SAVE_AS_PLAYLIST = "Save as playlist"
         const val STYLES = "Styles"
         const val PRESETS = "Presets"
+        const val KNOBS = "Knobs"
+        const val RESET_KNOBS = "Reset all knobs"
+        const val UNDO = "Undo"
         const val YOUR_STYLES = "Your styles"
         const val SILK = "Silk"
         const val TREES = "Trees"

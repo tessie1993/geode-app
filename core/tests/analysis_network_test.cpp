@@ -971,6 +971,9 @@ void testPage(const char* path) {
     std::stringstream all;
     all << in.rdbuf();
     const std::string page = all.str();
+    // What the engine hands over, for the examples that ask for it.
+    const std::vector<float> longMag(2049), mag(1025), flow(5);
+    const std::vector<Given> given{{"longMag", longMag}, {"mag", mag}, {"flow", flow}};
     int examples = 0;
     for (size_t from = page.find("```json\n"); from != std::string::npos; from = page.find("```json\n", from + 8)) {
         const size_t to = page.find("\n```", from);
@@ -982,10 +985,10 @@ void testPage(const char* path) {
         for (const Format& format : {k44, k48}) {
             Network n(loaded.program);
             Error error;
-            check(n.configure(format, error), "the page's example runs: " + error.text());
+            check(n.configure(format, error, given), "the page's example runs: " + error.text());
         }
     }
-    check(examples == 2, "the page has two examples");
+    check(examples == 3, "the page has three examples");
 }
 
 // ---- cost

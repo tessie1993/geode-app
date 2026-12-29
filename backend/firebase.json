@@ -6,7 +6,7 @@
   "functions": [
     {
       "source": "functions",
-      "codebase": "default",
+      "codebase": "beatrealms",
       "runtime": "nodejs22",
       "ignore": ["node_modules", "test", "*.log", ".env.example"],
       "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run lint", "npm --prefix \"$RESOURCE_DIR\" run build"]

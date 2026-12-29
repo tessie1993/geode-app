@@ -20,7 +20,7 @@ data class DspSettings(
 )
 
 /**
- * The Media3 processor that runs `geode_dsp_process` over the sink's PCM, in place.
+ * The Media3 processor that runs `geode_dsp_stream_bytes` over the sink's PCM, in place.
  *
  * Native copies each block once into the output buffer and processes it there, 16-bit or float as
  * it came; no byte of it is touched here. While the DAC takes the stream
@@ -31,8 +31,11 @@ data class DspSettings(
  * next flush, and the old format may still drain through [queueInput] until then (issue #356), so
  * native only stages the next chain at configure and makes it live at [onFlush]. Each block goes down with the encoding and
  * channel count it was queued in and the buffer's capacity; native says how many bytes of whole frames to pass on, and passes
- * a block it cannot fit through untouched. Native frees its chains only in [release], after the player is gone, so a setter
- * racing a format change never reaches a freed one.
+ * a block it cannot fit through untouched. While an effect that can boost is on, the peak limiter at the end of the
+ * chain looks a few ms ahead by holding that much back, so a block can come out shorter than it went in; [getOutput]
+ * hands out the rest once the input has ended, and [isEnded] waits for it, as Media3's own TrimmingAudioProcessor does.
+ * Native frees its chains only in [release], after the player is gone, so a setter racing a format change never
+ * reaches a freed one.
  *
  * A format the chain cannot run (more than two channels, a 5.1 or 7.1 file; an encoding other than
  * 16-bit or float; native's rule, `geode_dsp_configure_input`) is not an error: [onConfigure] answers [AudioProcessor.AudioFormat.NOT_SET], which
@@ -100,6 +103,22 @@ class NativeDspProcessor : BaseAudioProcessor() {
         output.limit(GeodeNative.dspProcessInto(handle, input, input.position(), input.remaining(), output, f.encoding, f.channelCount))
         input.position(input.limit())
     }
+
+    // Not in onQueueEndOfStream: the pipeline may call that again while the last block still waits in the buffer
+    // this would write to. It asks for output only once the last one is used up.
+    override fun getOutput(): ByteBuffer {
+        val held = if (super.isEnded()) heldBytes() else 0
+        if (held > 0) {
+            val f = inputAudioFormat
+            val output = replaceOutputBuffer(held)
+            output.limit(GeodeNative.dspProcessInto(handle, AudioProcessor.EMPTY_BUFFER, 0, 0, output, f.encoding, f.channelCount))
+        }
+        return super.getOutput()
+    }
+
+    override fun isEnded(): Boolean = super.isEnded() && heldBytes() == 0
+
+    private fun heldBytes(): Int = handle.let { if (it == 0L) 0 else GeodeNative.dspHeldBytes(it, inputAudioFormat.encoding) }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         val h = handle

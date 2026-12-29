@@ -455,8 +455,18 @@ GEODE_API void       geode_dsp_process_pcm16(geode_dsp*, int16_t* interleaved, s
  * Any other encoding, or no channels, returns all of `bytes` untouched; a NULL dsp or pcm runs nothing but
  * still answers (capacity then unused). 0 for bytes <= 0. */
 GEODE_API int        geode_dsp_process_bytes(geode_dsp*, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels);
+/* What the player runs: geode_dsp_process_bytes with the peak limiter (audio/dsp/Limiter) as the last stage, so
+ * a boost turns loud peaks down where the calls above clip them. While an effect or gain that can pass full
+ * scale is on, the limiter looks 4 ms ahead by holding frames back: this then returns fewer bytes than it took
+ * (never more), and what it holds comes out with later blocks or, once the stream's input has ended, through
+ * geode_dsp_drain_bytes. No frame is lost, added or moved; a flush drops the held ones. */
+GEODE_API int        geode_dsp_stream_bytes(geode_dsp*, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels);
+/* Playback thread, at the end of a stream: the bytes still held, and a call that writes them, whole frames and
+ * at most capacity_bytes, to `out` and returns how many (0 when nothing is held). `encoding` is the stream's. */
+GEODE_API int        geode_dsp_held_bytes(const geode_dsp*, int encoding);
+GEODE_API int        geode_dsp_drain_bytes(geode_dsp*, void* out, size_t capacity_bytes, int encoding);
 /* The shell's queued block: copies `in_bytes` of `in` (held to out_capacity) into `out`, then runs it there as
- * geode_dsp_process_bytes does and returns the bytes to pass on. NULL in or out copies nothing and returns 0. */
+ * geode_dsp_stream_bytes does and returns the bytes to pass on. NULL in or out copies nothing and returns 0. */
 GEODE_API int        geode_dsp_process_into(geode_dsp*, const void* in, int in_bytes, void* out, size_t out_capacity,
                                             int encoding, int channels);
 /* Bit-perfect USB (#353): whether the platform takes the next AudioTrack bit-perfect, from any thread. From the

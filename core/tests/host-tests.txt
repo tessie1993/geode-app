@@ -648,6 +648,10 @@ bit_perfect_test | stub | core/tests/bit_perfect_test.cpp core/api/geode_dsp_api
 gain_ramp_test | stub | core/tests/gain_ramp_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
 # The built-in equalizer curves: each in its saved place, and no write for a curve that is not there.
+# The peak limiter behind the boosts: nothing past full scale, bit-identical when nothing would be, and every
+# frame out once and in place over blocks, a seek, a gapless join and a format change; no allocation.
+dsp_limiter_test | stub | core/tests/dsp_limiter_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
+    core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
 eq_presets_test | stub | core/tests/eq_presets_test.cpp core/api/geode_dsp_api.cpp core/audio/dsp/DspProcessor.cpp \
     core/audio/dsp/GainStage.cpp core/audio/dsp/Equalizer.cpp core/audio/dsp/Crossfeed.cpp |
 # The sound effects' ranges: each control's range and clamp, and the band levels a session starts on.

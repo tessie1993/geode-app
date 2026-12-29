@@ -1,0 +1,14 @@
+Signalsmith Audio's DSP library: its envelope tools (peak-hold and box filters).
+
+source   https://github.com/Signalsmith-Audio/dsp
+commit   ca390d28c41ea5108a528e2e81faa4088f2f8ac8 (2026-10-13, version 1.7.0)
+files    envelopes.h  git blob 37c2b4dc66774f8b98641b9592ca95c90bef7763
+         common.h     git blob 4de88ebcca69b13a48f482cbed564dee38d2d7d6
+         LICENSE.txt  git blob 4e91ac94dc39cbfb8c83c7db3bb9e73be2ed8b15
+licence  MIT, in full in LICENSE.txt and in THIRD_PARTY_NOTICES
+
+The files are copied unmodified; do not edit them. To check them against the blobs above:
+git hash-object third_party/signalsmith-dsp/*
+core/audio/dsp/Limiter.hpp uses them. Its gain envelope is adapted from include/signalsmith-basics/limiter.h of
+https://github.com/Signalsmith-Audio/basics, commit 369e906e03760ec219d07b06fa06dc4fd099f377, also MIT. That file
+is not copied: it is written against the library's plug-in layer (stfx) and answers with a plain delay.

@@ -61,42 +61,58 @@ DspChain* DspProcessor::runnable(int channels) const {
     return chain;
 }
 
+size_t DspProcessor::runFloat(DspChain& chain, float* interleaved, size_t frames, bool limit) {
+    gain_.process(interleaved, frames, chain.channels(), chain.sampleRate());
+    chain.process(interleaved, frames);
+    return limit ? chain.limit(interleaved, frames, gain_.boosting()) : frames;
+}
+
+namespace {
+constexpr float kFullScale16 = 32768.0f;
+// A stack chunk instead of a heap scratch: the playback thread never allocates. The chain keeps its state
+// across chunks, so chunking does not change the output.
+constexpr size_t kChunkFloats = 1024;
+
+void toPcm16(const float* in, size_t samples, int16_t* out) {
+    for (size_t i = 0; i < samples; ++i) {
+        // Clamped to [-1, 1] first (a NaN to silence), so the scaled value always fits an int32; +1.0 is
+        // the one value past int16 and clips to 32767.
+        const float v = in[i];
+        const float c = std::isnan(v) ? 0.0f : std::clamp(v, -1.0f, 1.0f);
+        const auto s = static_cast<int32_t>(c * kFullScale16);
+        out[i] = static_cast<int16_t>(std::clamp<int32_t>(s, INT16_MIN, INT16_MAX));
+    }
+}
+}  // namespace
+
+size_t DspProcessor::runPcm16(DspChain& chain, int16_t* interleaved, size_t frames, bool limit) {
+    const auto ch = static_cast<size_t>(chain.channels());
+    float chunk[kChunkFloats];
+    const size_t chunkFrames = kChunkFloats / ch;
+    size_t passed = 0;  // never ahead of `done`, so no input is written over before it is read
+    for (size_t done = 0; done < frames;) {
+        const size_t n = std::min(chunkFrames, frames - done);
+        const int16_t* pcm = interleaved + done * ch;
+        for (size_t i = 0; i < n * ch; ++i) chunk[i] = static_cast<float>(pcm[i]) / kFullScale16;
+        const size_t out = runFloat(chain, chunk, n, limit);
+        toPcm16(chunk, out * ch, interleaved + passed * ch);
+        passed += out;
+        done += n;
+    }
+    return passed;
+}
+
 void DspProcessor::process(float* interleaved, size_t capacityFloats, size_t frames, int channels) {
     DspChain* chain = runnable(channels);
     if (!chain || !interleaved) return;
     frames = std::min(frames, capacityFloats / static_cast<size_t>(channels));
-    if (frames == 0) return;
-    gain_.process(interleaved, frames, channels, chain->sampleRate());
-    chain->process(interleaved, frames);
+    if (frames > 0) runFloat(*chain, interleaved, frames, false);
 }
 
 void DspProcessor::processPcm16(int16_t* interleaved, size_t capacitySamples, size_t frames, int channels) {
     DspChain* chain = runnable(channels);
     if (!chain || !interleaved) return;
-    const auto ch = static_cast<size_t>(channels);
-    frames = std::min(frames, capacitySamples / ch);
-    // A stack chunk instead of a heap scratch: the playback thread never allocates. The chain keeps its state
-    // across chunks, so chunking does not change the output.
-    constexpr size_t kChunkFloats = 1024;
-    constexpr float kFullScale = 32768.0f;
-    float chunk[kChunkFloats];
-    const size_t chunkFrames = kChunkFloats / ch;
-    for (size_t done = 0; done < frames;) {
-        const size_t n = std::min(chunkFrames, frames - done);
-        int16_t* pcm = interleaved + done * ch;
-        for (size_t i = 0; i < n * ch; ++i) chunk[i] = static_cast<float>(pcm[i]) / kFullScale;
-        gain_.process(chunk, n, channels, chain->sampleRate());
-        chain->process(chunk, n);
-        for (size_t i = 0; i < n * ch; ++i) {
-            // Clamped to [-1, 1] first (a NaN to silence), so the scaled value always fits an int32; +1.0 is
-            // the one value past int16 and clips to 32767.
-            const float v = chunk[i];
-            const float c = std::isnan(v) ? 0.0f : std::clamp(v, -1.0f, 1.0f);
-            const auto s = static_cast<int32_t>(c * kFullScale);
-            pcm[i] = static_cast<int16_t>(std::clamp<int32_t>(s, INT16_MIN, INT16_MAX));
-        }
-        done += n;
-    }
+    runPcm16(*chain, interleaved, std::min(frames, capacitySamples / static_cast<size_t>(channels)), false);
 }
 
 namespace {
@@ -123,6 +139,39 @@ size_t DspProcessor::processBytes(void* pcm, size_t capacityBytes, size_t bytes,
         processPcm16(static_cast<int16_t*>(pcm), capacityBytes / sizeof(int16_t), frames, channels);
     }
     return whole;
+}
+
+size_t DspProcessor::streamBytes(void* pcm, size_t capacityBytes, size_t bytes, int encoding, int channels) {
+    const size_t whole = wholeFrameBytes(std::min(bytes, capacityBytes), encoding, channels);
+    const size_t sample = sampleBytes(encoding);
+    DspChain* chain = runnable(channels);
+    if (!pcm || sample == 0 || !chain || whole == 0) return whole;
+    const size_t frame = sample * static_cast<size_t>(channels);
+    const size_t passed = encoding == kEncodingFloat ? runFloat(*chain, static_cast<float*>(pcm), whole / frame, true)
+                                                     : runPcm16(*chain, static_cast<int16_t*>(pcm), whole / frame, true);
+    return passed * frame;
+}
+
+size_t DspProcessor::heldBytes(int encoding) const {
+    const DspChain* chain = live_.load(std::memory_order_acquire);
+    return chain ? chain->limiter().heldFrames() * sampleBytes(encoding) * static_cast<size_t>(chain->channels()) : 0;
+}
+
+size_t DspProcessor::drainBytes(void* pcm, size_t capacityBytes, int encoding) {
+    DspChain* chain = live_.load(std::memory_order_acquire);
+    const size_t sample = sampleBytes(encoding);
+    if (!chain || !pcm || sample == 0) return 0;
+    const auto ch = static_cast<size_t>(chain->channels());
+    const size_t frames = capacityBytes / (sample * ch);
+    if (encoding == kEncodingFloat) return chain->limiter().drain(static_cast<float*>(pcm), frames) * sample * ch;
+    auto* out = static_cast<int16_t*>(pcm);
+    float chunk[kChunkFloats];
+    size_t done = 0;
+    while (const size_t n = chain->limiter().drain(chunk, std::min(kChunkFloats / ch, frames - done))) {
+        toPcm16(chunk, n * ch, out + done * ch);
+        done += n;
+    }
+    return done * sample * ch;
 }
 
 void DspProcessor::setBitPerfect(bool on) {

@@ -245,7 +245,8 @@ object GeodeNative {
     /**
      * Copies [bytes] of [input] from [position] into the direct [output] (from 0) and processes the whole frames
      * there, as [encoding] (`C.ENCODING_PCM_*`) at [channels], the format they were queued in; never past its
-     * capacity. Returns the bytes to pass on: those whole frames, a trailing part frame dropped.
+     * capacity. Returns the bytes to pass on: those whole frames, a trailing part frame dropped, less what the
+     * peak limiter holds back to look ahead. With 0 [bytes] the input has ended: [output] gets what is held.
      */
     external fun dspProcessInto(
         handle: Long,
@@ -255,6 +256,12 @@ object GeodeNative {
         output: java.nio.ByteBuffer,
         encoding: Int,
         channels: Int,
+    ): Int
+
+    /** The bytes of [encoding] the peak limiter holds, still to come out of the stream once its input has ended. */
+    external fun dspHeldBytes(
+        handle: Long,
+        encoding: Int,
     ): Int
 
     /** Mirrors GEODE_HAND_ALL: the user's own route list plays. */

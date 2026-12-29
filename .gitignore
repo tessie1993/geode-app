@@ -26,8 +26,14 @@ key.json
 secrets.properties
 google-services.json
 
-# Agent tooling is local-only and is not tracked in this repository.
-.claude/
+# Agent tooling is local-only and is not tracked in this repository, except the cloud environment
+# file and the two skills every cloud thread loads from here: how a change is made (feature) and how
+# it is checked (verify).
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/feature/
+!.claude/skills/verify/
 .agents/*
 !.agents/environment.json
 .codex/

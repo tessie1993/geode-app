@@ -65,6 +65,7 @@
 #include "viz/frame/CastTee.hpp"
 #include "viz/glsl/ShaderOverrides.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
+#include "viz/gl/StylesAhead.hpp"
 
 struct geode_viz {
     // What a recording's take compares from one kept frame to the next. The shared parts are held, so a pointer that is
@@ -399,6 +400,16 @@ void setParams(geode_viz& v, const float* values, int count, const std::string* 
     }
 }
 
+// One id a line, empty lines left out.
+std::vector<std::string> linesOf(const char* text) {
+    std::vector<std::string> list;
+    std::istringstream lines(text ? text : "");
+    for (std::string id; std::getline(lines, id);) {
+        if (!id.empty()) list.push_back(std::move(id));
+    }
+    return list;
+}
+
 }  // namespace
 
 extern "C" {
@@ -587,14 +598,9 @@ int geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacit
     return static_cast<int>(pids.size());
 }
 
-void geode_style_quarantine_free_styles(const char* ids) {
-    std::vector<std::string> list;
-    std::istringstream lines(ids ? ids : "");
-    for (std::string id; std::getline(lines, id);) {
-        if (!id.empty()) list.push_back(id);
-    }
-    geode::viz::FreeStyles::process().set(std::move(list));
-}
+void geode_style_quarantine_free_styles(const char* ids) { geode::viz::FreeStyles::process().set(linesOf(ids)); }
+
+void geode_styles_ahead(const char* ids) { geode::viz::StylesAhead::process().set(linesOf(ids)); }
 
 size_t geode_shader_override(const char* style_id, char* out, size_t capacity) {
     if (!style_id) return 0;

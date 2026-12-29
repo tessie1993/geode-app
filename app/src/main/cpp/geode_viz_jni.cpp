@@ -538,6 +538,12 @@ Java_dev_geode_engine_bridge_DirectorNative_handSet(JNIEnv*, jobject, jint mask,
 }
 
 JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_VizNative_stylesAhead(JNIEnv* env, jobject, jstring ids) {
+    Utf8Chars text(env, ids);
+    geode_styles_ahead(text.get());
+}
+
+JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizRequestScene(JNIEnv* env, jobject, jlong handle, jstring sceneId) {
     Utf8Chars id(env, sceneId);
     geode_viz_request_scene(vizOf(handle), id.get());

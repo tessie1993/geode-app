@@ -112,6 +112,8 @@ struct SceneHost {
     // The live Fields (viz/fields/FieldSet), read only: the fluid takes each as a force on its flow and its
     // particles. Unset reads as none.
     std::function<const fields::FieldSet*()> fieldSet;
+    // Settings > Performance's extra effects, which a scene's optional parts (sparks) keep to. Unset reads as on.
+    std::function<bool()> extraEffects;
 };
 
 }  // namespace geode::viz

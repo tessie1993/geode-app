@@ -22,8 +22,8 @@ namespace geode::viz::catalogue {
 constexpr int kTextVersion = 3;
 
 // Which scene class an id builds. One per renderer, not per style.
-enum class Kind { Shader, Silk, Life, Mycelium, Acid, Fluid, CurlFlow, Cymatics, Burst };
-constexpr int kKindCount = 9;
+enum class Kind { Shader, Silk, Life, Mycelium, Acid, Fluid, CurlFlow, Cymatics, Burst, Solids };
+constexpr int kKindCount = 10;
 
 // Which styles a Customize parameter can move (R4: no dead controls; a control that cannot move
 // the style on screen is hidden). The shell names a scope by name(Scope).
@@ -100,7 +100,7 @@ constexpr Range kTouchRotation{-3.0f, 3.0f};
 constexpr float kTouchRotationPerDegree = 0.012f;
 
 // Every id, in the order the picker lists them: silk, life, mycelium, acid, shaders (loose, then
-// the families in family order), fluid, curl flow, marble burst, cymatics.
+// the families in family order), fluid, curl flow, marble burst, crystal tumble, cymatics.
 const std::vector<std::string>& allIds();
 bool knows(const std::string& id);
 // A retired id and the style that replaced it, so a look, playlist entry, take or template saved on
@@ -118,10 +118,10 @@ bool isShaderStyle(const std::string& id);
 // Spends the Detail budget (MarchDetail reaches it).
 bool isMarched(const std::string& id);
 // It draws the camera rig's 3D pose itself (Scene::drawsCamera), so the Camera framing and feel controls move its
-// view and not a flat picture of it: a shader that reads uCamBasis, or Marble Burst, whose scene projects its mesh
-// and its dots from the rig's pose. style_reads_test pins both facts to the shaders and the scene.
+// view and not a flat picture of it: a shader that reads uCamBasis, or Marble Burst and Crystal Tumble, whose scenes
+// project their meshes from the rig's pose. style_reads_test pins both facts to the shaders and the scene.
 bool fliesCamera(const std::string& id);
-// One solid 3D object the composite finishes (Scene::finishesItself false): no reaction may bend its picture.
+// Solid 3D objects the composite finishes (Scene::finishesItself false): no reaction may bend its picture.
 bool holdsShape(const std::string& id);
 // How the style turns by default: a signed multiplier on the style's turn, 0 for a
 // style that holds still (bars, grids, landscapes and trees read as broken when they roll). The
@@ -156,7 +156,7 @@ Look lookOf(const std::string& id);
 
 // The Styles page's families, one flat level in this order (owner, 2026-11-11: one dropdown, no
 // family inside a family). A shader family is one; every loose shader style is in "shaders"; any
-// other renderer's styles are one per kind, Fluid, Curl Flow and Marble Burst together as "fluid". Every
+// other renderer's styles are one per kind, Fluid, Curl Flow, Marble Burst and Crystal Tumble together as "fluid". Every
 // style is in exactly one, and their ids in this order are allIds(), the order the stage swipes.
 struct PickerFamily {
     std::string name;
@@ -174,7 +174,7 @@ enum class Trait {
     Shader,          // a fragment style: loose or in a family
     FamilyFollower,  // in a shader family and not its opener
     AutoDraw,        // what Auto's random step draws from: the generative renderers and the shader styles
-    Fluid,           // the Fluid solver's looks (Curl Flow and Marble Burst are renderers of their own)
+    Fluid,           // the Fluid solver's looks (Curl Flow, Marble Burst and Crystal Tumble are renderers of their own)
     Cymatics,
 };
 constexpr int kTraitCount = 6;

@@ -205,6 +205,29 @@ void aDamagedEntryIsRefusedAndDeleted(const std::string& dir) {
     }
 }
 
+void aBinaryFromAnotherContextIsKeptAndAdopted(const std::string& dir) {
+    const ProgramBinary binary{fake::kFormat, pattern(777)};
+    ProgramKey key;
+    {
+        Run run(dir);
+        check(!run.cache->on() && run.cache->adopt(binary) == 0, "nothing is adopted before the cache is primed");
+        key = *run.cache->keyFor("vert", "helper");
+        check(run.cache->on() && !run.cache->has(key), "not on disk yet");
+        const GLuint program = run.cache->adopt(binary);
+        check(program != 0 && fake::gl.binary[program] == binary.bytes, "the binary is a program here");
+        check(run.cache->adopt({}) == 0, "an empty one is not");
+        glDeleteProgram(program);
+        run.cache->keep(key, binary);
+    }
+    {
+        Run run(dir);
+        run.cache->prime();
+        check(run.cache->has(key), "it is on disk");
+    }
+    const GLuint loaded = loadOne(dir, "helper");
+    check(loaded != 0 && fake::gl.binary[loaded] == binary.bytes, "a later run loads it whole");
+}
+
 void aFolderUnderAKeyIsNotAnEntry(const std::string& dir) {
     const ProgramKey key = storeOne(dir, "folder", pattern(64));
     const std::string path = entryPath(dir, "new", key);
@@ -250,6 +273,7 @@ int main() {
     aStoredBinaryComesBackWhole(dir);
     aMissLoadsNothing(dir);
     aDamagedEntryIsRefusedAndDeleted(dir);
+    aBinaryFromAnotherContextIsKeptAndAdopted(dir);
     aFolderUnderAKeyIsNotAnEntry(dir);
     aFullCacheDropsItsOldestOnOneReading(dir);
     fs::remove_all(dir);

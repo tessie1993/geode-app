@@ -265,4 +265,10 @@ object VizNative {
 
     /** The styles every user may keep (FreeTier), one id a line: a proven one stands in for a quarantined style. */
     external fun styleQuarantineFreeStyles(ids: String)
+
+    /**
+     * The styles the user is likely to open next, nearest first, one id a line: the stage compiles their shaders ahead
+     * while it is calm (`geode_styles_ahead`). Each call replaces the last.
+     */
+    external fun stylesAhead(ids: String)
 }

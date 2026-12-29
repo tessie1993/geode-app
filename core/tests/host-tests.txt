@@ -30,11 +30,19 @@ profile tsan-stub = -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=
 # overrun, a leak or undefined behaviour stops the test, where an ordinary build may read stale memory and pass.
 profile asan = -std=c++20 -O1 -Wall -Wextra -Werror -pthread $SAN -Icore
 profile asan-stub = -std=c++20 -O1 -Wall -Wextra -Werror -pthread $SAN -Icore -Icore/tests/stub
+profile tsan-fakegl = -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread -Icore -Icore/tests/fakegl
 profile asan-fakegl = -std=c++20 -O1 -Wall -Wextra -Werror -pthread $SAN -Icore -Icore/tests/fakegl
 profile asan-gltf = -std=c++20 -O1 -Wall -Wextra -Werror -pthread $SAN -Icore -isystem third_party/cgltf \
     -isystem third_party/meshoptimizer/src -isystem $BASISU $BASISU_DEFS
 # glTF import: cgltf, meshoptimizer and Basis Universal are the submodules' headers, as system headers.
 profile gltf = -std=c++20 -O1 -Wall -Wextra -Werror -pthread -Icore -isystem third_party/cgltf -isystem third_party/meshoptimizer/src -isystem $BASISU $BASISU_DEFS
+
+# Jolt Physics' headers are the submodule's, as system headers, but the one the app has its own of.
+profile jolt = -std=c++20 -O2 -DNDEBUG -Wall -Wextra -Werror -pthread -Icore $JOLT_INC
+profile fakegl-jolt = -std=c++20 -O1 -DNDEBUG -Wall -Wextra -Werror -pthread -Icore -Icore/tests/fakegl $JOLT_INC -isystem third_party/effekseer
+# Effekseer is vendored.
+profile effekseer = -std=c++20 -O1 -Wall -Wextra -Werror -pthread -Icore -isystem third_party/effekseer
+JOLT_INC="-Icore/viz/styles/solids/jolt -isystem third_party/JoltPhysics"
 
 SAN="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
 ASAN_OPTS="detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1"
@@ -358,7 +366,8 @@ long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/sh
 # field, the physics layers, a fluid style's quality and its injection shaders never make a live frame wait for more
 # than one program, a layer that comes back links nothing, an export has them on its first frame, and every GL name is
 # given back. A fluid that is hidden or rests as a spare keeps its picture and gives back its scratch.
-live_builds_test | fakegl | core/tests/live_builds_test.cpp core/viz/styles/acid/AcidScene.cpp core/viz/styles/burst/*.cpp core/viz/styles/life/*.cpp \
+@pre jolt_effekseer
+live_builds_test | fakegl-jolt | core/tests/live_builds_test.cpp core/viz/sparks/*.cpp core/viz/styles/acid/AcidScene.cpp core/viz/styles/burst/*.cpp core/viz/styles/solids/*.cpp core/viz/styles/life/*.cpp \
     core/viz/styles/mycelium/MycoScene.cpp core/viz/passes/Overlays.cpp core/viz/physics/PhysicsLayers.cpp \
     core/viz/physics/PhysicsPlan.cpp core/viz/styles/fluid/*.cpp core/viz/styles/shared/FlowField.cpp \
     core/viz/styles/shared/FluidParticles.cpp core/viz/gl/Quad.cpp core/viz/gl/Framebuffer.cpp core/viz/gl/FluidBuffers.cpp \
@@ -368,10 +377,13 @@ live_builds_test | fakegl | core/tests/live_builds_test.cpp core/viz/styles/acid
     core/viz/styles/shader/MorphDriver.cpp core/viz/styles/shader/WorldGenome.cpp core/viz/styles/shader/WorldAssets.cpp \
     core/viz/styles/shader/PoolMath.cpp core/viz/glsl/SoundUniforms.cpp core/viz/gl/Texture.cpp core/viz/passes/Births.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/VisualSafety.cpp \
-    core/viz/modulation/Lfo.cpp |
+    core/viz/modulation/Lfo.cpp jolt_obj/*.o effekseer_obj/*.o |
 # ProgramStager's step over a faked GL: finished programs are collected inside the frame's slice, a binary is stored
 # on a later step with nothing else to do, and a program taken or cleared first is never stored dead.
 program_stager_test | fakegl | core/tests/program_stager_test.cpp core/viz/gl/ProgramStager.cpp |
+# The thread that compiles styles' shaders (viz/gl/CompileHelper) over a fake backend: its order, shared and dropped
+# jobs, a failed build, no context, an idle one closed.
+compile_helper_test | fakegl-mt | core/tests/compile_helper_test.cpp core/viz/gl/CompileHelper.cpp |
 # ProgramBinaryCache over a faked GL and a real folder: a stored binary loads byte for byte in a later run, a damaged
 # entry is refused and deleted, and a full cache drops its oldest on one reading of each.
 program_binary_cache_test | fakegl-mt | core/tests/program_binary_cache_test.cpp core/viz/gl/ProgramBinaryCache.cpp core/util/Sha256.cpp |
@@ -495,6 +507,14 @@ world_genome_test | stub | core/tests/world_genome_test.cpp core/viz/styles/shad
 # and the bust's one build in the process, on its own thread, shared by every scene.
 surface_mesh_test | stub-mt | core/tests/surface_mesh_test.cpp core/viz/styles/burst/SurfaceMesh.cpp core/viz/styles/burst/BustModel.cpp \
     core/viz/styles/shader/WorldAssets.cpp | app/src/main/assets/shaders/world_shapes.bin
+# Crystal Tumble's solid pieces on the real Jolt Physics: sound throws them and silence puts all to sleep, one band its own columns, the
+# same steps the same pieces, the controls, nonsense in, the drawn hulls closed; and the app's own eigenvalue header.
+@pre jolt
+solid_world_test | jolt | core/tests/solid_world_test.cpp core/viz/styles/solids/SolidWorld.cpp jolt_obj/*.o |
+# The sparks inside a style's scene on the real Effekseer and the effect the app ships: when the sound throws them, where they
+# come off, the same seed the same burst, all burnt out in the end, and a file that is no effect.
+@pre effekseer
+sparks_test | effekseer | core/tests/sparks_test.cpp core/viz/sparks/SparkBursts.cpp core/viz/sparks/SparkPlaces.cpp effekseer_obj/*.o |
 # Cast's HLS timing (#656): segment durations from the fragment's media time, TARGETDURATION, the playlist text.
 hls_segments_test | stub | core/tests/hls_segments_test.cpp core/api/geode_frame_api.cpp |
 # Cast's tee: the stage's own picture to the stream (no second render): the triple-buffer hand-off, the fallback after a stale copy, one copy per cast frame from any stage rate, the placement (a portrait stage turned, every stage centre-cropped).
@@ -833,6 +853,7 @@ output_fifo_tsan | tsan | @output_fifo_test | | TSAN_OPTIONS="halt_on_error=1 se
 lyrics_feed_tsan | tsan | @lyrics_feed_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 frame_blend_tsan | tsan | @frame_blend_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 mic_layer_switch_tsan | tsan-stub | @mic_layer_switch_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+compile_helper_tsan | tsan-fakegl | @compile_helper_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 surface_mesh_tsan | tsan-stub | @surface_mesh_test | app/src/main/assets/shaders/world_shapes.bin | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 
 @group asan

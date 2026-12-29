@@ -30,6 +30,10 @@
 #include "viz/physics/PhysicsLayers.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/burst/BurstScene.hpp"
+#include "viz/styles/shader/ShaderScene.hpp"
+#include "viz/styles/solids/TumbleScene.hpp"
+#include "viz/gl/SceneTarget.hpp"
+#include "viz/sparks/SparkLayer.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -89,6 +93,7 @@ struct Context {
     GLuint target = 0;       // the framebuffer bound
     GLuint bound = 0;        // the texture bound last
     std::set<GLuint> wrapping;  // the textures that repeat past their edges
+    std::vector<uint8_t> picture;  // what a read of just as many bytes finds there
     int draws = 0;
     int drawsNowhere = 0;  // draws with no framebuffer of the scene's own bound: they land on the screen
     std::map<GLuint, std::string> source;
@@ -198,6 +203,7 @@ void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glDepthFunc(GLenum) {}
+void glReadBuffer(GLenum) {}
 void glClearDepthf(GLfloat) {}
 void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
@@ -243,7 +249,11 @@ void glDrawBuffers(GLsizei, const GLenum*) {}
 void glGenerateMipmap(GLenum) {}
 void glTexImage3D(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
 // Life's census of its own field: never read back, so it changes nothing here.
-void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) {}
+// The sparks' small copy of the picture is, by an export.
+void glReadPixels(GLint, GLint, GLsizei w, GLsizei h, GLenum, GLenum, void* to) {
+    if (to && fake::gl.picture.size() == static_cast<size_t>(w) * static_cast<size_t>(h) * 4) std::memcpy(to, fake::gl.picture.data(), fake::gl.picture.size());
+}
+void glGetFramebufferAttachmentParameteriv(GLenum, GLenum, GLenum, GLint* params) { *params = 77; }
 void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr, GLbitfield) { return nullptr; }
 GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
 GLsync glFenceSync(GLenum, GLbitfield) { return nullptr; }
@@ -722,9 +732,72 @@ void marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate() {
     }
 }
 
+// Kills sparks that link a program while a style plays, that are drawn with the extra effects off or in silence, that take
+// the style's own picture with them where the device has no memory for their depth, and that leave a name behind.
+void sparksInAStyle() {
+    std::string error;
+    const std::string quad = loader.source("quad_vert.glsl", &error), style = loader.source("shard_splinter_frag.glsl", &error);
+    check(SparkLayer::wantedBy(style) && !SparkLayer::wantedBy(loader.source("plasma_frag.glsl", &error)), "a style that hands over its distances has sparks, no other");
+    struct Case {
+        const char* name;
+        bool music, extras, memory, throws;
+    };
+    for (const Case& c : {Case{"music", true, true, true, true}, Case{"silence", false, true, true, false},
+                          Case{"extra effects off", true, false, true, false}, Case{"no memory for the depth", true, true, false, false}}) {
+        for (const bool exporting : {true, false}) {
+            fake::gl = {};
+            {
+                SceneHost host;
+                host.onShaderError = [](const std::string& e) { check(e.empty(), "a style with sparks reported: " + e); };
+                host.offscreen = [exporting] { return exporting; };
+                host.extraEffects = [&c] { return c.extras; };
+                ShaderScene scene("shard_splinter", quad, style, nullptr, host);
+                scene.setLayer(std::make_unique<SparkLayer>(loader, host, *assets.readAsset("effects/glass_sparks.efk")));
+                scene.setParams(SceneParams{});
+                scene.init();
+                scene.resize(kWidth, kHeight);
+                scene.prepare();
+                const int links = fake::gl.links;
+                // A bright wall all over, a middling way off.
+                const auto size = sparks::ProbeSize::of(kWidth, kHeight);
+                fake::gl.picture.assign(size.bytes(), 128);
+                fake::gl.noTargets = !c.memory;
+                const int frames = 180;
+                const SceneTarget target(5, kWidth, kHeight);
+                int most = 0;
+                for (int i = 0; i < frames; ++i) {
+                    GeodeSoundFrame sound{};
+                    if (c.music) std::fill(std::begin(sound.spectrum), std::end(sound.spectrum), i % 30 < 6 ? 0.9f : 0.02f);
+                    scene.setClockStep(kFrame, 1.0f);
+                    scene.update(sound, kFrame);
+                    glBindFramebuffer(GL_FRAMEBUFFER, 5);
+                    const int before = fake::gl.draws;
+                    scene.draw(0.0f);
+                    most = std::max(most, fake::gl.draws - before);
+                    check(fake::gl.target == 5, "the scene's target is bound again after the sparks");
+                    const int once = fake::gl.draws;
+                    scene.draw(0.0f);
+                    check(fake::gl.draws == once + 1, "a second picture of the same frame has the style alone");
+                }
+                const std::string at = std::string("sparks, ") + c.name + (exporting ? ", an export" : ", live") + ": ";
+                check(fake::gl.links == links, at + "nothing links while it plays");
+                // The style, the sparks and the small copy; live, this driver never has the copy ready.
+                const int want = c.throws && exporting ? 3 : (c.extras && c.memory ? 2 : 1);
+                check(most == want, at + std::to_string(want) + " draws a frame at most, there were " + std::to_string(most));
+                const size_t held = fake::gl.alive();
+                scene.shedScratch();
+                if (c.extras && c.memory) check(fake::gl.alive() == held - 4, at + "at rest it gives back the depth, the small copy and what reads it");
+                scene.release();
+            }
+            check(fake::gl.alive() == 0, "a style with sparks takes every name with it");
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
+    sparksInAStyle();
     theFlowFieldNeverHoldsAFrameUp();
     aFieldStillBuildingGoesWithItsSurface();
     anExportHasTheFlowOnItsFirstFrame();
@@ -736,11 +809,13 @@ int main() {
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aFluidStylesQualityLinksNothing("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aFluidStylesQualityLinksNothing("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
     marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate();
     aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
@@ -751,6 +826,10 @@ int main() {
     // One name from each of its programs: the dots' step, the dots, the bust and the bust over its background.
     for (const char* name : {"uBirthTex", "uDepthTerms", "aRegion", "uTexel"}) {
         aStyleTheDriverRefusesSaysSo(std::string("Marble Burst without ") + name, name, [&] { return std::make_unique<BurstScene>(loader, host); });
+    }
+    // The pieces, their shadows and the background.
+    for (const char* name : {"uStone", "gl_Position = vec4(dot(uLight", "uTexel"}) {
+        aStyleTheDriverRefusesSaysSo(std::string("Crystal Tumble without ") + name, name, [&] { return std::make_unique<TumbleScene>(loader, host); });
     }
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

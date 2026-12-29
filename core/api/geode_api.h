@@ -168,6 +168,9 @@ GEODE_API void        geode_hand_set(unsigned mask, int has_user);
    once. Any thread. */
 GEODE_API void        geode_viz_gyro_push(geode_viz*, float x, float y, float z, float w, int display_rotation);
 GEODE_API void        geode_viz_gyro_off(geode_viz*);
+/* The styles the user is likely to open next, nearest first, one id a line: a live surface has their shaders compiled
+ * ahead while it is calm. Process-wide, any thread; each call replaces the last. */
+GEODE_API void        geode_styles_ahead(const char* ids);
 /* The style a live surface draws (any thread, latched): each geode_viz_frame asks the renderer for the latest
    request until the renderer can draw it, and then not again. Also what the reaction matrix deals the DNA
    of. An export, which never calls geode_viz_frame, sets its scene with geode_viz_set_scene. */

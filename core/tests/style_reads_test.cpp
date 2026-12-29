@@ -402,7 +402,10 @@ std::string presentShader(catalogue::Kind kind) { return kind == catalogue::Kind
 
 // The header of a dedicated renderer that draws the rig's 3D pose itself, with no style-like shader to read uCamBasis
 // from; "" for every other kind.
-std::string rigSceneHeader(catalogue::Kind kind) { return kind == catalogue::Kind::Burst ? "viz/styles/burst/BurstScene.hpp" : ""; }
+std::string rigSceneHeader(catalogue::Kind kind) {
+    if (kind == catalogue::Kind::Burst) return "viz/styles/burst/BurstScene.hpp";
+    return kind == catalogue::Kind::Solids ? "viz/styles/solids/TumbleScene.hpp" : "";
+}
 
 void theCatalogueFollowsTheShaders(const std::string& assetsRoot, const std::string& coreRoot) {
     AAssetManager assets{assetsRoot};
@@ -760,6 +763,7 @@ std::vector<std::string> kindSources(catalogue::Kind kind) {
         case K::Fluid: return with({"viz/styles/fluid/FluidScene.cpp"});
         case K::CurlFlow: return with({"viz/styles/fluid/CurlFlowScene.cpp"});
         case K::Burst: return {"viz/styles/burst/BurstScene.cpp", "viz/styles/burst/SurfaceParticles.cpp"};
+        case K::Solids: return {"viz/styles/solids/TumbleScene.cpp", "viz/styles/burst/SurfaceParticles.cpp"};
         case K::Shader: break;
     }
     return {};
@@ -866,7 +870,7 @@ void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::
                 for (const auto& file : kindSources(kind)) {
                     const std::string text = readFile(coreRoot + file);
                     check(!text.empty(), "cannot read " + coreRoot + file);
-                    kindWords[kind].merge(kind == catalogue::Kind::Burst ? paramReadsOf(stripComments(text)) : wordsOf(stripComments(text)));
+                    kindWords[kind].merge(!rigSceneHeader(kind).empty() ? paramReadsOf(stripComments(text)) : wordsOf(stripComments(text)));
                 }
             }
             words = kindWords[kind];

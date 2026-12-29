@@ -220,7 +220,7 @@ void spinRateAndShaderStyleAgree() {
     check(spinning == oldSpinning, "the spinning styles are the old SPINNING_SCENES");
     for (const auto& id : spinning) check(catalogue::isShaderStyle(id), id + " spins and is a shader style");
     check(catalogue::spinRate("bead_vortex") == 1.4f && catalogue::spinRate("tunnel") == -0.5f, "spin rates kept");
-    for (const char* id : {"silk_web", "fluid", "curlflow", "marble_burst", "cymatics", "no_such_style"}) {
+    for (const char* id : {"silk_web", "fluid", "curlflow", "marble_burst", "crystal_tumble", "cymatics", "no_such_style"}) {
         check(!catalogue::isShaderStyle(id), std::string(id) + " is not a shader style");
     }
     check(catalogue::allIds().front() == "silk_web", "the default comes first");
@@ -273,20 +273,23 @@ void paramScopesMatchTheOldParamScope() {
           "life reads the shader look, Turbulence and Detail and flies the rig");
     check(!catalogue::reaches(Scope::ShaderLook, "silk_web") && !catalogue::fliesCamera("silk_web"), "silk is still flat");
     check(catalogue::reaches(Scope::Journey, "curlflow") && !catalogue::reaches(Scope::Emitters, "curlflow"), "curl flow");
-    // Marble Burst: a renderer of its own that draws the rig's 3D pose and sheds sprites. It marches nothing, keeps no
-    // trail, has none of Fluid's solver, splats or paths, and hears the spectrum, which no band trim scales.
-    check(catalogue::kindOf("marble_burst") == Kind::Burst && std::string(catalogue::name(Kind::Burst)) == "BURST" &&
-              catalogue::fliesCamera("marble_burst") && !catalogue::isMarched("marble_burst"),
-          "marble burst flies the rig and marches nothing");
-    for (const Scope scope : {Scope::SceneClock, Scope::AudioDrive, Scope::EndlessZoom, Scope::Turbulence, Scope::ParticleSprite,
-                              Scope::FlowFieldSim}) {
-        check(catalogue::reaches(scope, "marble_burst") && catalogue::shows(scope, "marble_burst"),
-              std::string("marble burst reads ") + catalogue::name(scope));
-    }
-    for (const Scope scope : {Scope::BassBand, Scope::MidBand, Scope::TrebleBand, Scope::BandGains, Scope::ShaderLook, Scope::MarchDetail, Scope::DyeDensity, Scope::TrailToggle, Scope::TrailLength, Scope::TrailEcho,
-                              Scope::FluidSim, Scope::Emitters, Scope::Journey, Scope::Cymatics, Scope::Spin, Scope::FamilyForm, Scope::KnobPulse}) {
-        check(!catalogue::reaches(scope, "marble_burst") && !catalogue::shows(scope, "marble_burst"),
-              std::string("marble burst reads no ") + catalogue::name(scope));
+    // Marble Burst and Crystal Tumble: renderers of their own that draw the rig's 3D pose, the first shedding sprites,
+    // the second solids by the same controls. Neither marches anything, keeps a trail or has any of Fluid's solver,
+    // splats or paths; both hear the spectrum, which no band trim scales.
+    check(catalogue::kindOf("marble_burst") == Kind::Burst && std::string(catalogue::name(Kind::Burst)) == "BURST", "marble burst's kind");
+    check(catalogue::kindOf("crystal_tumble") == Kind::Solids && std::string(catalogue::name(Kind::Solids)) == "SOLIDS", "crystal tumble's kind");
+    for (const std::string id : {"marble_burst", "crystal_tumble"}) {
+        check(catalogue::fliesCamera(id) && !catalogue::isMarched(id) && catalogue::holdsShape(id), id + " flies the rig, marches nothing and is never bent");
+        for (const Scope scope : {Scope::SceneClock, Scope::AudioDrive, Scope::EndlessZoom, Scope::Turbulence, Scope::ParticleSprite,
+                                  Scope::FlowFieldSim}) {
+            check(catalogue::reaches(scope, id) && catalogue::shows(scope, id),
+                  id + " reads " + catalogue::name(scope));
+        }
+        for (const Scope scope : {Scope::BassBand, Scope::MidBand, Scope::TrebleBand, Scope::BandGains, Scope::ShaderLook, Scope::MarchDetail, Scope::DyeDensity, Scope::TrailToggle, Scope::TrailLength, Scope::TrailEcho,
+                                  Scope::FluidSim, Scope::Emitters, Scope::Journey, Scope::Cymatics, Scope::Spin, Scope::FamilyForm, Scope::KnobPulse}) {
+            check(!catalogue::reaches(scope, id) && !catalogue::shows(scope, id),
+                  id + " reads no " + catalogue::name(scope));
+        }
     }
     check(catalogue::reaches(Scope::Cymatics, "kundt_tube") && !catalogue::reaches(Scope::Cymatics, "plasma"), "cymatics");
     check(catalogue::kindOf("no_such_style") == Kind::Silk, "unknown ids are silk");
@@ -317,7 +320,7 @@ const std::map<Kind, std::string> kOldKindLooks = {
     {Kind::Silk, "FLOWING"}, {Kind::Fluid, "FLOWING"},     {Kind::CurlFlow, "FLOWING"},
     {Kind::Life, "LIVING"},  {Kind::Mycelium, "LIVING"},   {Kind::Acid, "PSYCHEDELIC"}, {Kind::Cymatics, "PATTERNS"},
     // Added after the tags moved here.
-    {Kind::Burst, "FLOWING"},
+    {Kind::Burst, "FLOWING"}, {Kind::Solids, "FLOWING"},
 };
 const std::map<std::string, std::string> kOldLooseLooks = [] {
     std::map<std::string, std::string> out;
@@ -481,7 +484,8 @@ void pickerFamiliesAreFlatAndCoverEveryStyleOnce() {
     std::vector<std::string> fluid = styles::fluidIds();
     fluid.emplace_back("curlflow");
     fluid.emplace_back("marble_burst");
-    check(byName["fluid"] == fluid, "Fluid, Curl Flow and Marble Burst are one picker family");
+    fluid.emplace_back("crystal_tumble");
+    check(byName["fluid"] == fluid, "Fluid, Curl Flow, Marble Burst and Crystal Tumble are one picker family");
 }
 
 // Every id of the listing is a real one: not empty, and listed once. (A null entry in a table never gets this
@@ -530,6 +534,7 @@ void theShellsQuestionsAgreeWithTheTables() {
     check(!catalogue::has(Trait::Fluid, "curlflow"), "Curl Flow is not a Fluid look");
     check(!catalogue::has(Trait::Fluid, "marble_burst") && !catalogue::has(Trait::AutoDraw, "marble_burst"),
           "Marble Burst is not a Fluid look, and Auto draws it no more than Curl Flow");
+    check(!catalogue::has(Trait::Fluid, "crystal_tumble") && !catalogue::has(Trait::AutoDraw, "crystal_tumble"), "nor is Crystal Tumble");
     check(ids(Trait::Cymatics) == cymatics && cymatics == styles::cymaticsIds(), "the cymatics styles");
     for (int t = 0; t < catalogue::kTraitCount; ++t) {
         check(!catalogue::has(static_cast<Trait>(t), "no_such_style"), "an unknown id has no trait");

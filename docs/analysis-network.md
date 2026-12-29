@@ -113,7 +113,7 @@ There are two steps. `load()` finds everything that does not need the sample rat
 }
 ```
 
-`notes` gives up to 12 notes at once, each in a slot it keeps from its start until it has faded (`core/sound/ops/NoteSet.hpp`), and `roll`, how likely each of 73 keys sounds. `glide` tells a note that slides, `arp` an arpeggio with its steps, speed and direction.
+`notes` gives up to 12 notes at once, each in a slot it keeps from its start until it has faded (`core/sound/ops/NoteSet.hpp`), and `roll`, how likely each of 73 keys sounds. Its keys follow the music's own tuning, so a song at A = 432 Hz or a tape at another speed is heard as well as one at A = 440 Hz; `pitch` is always the true pitch, with its fraction. `glide` tells a note that slides, `arp` an arpeggio with its steps, speed and direction.
 
 `runs` follows notes that go somewhere one after another: a melody, a scale, a riff, an arp. It is made for movement through space: `height` goes up and down with the pitch, `distance` only goes on, one for each note, `direction` tells rising from falling, and `trail` holds the last 8 notes. `density` is how full the frequency range is, whatever the loudness: `now`, `slow` (the passage), `low`, `middle`, `high`, `change` (filling up or thinning out), and `bands`, how filled each of 24 bands is.
 

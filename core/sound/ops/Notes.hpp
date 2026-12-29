@@ -190,7 +190,7 @@ private:
             s.amps[s.at] = h.found ? h.amp : 0.0f;
             s.at = (s.at + 1) % kMemory;
             // A slide takes the note to the next key: from there on that key carries it.
-            const int key = static_cast<int>(std::lround(s.pitch)) - NoteEar::kLowestKey;
+            const int key = static_cast<int>(std::lround(s.pitch - ear_.pitchOf(0)));
             if (key != s.key && key >= 0 && key < kKeys && !taken(key, &s) && likely(key) > likely(s.key)) s.key = key;
         }
         const float p = silent ? 0.0f : likely(s.key);
@@ -208,7 +208,7 @@ private:
     }
 
     bool taken(int key, const Slot* but) const {
-        const float pitch = static_cast<float>(key + NoteEar::kLowestKey);
+        const float pitch = ear_.pitchOf(key);
         return std::any_of(slots_.begin(), slots_.end(), [&](const Slot& s) {
             return &s != but && s.state == Slot::kSounding && (s.key == key || std::fabs(s.pitch - pitch) < 0.6f);
         });
@@ -229,7 +229,7 @@ private:
     // A note that slides or wobbles smears over its neighbours' keys within one window: a neighbour this near is a note
     // of its own only when it was struck and has a peak of its own.
     bool wobbled(int key, float struck) const {
-        const float pitch = static_cast<float>(key + NoteEar::kLowestKey);
+        const float pitch = ear_.pitchOf(key);
         for (const Slot& s : slots_) {
             if (s.state != Slot::kSounding || std::fabs(s.pitch - pitch) > kNear) continue;
             if (struck < kStruck) return true;
@@ -256,7 +256,7 @@ private:
             if (p < born_ && !(struck > kStruck)) continue;
             if (mine == nullptr && taken(key, nullptr)) continue;
             if (wobbled(key, struck)) continue;
-            if (hear(static_cast<float>(key + NoteEar::kLowestKey), 0.7f).rise < kClear) continue;
+            if (hear(ear_.pitchOf(key), 0.7f).rise < kClear) continue;
             // Its slot is free only once the note before has faded: the same key again may take it back.
             Slot* room = mine;
             for (Slot& s : slots_) {
@@ -268,11 +268,11 @@ private:
 
     void begin(Slot& s, int key, bool again) {
         const float shown = again ? s.shown : 0.0f;
-        const Heard h = hear(static_cast<float>(key + NoteEar::kLowestKey), 0.7f);
+        const Heard h = hear(ear_.pitchOf(key), 0.7f);
         s = {};
         s.state = Slot::kSounding;
         s.key = key;
-        s.pitch = h.found && std::fabs(h.pitch - static_cast<float>(key + NoteEar::kLowestKey)) < 0.8f ? h.pitch : static_cast<float>(key + NoteEar::kLowestKey);
+        s.pitch = h.found && std::fabs(h.pitch - ear_.pitchOf(key)) < 0.8f ? h.pitch : ear_.pitchOf(key);
         s.amp = h.amp;
         s.amps.fill(h.amp);
         s.shown = std::max(shown, 0.3f);

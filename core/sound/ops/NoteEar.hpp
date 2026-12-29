@@ -21,9 +21,9 @@
 // and 0.59 of the keys, the net 0.77. On recordings it never saw: 0.75 on five songs, 0.88 on twenty guitar pieces,
 // where Spotify's Basic Pitch, 0.1 s behind the sound, gets 0.59 and 0.84.
 //
-// The net sees no absolute pitch and no absolute level: the same 77 cells around every key (its own overtones, the keys
-// it could be an overtone of, a little of the past), each in dB under the loudest tone of the last seconds. So it cannot
-// learn a favourite key, and volume does not change its answer.
+// The net sees no absolute pitch and no absolute level, and the keys follow the music's own tuning (findTuning): the same
+// 77 cells around every key (its own overtones, the keys it could be an overtone of, a little of the past), each in dB
+// under the loudest tone of the last seconds. So it cannot learn a favourite key, and volume does not change its answer.
 //
 // The weights (NoteEarWeights.inc) were trained for this app: on synthetic pieces of our own, pieces put together from
 // single recorded notes (NSynth, SYN-SE1), guitar recordings (GuitarSet), songs (BabySlakh) and drum recordings (Groove),
@@ -48,7 +48,6 @@ public:
     void configure(const SpectrumSpec& longSpec, const SpectrumSpec& shortSpec) {
         long_ = longSpec;
         short_ = shortSpec;
-        for (int i = 0; i < kCells; i++) hz_[i] = 440.0f * std::exp2((kLowestCell + static_cast<float>(i) / kPerKey - 69.0f) / 12.0f);
         from_ = std::max(2, static_cast<int>(std::ceil(30.0f / long_.binHz())));
         to_ = std::min(long_.bins() - 4, static_cast<int>(std::min(10500.0f, 0.45f * long_.rate) / long_.binHz()));
         half_ = std::max(12, static_cast<int>(std::lround(150.0f / long_.binHz())));
@@ -67,6 +66,7 @@ public:
         at_ = 0;
         peakCount_ = 0;
         loudest_ = 0.0f;
+        listenAnew();
         sounding = {};
         struck = {};
     }
@@ -82,8 +82,14 @@ public:
     std::span<const Peak> peaks() const { return {peaks_.data(), static_cast<size_t>(peakCount_)}; }
     // The loudest tone of the last seconds, what every level is measured against.
     float loudest() const { return loudest_; }
-    // A new song's level is its own.
-    void newSong() { loudest_ = 0.0f; }
+    // The pitch of a key as this music is tuned, a MIDI note with its fraction.
+    float pitchOf(int key) const { return static_cast<float>(kLowestKey + key) + detune_; }
+    float detune() const { return detune_; }
+    // A new song's level and tuning are its own.
+    void newSong() {
+        loudest_ = 0.0f;
+        listenAnew();
+    }
 
 private:
     static constexpr int kPerKey = 3;
@@ -116,6 +122,48 @@ private:
     struct Thought {
         std::array<std::array<float, kAround + kKeys + kAround>, kHidden2> of{};
     };
+
+    // Not all music is tuned to A = 440 Hz: old records, tapes at another speed, A = 432. The net knows the keys' own places
+    // only, and 20 cents beside them it loses a third of the notes, 32 cents three quarters. So the keys move to where
+    // the music's tones are: the mean of how far each clear tone lies from its nearest key, taken around the circle, since
+    // half a key too high is half a key too low. Slides and noise point everywhere and leave it where it was.
+    static constexpr float kTuneSeconds = 6.0f;   // it remembers so long
+    static constexpr float kTuneAfter = 8.0f;     // clear tones heard, as loud as the loudest, before it is trusted
+    static constexpr float kTuneAgree = 0.3f;     // 0..1 how much they must agree
+    static constexpr float kTuneStep = 0.04f;     // semitones: a smaller difference moves nothing
+    static constexpr float kTuneOver = 0.6f;      // past half a key it may go so far before the next key takes over
+
+    void listenAnew() {
+        east_ = north_ = heard_ = 0.0f;
+        tuneTo(0.0f);
+    }
+
+    void tuneTo(float semitones) {
+        detune_ = semitones;
+        for (int i = 0; i < kCells; i++) hz_[static_cast<size_t>(i)] = 440.0f * std::exp2((kLowestCell + detune_ + static_cast<float>(i) / kPerKey - 69.0f) / 12.0f);
+    }
+
+    void findTuning() {
+        const float keep = std::exp(-long_.dt / kTuneSeconds);
+        east_ *= keep;
+        north_ *= keep;
+        heard_ *= keep;
+        for (const Peak& p : peaks()) {
+            // Lower, the bins are too wide to tell; higher, most tones are overtones that lie beside the keys.
+            if (p.hz < 110.0f || p.hz > 2000.0f || p.tone < 0.7f || p.rise < 8.0f) continue;
+            const float weight = level(p.amp) * level(p.amp);
+            const float turn = 6.2831853f * 12.0f * std::log2(p.hz / 440.0f);
+            east_ += weight * std::cos(turn);
+            north_ += weight * std::sin(turn);
+            heard_ += weight;
+        }
+        const float agree = std::sqrt(east_ * east_ + north_ * north_);
+        if (!(heard_ > kTuneAfter) || agree < kTuneAgree * heard_) return;
+        float to = std::atan2(north_, east_) / 6.2831853f;
+        to += std::round(detune_ - to);
+        if (std::fabs(to) > kTuneOver) to -= std::round(to);
+        if (std::fabs(to - detune_) > kTuneStep) tuneTo(to);
+    }
 
     static float lobe(float d) {
         d = std::fabs(d);
@@ -194,11 +242,12 @@ private:
         loudest_ = std::max({top, loudest_ * forget_, 1e-5f});
         findFloor(l);
         findPeaks(l);
+        findTuning();
         tone_.fill(0.0f);
         for (int i = 0; i < peakCount_; i++) {
             const Peak& p = peaks_[static_cast<size_t>(i)];
             const float v = level(p.amp) * p.tone;
-            const float pos = (69.0f + 12.0f * std::log2(p.hz / 440.0f) - kLowestCell) * kPerKey;
+            const float pos = (69.0f + 12.0f * std::log2(p.hz / 440.0f) - kLowestCell - detune_) * kPerKey;
             const int c = static_cast<int>(std::floor(pos));
             const float f = pos - static_cast<float>(c);
             if (c >= 0 && c < kCells) tone_[static_cast<size_t>(c)] = std::max(tone_[static_cast<size_t>(c)], v * (1.0f - f));
@@ -268,6 +317,10 @@ private:
         }
     }
 
+    float detune_ = 0.0f;  // semitones the music lies over A = 440 Hz
+    float east_ = 0.0f;
+    float north_ = 0.0f;
+    float heard_ = 0.0f;
     SpectrumSpec long_;
     SpectrumSpec short_;
     std::array<float, kCells> hz_{};

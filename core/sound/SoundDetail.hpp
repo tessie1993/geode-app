@@ -4,15 +4,18 @@
 #include <cmath>
 #include <cstdint>
 
+#include "sound/MusicChannels.hpp"
+
 namespace geode::sound {
 
 // What a loaded sound graph hears of a hop beyond GeodeSoundFrame (viz/nodes, docs/sound-nodes.md). Apart from the frame
 // on purpose: nothing computes, stores or copies it until a graph asks (AnalysisThread::askDetail), and no frame field,
 // shader or style knows of it.
 
-// What an asker needs, one bit each: the points (always), the drums/notes split, the points' left/right position.
-enum DetailNeed : uint32_t { kDetailPoints = 1u, kDetailSplit = 2u, kDetailPan = 4u };
-inline constexpr int kDetailNeeds = 3;
+// What an asker needs, one bit each: the points (always), the drums/notes split, the points' left/right position, and what
+// the music network hears (notes, slides, arps, runs, density).
+enum DetailNeed : uint32_t { kDetailPoints = 1u, kDetailSplit = 2u, kDetailPan = 4u, kDetailMusic = 8u };
+inline constexpr int kDetailNeeds = 4;
 
 struct SoundDetail {
     // The spectrum from about 6 Hz up in points: first kFinePoints of one bin of the long FFT each (11.7 Hz at 48 kHz, so
@@ -32,6 +35,8 @@ struct SoundDetail {
     std::array<float, kPoints> power{};  // all the sound in the point; a full-scale sine is 1
     std::array<float, kPoints> drum{};   // the share of that power that is drums, 0..1
     std::array<float, kPoints> pan{};    // -1 all left, 0 middle or nothing, 1 all right
+
+    std::array<float, kMusicValues> music{};  // the music network's channels side by side, as kMusicChannels lists them
 
     // Where point `i` begins, in Hz; kPoints is where the last one ends.
     static float edgeHz(int i, float fineHz, float topHz) {

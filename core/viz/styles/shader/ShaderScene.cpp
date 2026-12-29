@@ -4,8 +4,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <span>
 
 #include "util/Log.hpp"
+#include "viz/nodes/StyleLinks.hpp"
 #include "viz/passes/Births.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/colour/Colour.hpp"
@@ -51,6 +53,13 @@ ShaderScene::ShaderScene(std::string id, std::string vertexSrc, std::string frag
 }
 
 ShaderScene::~ShaderScene() { release(); }
+
+void ShaderScene::setLinks(std::shared_ptr<const nodes::StyleLinks> links) {
+    links_ = std::move(links);
+    linkUniforms_.clear();
+    if (links_ == nullptr) return;
+    for (const nodes::Property& p : links_->properties()) linkUniforms_.push_back(nodes::uniformOf(p));
+}
 
 void ShaderScene::setWorldAssets(const std::string& shapes, const std::string& maps) {
     if (shapes.size() != world::kShapeBytes || maps.size() != world::kTexBytes) return;
@@ -137,6 +146,7 @@ void ShaderScene::draw(float timeSeconds) {
     const float marchScale = host_.marchScale ? host_.marchScale() : 1.0f;
     set1f(Uniform::uSteps, std::max(std::round(marchSteps(p.marchDetail) * marchScale), kMarchMinScaledSteps));
     uploadMotion();
+    uploadLinks();
     uploadTouch();
     uploadCamera();
     uploadWorld();
@@ -235,6 +245,16 @@ void ShaderScene::uploadMotion() {
     set1f(Uniform::uFlowTime, static_cast<float>(flow_.time));
     uniforms_.set3f(Uniform::uSoundTimeSped, static_cast<float>(soundTimeSped_[0].value), static_cast<float>(soundTimeSped_[1].value),
                          static_cast<float>(soundTimeSped_[2].value));
+}
+
+// What the style's own links move: the uniforms its source declares as properties.
+void ShaderScene::uploadLinks() {
+    if (links_ == nullptr) return;
+    for (size_t i = 0; i < links_->properties().size(); ++i) {
+        const std::span<const float> values = links_->values(i);
+        const GLint at = uniforms_.loc(std::string_view(linkUniforms_[i]));
+        if (at >= 0) glUniform1fv(at, static_cast<GLsizei>(values.size()), values.data());
+    }
 }
 
 void ShaderScene::uploadTouch() {

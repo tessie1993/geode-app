@@ -47,7 +47,7 @@ using Knobs = std::array<Knob, kPerStyle>;  // in screen order
 // know. A retired id is the style that replaced it.
 std::string_view graphName(const std::string& styleId);
 // The names graphName() can give, so an app can read each file once.
-const std::array<std::string_view, 12>& graphNames();
+const std::array<std::string_view, 13>& graphNames();
 
 // The other two, each a graph of one knob, by its file's name; "" for an unknown style. No two styles need the same pair.
 struct Parts {

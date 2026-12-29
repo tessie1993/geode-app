@@ -13,6 +13,7 @@
 #include "viz/params/Params.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/nodes/GraphPlayer.hpp"
+#include "viz/nodes/StyleLinks.hpp"
 
 namespace geode::signal {
 
@@ -28,7 +29,7 @@ namespace geode::signal {
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //     → what a turned knob sets, back where the look has it: the director leaves it alone
 //   → reaction routes (the style's DNA; the director plays no route)
-//   → the style knobs' outs that hear the sound → the sound graph's other outs, when one is loaded (viz/nodes)
+//   → the style's own links (viz/nodes/StyleLinks) → the style knobs' outs that hear the sound → the sound graph's other outs, when one is loaded (viz/nodes)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
 //
@@ -53,6 +54,7 @@ namespace geode::signal {
 struct StyleContext {
     const std::string* id = nullptr;  // null when no style is on screen
     float spin = 0.0f;                // SceneRegistry::spinRate of the style: 0 holds still
+    const viz::nodes::StyleLinks* links = nullptr;  // what the music moves in this style, stepped; null for none
     std::shared_ptr<const viz::knobs::TurnedKnobs> knobs{};  // the person's knobs of every style; null while all rest
 };
 

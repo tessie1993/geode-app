@@ -32,6 +32,8 @@
 #include "sound/OutputPolicy.hpp"
 #include "sound/SoundEngine.hpp"
 #include "sound/network/DefaultAnalysis.hpp"
+#include "sound/network/MusicAnalysis.hpp"
+#include "sound/MusicChannels.hpp"
 #include "soundfile/NetworkFile.hpp"
 #include "tests/HandWired.hpp"
 
@@ -504,12 +506,12 @@ std::string slurp(const char* path) {
 }
 
 // A document as the C++ that makes it. The words in one are ids and names: nothing to escape (validId), but a choice's.
-std::string written(const net::Document& d) {
+std::string written(const net::Document& d, const std::string& from) {
     const auto quoted = [](const std::string& s) {
         check(s.find_first_of("\"\\\n") == std::string::npos, "a word the .inc can hold: " + s);
         return "\"" + s + "\"";
     };
-    std::string out = "// Made from default-network.json by default_analysis_test --write: edit that, not this.\n";
+    std::string out = "// Made from " + from + " by default_analysis_test --write: edit that, not this.\n";
     out += ".name = " + quoted(d.name) + ",\n.nodes = {\n";
     for (const net::Document::Node& node : d.nodes) {
         out += "    {" + quoted(node.id) + ", " + quoted(node.type) + ", {";
@@ -542,13 +544,64 @@ std::string written(const net::Document& d) {
     return out + "},\n";
 }
 
+std::string nameOf(const char* path) { return std::string(path).substr(std::string_view(path).find_last_of('/') + 1); }
+
+// A network of the engine's own buffers, configured at `rate`: what it gives out, and how wide each is.
+struct Laid {
+    std::vector<float> mag = std::vector<float>(1025), fine = std::vector<float>(2049), flow = std::vector<float>(ops::flow::kWidth);
+    net::Network network;
+    explicit Laid(const std::shared_ptr<const net::Program>& program, int rate) : network(program) {
+        net::Error error;
+        const std::array<net::Given, 3> given{{{"longMag", fine}, {"mag", mag}, {"flow", flow}}};
+        check(network.configure({static_cast<float>(rate), 512}, error, given), "the music network runs at " + std::to_string(rate) + ": " + error.text());
+    }
+};
+
+// The rows of MusicChannels.inc: what a sound graph may name.
+std::string rowsOf(const net::Document& document, const std::string& from) {
+    net::Error error;
+    const auto program = net::compile(document, error);
+    check(program != nullptr, "the music network compiles: " + error.text());
+    if (program == nullptr) return {};
+    const Laid laid(program, 48000);
+    std::string out = "// Made from " + from + " by default_analysis_test --write: edit that, not this.\n";
+    for (size_t i = 0; i < laid.network.channels().size(); ++i) {
+        const net::Network::Channel& c = laid.network.channels()[i];
+        const net::Program::Wire& wire = program->published[i].from;
+        std::string_view names = net::channelNames(*program->ops[static_cast<size_t>(wire.op)].type, wire.output);
+        if (!names.empty()) names = net::wordsFrom(names, wire.first, c.width);
+        out += "{\"" + std::string(c.name) + "\", " + std::to_string(c.offset) + ", " + std::to_string(c.width) + ", \"" + std::string(names) + "\"},\n";
+    }
+    return out;
+}
+
+void testMusicDocument(const char* json, const char* inc, const char* channels) {
+    net::Error error;
+    const std::optional<net::Document> file = net::parse(slurp(json), error);
+    check(file.has_value(), "the music file reads: " + error.text());
+    if (!file) return;
+    const std::string advice = std::string(" is not what ") + json + " says: run default_analysis_test --write with the three, and build again";
+    check(written(*file, nameOf(json)) == slurp(inc) && written(net::musicDocument(), "") == written(*file, ""), inc + advice);
+    check(rowsOf(*file, nameOf(json)) == slurp(channels), channels + advice);
+    check(file->frame.empty(), "it fills no frame field: nothing a style or a graph asks for changes the frame");
+    for (const int rate : {8000, 22050, 44100, 48000, 88000}) {
+        const Laid laid(net::musicProgram(), rate);
+        check(laid.network.published().size() == static_cast<size_t>(kMusicValues) && laid.network.channels().size() == kMusicChannels.size(),
+              "as many values at every rate");
+        for (size_t i = 0; i < std::min(laid.network.channels().size(), kMusicChannels.size()); ++i) {
+            const net::Network::Channel& c = laid.network.channels()[i];
+            check(c.name == kMusicChannels[i].name && c.offset == kMusicChannels[i].at && c.width == kMusicChannels[i].width, "each where the table has it");
+        }
+    }
+}
+
 void testDocument(const char* json, const char* inc) {
     net::Error error;
     const std::optional<net::Document> file = net::parse(slurp(json), error);
     check(file.has_value(), "the file reads: " + error.text());
     if (!file) return;
     check(net::compile(*file, error) != nullptr, "and compiles: " + error.text());
-    const bool same = written(*file) == slurp(inc) && written(net::defaultDocument()) == written(*file);
+    const bool same = written(*file, nameOf(json)) == slurp(inc) && written(net::defaultDocument(), "") == written(*file, "");
     check(same, std::string(inc) + " is not what " + json + " says: run default_analysis_test --write with the two, and build again");
     // A channel that has a name fills the field of that name, so no two fields can be swapped.
     const auto program = net::defaultProgram();
@@ -569,8 +622,11 @@ void testDocument(const char* json, const char* inc) {
 
 int main(int argc, char** argv) {
     const bool write = argc > 1 && std::string_view(argv[1]) == "--write";
-    if (argc != (write ? 4 : 3)) {
-        std::printf("default_analysis_test [--write] default-network.json DefaultNetwork.inc\n");
+    // The three of the music network after the two of the default one; --write takes either.
+    if (write ? argc != 4 && argc != 5 : argc != 6) {
+        std::printf("default_analysis_test default-network.json DefaultNetwork.inc music-network.json MusicNetwork.inc MusicChannels.inc\n"
+                    "default_analysis_test --write default-network.json DefaultNetwork.inc\n"
+                    "default_analysis_test --write music-network.json MusicNetwork.inc MusicChannels.inc\n");
         return 2;
     }
     if (write) {
@@ -580,10 +636,12 @@ int main(int argc, char** argv) {
             std::printf("%s: %s\n", argv[2], error.text().c_str());
             return 1;
         }
-        std::ofstream(argv[3], std::ios::binary) << written(*file);
+        std::ofstream(argv[3], std::ios::binary) << written(*file, nameOf(argv[2]));
+        if (argc == 5) std::ofstream(argv[4], std::ios::binary) << rowsOf(*file, nameOf(argv[2]));
         return 0;
     }
     testDocument(argv[1], argv[2]);
+    testMusicDocument(argv[3], argv[4], argv[5]);
     for (const int rate : {44100, 48000, 96000}) testMusic(rate);
     testRandom();
     if (failures > 0) {

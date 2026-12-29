@@ -48,6 +48,7 @@
 #include "viz/gl/ScenePrep.hpp"
 #include "viz/gl/StagedPrograms.hpp"
 #include "viz/gl/StyleQuarantine.hpp"
+#include "viz/nodes/LinkedStyles.hpp"
 #include "viz/styles/catalogue/SceneRegistry.hpp"
 #include "viz/SceneResidency.hpp"
 #include "viz/styles/catalogue/StyleSchedule.hpp"
@@ -290,6 +291,9 @@ private:
     void hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz);
     // Under soundLock_: asks the analysis heard now for what the sound graph set last needs beyond the frame.
     void askGraphDetail();
+    // The same for the styles' own links.
+    void askLinksDetail();
+    void linkExport();
     void latchTuning();
     // Under soundLock_, once a frame: the frame at this renderer's sample, its triggers, feeling and waveform.
     void readSound(const sound::SharedAnalysis& heard, float dt, float fadeGain);
@@ -444,6 +448,12 @@ private:
     std::shared_ptr<sound::SharedAnalysis> ownSound_;
     sound::SharedAnalysis::Listening ownListening_;  // after ownSound_: it lets go first
     sound::SharedAnalysis::Asking graphAsking_;      // what the sound graph hears beyond the frame, and so is this
+    // The styles' own links (viz/nodes/LinkedStyles), of every style drawn or coming up; GL thread.
+    nodes::LinkedStyles links_;
+    std::array<std::string, 4> linkedIds_;
+    // What they hear beyond the frame.
+    std::uint32_t linksNeed_ = 0;
+    sound::SharedAnalysis::Asking linksAsking_;
     int64_t ownUnpumped_ = 0;     // export: frames written since the last pump
     int64_t listenPosition_ = -1;
     int64_t lastListen_ = -1;     // and how long it has stood still, for a paused speaker

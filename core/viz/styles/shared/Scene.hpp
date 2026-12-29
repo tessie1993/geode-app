@@ -15,6 +15,10 @@
 
 namespace geode::viz {
 
+namespace nodes {
+class StyleLinks;
+}
+
 enum class SceneFamily { Shader, Fluid };
 
 // A scene, plus the optional hooks the renderer wires by capability rather than by class.
@@ -59,6 +63,9 @@ public:
         (void) side;
         acceptPcm(mono, count);
     }
+    // Before init: the style's own links, stepped by the renderer before each update(); null for a style without. A scene
+    // draws its properties from where they stand (nodes::StyleLinks::values).
+    virtual void setLinks(std::shared_ptr<const nodes::StyleLinks> links) { (void) links; }
     virtual void setTouchField(const TouchField* field) { (void) field; }
     // The renderer's camera rig pose, stable for the scene's lifetime; stepped once per frame before draw.
     virtual void setCamera(const CameraPose* pose) { (void) pose; }

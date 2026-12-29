@@ -53,19 +53,21 @@ constexpr float kStepSumSlack = 1e-4f;
 // A speaker that stands this long is paused (the sound engine's own starve time).
 constexpr float kListenStillSeconds = 0.25f;
 
-// Each hop to the two that may want it, null for one that does not.
-class HopPair final : public sound::interp::HopListener {
+// Each hop to the ones that may want it, null for one that does not.
+class HopShare final : public sound::interp::HopListener {
 public:
-    HopPair(sound::interp::HopListener* a, sound::interp::HopListener* b) : a_(a), b_(b) {}
-    bool any() const { return a_ != nullptr || b_ != nullptr; }
+    explicit HopShare(std::array<sound::interp::HopListener*, 3> to) : to_(to) {}
+    bool any() const {
+        return std::ranges::any_of(to_, [](const auto* one) { return one != nullptr; });
+    }
     void hop(const sound::AnalysisThread::Heard& heard) override {
-        if (a_ != nullptr) a_->hop(heard);
-        if (b_ != nullptr) b_->hop(heard);
+        for (sound::interp::HopListener* one : to_) {
+            if (one != nullptr) one->hop(heard);
+        }
     }
 
 private:
-    sound::interp::HopListener* a_;
-    sound::interp::HopListener* b_;
+    std::array<sound::interp::HopListener*, 3> to_;
 };
 }  // namespace
 
@@ -78,7 +80,8 @@ float Renderer::beginFrame(double timeSeconds) {
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         frameKnobs_ = styleKnobs_;
-        if (frameKnobs_ != nullptr || soundGraphOn_.load(std::memory_order_acquire)) {
+        linkedIds_[0] = requestedSceneId_;
+        if (frameKnobs_ != nullptr || links_.any() || soundGraphOn_.load(std::memory_order_acquire)) {
             // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
             // export's first hops are trimmed like the rest, at any frame rate.
             soundGraphLook_ = requestedParams_;
@@ -86,9 +89,19 @@ float Renderer::beginFrame(double timeSeconds) {
         // Before the hops, with the style asked for while none is drawn: an export's first ones reach its knobs too.
         resolver_.styleKnobs().aim(frameKnobs_, activeScene_ ? activeScene_->id() : requestedSceneId_);
     }
+    // Outside every lock: a style that comes up has its links read here. The one asked for hears the song while it builds, so
+    // it stands in it when it is shown.
+    linkedIds_[1] = bornSceneId_;
+    linkedIds_[2] = activeScene_ ? activeScene_->id() : kNoScene;
+    linkedIds_[3] = outgoingScene_ ? outgoingScene_->id() : kNoScene;
+    const bool relinked = links_.play(linkedIds_);
     {
         // Before anything reads it this frame. No analysis yet (nothing heard) leaves the frame silent.
         std::lock_guard<std::mutex> lock(soundLock_);
+        if (relinked) {
+            linksNeed_ = links_.needs();
+            askLinksDetail();
+        }
         latchTuning();
         // The engine settings, latched once per frame for the resolver.
         frameSettings_ = latchEngineSettings(timeSeconds);
@@ -132,6 +145,7 @@ float Renderer::beginFrame(double timeSeconds) {
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
             resolver_.styleKnobs().restart();
+            links_.restart();
             soundGraphRestart_ = false;
         }
         if (heard) {
@@ -142,6 +156,7 @@ float Renderer::beginFrame(double timeSeconds) {
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             resolver_.soundGraph().restart();
             resolver_.styleKnobs().restart();
+            links_.restart();
             soundHeard_ = false;
             frameInputGain_ = 1.0f;
             trimmedValid_ = false;
@@ -200,16 +215,19 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     if (sectionChangeOwed_) {
         graph.oweSectionChange();
         knobs.oweSectionChange();
+        links_.oweSectionChange();
     }
     nodes::HopFeed feed(graph, soundGraphLook_, graphAsking_.ring());
     std::optional<nodes::HopFeed> knobFeed;
     if (resolver_.styleKnobs().hears()) knobFeed.emplace(knobs, soundGraphLook_);
-    HopPair pair(graph.loaded() ? &feed : nullptr, knobFeed ? &*knobFeed : nullptr);
-    HopPair* const hops = pair.any() ? &pair : nullptr;
+    links_.listen(soundGraphLook_, linksAsking_.ring(), static_cast<std::uint32_t>(frameSettings_.director.seed));
+    HopShare share({graph.loaded() ? &feed : nullptr, knobFeed ? &*knobFeed : nullptr, links_.any() ? &links_ : nullptr});
+    HopShare* const hops = share.any() ? &share : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);
     graph.at(position);
     knobs.at(position);
+    links_.at(position);
     if (heardNow) soundHeard_ = true;
     // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
     // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
@@ -376,6 +394,9 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         emotionSeeded_ = true;
         heard = &soundEmotion_;
     }
+    links_.frame(requested.reactAmount, dt);
+    const std::shared_ptr<const nodes::StyleLinks> links = activeScene_ ? links_.of(activeScene_->id()) : nullptr;
+    style.links = links.get();
     // The chain itself, param fade to safety clamp (viz/resolver/Resolver).
     // The band trims reach the whole chain, not only the scene's own read of the frame: the reactions
     // and the director hear the same bass.

@@ -397,7 +397,9 @@ void tileGrowsOutOfTheUntiledPicture(const std::string& assetsRoot) {
 
 // The present shader of a dedicated renderer that presents its simulation in 3D (core/viz/styles/life/FieldPresent
 // draws it as a ShaderScene); "" for one that draws flat.
-std::string presentShader(catalogue::Kind kind) { return kind == catalogue::Kind::Life ? "life_show_frag.glsl" : ""; }
+std::string presentShader(catalogue::Kind kind) {
+    return kind == catalogue::Kind::Life ? "life_show_frag.glsl" : kind == catalogue::Kind::Mycelium ? "myco_show_frag.glsl" : "";
+}
 
 // The header of a dedicated renderer that draws the rig's 3D pose itself, with no style-like shader to read uCamBasis
 // from; "" for every other kind.
@@ -859,7 +861,9 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
             if (!src) continue;
             words = wordsReachedFromMain(*src);
             heard = wordsReachedFromMain(*src, kViews);
-        } else {
+        }
+        // A flat renderer's scene sources, and those of a simulation presented in 3D: it hears the bands too.
+        if (!shader || !present.empty()) {
             if (kindWords.count(kind) == 0) {
                 for (const auto& file : kindSources(kind)) {
                     const std::string text = readFile(coreRoot + file);
@@ -867,7 +871,7 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
                     kindWords[kind].merge(!rigSceneHeader(kind).empty() ? paramReadsOf(stripComments(text)) : wordsOf(stripComments(text)));
                 }
             }
-            words = kindWords[kind];
+            if (!shader) words = kindWords[kind];
         }
         ++styles;
         // The other direction of StyleBandReads.inc: a style it lists as reading no bass (or no treble) must not
@@ -891,6 +895,8 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
             if (shader) check(carrierOf(field) != nullptr, id + ": " + field + " (" + label + ") has no carrier; classify it in style_reads_test");
             ++cells;
             if (shader ? readsField(id, field, words, heard) : kindReads(compositeGate(kind, coreRoot), id, field, words)) continue;
+            const bool band = field == "bassGain" || field == "midGain" || field == "trebGain";
+            if (band && !present.empty() && kindReads(compositeGate(kind, coreRoot), id, field, kindWords[kind])) continue;
             ++gaps;
             ++missingByField[field];
             missing += " " + field;

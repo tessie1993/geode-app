@@ -58,7 +58,7 @@ public:
     // rather than a style: the field texture as uField on unit 4 (units 1 and 3 are the flow and
     // the sound), its size in texels, and the numbers lib_field3d reads beside the shared block. The present keeps it
     // alive while this scene draws; null (the default) uploads nothing.
-    static constexpr int kFieldLooks = 5;
+    static constexpr int kFieldLooks = 6;
     struct Field {
         GLuint texture = 0;
         std::array<float, 2> size{};

@@ -75,7 +75,8 @@ void FieldPresent::update(const GeodeSoundFrame& sound, float dt) {
 
 bool FieldPresent::drawsCamera() const { return present_ && present_->drawsCamera(); }
 
-void FieldPresent::setLook(Surface surface, float depth, const Material& young, const Material& old, float tone, float span) {
+void FieldPresent::setLook(Surface surface, float depth, const Material& young, const Material& old, float tone, float span,
+                           const std::array<float, 4>& own) {
     surface_ = surface;
     depth_ = depth;
     float* look = field_.look.data();
@@ -85,6 +86,7 @@ void FieldPresent::setLook(Surface surface, float depth, const Material& young, 
     put4(look + 12, old.b);
     look[16] = std::isfinite(tone) ? tone : 0.0f;
     look[17] = std::isfinite(span) ? span : 1.0f;
+    put4(look + 20, own);
 }
 
 Geometry FieldPresent::geometry(int stateW, int stateH) const {

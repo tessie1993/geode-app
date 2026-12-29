@@ -1,4 +1,4 @@
-// Shader and Life styles that read no bass, mid or treble envelope of the sound frame. Bass, Mid and Treble gain
+// Shader, Life and Mycelium styles that read no bass, mid or treble envelope of the sound frame. Bass, Mid and Treble gain
 // show only where the style reads that band (catalogue::shows BassBand, MidBand, TrebleBand). They once reached
 // every one of these through the motion field's zoom and turbulence terms, which are gone. style_reads_test holds
 // every style not listed here to reading the band; a style that gains a read of one is deleted from its list, and a
@@ -32,6 +32,8 @@
     X("aurora_ocean") X("dive_cycle") X("grid") X("hollow_bone") X("hollow_cave") X("life_bug") X("life_coral") \
     X("life_gyre") X("life_helix") X("life_hydro") X("life_labyrinth") X("life_mitosis") X("life_orbium") \
     X("life_pulsar") X("life_worms") X("loom_basket") X("loom_sail") X("loom_spokes") X("loom_spool") \
-    X("lucid_disc") X("mandel") X("metaballs") X("morph_world") X("opal_nautilus") X("opal_pearls") \
+    X("lucid_disc") X("mandel") X("metaballs") X("morph_world") X("myco_capillary") X("myco_circuit") X("myco_frostvein") \
+    X("myco_ghosts") X("myco_polycephalum") X("myco_predator") X("myco_rivals") \
+    X("myco_silkroad") X("myco_sporestorm") X("myco_symbiosis") X("opal_nautilus") X("opal_pearls") \
     X("outrun_drive") X("plasma") X("pool") X("ringed_planet") X("scope") X("starfield") X("tunnel") X("warp") \
     X("waves")

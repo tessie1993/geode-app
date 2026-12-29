@@ -1,6 +1,13 @@
 #include "sound/network/Registry.hpp"
 
 #include "sound/network/Builtins.hpp"
+#include "sound/ops/BandPan.hpp"
+#include "sound/ops/BassChordOp.hpp"
+#include "sound/ops/ContrastOp.hpp"
+#include "sound/ops/DrumOnsetsOp.hpp"
+#include "sound/ops/PartialsOp.hpp"
+#include "sound/ops/SharpBass.hpp"
+#include "sound/ops/Split.hpp"
 
 namespace geode::sound::net {
 
@@ -12,6 +19,13 @@ constexpr const OperatorType* kOperators[] = {
     &kSpectrum,
     &kBands,
     &kLevel,
+    &ops::kSharpBassType,
+    &ops::kSplitType,
+    &ops::kBandPanType,
+    &ops::kDrumOnsetsType,
+    &ops::kContrastType,
+    &ops::kPartialsType,
+    &ops::kBassChordType,
 };
 
 }  // namespace

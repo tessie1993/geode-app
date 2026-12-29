@@ -7,6 +7,9 @@
 #include "sound/DetailRing.hpp"
 #include "sound/Fft.hpp"
 #include "sound/SoundDetail.hpp"
+#include "sound/ops/BandPan.hpp"
+#include "sound/ops/SharpBass.hpp"
+#include "sound/ops/Split.hpp"
 
 namespace geode::sound {
 
@@ -21,9 +24,9 @@ namespace geode::sound {
 class Detailer {
 public:
     // Hops the split looks back over, this one included, and bins across; in the bass fewer.
-    static constexpr int kSplitHops = 9;
-    static constexpr int kSplitBins = 31;
-    static constexpr int kSplitBinsLow = 9;
+    static constexpr int kSplitHops = ops::Split::kSplitHops;
+    static constexpr int kSplitBins = ops::Split::kSplitBins;
+    static constexpr int kSplitBinsLow = ops::Split::kSplitBinsLow;
 
     // `keptHops` in the ring, 0 for none (last() alone).
     Detailer(AnalysisSettings settings, int keptHops);
@@ -56,52 +59,18 @@ public:
     const DetailRing* ring() const { return keeps_ ? &ring_ : nullptr; }
 
 private:
-    struct Range {
-        int from;
-        int to;  // exclusive
-    };
-    struct Edge {
-        int from;
-        int to;       // inclusive
-        float first;  // the share of each end bin inside; first alone when they are one bin
-        float last;
-    };
-    void points(const Hop& in);
-    float bassGain(const Hop& in) const;
-    void split(const Hop& in);
-    void heldMedian();
-    template <int Width>
-    void broadMedian(const float* mag, int from, int to);
-    void pan(const Hop& in);
+    void splitFrom(bool start);
 
     const int n_;
-    const int bins_;
-    const float fineScale_;  // a full-scale sine's bin reads 1
     const float hopSamples_;
     const bool keeps_;
     DetailRing ring_;
-    Fft sideFft_;
-    int lastBin_ = 1;  // the highest a point reads
-    float binHz_ = 0.0f;
-    float hopSeconds_ = 0.0f;
-    int splitLow_ = 1;  // where the wider median begins
-    int splitFrom_ = 0;
-    int splitTo_ = 0;
-    // The short FFT's bins of each point: a fine point lies on one, or half way between two.
-    std::array<Range, SoundDetail::kPoints> pointBins_{};
-    std::array<Edge, SoundDetail::kWidePoints> wideEdges_{};
-    std::array<float, SoundDetail::kFinePoints> fineTilt_{};
-
+    ops::SharpBass points_;
+    ops::Split split_;
+    ops::BandPan pan_;
+    ops::Format format_;
     uint32_t needs_ = 0;
     uint64_t index_ = 0;
-    int splitWait_ = 0;
-    int pastAt_ = 0;
-    float splitPeak_ = 0.0f;
-    std::vector<float> past_;   // kSplitHops rows of magnitudes
-    std::vector<float> held_;   // each bin's median over them
-    std::vector<float> broad_;  // and over its neighbours
-    std::vector<float> drum_;   // each bin's drum share
-    std::vector<float> side_;
     SoundDetail out_{};
 };
 

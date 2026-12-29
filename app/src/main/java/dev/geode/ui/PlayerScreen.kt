@@ -146,7 +146,7 @@ internal fun PlayerScreen(
                     queue = queue,
                     favourites = favourites,
                     onPlayIndex = viewModel::playQueueIndex,
-                    onMoveUp = { viewModel.moveQueueItem(it, it - 1) },
+                    onMove = viewModel::moveQueueItem,
                     onRemove = viewModel::removeQueueItem,
                     modifier = Modifier.fillMaxSize(),
                 )

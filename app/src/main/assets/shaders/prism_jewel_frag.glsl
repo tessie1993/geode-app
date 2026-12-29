@@ -351,7 +351,7 @@ void main() {
     col += (0.25 + 0.75 * through) * mix(pjInk(0.62), vec3(1.0, 0.93, 0.85), exp(-near_)) * (0.9 / (1.0 + near_ * near_) + 0.25 / (1.0 + near_)) * (1.0 - 0.6 * drop);
 
     // The panes' stellation, the sky through the glass and the sky in the glass: one drawing, three places.
-    float fres = tn < 1e3 ? 0.10 + 0.90 * pow(1.0 - max(-dot(nn, rd), 0.0), 4.0) : 0.0;
+    float fres = tn < 1e3 ? 0.10 + 0.90 * pow(1.0 - clamp(-dot(nn, rd), 0.0, 1.0), 4.0) : 0.0;
     float stir = 0.08 + 0.75 * k2 * k2 + 0.5 * neonFlow() + 0.3 * neonChaos();
     for (int i = 0; i < 3; i++) {
         if (i > 0 && tn > 1e3) break;
@@ -372,7 +372,7 @@ void main() {
         vec4 f = pjStars(p, pane ? form.xy : vec2(1.0, 1.0), pane ? gDetail : 1.7 * gDetail, fine);
         float r = length(p);
         float ring = gRingK * exp(-6.0 * (r - gRing) * (r - gRing));
-        if (!pane) ring = gRingK * exp(-3.0 * pow(length(p.xy) - 0.7 * gRing, 2.0));
+        if (!pane) ring = gRingK * exp(-3.0 * sqr(length(p.xy) - 0.7 * gRing));
         float hue = pane ? who : 0.05;
         hue += (0.085 + 0.10 * uEscapeColor) * f.y;
         float parity = (0.5 - 0.5 * cos(3.14159 * f.y)) * (0.35 + 1.3 * f.w * f.w * 2.0);

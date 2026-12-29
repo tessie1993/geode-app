@@ -137,4 +137,14 @@ class MusicPlaylistStoreTest {
 
         assertFalse(File(dir, "New.json").exists())
     }
+
+    @Test
+    fun anImportNamesItsPlaylistOnlyOnceItIsWritten() {
+        val store = MusicPlaylistStore(context)
+        assertEquals("Road", store.importPlaylist("Road", "road.m3u", "Untitled", listOf("a")))
+
+        // Nothing can be written where a folder stands.
+        File(dir, "Road.json" + AtomicWrite.TEMP_SUFFIX).mkdirs()
+        assertNull(store.importPlaylist("Road", "road.m3u", "Untitled", listOf("a")))
+    }
 }

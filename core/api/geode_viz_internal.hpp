@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "api/geode_api.h"
@@ -26,4 +27,6 @@ void vizPinSeed(geode_viz* v, uint64_t seed);
 void vizPinDirector(geode_viz* v, bool on);
 // A recorded look on that export (output/Take), `changed` naming what differs from the one before. Render thread.
 void vizPerform(geode_viz* v, const output::take::State& state, uint32_t changed);
+// The background picture as RGBA8 bytes an export shares with its renderer (Renderer::shareUnderlay); null clears.
+void vizShareUnderlay(geode_viz* v, std::shared_ptr<const std::vector<uint8_t>> rgba, int width, int height, int blend, float amount);
 }  // namespace geode::api

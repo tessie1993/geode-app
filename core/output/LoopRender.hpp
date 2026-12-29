@@ -45,7 +45,7 @@ enum class Failure {
 inline constexpr int kMaxIdlePolls = 1000;
 inline constexpr int64_t kIdleWaitUs = 10'000;
 
-// What the shell asks for. The codecs are the ones to try in order (the requested one, then H.264) with the
+// What the shell asks for. The codecs are the ones to try in order (the requested one first, H.264 last) with the
 // top frame rate the device lists for each at this size (<= 0: it did not say).
 struct Request {
     int width = 0;
@@ -54,7 +54,6 @@ struct Request {
     int64_t loopMs = 0;
     int64_t crossfadeMs = 0;
     int fps = 0;
-    int64_t longFormMs = 0;  // how long the extended file will run, 0 when unknown; caps the bit rate
     float hueTurns = 0.0f;
     float warmth = 0.0f;
     int stops = 1;
@@ -141,10 +140,16 @@ private:
 
     class Writer;
 
-    bool negotiate();
+    bool negotiate(int firstCodec);
+    End renderReel(int firstCodec);
+    // The codec to start the reel over with after this failure, or -1 when it stands.
+    int retryCodec() const;
     End renderStop(const DriftStop& stop, int index, int count, int fd, int crossfadeFrames, int* seamFrames);
     End drawStop(Writer& writer, const DriftStop& stop, int index, int count, int crossfadeFrames, int* seamFrames);
     End fail(Failure failure, const char* detail = nullptr);
+    // A failure that is the encoder's doing, not the picture's, the sound's or the disk's.
+    End failEncoder(Failure failure, const char* detail = nullptr);
+    End failDrain(const Writer& writer, Failure failure);
     void finish(State state);
 
     const Request request_;
@@ -155,6 +160,8 @@ private:
     Failure failure_ = Failure::None;
     std::string detail_;
     std::vector<std::string> files_;
+    int codec_ = -1;  // the codec whose encoder took the format, -1 while none has
+    bool encoderFailed_ = false;
     std::string mime_;
     int fps_ = 0;
     int bitRate_ = 0;

@@ -208,8 +208,8 @@ float bars(vec3 p) {
 
 vec3 normalAt(vec3 p, float eps) {
     vec2 k = vec2(1.0, -1.0);
-    return normalize(k.xyy * bars(p + k.xyy * eps) + k.yyx * bars(p + k.yyx * eps)
-                   + k.yxy * bars(p + k.yxy * eps) + k.xxx * bars(p + k.xxx * eps));
+    return unitOr(k.xyy * bars(p + k.xyy * eps) + k.yyx * bars(p + k.yyx * eps)
+                  + k.yxy * bars(p + k.yxy * eps) + k.xxx * bars(p + k.xxx * eps), vec3(0.0, 0.0, 1.0));
 }
 
 /** Distance to the nearest grid line of `period`, both axes, antialiased by the footprint `fp`. */

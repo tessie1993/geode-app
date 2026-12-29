@@ -2,8 +2,8 @@
 
 // The phone behind a video export (output/VideoExport.hpp's Host): the codecs and the muxer on the output file,
 // the transcoded audio's scratch, an EGL context on the encoder's window, the renderer and the export job that
-// draws each frame, and the wordmark. It wires calls the rest of the core already owns (geode_viz_*,
-// geode_export_job_*, geode_export_watermark_*, output/android/MediaCodecSink, EncoderGl) and decides nothing:
+// draws each frame, the lyrics and the wordmark. It wires calls the rest of the core already owns (geode_viz_*,
+// geode_export_job_*, geode_export_watermark_*, geode_export_lyrics_*, output/android/MediaCodecSink, EncoderGl) and decides nothing:
 // which frame is drawn and presented, and when, is the job's.
 // Android only: kept out of every host-test compile line.
 
@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "output/LyricsFeed.hpp"
 #include "output/Take.hpp"
 #include "output/VideoExport.hpp"
 
@@ -56,7 +57,7 @@ struct Setup {
     bool reducedMotion = false;
     std::string transitionId;
     int64_t transitionMs = 0;
-    std::vector<uint32_t> underlay;
+    std::shared_ptr<const std::vector<uint8_t>> underlay;  // RGBA8, shared with the renderer; null for none
     int underlayWidth = 0;
     int underlayHeight = 0;
     int underlayBlend = 0;
@@ -68,6 +69,9 @@ struct Setup {
     int markHeight = 0;
     int markPlacement = 0;
     int markCorner = 0;
+
+    // The song's timed lyrics, as the shell draws them; null: these frames carry none.
+    std::shared_ptr<LyricsFeed> lyrics;
 };
 
 // The Host over `setup`, which must outlive it. Every call runs on the thread that runs the job: the GL context

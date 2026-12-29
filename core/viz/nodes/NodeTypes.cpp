@@ -1,0 +1,167 @@
+#include "viz/nodes/NodeTypes.hpp"
+
+#include <array>
+
+namespace geode::viz::nodes {
+
+namespace {
+
+constexpr float kBig = 1.0e6f;
+constexpr float kLongSeconds = 60.0f;
+
+constexpr SettingInfo number(const char* key, float fallback, float lo, float hi, const char* unit = "") {
+    return {key, SettingKind::Number, fallback, lo, hi, "", unit};
+}
+constexpr SettingInfo choice(const char* key, const char* choices, float fallback = 0.0f) {
+    return {key, SettingKind::Choice, fallback, 0.0f, 0.0f, choices, ""};
+}
+constexpr SettingInfo flag(const char* key, bool fallback) {
+    return {key, SettingKind::Flag, fallback ? 1.0f : 0.0f, 0.0f, 1.0f, "", ""};
+}
+constexpr SettingInfo named(const char* key, SettingKind kind) { return {key, kind, kUnset, 0.0f, 0.0f, "", ""}; }
+
+constexpr std::array kSource{
+    named("source", SettingKind::Sound),
+    SettingInfo{"index", SettingKind::Whole, 0.0f, 0.0f, 63.0f, "", ""},
+};
+constexpr std::array kBand{
+    number("low", 20.0f, 20.0f, 20000.0f, "Hz"),
+    number("high", 20000.0f, 20.0f, 20000.0f, "Hz"),
+    choice("detect", "peak|rms"),
+};
+constexpr std::array kConstant{number("value", 0.0f, -kBig, kBig)};
+constexpr std::array kMath{
+    choice("op", "add|subtract|multiply|divide|min|max|average"),
+    number("preAdd", 0.0f, -kBig, kBig),
+    number("multiply", 1.0f, -kBig, kBig),
+    number("postAdd", 0.0f, -kBig, kBig),
+};
+constexpr std::array kRemap{
+    number("fromLow", 0.0f, -kBig, kBig), number("fromHigh", 1.0f, -kBig, kBig),
+    number("toLow", 0.0f, -kBig, kBig),   number("toHigh", 1.0f, -kBig, kBig),
+    flag("clamp", false),
+};
+constexpr std::array kFunction{
+    choice("function", "abs|pow|sqrt|log|sin"),
+    number("exponent", 2.0f, -8.0f, 8.0f),
+    number("base", 10.0f, 1.1f, 1000.0f),
+};
+constexpr std::array kCurve{named("points", SettingKind::Points), choice("shape", "linear|smooth|hold")};
+constexpr std::array kLag{
+    number("rise", 0.1f, 0.0f, kLongSeconds, "s"),
+    number("fall", 0.1f, 0.0f, kLongSeconds, "s"),
+    number("overshootRise", 0.0f, 0.0f, 0.8f),
+    number("overshootFall", 0.0f, 0.0f, 0.8f),
+    number("maxRise", 0.0f, 0.0f, kBig),
+    number("maxFall", 0.0f, 0.0f, kBig),
+};
+constexpr std::array kEnvelope{
+    choice("detect", "peak|power"),
+    choice("method", "window|decay"),
+    number("width", 0.1f, 0.0f, 1.0f, "s"),
+};
+constexpr std::array kTrigger{
+    choice("on", "rising|falling"),
+    number("threshold", 0.0f, -kBig, kBig),
+    number("releaseThreshold", kUnset, -kBig, kBig),
+    number("retriggerDelay", 0.0f, 0.0f, kLongSeconds, "s"),
+    number("minLength", 0.0f, 0.0f, kLongSeconds, "s"),
+    number("delay", 0.0f, 0.0f, kLongSeconds, "s"),
+    number("attack", 0.0f, 0.0f, kLongSeconds, "s"),
+    number("peak", 1.0f, 0.0f, 100.0f),
+    number("peakLength", 0.0f, 0.0f, kLongSeconds, "s"),
+    number("decay", 0.2f, 0.0f, kLongSeconds, "s"),
+    number("sustain", 0.0f, 0.0f, 100.0f),
+    number("release", 0.2f, 0.0f, kLongSeconds, "s"),
+    flag("complete", true),
+};
+constexpr std::array kFilter{
+    choice("shape", "gaussian|box"),
+    number("width", 0.2f, 0.0f, 1.0f, "s"),
+    number("effect", 1.0f, 0.0f, 1.0f),
+};
+constexpr std::array kLimit{
+    choice("mode", "off|clamp|loop|zigzag", static_cast<float>(LimitMode::Clamp)),
+    number("min", 0.0f, -kBig, kBig),
+    number("max", 1.0f, -kBig, kBig),
+    number("step", 0.0f, 0.0f, kBig),
+    number("offset", 0.0f, -kBig, kBig),
+    choice("rounding", "floor|round|ceil", static_cast<float>(Rounding::Round)),
+};
+constexpr std::array kHold{number("threshold", 0.0f, -kBig, kBig), number("releaseThreshold", kUnset, -kBig, kBig)};
+constexpr std::array kSpring{number("frequency", 2.0f, 0.05f, 20.0f, "Hz"), number("damping", 0.3f, 0.01f, 4.0f)};
+constexpr std::array kNoise{
+    choice("shape", "smooth|step"),
+    number("period", 1.0f, 0.02f, 600.0f, "s"),
+    SettingInfo{"seed", SettingKind::Whole, 0.0f, 0.0f, 65535.0f, "", ""},
+    number("amplitude", 1.0f, 0.0f, kBig),
+};
+constexpr std::array kOut{
+    named("target", SettingKind::Target),
+    number("amount", 1.0f, -2.0f, 2.0f),
+    choice("mode", "add|multiply"),
+};
+
+constexpr std::array<NodeInfo, kNodeTypeCount> kNodeTypes{{
+    {NodeType::Source, "source", 0, 0, "", kSource},
+    {NodeType::Band, "band", 0, 0, "", kBand},
+    {NodeType::Constant, "constant", 0, 0, "", kConstant},
+    {NodeType::Math, "math", 1, kMaxInputs, "value", kMath},
+    {NodeType::Remap, "remap", 1, 1, "value", kRemap},
+    {NodeType::Function, "function", 1, 1, "value", kFunction},
+    {NodeType::Curve, "curve", 1, 1, "value", kCurve},
+    {NodeType::Lag, "lag", 1, 1, "value", kLag},
+    {NodeType::Envelope, "envelope", 1, 1, "value", kEnvelope},
+    {NodeType::Trigger, "trigger", 1, 1, "value", kTrigger},
+    {NodeType::Slope, "slope", 1, 1, "value", {}},
+    {NodeType::Filter, "filter", 1, 1, "value", kFilter},
+    {NodeType::Limit, "limit", 1, 1, "value", kLimit},
+    {NodeType::Hold, "hold", 2, 2, "value|trigger", kHold},
+    {NodeType::Spring, "spring", 1, 1, "value", kSpring},
+    {NodeType::Noise, "noise", 0, 0, "", kNoise},
+    {NodeType::Out, "out", 1, 1, "value", kOut},
+}};
+
+constexpr bool tableIsWhole() {
+    for (size_t i = 0; i < kNodeTypes.size(); ++i) {
+        if (static_cast<size_t>(kNodeTypes[i].type) != i || kNodeTypes[i].settings.size() > kMaxSettings) return false;
+    }
+    return true;
+}
+static_assert(tableIsWhole(), "kNodeTypes follows NodeType's order, no kind over kMaxSettings");
+static_assert(kTrigger.size() == set::kTriggerComplete + 1 && kLimit.size() == set::kLimitRounding + 1 &&
+                  kLag.size() == set::kLagMaxFall + 1 && kOut.size() == set::kOutMode + 1 && kNoise.size() == set::kNoiseAmplitude + 1,
+              "the set:: places follow the rows");
+
+}  // namespace
+
+std::span<const NodeInfo> nodeTypes() { return kNodeTypes; }
+const NodeInfo& nodeInfo(NodeType type) { return kNodeTypes[static_cast<size_t>(type)]; }
+
+const NodeInfo* findNodeType(std::string_view name) {
+    for (const NodeInfo& info : kNodeTypes) {
+        if (name == info.name) return &info;
+    }
+    return nullptr;
+}
+
+int choiceOf(const char* choices, std::string_view word) {
+    if (word.empty()) return -1;
+    for (int place = 0;; ++place) {
+        const std::string_view at = choiceAt(choices, place);
+        if (at.empty()) return -1;
+        if (at == word) return place;
+    }
+}
+
+std::string_view choiceAt(const char* choices, int place) {
+    std::string_view rest = choices;
+    for (; place > 0; --place) {
+        const size_t bar = rest.find('|');
+        if (bar == std::string_view::npos) return {};
+        rest.remove_prefix(bar + 1);
+    }
+    return rest.substr(0, rest.find('|'));
+}
+
+}  // namespace geode::viz::nodes

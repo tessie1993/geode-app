@@ -5,7 +5,7 @@
 // SPS and PPS put in front of a keyframe that lacks them, and only then); which browser profiles can play which
 // stream; reading a browser's offer (its receive-only video section, the first compatible packetization-mode=1
 // H.264, a profile equal to ours first, the browser's fmtp echoed, Opus when offered, refusals for a missing
-// video section, no H.264 the stream fits, no ICE credentials, a fingerprint missing or an offer too big); the
+// video section, no H.264 the stream fits, no ICE credentials, a fingerprint missing, a data channel or an offer too big); the
 // LAN-only candidate rule both ways (mDNS names, IPv6, TCP, another subnet, a public address and a malformed line
 // dropped; the phone's own host candidate kept, nothing else); the RTP clock (90 kHz and 48 kHz from the PTS,
 // wrapping, a frame before the first); and that a peer's picture starts at a keyframe.
@@ -185,6 +185,11 @@ void testChoose() {
     check(rtc::choose(offer(kChromePayloads, kChromeVideo, true, "a=recvonly", std::string(rtc::kMaxOfferBytes, 'x')), high).refusal ==
               rtc::kMalformed,
           "too big: malformed, unread");
+    // Red against: choose reading only video and audio, and the stack opening the data channel nobody reads.
+    for (const char* section : {"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2\r\na=sctp-port:5000\r\n",
+                                "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\n", "m=text 9 UDP/TLS/RTP/SAVPF 98\r\n"})
+        check(rtc::choose(offer(kChromePayloads, kChromeVideo, true, "a=recvonly", section), high).refusal == rtc::kMalformed,
+              "a section that is not video or audio, port 0 or not: malformed");
     const std::string lf = [] {
         std::string s = offer(kChromePayloads, kChromeVideo);
         std::string out;

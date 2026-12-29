@@ -328,7 +328,7 @@ void main() {
         float wave = ring(way);
         float ao = smoothstep(0.08, 0.85, tr.x) * clamp(1.15 - 0.9 * used / max(uSteps, 1.0), 0.2, 1.0);
         float dif = max(dot(nor, key), 0.0) * shadeLight(shade, 0.9);
-        float ndv = max(dot(nor, -rd), 0.0);
+        float ndv = clamp(dot(nor, -rd), 0.0, 1.0);
         float rim = pow(1.0 - ndv, 3.0);
         float tone = gHue + 0.95 * tr.x + 0.5 * esc + 0.10 * nor.y - 0.42 * way;
         vec3 enamel = ink(tone);
@@ -380,7 +380,7 @@ void main() {
         stone += vec3(1.0, 0.70, 0.32) * (1.0 - smoothstep(0.010 + width, 0.030 + 2.0 * width, tr.y)) * (0.5 + glint);
         stone = mix(stone, ink(gHue + 0.72) * 0.9, 1.0 - smoothstep(0.08, 0.14 + width, tr.z));
         oil = mix(oil, stone, land);
-        float fres = 0.10 + 0.80 * pow(1.0 - max(-rd.y, 0.0), 4.0) * (1.0 - 0.6 * land);
+        float fres = 0.10 + 0.80 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 4.0) * (1.0 - 0.6 * land);
         col = mix(oil, back * 1.2, fres);
         col *= mix(0.35, 1.0, smoothstep(0.65, 1.25, rho));
         col += ink(gHue + 0.15) * s * 0.7;

@@ -18,6 +18,7 @@
 #include "sound/Emotion.hpp"
 #include "sound/Form.hpp"
 #include "sound/Harmony.hpp"
+#include "util/NumberText.hpp"
 #include "viz/CameraRig.hpp"
 #include "viz/director/Director.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -1530,6 +1531,9 @@ void testTuningTable() {
     check(t[Tune::LeanCloser] == blank[Tune::LeanCloser], "a bad number keeps the default");
     check(t[Tune::LongSeconds] == 240.0f, "held to its range");
     check(t[Tune::LeanInBars] == 3.0f, "snapped to its step");
+    const std::string longest = "0." + std::string(geode::kMaxNumberChars - 2, '7');
+    check(vd::parseTuning("lean_speed=" + longest)[Tune::LeanSpeed] == 7.0f / 9.0f, "the longest number text reads");
+    check(vd::parseTuning("lean_speed=" + longest + "7")[Tune::LeanSpeed] == blank[Tune::LeanSpeed], "one longer keeps the default");
     const vd::Tuning again = vd::parseTuning(vd::tuningText(t));
     check(std::memcmp(&again, &t, sizeof(vd::Tuning)) == 0, "the saved text reads back the same");
     const int speed = static_cast<int>(Tune::LeanSpeed);

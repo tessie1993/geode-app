@@ -35,8 +35,11 @@ Texts textsOf(JNIEnv* env, jobjectArray array) {
     return out;
 }
 
-// The answer as a Java String[]; null when out of memory.
+// The answer as a Java String[]; null when out of memory. Copied, so the thread need not keep it until its next call.
 jobjectArray answerOf(JNIEnv* env, const char* const* items, int count) {
+    struct Release {
+        ~Release() { geode_answer_release(); }
+    } const release{};
     if (env->ExceptionCheck()) return nullptr;
     jclass string = env->FindClass("java/lang/String");
     jobjectArray out = string ? env->NewObjectArray(count, string, nullptr) : nullptr;

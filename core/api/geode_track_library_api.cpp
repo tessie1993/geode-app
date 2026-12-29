@@ -7,26 +7,26 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/held_answer.hpp"
 #include "library/TrackLibraryDoc.hpp"
 #include "library/TrackRules.hpp"
 
 namespace {
 
 using namespace geode::library;
+using geode::api::hold;
 
 constexpr char kField = '\x1F';
 constexpr char kRecord = '\x1E';
 
 std::string textOf(const char* s) { return s ? s : ""; }
 
+// The library's text, megabytes of it, read where it stands.
+std::string_view viewOf(const char* s) { return s ? s : ""; }
+
 std::optional<std::string> optionalOf(const char* s) {
     if (!s) return std::nullopt;
     return std::string(s);
-}
-
-const char* hold(std::string& slot, std::string value) {
-    slot = std::move(value);
-    return slot.c_str();
 }
 
 // A decimal text as a number; anything else is 0 (the shell writes these itself).
@@ -86,12 +86,23 @@ LibraryTrack trackOf(const char* const* cell) {
     return t;
 }
 
-std::string editWire(const LibraryEdit& e) {
+// Longest a track's record can be: its text, its separators and its four numbers.
+size_t wireSize(const LibraryTrack& t) {
+    return t.uri.size() + t.title.size() + t.artist.size() + t.album.size() + t.genre.size() + t.comment.size() +
+           t.fileName.size() + GEODE_TRACK_FIELDS + 4 * 20;
+}
+
+std::string editWire(LibraryEdit e) {
+    // Sized once: growing by doubling would hold the answer up to three times over while it is copied.
+    size_t size = e.json.size() + 8;
+    for (const auto& t : e.tracks) size += wireSize(t);
     std::string out;
+    out.reserve(size);
     field(out, e.changed ? "1" : "0");
     field(out, e.corruptInput ? "1" : "0");
     field(out, e.json);
     endRecord(out);
+    std::string().swap(e.json);
     for (const auto& t : e.tracks) trackRecord(out, t);
     return out;
 }
@@ -102,11 +113,11 @@ extern "C" {
 
 const char* geode_track_library_read(const char* text) try {
     thread_local std::string out;
-    const LibraryRead read = readLibrary(textOf(text));
+    LibraryRead read = readLibrary(viewOf(text));
     LibraryEdit edit;
     edit.corruptInput = read.corrupt;
-    edit.tracks = read.tracks;
-    return hold(out, editWire(edit));
+    edit.tracks = std::move(read.tracks);
+    return hold(out, editWire(std::move(edit)));
 } catch (...) {
     return nullptr;
 }
@@ -117,7 +128,7 @@ const char* geode_track_library_add(const char* text, const char* const* tracks,
     for (int i = 0; tracks && i < count; ++i) {
         added.push_back(trackOf(tracks + static_cast<size_t>(i) * GEODE_TRACK_FIELDS));
     }
-    return hold(out, editWire(addTracks(textOf(text), writeLibrary(added))));
+    return hold(out, editWire(addTracks(viewOf(text), added)));
 } catch (...) {
     return nullptr;
 }
@@ -134,7 +145,7 @@ const char* geode_track_library_save_info(const char* text, const char* uri, con
     info.year = year;
     info.trackNo = track_no;
     info.comment = textOf(comment);
-    return hold(out, editWire(saveTrackInfo(textOf(text), textOf(uri), info)));
+    return hold(out, editWire(saveTrackInfo(viewOf(text), textOf(uri), info)));
 } catch (...) {
     return nullptr;
 }
@@ -146,14 +157,14 @@ const char* geode_track_library_apply_fresh(const char* text, const char* const*
         const char* const* cell = fresh + static_cast<size_t>(i) * 3;
         titles.push_back({textOf(cell[0]), textOf(cell[1]), textOf(cell[2])});
     }
-    return hold(out, editWire(applyFreshTitles(textOf(text), titles)));
+    return hold(out, editWire(applyFreshTitles(viewOf(text), titles)));
 } catch (...) {
     return nullptr;
 }
 
 const char* geode_track_library_remove_under_tree(const char* text, const char* tree_uri) try {
     thread_local std::string out;
-    return hold(out, editWire(removeTracksUnderTree(textOf(text), textOf(tree_uri))));
+    return hold(out, editWire(removeTracksUnderTree(viewOf(text), textOf(tree_uri))));
 } catch (...) {
     return nullptr;
 }

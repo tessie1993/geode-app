@@ -144,7 +144,7 @@ void rose(vec2 p, float px, float deep, float spin) {
         // The spot in its middle, with the fringes a round hole gives.
         float x = best * (7.0 + 5.0 * gFine) + 1e-3, s = sin(x) / x;
         float weight = on / (1.0 + 0.9 * float(i));
-        gSpot += weight * s * s * exp(-0.35 * x) * smoothstep(0.7, 3.0, big / px) * (1.0 + 1.6 * exp(-3.0 * pow(ring + flow + gLit, 2.0)) * float(i == 0));
+        gSpot += weight * s * s * exp(-0.35 * x) * smoothstep(0.7, 3.0, big / px) * (1.0 + 1.6 * exp(-3.0 * sqr(ring + flow + gLit)) * float(i == 0));
         gHue += on * (0.055 * (ring + flow * float(i == 0)) + 0.17 * float(i));
         gPane = gPane * 3.1 + name + 1.0;
         gCuts += on;
@@ -248,7 +248,7 @@ void main() {
         float c = clamp(-dot(nIn, rd), 0.0, 1.0);
         float edge = smoothstep(0.035, 0.0, min(near_ - second, far_ - near_));
         float shine = pow(max(dot(reflect(rd, nIn), normalize(vec3(0.3, 0.6, 0.8))), 0.0), 12.0);
-        col += ink(0.55 + 0.35 * dot(nIn, vec3(0.6, 0.7, 0.2))) * (0.06 + 0.35 * pow(1.0 - c, 2.0) + 0.5 * shine + 0.12 * gRingOn) + vec3(1.0, 0.95, 0.9) * edge * (0.35 + 0.6 * hats);
+        col += ink(0.55 + 0.35 * dot(nIn, vec3(0.6, 0.7, 0.2))) * (0.06 + 0.35 * sqr(1.0 - c) + 0.5 * shine + 0.12 * gRingOn) + vec3(1.0, 0.95, 0.9) * edge * (0.35 + 0.6 * hats);
         see *= mix(vec3(0.92), ink(0.60 + 0.3 * nOut.x), 0.35) * (1.0 - 0.6 * edge);
         ro += rd * near_;
         rd = normalize(rd - 0.32 * nIn - 0.32 * nOut * 0.9 + 0.25 * rd);
@@ -400,7 +400,7 @@ void main() {
             c = mix(c, blind * (0.35 + 0.9 * exp(-1.2 * (r - rim))), wall);
             block = mix(block, 1.0, wall);
             vec3 band = mix(vec3(0.95, 0.72, 0.42), ink(0.2), 0.4);
-            c = mix(c, band * (0.12 + 0.6 * pow(1.0 - abs(r - rim) / 0.05, 2.0)), hoop);
+            c = mix(c, band * (0.12 + 0.6 * sqr(1.0 - abs(r - rim) / 0.05)), hoop);
             block = mix(block, 1.0, hoop);
         }
         c *= mix(1.0 / (1.0 + 0.10 * id), 1.0, drop) * exp(-0.22 * drop * max(t - 0.8, 0.0));

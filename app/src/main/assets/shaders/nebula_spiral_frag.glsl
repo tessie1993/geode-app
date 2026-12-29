@@ -536,7 +536,7 @@ void main() {
         vec3 L = normalize(vec3(0.42, 0.72, -0.40));
         vec3 rim = normalize(vec3(0.24, 0.45, 1.0));
         vec3 r = reflect(rd, nn);
-        float seen = max(dot(nn, -rd), 0.0);
+        float seen = clamp(dot(nn, -rd), 0.0, 1.0);
         float fre = pow(1.0 - seen, 3.0);
         float dif = max(dot(nn, L), 0.0);
         float wrap = 0.5 + 0.5 * dot(nn, L);
@@ -571,7 +571,7 @@ void main() {
         } else if (what < 2.5) {
             // A small eclipse: black, with its corona at the edge.
             base = gInks[2] * 0.05;
-            glowC = spSoft(gInks[7], 0.55) * pow(1.0 - seen, 2.0) * 1.3;
+            glowC = spSoft(gInks[7], 0.55) * sqr(1.0 - seen) * 1.3;
             shine = 0.3;
         } else if (what < 4.5) {
             base = mix(vec3(0.95, 0.66, 0.22), gInks[4], 0.5 + 0.5 * sin(26.0 * atan(p.y, p.x) + 9.0 * log(length(p)) - 3.0 * gT));

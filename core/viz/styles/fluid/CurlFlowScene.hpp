@@ -16,10 +16,12 @@ public:
     ~CurlFlowScene() override { release(); }
 
     void init() override;
+    bool buildFailed() const override { return !available_; }
     void resize(int width, int height) override;
     void update(const GeodeSoundFrame& features, float dt) override;
     void simulate() override;
     void draw(float timeSeconds) override;
+    void shedScratch() override { particles_.shedScratch(); }
     void release() override;
     float trailRetention(const SceneParams& params) const override;
 

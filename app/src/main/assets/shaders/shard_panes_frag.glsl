@@ -167,7 +167,7 @@ void main() {
                 vec2 f = field(p.xz * 0.6);
                 float away = exp(-0.20 * tGround), r = length(p.xz) - gRing;
                 col += thr * (ink(gTone + 0.10 + 0.10 * f.x) * (0.03 + 0.16 * bright) + ink(gTone + 0.5) * exp(-3.0 * r * r) * gKick * 0.4) * away;
-                thr *= mix(0.45 + 0.40 * pow(1.0 - abs(rd.y), 3.0), 0.95, drop);
+                thr *= mix(0.45 + 0.40 * pow(1.0 - min(abs(rd.y), 1.0), 3.0), 0.95, drop);
                 wobble = 0.025 * f.x;
             }
             below = true;
@@ -179,7 +179,7 @@ void main() {
         vec2 l = o + d2 * t;                               // in the pane: along it
         float along = mix(l.x, 0.0, drop);
         float rim = min(half_ - abs(along), min(top - p.y, p.y - foot));
-        float slant = max(abs(dot(normalize(vec2(l.x * bow, 1.0 + bow * l.y)), d2)), 0.10);
+        float slant = clamp(abs(dot(normalize(vec2(l.x * bow, 1.0 + bow * l.y)), d2)), 0.10, 1.0);
         float w1 = px * t / slant;                         // a pixel, on the pane
         if (rim < -2.0 * w1) continue;
         // The two numbers of the place, which are those of the way it is seen from the right spot.

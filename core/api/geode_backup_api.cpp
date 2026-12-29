@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/held_answer.hpp"
 #include "backup/Backup.hpp"
 
 namespace {
@@ -31,6 +32,7 @@ struct Answer {
         pointers.clear();
         for (const auto& s : items) pointers.push_back(s.c_str());
         if (count) *count = static_cast<int>(pointers.size());
+        geode::api::noteLarge(*this);
         return pointers.data();
     }
 };

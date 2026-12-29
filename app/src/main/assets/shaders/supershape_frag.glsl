@@ -280,8 +280,8 @@ void main() {
 
     vec3 deepc = ink(0.60), col = deepc * deepc * 0.10;
     if (tapped >= 0.0) {
-        n = normalize(n);
-        float facing = abs(dot(n, rd));
+        n = unitOr(n, -rd);
+        float facing = min(abs(dot(n, rd)), 1.0);
         vec3 lamp = normalize(mix(0.7 * up + 0.5 * side - 0.5 * fw, up * 0.4 - fw, drop * 0.6));
         float lit = max(dot(n, lamp), 0.0), under = max(dot(n, -lamp), 0.0);
         // Each generation has its hue; in the valleys it is deep, toward the spines it is clear, and the tips are light.

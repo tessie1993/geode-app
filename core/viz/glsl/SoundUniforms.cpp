@@ -1,7 +1,6 @@
 #include "viz/glsl/SoundUniforms.hpp"
 
 #include <algorithm>
-#include <cstring>
 
 namespace geode::viz {
 
@@ -22,9 +21,9 @@ void resampleRow(const float* src, int n, float* dst, int width) {
 }  // namespace
 
 void SoundUniforms::init() {
-    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-    const bool floatLinear = extensions && std::strstr(extensions, "OES_texture_float_linear") != nullptr;
-    tex_.createImage(GL_R32F, GL_RED, GL_FLOAT, kTexWidth, kTexRows, floatLinear ? GL_LINEAR : GL_NEAREST, GL_CLAMP_TO_EDGE);
+    // Half floats, which every GLES 3 driver filters: 32-bit ones need OES_texture_float_linear, and without it a wide
+    // picture showed the spectrum and the waveform in steps of one texel.
+    tex_.createImage(GL_R16F, GL_RED, GL_FLOAT, kTexWidth, kTexRows, GL_LINEAR, GL_CLAMP_TO_EDGE);
 }
 
 void SoundUniforms::release() { tex_.release(); }

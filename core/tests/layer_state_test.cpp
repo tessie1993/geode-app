@@ -11,6 +11,7 @@
 #include <limits>
 #include <string>
 
+#include "util/NumberText.hpp"
 #include "viz/LayerState.hpp"
 
 namespace ls = geode::viz::layer_state;
@@ -123,6 +124,9 @@ void theTextRoundTrips() {
                             "layer|1|1|USER|kifs|0|1|x", "layer|1|1|USER|kifs|0|1", "palettestack|1"}) {
         check(ls::decode(bad) == ls::Layer{}, (std::string("unreadable text is the default layer: ") + bad).c_str());
     }
+    const std::string longest = "0." + std::string(geode::kMaxNumberChars - 2, '7');
+    check(ls::decode("layer|1|1|USER|kifs|0|1|" + longest).mix == 7.0f / 9.0f, "a mix of the longest number text reads");
+    check(ls::decode("layer|1|1|USER|kifs|0|1|" + longest + "7") == ls::Layer{}, "one longer is unreadable, not read for seconds");
     const ls::Layer wild = ls::decode("layer|1|1|DIRECTOR|a|b\nc|-4|99|7");
     check(wild == ls::Layer{}, "a field split by a separator is unreadable");
     const ls::Layer held = ls::decode("layer|1|1|DIRECTOR|kifs|-4|99|7");

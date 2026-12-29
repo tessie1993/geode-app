@@ -110,7 +110,7 @@ float field(vec3 p, float px) {
     float c = (p.x - p.y) * 0.7071;
     float d = length(p - gBall.xyz) - sqrt(gBall.w);
     float e = min(r - lo, hi - r);
-    float ring = exp(-9.0 * pow(cell - f - gWave.x, 2.0)) * gWave.y;
+    float ring = exp(-9.0 * sqr(cell - f - gWave.x)) * gWave.y;
     float w = gBar * (0.55 + 0.45 * r) * (1.0 + ring);
     float b1 = length(vec2(d, a)), b2 = length(vec2(d, e)), b3 = length(vec2(e, c)), b4 = length(vec2(d, b)) + 0.5 * w;
     float bar = min(min(b1, b2), min(b3, b4)) - w;
@@ -230,13 +230,13 @@ void main() {
         float pane = seen.z;
         float hue = 0.10 * seen.x + 0.05 * seen.y * (1.0 - small) + 0.13 * side;
         float lam = 0.5 + 0.5 * dot(n, key);
-        float deep = exp(-0.30 * pow(max(t - 1.1 * drop, 0.0), 2.0)) * (1.0 - 0.92 * small);
+        float deep = exp(-0.30 * sqr(max(t - 1.1 * drop, 0.0))) * (1.0 - 0.92 * small);
         // Struts: dark lacquer with a light thread wound along each; panes: glass with a lit rim.
         float th = seen.w * 4.0 / FL_TAU + 0.35 * seen.x;
         float line = smoothstep(0.80, 0.97, abs(fract(th) - 0.5) * 2.0) * (1.0 - small);
         vec3 body = flInk(hue) * flInk(hue + 0.04) * 1.4 * (0.05 + 0.65 * lam * lam * lam);
         vec3 film = flInk(hue + 0.22 + 0.30 * ndv);
-        col = body + film * pow(1.0 - ndv, 2.0) * 1.7 + film * line * 1.3 * (0.25 + 0.9 * note);
+        col = body + film * sqr(1.0 - ndv) * 1.7 + film * line * 1.3 * (0.25 + 0.9 * note);
         col = mix(col, flInk(hue + 0.12) * (0.05 + 0.25 * lam) + film * smoothstep(0.12 * gPane, 0.28 * gPane, seen.w) * (0.6 + 1.0 * note), pane);
         float sp = pow(max(dot(r, key), 0.0), 30.0) + 0.6 * pow(max(dot(r, normalize(vec3(-0.7, 0.1, 0.5))), 0.0), 50.0);
         col += sp * (0.35 + 0.8 * hat) * mix(vec3(1.0), film, 0.4);

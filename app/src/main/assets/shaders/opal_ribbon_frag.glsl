@@ -286,7 +286,7 @@ void main() {
     gLace = 1.4 * max(k1 - 0.15, 0.0) + 0.5 * uFractal;
     gFrill = 0.12 + 1.0 * pow(max(k1 - 0.4, 0.0) / 0.6, 1.3) + 0.2 * uFractal;
     gFrill = clamp(gFrill * min(4.0 * k1, 1.0), 0.0, 0.92);
-    gMilk = pow(max(k3 - 0.35, 0.0) / 0.65, 2.0);
+    gMilk = sqr(max(k3 - 0.35, 0.0) / 0.65);
     gFire = mix(1.5, 0.8, k3);
     gGrain = 1.0 + max(k1 - 0.5, 0.0) * 2.0;
     gRun = 0.15 * gT;
@@ -338,8 +338,8 @@ void main() {
             n += o * d;
             if (++tap < 4) continue;
             tap = -1;
-            n = normalize(n);
-            float ndv = abs(dot(n, rd));
+            n = unitOr(n, -rd);
+            float ndv = min(abs(dot(n, rd)), 1.0);
             float fr = pow(1.0 - ndv, 3.0);
             float hue = 0.10 * kept.x + 0.08 * sin(flat_.y) + 0.3 * kept.z;
             vec3 lace = rbLace(vec2(flat_.x, 4.0 * flat_.y - 0.6 * gT), px * t / kept.y);

@@ -406,13 +406,13 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = normalize(mix(reflect(rd, n), refract(rd, n, 0.75), 0.35));
     }
     vec3 back = wall(look, hit ? 0.10 : 0.02);
     vec3 col = back;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float ring = gRingOn * exp(-0.35 * (p.z - gRingAt) * (p.z - gRingAt));
         float hue = kind > 1.5 ? gHue.x + 0.05 * mod(tie, 3.0) + 0.02 * mod(stone, 4.0) : (kind > 0.5 ? gHue.y + 0.045 * mod(stone, 5.0) + 0.02 * mod(tie, 3.0) : gHue.z + 0.1 * mod(stone, 2.0));
         vec3 base = ink(hue);

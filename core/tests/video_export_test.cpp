@@ -42,6 +42,7 @@ struct Write {
 struct World {
     // Script.
     int refuseAboveFps = 0;
+    int startFailsAboveFps = -1;  // >= 0: an encoder configured faster than this will not start
     bool refuseAll = false;
     bool noMuxer = false;
     bool noAudioFormat = false;
@@ -51,6 +52,15 @@ struct World {
     int32_t nullForSize = -1;  // a sample of this size comes with no buffer
     int failFrame = -1;
     int cancelFrame = -1;
+    // Only this codec's encoder: refused by configure, by start, its track refused, or lost after so many frames.
+    std::string brokenMime;
+    std::string alsoBroken;
+    bool brokenConfigure = false;
+    bool brokenStart = false;
+    bool brokenTrack = false;
+    int brokenPresentAt = -1;
+    int brokenOutputAt = -1;
+    int brokenSampleAt = -1;
     ve::Job* job = nullptr;
 
     // Record.
@@ -75,6 +85,7 @@ struct World {
     size_t audioCount = 0;
 
     size_t audioWrites() const { return audioCount; }
+    bool broken() const { return !mimes.empty() && (mimes.back() == brokenMime || mimes.back() == alsoBroken); }
 };
 
 class FakeFormat final : public sink::TrackFormat {
@@ -89,8 +100,9 @@ public:
     ~FakeEncoder() override { w_.events.push_back("encoder-gone"); }
 
     bool configure(const sink::VideoFormat& f) override {
-        if (w_.refuseAll) return false;
+        if (w_.refuseAll || (w_.brokenConfigure && mime_ == w_.brokenMime)) return false;
         if (w_.refuseAboveFps > 0 && f.frameRate > w_.refuseAboveFps) return false;
+        starts_ = w_.startFailsAboveFps < 0 || f.frameRate <= w_.startFailsAboveFps;
         w_.configured.push_back(f);
         w_.mimes.push_back(mime_);
         return true;
@@ -98,7 +110,7 @@ public:
     bool configure(const sink::AudioFormat&) override { return false; }
     bool useSurfaceInput() override { return true; }
     void* inputWindow() const override { return &w_; }
-    bool start() override { return true; }
+    bool start() override { return starts_ && !(w_.brokenStart && w_.broken()); }
     void stop() override {}
     bool endSurfaceInput() override {
         if (!w_.neverEnd) w_.ready.push_back({sink::Out::Sample, {0, 0, sink::kFlagEndOfStream}});
@@ -129,6 +141,7 @@ public:
 
 private:
     World& w_;
+    bool starts_ = true;
     std::string mime_;
     uint8_t bytes_[16] = {};
     int32_t size_ = 0;  // the size of the sample last dequeued
@@ -139,6 +152,7 @@ public:
     explicit FakeMuxer(World& world) : w_(world) {}
     ~FakeMuxer() override { w_.events.push_back("muxer-gone"); }
     int addTrack(const sink::TrackFormat& format) override {
+        if (w_.brokenTrack && w_.broken()) return -1;
         w_.trackFormats.push_back(static_cast<const FakeFormat&>(format).kind);
         return static_cast<int>(w_.trackFormats.size()) - 1;
     }
@@ -191,6 +205,15 @@ public:
     }
     void idleWait() override { ++w_.idleWaits; }
     const char* openSurface(void* window) override {
+        // A new surface is a new encoder and a new file.
+        w_.ready.clear();
+        w_.announced = false;
+        w_.presentedNs.clear();
+        w_.presentedMs.clear();
+        w_.audioBeforePresent.clear();
+        w_.writes.clear();
+        w_.trackFormats.clear();
+        w_.audioCount = 0;
         w_.events.push_back(window ? "open-surface" : "open-surface-null");
         return nullptr;
     }
@@ -208,6 +231,10 @@ public:
         return frame != w_.failFrame;
     }
     const char* present(int64_t ptsNs, int64_t timeMs) override {
+        const int frame = static_cast<int>(w_.presentedNs.size());
+        if (w_.broken() && frame == w_.brokenPresentAt) return "eglSwapBuffers failed";
+        if (w_.broken() && frame == w_.brokenOutputAt) w_.ready.push_back({sink::Out::Error, {}});
+        if (w_.broken() && frame == w_.brokenSampleAt) w_.ready.push_back({sink::Out::Sample, {17, 0, 0}});
         w_.audioBeforePresent.push_back(w_.audioWrites());
         w_.presentedNs.push_back(ptsNs);
         w_.presentedMs.push_back(timeMs);
@@ -253,7 +280,6 @@ ve::Request request(int64_t seconds, int fps = 30) {
     rate.type = sink::kFormatInt32;
     rate.whole = kRate;
     r.audioFormat = {mime, rate};
-    r.audioBytes = count * 300;
     return r;
 }
 
@@ -340,18 +366,14 @@ void testFullRender() {
           "teardown: scene, muxer, encoder, surface");
 }
 
-void testBitRateCap() {
-    // An hour at 40 Mbit/s would pass the muxer's limit.
+void testLongRender() {
+    // An hour at 40 Mbit/s is 18 GB: as large as it was asked for.
     ve::Request r = request(1);
     r.bitRate = 40'000'000;
-    const int64_t hourUs = 3600LL * 1'000'000;
-    r.audio.push_back({0, 300, hourUs, 0});
+    r.audio.push_back({0, 300, 3600LL * 1'000'000, 0});
     Run run(r);
     run.go();
-    const int64_t durationUs = hourUs + kAacFrameUs;
-    const int expected = geode::output::encode::cappedVideoBps(40'000'000, durationUs, r.audioBytes);
-    check(expected < 40'000'000, "the cap lowers an hour at 4K's rate");
-    check(run.world.configured[0].bitRate == expected, "the encoder asked for the capped rate");
+    check(run.world.configured[0].bitRate == 40'000'000, "a long render keeps the rate asked for");
 }
 
 void testLadder() {
@@ -363,6 +385,20 @@ void testLadder() {
     check(run.job->fps() == 30 && run.job->bitRate() == 8'000'000, "half the rate at 2/3 of the bit rate");
     check(run.world.presentedNs.size() > 1 && run.world.presentedNs[1] == 1'000'000'000 / 30,
           "frames on the rung's grid");
+}
+
+// A driver that takes the format and then will not run it: the ladder goes on, and says so when nothing ran.
+void testWouldNotStart() {
+    Run run(request(1, 60));
+    run.world.startFailsAboveFps = 30;
+    run.go();
+    check(run.job->state() == ve::State::Rendered && run.job->fps() == 30, "a rung that would not start gives way to the next");
+
+    Run none(request(1));
+    none.world.startFailsAboveFps = 0;
+    none.go();
+    check(none.job->state() == ve::State::Failed && none.job->failure() == ve::Failure::EncoderFailed, "none that starts fails");
+    check(none.world.presentedNs.empty(), "with nothing drawn");
 }
 
 void testRejected() {
@@ -440,6 +476,100 @@ void testFailures() {
     }
 }
 
+ve::Request av1Request(int64_t seconds) {
+    ve::Request r = request(seconds, 60);
+    r.mimes[0] = sink::kMimeAv1;
+    r.mimes[1] = "video/hevc";
+    r.mimes[2] = "video/avc";
+    r.codecCount = 3;
+    return r;
+}
+
+void testAv1() {
+    {
+        Run run(av1Request(1));
+        run.go();
+        const World& w = run.world;
+        check(run.job->state() == ve::State::Rendered && w.mimes.size() == 1 && w.mimes[0] == sink::kMimeAv1, "AV1 renders");
+        check(w.configured[0].profile == sink::kAv1ProfileMain8 && w.configured[0].level == 0x200, "Main 8-bit at level 4.1");
+        check(w.configured[0].bitRate == 12'000'000, "at the size's own bit rate");
+        Run other(request(1));
+        other.go();
+        check(other.world.configured[0].profile == 0 && other.world.configured[0].level == 0, "HEVC's profile stays its encoder's");
+    }
+    // Whatever way the AV1 encoder fails, the whole video comes out in HEVC.
+    const auto fallsBack = [](const char* what, auto&& script) {
+        const ve::Request r = av1Request(1);
+        Run run(r);
+        run.world.brokenMime = sink::kMimeAv1;
+        script(run.world);
+        run.go();
+        const World& w = run.world;
+        check(run.job->state() == ve::State::Rendered && run.job->failure() == ve::Failure::None && run.job->detail().empty(), what);
+        check(w.mimes.back() == "video/hevc" && run.job->fps() == 60 && run.job->bitRate() == 12'000'000,
+              "HEVC at the rate asked for");
+        check(static_cast<int64_t>(w.presentedNs.size()) == run.job->frames() && w.presentedNs[0] == 0 &&
+                  w.audioWrites() == r.audio.size(),
+              "every frame and sound from the start");
+        check(run.job->progress() == 1.0f, "and the bar at its end");
+    };
+    fallsBack("a refused configure", [](World& w) { w.brokenConfigure = true; });
+    fallsBack("a refused start", [](World& w) { w.brokenStart = true; });
+    fallsBack("a track with no av1C", [](World& w) { w.brokenTrack = true; });
+    fallsBack("a swap refused half-way", [](World& w) { w.brokenPresentAt = 20; });
+    fallsBack("an encoder error half-way", [](World& w) { w.brokenOutputAt = 20; });
+    fallsBack("a broken sample half-way", [](World& w) { w.brokenSampleAt = 20; });
+    {
+        // HEVC failing in its turn goes on to H.264, and H.264 failing too is the end.
+        Run run(av1Request(1));
+        run.world.brokenMime = sink::kMimeAv1;
+        run.world.alsoBroken = "video/hevc";
+        run.world.brokenOutputAt = 20;
+        run.go();
+        const std::vector<std::string> all = {sink::kMimeAv1, "video/hevc", "video/avc"};
+        check(run.job->state() == ve::State::Rendered && run.world.mimes == all, "AV1, then HEVC, then H.264");
+        ve::Request r = av1Request(1);
+        r.codecCount = 2;
+        Run last(r);
+        last.world.brokenMime = sink::kMimeAv1;
+        last.world.alsoBroken = "video/hevc";
+        last.world.brokenOutputAt = 20;
+        last.go();
+        check(last.job->state() == ve::State::Failed && last.world.mimes.size() == 2, "each codec starts once");
+    }
+    {
+        // The retry's own order: AV1's scene, muxer, encoder and surface go before HEVC's surface comes.
+        Run run(av1Request(1));
+        run.world.brokenMime = sink::kMimeAv1;
+        run.world.brokenPresentAt = 20;
+        run.go();
+        const std::vector<std::string> order = {"open-surface", "prepare-scene", "close-scene", "muxer-gone", "encoder-gone",
+                                                "close-surface", "open-surface", "prepare-scene", "close-scene", "muxer-gone",
+                                                "encoder-gone", "close-surface"};
+        check(run.world.events == order, "AV1 torn down whole before HEVC starts");
+    }
+    {
+        // What another codec cannot mend is not tried again.
+        Run run(av1Request(1));
+        run.world.failFrame = 3;
+        run.go();
+        check(run.job->state() == ve::State::Failed && run.world.mimes.size() == 1, "a track that cannot be heard fails once");
+    }
+    {
+        Run run(av1Request(1));
+        run.world.cancelFrame = 5;
+        run.go();
+        check(run.job->state() == ve::State::Cancelled && run.world.mimes.size() == 1, "a cancel does not start over");
+    }
+    {
+        Run run(request(1));
+        run.world.brokenMime = "video/hevc";
+        run.world.brokenOutputAt = 5;
+        run.go();
+        check(run.job->failure() == ve::Failure::EncoderFailed && run.world.mimes.size() == 1, "HEVC fails as it did");
+    }
+}
+
 void testEmptyEndOfStream() {
     // The end-of-stream marker holds nothing, and a codec may hand it with no buffer: the export finishes.
     const ve::Request r = request(1);
@@ -459,11 +589,13 @@ void testEmptyEndOfStream() {
 int main() {
     testProgressAndDuration();
     testFullRender();
-    testBitRateCap();
+    testLongRender();
     testLadder();
+    testWouldNotStart();
     testRejected();
     testCancel();
     testFailures();
+    testAv1();
     testEmptyEndOfStream();
     if (failures == 0) std::printf("video_export_test: all passed\n");
     return failures == 0 ? 0 : 1;

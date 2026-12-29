@@ -31,7 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -137,7 +137,8 @@ fun AppRoot(stageSurface: StageSurfaceController) {
     val nudge = remember(tourViewModel) { tourViewModel::nudge }
     val context = LocalContext.current
     val television = remember(context) { context.isTelevision() }
-    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television) {
+    val stageFeet = remember { StageFeet() }
+    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television, LocalStageFeet provides stageFeet) {
         AppContent(tourViewModel, stageSurface)
     }
 }
@@ -204,6 +205,7 @@ private val ExitKind.title: Int
             ExitKind.NATIVE_CRASH -> R.string.exit_native_crash_title
             ExitKind.NOT_RESPONDING -> R.string.exit_not_responding_title
             ExitKind.LOW_MEMORY -> R.string.exit_low_memory_title
+            ExitKind.MEMORY_LIMIT -> R.string.exit_memory_limit_title
             ExitKind.SYSTEM_KILL -> R.string.exit_system_kill_title
         }
 
@@ -214,6 +216,7 @@ private val ExitKind.body: Int
             ExitKind.NATIVE_CRASH -> R.string.exit_native_crash_body
             ExitKind.NOT_RESPONDING -> R.string.exit_not_responding_body
             ExitKind.LOW_MEMORY -> R.string.exit_low_memory_body
+            ExitKind.MEMORY_LIMIT -> R.string.exit_memory_limit_body
             ExitKind.SYSTEM_KILL -> R.string.exit_system_kill_body
         }
 
@@ -324,7 +327,7 @@ private fun AppContent(
     val chrome = rememberShellChrome(general.miniPlayerFadeSeconds, inPip, tour.step != null, shellCovered, appState.fullScreen, miniTitle)
     JankState("Tab", appState.dest.name)
     JankState("Playing", if (playing) "playing" else null)
-    val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val sizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     // Two panes only where both get a usable width and the Player pane can show more than
     // its controls: from 840dp, and not on a short landscape phone. A foldable or a phone on
     // its side (600-839dp) gets the rail with one pane.
@@ -472,13 +475,17 @@ private fun AppContent(
                     // made of its frames, so a hidden one would freeze the picture while the sound went on.
                     val casting by CastMirror.streaming.collectAsStateWithLifecycle()
                     val record by geodeViewModel<StudioViewModel>().recordState.collectAsStateWithLifecycle()
+                    // Not under a screen that hides all of it: the picture would cost the GPU a full frame, every frame.
+                    val pictureShown = stageShown && !appState.searchCovers && !paywall.coversVisual
                     VisualizerCanvasHost(
                         visualizerView,
-                        // Not under a screen that hides all of it: the picture would cost the GPU a full frame, every frame.
-                        shown = stageShown && !appState.searchCovers && !paywall.coversVisual,
+                        shown = pictureShown,
                         bounds = stageBounds,
                         keepDrawing = casting || record.recording,
                     )
+                    if (visualsSettings.lyrics && pictureShown) {
+                        LyricsOverlay(viewModel, stageBounds, fades = !reducedMotion)
+                    }
                 }
                 Box(Modifier.fillMaxSize().groundAround(stageBounds, open = stageShown && !onSecondScreen)) {
                     // Full screen and a PiP window are the visual alone. The Player has its own transport.

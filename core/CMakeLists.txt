@@ -43,10 +43,12 @@ add_library(geode_core STATIC
     api/geode_dsp_api.cpp
     api/geode_tags_api.cpp
     api/geode_library_api.cpp
+    api/geode_answer_api.cpp
     api/geode_library_docs_api.cpp
     api/geode_track_library_api.cpp
     api/geode_backup_api.cpp
     api/geode_lyrics_api.cpp
+    api/geode_code_page_api.cpp
     api/geode_playlist_api.cpp
     api/geode_catalogue_api.cpp
     api/geode_params_api.cpp
@@ -110,6 +112,8 @@ add_library(geode_core STATIC
     library/Tags.cpp
     library/Search.cpp
     library/Lyrics.cpp
+    library/LyricsShow.cpp
+    library/CodePage.cpp
     library/Playlist.cpp
     library/TrackRules.cpp
     library/TrackLibraryDoc.cpp
@@ -153,6 +157,11 @@ add_library(geode_core STATIC
     api/geode_export_dsp_api.cpp
     viz/resolver/EngineSettings.cpp
     viz/resolver/Resolver.cpp
+    viz/nodes/GraphPlayer.cpp
+    viz/nodes/NodeGraph.cpp
+    viz/nodes/NodeRunner.cpp
+    viz/nodes/NodeTypes.cpp
+    viz/nodes/ParamTargets.cpp
     api/geode_export_pass_api.cpp
     api/geode_export_api.cpp
     api/geode_export_run_api.cpp

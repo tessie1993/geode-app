@@ -26,9 +26,14 @@ public:
     ~FluidScene() override { release(); }
 
     void init() override;
+    bool buildFailed() const override { return !sim_.available(); }
     void resize(int width, int height) override;
     void simulate() override;
     void draw(float timeSeconds) override;
+    void shedScratch() override {
+        sim_.shedScratch();
+        particles_.shedScratch();
+    }
     void release() override;
     GLuint velocityTexture() const override { return sim_.available() ? sim_.velocityTex() : 0; }
     bool isFluid() const override { return true; }

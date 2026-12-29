@@ -275,14 +275,16 @@ Java_dev_geode_engine_bridge_GeodeNative_dspSetBitPerfect(JNIEnv*, jobject, jlon
 
 // Media3's direct buffers where they lie; the output's capacity goes along so native can never walk past it
 // (issue #356). An input with no address (a heap block; every processor before this one hands out direct
-// buffers) is copied by the JVM's bulk put, then run in place as any other.
+// buffers) is copied by the JVM's bulk put, then run in place as any other. No bytes: the stream's input has
+// ended, and what the limiter still holds goes into the output.
 JNIEXPORT jint JNICALL
 Java_dev_geode_engine_bridge_GeodeNative_dspProcessInto(JNIEnv* env, jobject, jlong handle, jobject input, jint position,
                                                         jint bytes, jobject output, jint encoding, jint channels) {
-    if (!input || !output || position < 0 || bytes <= 0) return 0;
+    if (!input || !output || position < 0 || bytes < 0) return 0;
     auto* out = env->GetDirectBufferAddress(output);
     const jlong capacity = out ? env->GetDirectBufferCapacity(output) : 0;
     if (capacity <= 0) return 0;
+    if (bytes == 0) return geode_dsp_drain_bytes(dspOf(handle), out, static_cast<size_t>(capacity), encoding);
     const auto* in = static_cast<const unsigned char*>(env->GetDirectBufferAddress(input));
     if (in) {
         if (env->GetDirectBufferCapacity(input) < static_cast<jlong>(position) + bytes) return 0;
@@ -297,7 +299,12 @@ Java_dev_geode_engine_bridge_GeodeNative_dspProcessInto(JNIEnv* env, jobject, jl
         env->ExceptionClear();
         return 0;
     }
-    return geode_dsp_process_bytes(dspOf(handle), out, static_cast<size_t>(capacity), bytes, encoding, channels);
+    return geode_dsp_stream_bytes(dspOf(handle), out, static_cast<size_t>(capacity), bytes, encoding, channels);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_geode_engine_bridge_GeodeNative_dspHeldBytes(JNIEnv*, jobject, jlong handle, jint encoding) {
+    return geode_dsp_held_bytes(dspOf(handle), encoding);
 }
 
 }

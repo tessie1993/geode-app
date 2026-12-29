@@ -10,6 +10,7 @@
 
 #include "api/geode_export_job_api.h"
 #include "api/geode_modulation_api.h"
+#include "api/geode_viz_internal.hpp"
 #include "output/android/EncoderGl.hpp"
 #include "output/android/MediaCodecSink.hpp"
 
@@ -156,12 +157,8 @@ private:
         geode_viz_set_reactions(viz_, setup_.hasReactions ? setup_.reactions.c_str() : nullptr);
         geode_viz_set_reduced_motion(viz_, setup_.reducedMotion ? 1 : 0);
         geode_viz_set_transition(viz_, setup_.transitionId.c_str(), setup_.transitionMs);
-        if (setup_.underlay.empty()) {
-            geode_viz_set_underlay_rgba(viz_, nullptr, 0, 0, setup_.underlayBlend, setup_.underlayAmount);
-        } else {
-            geode_viz_set_underlay_rgba(viz_, setup_.underlay.data(), setup_.underlayWidth, setup_.underlayHeight,
-                                        setup_.underlayBlend, setup_.underlayAmount);
-        }
+        geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,
+                                     setup_.underlayAmount);
     }
 
     const Setup& setup_;

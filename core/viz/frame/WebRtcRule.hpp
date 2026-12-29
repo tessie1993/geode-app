@@ -69,7 +69,7 @@ bool compatible(int offeredProfile, int offeredConstraints, H264 ours);
 
 enum Refusal : int {
     kAccepted = 0,
-    kMalformed = 1,   // too big, no ICE credentials or no fingerprint
+    kMalformed = 1,   // too big, no ICE credentials, no fingerprint, or a section that is not video or audio
     kNoVideo = 2,     // no video section the phone may send into
     kNoH264 = 3,      // no packetization-mode=1 H.264 the stream fits
 };

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "util/Json.hpp"
+#include "util/NumberText.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 
 namespace geode::studio {
@@ -40,7 +41,7 @@ std::string_view nameOf(const std::array<std::string_view, N>& names, E value) {
 
 // Whole text as a number, the way a saved field written as text still reads as one.
 std::optional<double> numberIn(const std::string& text) {
-    if (text.empty()) return std::nullopt;
+    if (text.empty() || !numberFits(text)) return std::nullopt;
     const char* start = text.c_str();
     char* end = nullptr;
     const double d = std::strtod(start, &end);

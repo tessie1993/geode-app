@@ -55,10 +55,6 @@ void geode_recorder_video_encoded(geode_recorder* h) {
     if (h) h->recorder->videoEncoded();
 }
 
-void geode_recorder_wrote(geode_recorder* h, int64_t bytes, int64_t now_ns) {
-    if (h) h->recorder->wrote(bytes, now_ns);
-}
-
 int geode_recorder_take_audio(geode_recorder* h, int64_t now_ns, int16_t* out, int capacity_frames, int64_t* out_pts_us) {
     return h ? h->recorder->takeAudio(now_ns, out, capacity_frames, out_pts_us) : 0;
 }
@@ -80,14 +76,12 @@ void geode_record_frame_size(int stage_w, int stage_h, int short_side, int* out_
     if (out_h) *out_h = size.height;
 }
 
-int geode_record_video_bps(int width, int height, int fps, int64_t limit_ms) {
-    return record::videoBps(width, height, fps, limit_ms);
-}
+int geode_record_video_bps(int width, int height, int fps) { return record::videoBps(width, height, fps); }
 
-int geode_record_encoder_attempt(int stage_w, int stage_h, int short_side, int fps, int64_t limit_ms, int attempt,
-                                 int* out_w, int* out_h, int* out_video_bps) {
+int geode_record_encoder_attempt(int stage_w, int stage_h, int short_side, int fps, int attempt, int* out_w,
+                                 int* out_h, int* out_video_bps) {
     record::EncoderAsk ask;
-    if (!record::encoderAttempt(stage_w, stage_h, short_side, fps, limit_ms, attempt, &ask)) return 0;
+    if (!record::encoderAttempt(stage_w, stage_h, short_side, fps, attempt, &ask)) return 0;
     if (out_w) *out_w = ask.width;
     if (out_h) *out_h = ask.height;
     if (out_video_bps) *out_video_bps = ask.videoBps;

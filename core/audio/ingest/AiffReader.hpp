@@ -90,8 +90,9 @@ int64_t aiffTimeUs(int64_t bytes, int bytesPerFrame, int sampleRate);
 int64_t aiffSeekOffset(int64_t timeUs, int bytesPerFrame, int sampleRate, int64_t dataBytes);
 
 // The player's extractor between the header and the end of the samples, which start at dataStart and run
-// dataBytes; it hands Media3 at most kAiffMaxSampleBytes at once.
-inline constexpr int kAiffMaxSampleBytes = 32 * 1024;
+// dataBytes; it hands Media3 at most kAiffMaxSampleBytes at once: under 0.1 s of a mono CD-rate file, as Media3's own WAV
+// reader does. The visuals hear a file sample by sample, and one longer than 0.25 s reads as a silence between two.
+inline constexpr int kAiffMaxSampleBytes = 8 * 1024;
 // The bytes to pass over at `position` to reach the first sample; 0 on or past it.
 int64_t aiffGapBytes(int64_t position, int64_t dataStart);
 // The most to read at `position`; 0 once the samples are done.

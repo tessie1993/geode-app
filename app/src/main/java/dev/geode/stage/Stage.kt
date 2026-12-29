@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import dev.geode.data.BackgroundPixels
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookUnderlay
 import dev.geode.data.PerformanceSettings
@@ -66,6 +67,11 @@ class Stage(
             field = value
             pushLook(value)
         }
+
+    /** The background picture [look] has but this stage never got, since an earlier stage took its pixels; null when none is owed. */
+    @Volatile
+    var missingPicture: BackgroundPixels? = null
+        private set
 
     /** Settings › Performance's quality; the frame rate goes through [setLiveFps]. */
     @Volatile
@@ -361,16 +367,28 @@ class Stage(
             l.transitionId,
             l.transitionMs,
         )
-        // The picture is megabytes, so it crosses only when its pixels are a new array; a drag of its blend or amount
-        // is a new object over the same pixels and sends those two values alone.
+        // The picture is megabytes, so it crosses only when it is another one; a drag of its blend or amount is a new
+        // object over the same picture and sends those two values alone.
         val u = l.underlay
         val sent = sentUnderlay
-        if (underlaySent && u === sent) return
+        if (underlaySent && u === sent) {
+            missingPicture = null
+            return
+        }
         if (u != null && sent != null && u.samePicture(sent)) {
             StageNative.stageSetUnderlayMix(handle, u.blend, u.amount)
         } else {
-            StageNative.stageSetUnderlay(handle, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
+            val pixels = u?.pixels
+            if (u != null && pixels == null) {
+                // Not sent as a cleared picture: what is up stays until this one is decoded again.
+                missingPicture = u.picture
+                return
+            }
+            StageNative.stageSetUnderlay(handle, pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
+            // Native copied them and uploads its copy again after a new surface. A stage closed by now took nothing.
+            if (handle != 0L) u?.picture?.taken()
         }
+        missingPicture = null
         sentUnderlay = u
         underlaySent = true
     }

@@ -564,7 +564,7 @@ void main() {
         float e = pixel * far0 / max(abs(rd.y), 0.08);
         vec3 stone = mosaic(turn(0.10 * bars) * pavAt * 1.25, gHue + 0.05, e * 1.25, lit * 1.3, gClock, 0.0);
         stone *= 0.55 + 1.6 * exp(-ring * ring) * gRing.y + 0.6 * exp(-0.25 * r * r);
-        float fr = 0.22 + 0.7 * pow(1.0 - abs(rd.y), 5.0);
+        float fr = 0.22 + 0.7 * pow(1.0 - min(abs(rd.y), 1.0), 5.0);
         vec3 seen = mix(stone, col, fr);
         col = mix(seen, col, smoothstep(6.0, 20.0, far0));
     }

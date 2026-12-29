@@ -1,11 +1,14 @@
 // Host-side checks for the modulation matrix's saved text and edits (core/viz/modulation/ModMatrixDocument), and for the
 // waves and envelopes saved before it, which must keep their motion. No GL.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModMatrixDocument.hpp"
+#include "viz/params/ParamsJson.hpp"
 
 using namespace geode::viz;
 namespace mm = geode::viz::modmatrix;
@@ -71,6 +74,28 @@ void readingForgives() {
         check(mm::writeMatrix(mm::readMatrix(text)) == mm::writeMatrix(mm::Document{}), std::string("defaults for ") + text);
     }
     check(mm::writeMatrix(mm::readDocument("", "")) == mm::writeMatrix(mm::Document{}), "nothing saved is the defaults");
+}
+
+// Every slot filled and every shape drawn at its most points, the largest matrix there is, reads; a text of more values
+// than any look has does not.
+void theFullestReadsAndAFloodDoesNot() {
+    mm::Document d;
+    std::vector<float> points;
+    for (int p = 0; p < mm::kMaxPoints; ++p) {
+        points.insert(points.end(), {static_cast<float>(p) / static_cast<float>(mm::kMaxPoints - 1), 0.123456f, 0.5f});
+    }
+    for (int i = 0; i < mm::kLfos; ++i) mm::setShape(d, i, points.data(), mm::kMaxPoints);
+    for (int i = 0; i < mm::kRows; ++i) set(d, mm::Edit::RouteAdd, 0, static_cast<int>(LfoTarget::Zoom), 2);
+    const std::string text = mm::writeMatrix(d);
+    const mm::Document back = mm::readMatrix(text);
+    check(back.rowCount() == mm::kRows && back.lfos[5].shape.count == mm::kMaxPoints && mm::writeMatrix(back) == text,
+          "the fullest matrix reads back");
+    // Each value but the last of its list or object is followed by a comma.
+    check(std::count(text.begin(), text.end(), ',') * 10 < static_cast<long>(kLookLimits.maxValues), "with room to spare");
+
+    std::string flood = text.substr(0, text.size() - 1) + ",\"x\":[0";
+    for (int i = 0; i < 200'000; ++i) flood += ",0";
+    check(mm::writeMatrix(mm::readMatrix(flood + "]}")) == mm::writeMatrix(mm::Document{}), "a flood of values reads as the defaults");
 }
 
 void savedWavesKeepTheirMotion() {
@@ -172,6 +197,7 @@ int main() {
     theCatalogNamesWhatIsSaved();
     textRoundTrips();
     readingForgives();
+    theFullestReadsAndAFloodDoesNot();
     savedWavesKeepTheirMotion();
     savedEnvelopesKeepTheirMotion();
     wavesForTheRandomiser();

@@ -171,6 +171,10 @@ void accentsCaseAndPunctuationNeverMatter() {
     check(termMatches("strasse", {"Straße"}) && termMatches("bjork", {"Björk"}), "letters as a plain keyboard types them");
     check(termMatches("sigur ros", {"Sigur Rós"}), "word by word");
     check(termMatches("zemfira", {"Zemfira"}) && termMatches("ЗЕМФИРА", {"Земфира"}), "Cyrillic case folds");
+    check(termMatches("사랑", {"\u1109\u1161\u1105\u1161\u11BC"}) && termMatches("\u1109\u1161\u1105\u1161\u11BC", {"사랑"}),
+          "Korean letters written apart are the syllables they spell");
+    check(termMatches("がパヴ", {"\u304B\u3099\u30CF\u309A\u30A6\u3099"}) && !termMatches("か", {"が"}),
+          "a kana and its voice mark are one kana");
 }
 
 void misspellingsOnlyWhenNothingMatches() {
@@ -185,6 +189,16 @@ void misspellingsOnlyWhenNothingMatches() {
     check(tracksFor("tol").empty(), "three letters have no spare edits");
     check(tracksFor("londie").empty() == false, "inside a word still counts");
     check(tracksFor("xlondie").empty(), "a misspelling keeps its first letter");
+}
+
+// Kills a group named by its own number instead of its first track's row.
+void aGroupIsNamedByItsFirstRow() {
+    const std::vector<SearchRow> rows = {{"One", "Alpha", "First"}, {"Two", "Alpha", "First"}, {"Three", "Alpha", "First"},
+                                         {"Four", "Beta", "Second"}, {"Five", "Beta", "Second"}};
+    const std::vector<long long> none(rows.size(), 0);
+    const SearchIndex index(rows, none, none);
+    check(index.search("beta").artists == std::vector<int>({3}), "the second artist is the fourth row");
+    check(index.search("second").albums == std::vector<int>({3}), "and so is the second album");
 }
 
 void aQueryFindsItsArtistsAndAlbums() {
@@ -402,6 +416,7 @@ int main() {
     shortQueriesOnlyStartWords();
     accentsCaseAndPunctuationNeverMatter();
     misspellingsOnlyWhenNothingMatches();
+    aGroupIsNamedByItsFirstRow();
     aQueryFindsItsArtistsAndAlbums();
     orderListsTheLibrary();
     voiceAndTheLibraryAgree();

@@ -453,7 +453,47 @@ void aFloodOfValuesIsRefused() {
     check(files::readTemplate(flood + "]}").status != files::TemplateStatus::Parsed, "a template with a flood of values is refused");
 }
 
+// Every level is indented by its depth, so a small file of deep nesting is written back as tens of MB: past what the
+// shell reads back, it is refused at once rather than saved and never listed.
+void aTemplateWrittenPastTheLimitIsRefused() {
+    const auto nested = [](int depth, int values) {
+        std::string text = std::string(R"({"format":")") + files::kTemplateFormat + R"(","name":"Deep","x":)" + std::string(static_cast<size_t>(depth), '[') + "1";
+        for (int i = 1; i < values; ++i) text += ",1";
+        return text + std::string(static_cast<size_t>(depth), ']') + "}";
+    };
+    std::vector<float> frame(static_cast<size_t>(SceneParams::kFieldCount));
+    const char* out[6] = {};
+    float envelope[2] = {};
+    const auto read = [&](const std::string& text) {
+        return geode_template_read(text.c_str(), frame.data(), SceneParams::kFieldCount, out, envelope);
+    };
+    const std::string hostile = nested(250, 20'000);
+    check(hostile.size() < 50'000 && read(hostile) == -1, "a template that grows past the limit is unreadable");
+    check(orEmpty(out[0]) == "the template is too large", "and why, got " + orEmpty(out[0]).substr(0, 80));
+    check(read(nested(250, 5'000)) == 1 && orEmpty(out[0]).size() > 2'000'000 && orEmpty(out[0]).size() < files::kMaxTemplateBytes,
+          "one that stays inside it reads");
+
+    // Renaming may take a template over; the shell reads the text it is handed and has no refusal there.
+    const std::string document = orEmpty(out[0]);
+    const std::string renamed = orEmpty(geode_template_renamed(document.c_str(), std::string(files::kMaxTemplateBytes, 'n').c_str()));
+    check(renamed.size() > files::kMaxTemplateBytes && read(renamed) == 1 && renamed == orEmpty(out[0]), "a renamed template still reads");
+}
+
+// The indented text keeps every kind of value, nested and empty, as org.json's toString(2) lays them out.
+void indentedText() {
+    const auto doc = json::parse(R"({"a":[1,[],{},[2.5,{"b":null}]],"c":"x/y","d":true})");
+    check(doc && json::orgJsonIndented(*doc, 2) ==
+                     "{\n  \"a\": [\n    1,\n    [],\n    {},\n    [\n      2.5,\n      {\n        \"b\": null\n      }\n    ]\n  ],\n"
+                     "  \"c\": \"x\\/y\",\n  \"d\": true\n}",
+          "nested and empty values");
+    check(doc && json::orgJsonIndented(*doc->get("a"), 1, 1).value_or("").starts_with("[\n  1,\n"), "from a level down");
+    const auto odd = json::parseStandard(R"({"a":[1,{"b":NaN}]})");
+    check(odd && !json::orgJsonIndented(*odd, 2), "a number org.json cannot write anywhere inside is no text");
+}
+
 int main() {
+    aTemplateWrittenPastTheLimitIsRefused();
+    indentedText();
     aFloodOfValuesIsRefused();
     presetReadBoundary();
     starters();

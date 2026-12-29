@@ -396,7 +396,7 @@ void main() {
     vec3 col = back;
     if (seen.w > 0.0) {
         float occ = clamp(1.15 - used / most, 0.15, 1.0);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float cell = seen.z + 0.37 * floor(fly);
         // Few hues at once: the stone keeps near one, the light and the gems hold the other side of the wheel.

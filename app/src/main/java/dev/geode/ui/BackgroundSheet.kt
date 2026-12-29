@@ -30,7 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -71,6 +72,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BackgroundSheet(onDismiss: () -> Unit) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
+    val context = LocalContext.current
     val prefs by visualsViewModel.backgroundPrefs.collectAsStateWithLifecycle()
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -87,7 +89,7 @@ fun BackgroundSheet(onDismiss: () -> Unit) {
         ) {
             BackgroundActions(
                 hasImage = prefs.uri != null,
-                onPick = { picker.launch(arrayOf("image/*")) },
+                onPick = { picker.launchPicker(context, arrayOf("image/*")) },
                 onClear = visualsViewModel::clearBackgroundImage,
             )
             BackgroundOptions(prefs, visualsViewModel)
@@ -131,7 +133,7 @@ private fun BackgroundOptions(
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
     val toggle: (String) -> Unit = { key -> openCard = if (openCard == key) null else key }
     val wide =
-        currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+        currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     val blend: @Composable () -> Unit = {
         val blendIndex = remember(prefs.blend) { VizNative.underlayBlendOf(prefs.blend) }
@@ -164,6 +166,7 @@ private fun BackgroundOptions(
                 onValueChange = { visualsViewModel.setBackgroundBlurRadius(it.roundToInt()) },
                 valueDescription = text,
                 valueRange = BackgroundPrefsStore.BLUR_RANGE.first.toFloat()..BackgroundPrefsStore.BLUR_RANGE.last.toFloat(),
+                accessibilityStep = 1f,
             )
         }
     }

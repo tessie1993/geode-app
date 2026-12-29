@@ -163,6 +163,7 @@ void GainStage::process(float* interleaved, size_t frames, int channels, int sam
         halfUs > 0.0 ? range * usPerFrame / halfUs : range / static_cast<double>(std::max<int64_t>(1, msToFrames(kRecoverMs, sampleRate)));
     const size_t ch = static_cast<size_t>(channels);
     double fadesDb = 0.0;
+    boosting_ = false;
 
     for (size_t i = 0; i < frames; ++i) {
         const CrossTarget cross = crossfadeTarget(halfUs, followsOn, usPerFrame);
@@ -194,6 +195,7 @@ void GainStage::process(float* interleaved, size_t frames, int channels, int sam
             lastDb_ = total;
             lastGain_ = dbToGain(total);
         }
+        if (total > 0.0) boosting_ = true;
         ++framesInStream_;
         // At exactly 0 dB the samples are left untouched, so a chain with nothing to do changes no bit.
         if (lastGain_ == 1.0f) continue;

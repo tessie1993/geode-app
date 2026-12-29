@@ -349,8 +349,11 @@ void ProgramBinaryCache::write(const ProgramKey& key, GLenum format, std::vector
 }
 
 void ProgramBinaryCache::sweep() {
-    auto probation = filesIn(probation_);
-    auto proven = filesIn(proven_);
+    struct Aged {
+        fs::path path;
+        uintmax_t size;
+        fs::file_time_type time;
+    };
     std::error_code ec;
     // file_size answers uintmax_t(-1) on an error; counted as is, one unreadable entry could make the
     // total look over the cap and the loop below delete every program.
@@ -358,22 +361,25 @@ void ProgramBinaryCache::sweep() {
         const uintmax_t size = f.file_size(ec);
         return ec ? uintmax_t{0} : size;
     };
+    // Each file is read once, here: another renderer's writer may stamp, move or delete one at any moment, and a time
+    // that changes while std::sort runs sends it past the end. An unreadable time is file_time_type::min(), the oldest.
+    std::vector<Aged> order;
     uintmax_t bytes = 0;
-    for (const auto& f : probation) bytes += sizeOf(f);
-    for (const auto& f : proven) bytes += sizeOf(f);
-    size_t count = probation.size() + proven.size();
+    for (const auto& dir : {probation_, proven_}) {
+        for (const auto& f : filesIn(dir)) {
+            order.push_back({f.path(), sizeOf(f), f.last_write_time(ec)});
+            bytes += order.back().size;
+        }
+    }
+    size_t count = order.size();
     if (bytes <= kMaxTotalBytes && count <= kMaxEntries) return;
-    auto byAge = [&](const fs::directory_entry& a, const fs::directory_entry& b) { return a.last_write_time(ec) < b.last_write_time(ec); };
     // Oldest first across both folders. Emptying probation first would delete each new program as
     // soon as the kept folder alone filled the cache, so styles met late would never be cached.
-    std::vector<fs::directory_entry> order = probation;
-    order.insert(order.end(), proven.begin(), proven.end());
-    std::sort(order.begin(), order.end(), byAge);
+    std::sort(order.begin(), order.end(), [](const Aged& a, const Aged& b) { return a.time < b.time; });
     for (const auto& file : order) {
         if (bytes <= kMaxTotalBytes && count <= kMaxEntries) return;
-        const uintmax_t size = sizeOf(file);
-        if (fs::remove(file.path(), ec)) {
-            bytes -= std::min(bytes, size);
+        if (fs::remove(file.path, ec)) {
+            bytes -= file.size;
             count--;
         }
     }

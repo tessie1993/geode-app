@@ -1471,6 +1471,13 @@ JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_RecorderNative_recorderLimi
     return geode_recorder_limit_ms(reinterpret_cast<const geode_recorder*>(handle));
 }
 
+JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_RecorderNative_recordVideoBps(JNIEnv*, jobject, jint stageWidth,
+                                                                                jint stageHeight, jint shortSide, jint fps) {
+    int bps = 0;
+    geode_record_encoder_attempt(stageWidth, stageHeight, shortSide, fps, 0, nullptr, nullptr, &bps);
+    return bps;
+}
+
 JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_RecorderNative_recordWorthKeeping(JNIEnv*, jobject, jlong recordedMs) {
     return geode_record_worth_keeping(recordedMs) ? JNI_TRUE : JNI_FALSE;
 }
@@ -1478,9 +1485,9 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_RecorderNative_recordWor
 JNIEXPORT jlong JNICALL Java_dev_geode_engine_bridge_RecorderNative_recordSessionOpen(JNIEnv*, jobject, jlong recorder,
                                                                                    jint fd, jint stageWidth,
                                                                                    jint stageHeight, jint shortSide,
-                                                                                   jint fps) {
+                                                                                   jint fps, jboolean copied) {
     return reinterpret_cast<jlong>(geode_record_session_open(reinterpret_cast<const geode_recorder*>(recorder), fd,
-                                                             stageWidth, stageHeight, shortSide, fps));
+                                                             stageWidth, stageHeight, shortSide, fps, copied ? 1 : 0));
 }
 
 JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_RecorderNative_recordSessionDestroy(JNIEnv*, jobject, jlong session) {

@@ -313,7 +313,7 @@ void main() {
     float key = 0.5 + 0.5 * dot(N, L);
     key *= key;
     float low = pow(max(dot(N, normalize(vec3(-0.3, 0.1, 1.0))) * 0.5 + 0.5, 0.0), 3.0);     // from the far end
-    float ndv = max(dot(N, -rd), 0.0), rim = pow(1.0 - ndv, 3.0);
+    float ndv = clamp(dot(N, -rd), 0.0, 1.0), rim = pow(1.0 - ndv, 3.0);
     float sp = pow(max(dot(N, normalize(L - rd)), 0.0), 50.0);
     vec3 col = col0 * (0.12 + 1.05 * key + 0.55 * low) * dark;
     col += glow * mix(1.0, dark, 0.6) * (0.6 + 0.6 * key);

@@ -244,8 +244,8 @@ void main() {
             gt += e * tl;
             if (++k < 4) continue;
             // ---- one ribbon -----------------------------------------------------------------------------------------------
-            n = normalize(n);
-            float c = dot(n, rd), seen = abs(c), foot = px * hit / max(seen, 0.12);
+            n = unitOr(n, -rd);
+            float c = dot(n, rd), seen = min(abs(c), 1.0), foot = px * hit / max(seen, 0.12);
             if (c > 0.0) n = -n;
             // The slope of the marks along the sheet, for lines that stay as fine as a pixel allows.
             gw = 0.75 / eps * (gw - n * dot(gw, n));

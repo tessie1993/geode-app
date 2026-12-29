@@ -394,7 +394,7 @@ void main() {
         float nd = abs(dot(gN, rd));
         float graze = 1.0 - nd;
         bool tail = gSheet > 7.0;
-        float an = tail ? 1.1 * gZ.y : atan(gZ.y, gZ.x);
+        float an = tail ? 1.1 * gZ.y : angleOf(gZ);
         float id = gSheet;
         // The cusps of a sheet are where three times its angle comes round: there the light piles up.
         float cusp = 0.5 + 0.5 * cos(3.0 * an);

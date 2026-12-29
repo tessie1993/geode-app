@@ -61,8 +61,11 @@ public:
     virtual bool recordStart(const RecordAsk& ask) = 0;
     // The recording ends as failed.
     virtual void recordFailed(const RecordAsk& ask) = 0;
-    // Closes the tee (safe when none opened), frees the mark and tells the session its tee is closed.
+    // Closes the tee (safe when none opened) and tells the session its tee is closed. The mark stays until dropMark.
     virtual void recordStop(const RecordAsk& ask) = 0;
+    // Frees a closed tee's mark, if one is held: with a context current its GL objects are deleted, with none current
+    // only their names are forgotten, so without one it is called only for a context that is gone.
+    virtual void dropMark() {}
     virtual std::string error() = 0;
     virtual int takeDirectorMoments() = 0;
     virtual int liquidMode() = 0;
@@ -73,6 +76,7 @@ public:
 class LiveClient final : public StageClient {
 public:
     explicit LiveClient(std::unique_ptr<LiveViz> viz);
+    ~LiveClient() override { recordsOpen_->store(0); }  // gone, it holds nothing
 
     // Stage thread.
     void surfaceCreated() override;
@@ -97,7 +101,7 @@ public:
     bool recordStart(RecordAsk ask);
     bool recordStop();
     // No tee is open or waiting to open: the recorder and its session may be freed.
-    bool recordClosed() const { return recordsOpen_.load() == 0; }
+    bool recordClosed() const { return recordsOpen_->load() == 0; }
 
     std::string error() const;
     int takeDirectorMoments() { return moments_.exchange(0); }
@@ -110,6 +114,7 @@ public:
     void unlockViz();
 
 private:
+    friend class RetiredClients;
     enum class JobKind : uint8_t { Warm, RecordStart, RecordStop };
     struct Job {
         JobKind kind;
@@ -119,7 +124,7 @@ private:
 
     bool queue(Job job);
     void runJobs(bool ready);
-    void closeRecord();
+    void closeRecord(bool glCurrent);
 
     std::unique_ptr<LiveViz> viz_;  // written under vizLock_, on the stage thread
     std::shared_mutex vizLock_;
@@ -134,7 +139,8 @@ private:
     std::vector<Job> jobs_;
     bool released_ = false;           // under jobsLock_
     std::optional<RecordAsk> record_;  // stage thread: the tee asked for, opened or failed, until its stop
-    std::atomic<int> recordsOpen_{0};
+    // Shared with RetiredClients, whose answer must order the owner's free after this stage's last word to the session.
+    const std::shared_ptr<std::atomic<int>> recordsOpen_ = std::make_shared<std::atomic<int>>(0);
 
     mutable std::mutex stateLock_;
     std::string error_;
@@ -153,7 +159,7 @@ public:
     bool recordClosed() const;
 
 private:
-    std::vector<std::weak_ptr<LiveClient>> clients_;  // a client whose stage thread ended is gone, and holds nothing
+    std::vector<std::shared_ptr<const std::atomic<int>>> open_;  // each retired client's open records, while it has any
 };
 
 }  // namespace geode::stage

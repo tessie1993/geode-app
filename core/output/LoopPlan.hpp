@@ -108,8 +108,6 @@ public:
     int64_t seamPreviewStartMs(int64_t seamMs, int64_t leadMs = LoopSpec::kSeamPreviewLeadMs) const;
     // What the file will weigh: every repeat copies the loop's samples again, plus the sample tables (2 %).
     int64_t estimatedBytes(int64_t loopBytes, int64_t soundtrackBytes) const;
-    // The video bit rate that keeps a file this long under limitBytes.
-    int fittingBitRate(int64_t limitBytes, int64_t soundtrackBytes) const;
 
 private:
     int64_t loopUs_ = 1;

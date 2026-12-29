@@ -1,0 +1,12 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass glow",
+  "nodes": [
+    {"id": "bass", "type": "band", "low": 30, "high": 160, "detect": "rms", "pos": [0, 0]},
+    {"id": "body", "type": "envelope", "in": "bass", "width": 0.08, "pos": [200, 0]},
+    {"id": "release", "type": "lag", "in": "body", "rise": 0.1, "fall": 1.2, "pos": [400, 0]},
+    {"id": "shape", "type": "curve", "in": "release", "points": [[0.15, 0], [0.5, 0.35], [0.9, 1]], "shape": "smooth", "pos": [600, 0]},
+    {"id": "glow", "type": "out", "in": "shape", "target": "bloom", "amount": 0.35, "pos": [800, 0]}
+  ]
+}

@@ -573,7 +573,7 @@ void main() {
         float dif = max(dot(n, L), 0.0);
         float wrap = 0.5 + 0.5 * dot(n, L);
         vec3 r = reflect(rd, n);
-        float seen = max(dot(n, -rd), 0.0);
+        float seen = clamp(dot(n, -rd), 0.0, 1.0);
         float fre = pow(1.0 - seen, 4.0);
         float spec = pow(max(dot(r, L), 0.0), 50.0);
         // The core's own light, on whatever faces it.
@@ -603,7 +603,7 @@ void main() {
             float third = smoothstep(-fw, fw, length(q - CL_C1 - vec3(0.0, 0.0, -0.44)) - 0.27);
             base = mix(mix(base, cream, 0.35 * seenF), base, third);
             base = mix(base, base * base * 0.35, line);
-            float run = exp(-pow((tie - 0.55 * (1.0 - m.kick)) * 16.0, 2.0)) * m.kick * 2.0 * in0.pulse * en;
+            float run = exp(-sqr((tie - 0.55 * (1.0 - m.kick)) * 16.0)) * m.kick * 2.0 * in0.pulse * en;
             if (what > 0.5 && what < 1.5) base = mix(vec3(1.0, 0.80, 0.45), cream, 0.3);
             add = two * (0.10 + 0.55 * band) * line * 1.2 + (two + 0.3) * run * 0.8 * seenF;
             add += base * two * 0.45 * (1.0 - ao) + ink * ink * 0.18;

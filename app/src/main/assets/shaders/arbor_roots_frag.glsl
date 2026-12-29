@@ -262,7 +262,7 @@ void main() {
     vec3 l1 = lamp - P, l2 = lamp2 - P;
     float da = max(dot(N, normalize(l1)), 0.0) / (0.5 + 0.05 * dot(l1, l1));
     float db = max(dot(N, normalize(l2)), 0.0) / (0.8 + 0.022 * dot(l2, l2));
-    float fr = pow(1.0 - max(dot(N, -rd), 0.0), 3.0);
+    float fr = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 3.0);
     vec3 mir = tide(reflect(rd, N) * 1.6);
     // How many of the roots a pixel covers, where we look along the wall: there they melt into one.
     vec2 tc = vec2(r - gBig, P.y) / max(length(vec2(r - gBig, P.y)), 1e-3);

@@ -377,7 +377,7 @@ void main() {
         if (dot(n, rd) > 0.0) n = -n;
         float hue = 0.3333 * layer + 0.05 * rho;
         float lit = max(dot(n, key), 0.0);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 look = reflect(rd, n);
         vec3 base = face < 0.5 ? diInk(0.05 + hue) : (face < 1.5 ? diInk(0.37 + 0.16 * fract(id * 5.3) + hue) : (face < 2.5 ? diInk(0.72 + hue) : diInk(0.40 + hue)));
         // The world in the metal: bands of the same inks.

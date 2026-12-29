@@ -397,7 +397,7 @@ vec3 ntAurora(vec3 rd) {
         float hem = 0.12 + 0.12 * k + 0.07 * sin(x * 2.0 - t * 0.19) + 0.035 * fold;
         float tall = 0.20 + 0.26 * sndSpectrum(0.12 + 0.22 * k + 0.18 * abs(s.x));
         float y = (s.y - hem) / tall;
-        float pleat = (0.30 + 0.70 * pow(0.5 + 0.5 * sin(x * 31.0 + 6.0 * fold), 2.0)) * (0.55 + 0.45 * sin(x * 11.0 - 3.0 * fold)) * (0.75 + 0.25 * fold) + 0.12;
+        float pleat = (0.30 + 0.70 * sqr(0.5 + 0.5 * sin(x * 31.0 + 6.0 * fold))) * (0.55 + 0.45 * sin(x * 11.0 - 3.0 * fold)) * (0.75 + 0.25 * fold) + 0.12;
         float body = smoothstep(-0.10, 0.06, y) * (0.35 * exp(-5.0 * max(y, 0.0)) + 0.85 * exp(-1.1 * max(y, 0.0)));
         c += ntInk(0.60 - 0.13 * k - 0.16 * clamp(y, 0.0, 2.0)) * body * pleat * (0.62 - 0.12 * k);
     }
@@ -597,7 +597,7 @@ void main() {
     float stand = gStand;
     vec3 n = vec3(0.0);
     if (hitT > 0.0) n = ntNormal(p, 0.0016 * hitT + 0.004);
-    float ndv = max(dot(n, -rd), 0.0);
+    float ndv = clamp(dot(n, -rd), 0.0, 1.0);
     vec2 xz = p.xz + uCamPos.xz;
 
     // The sky is read once: behind, or where the ground is water, in its mirror. What stands before it hides it.

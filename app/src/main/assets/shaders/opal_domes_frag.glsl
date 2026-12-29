@@ -312,7 +312,7 @@ void main() {
         vec3 p = ro + rd * t;
         float bend;
         vec3 q = doBend(p, bend);
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 4.0);
         float lit = max(dot(n, key), 0.0);
         float ao = clamp(1.3 - float(used) / 60.0, 0.15, 1.0);

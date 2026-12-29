@@ -1,0 +1,85 @@
+name: Flash check
+
+# Looks for strong flashing (photosensitivity) in the finished pictures of chosen styles: draws a short clip of each
+# through the sound engine's test song and measures it with EA IRIS (tools/flash_check/README.md).
+#
+# Manual only: the owner keeps pull requests to build and lint. A run goes red when a clip fails, and the clips and the
+# report are in its artifact either way. IRIS certifies nothing: a green run is not a promise that a style is safe.
+
+on:
+  workflow_dispatch:
+    inputs:
+      styles:
+        description: "Style ids, by space or comma (node tools/glslcheck/check.mjs --list); about 1 to 2 minutes each"
+        default: "plasma kifs tunnel nebula_pulsar arbor_bolt"
+        required: true
+      fps:
+        description: "Frames a second (30, or 60 for twice the time)"
+        type: choice
+        options: ["30", "60"]
+        default: "30"
+      seconds:
+        description: "Length of each clip in seconds, from 9.5 s into the 20 s test song (the end of its build)"
+        default: "7"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flash-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  flash-check:
+    name: Flash check
+    # Not ubuntu-latest: IRIS is known to build with this release's OpenCV 4.6 and FFmpeg 6.1.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      STYLES: ${{ inputs.styles }}
+      FPS: ${{ inputs.fps }}
+      SECONDS_EACH: ${{ inputs.seconds }}
+      MUSICVIZ_CHROMIUM: /usr/bin/google-chrome
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # glslcheck's browser driver needs the WebSocket built into Node 22.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install what IRIS builds with
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ pkg-config ffmpeg \
+            libopencv-dev libavformat-dev libavcodec-dev nlohmann-json3-dev libspdlog-dev
+
+      # Known answers first, so a pass below is not from a broken build.
+      - name: Test the checker on made-up clips
+        run: python3 tools/flash_check/flash_check.py --self-test --out flash-check-out
+
+      - name: Draw and check the styles
+        run: >-
+          python3 tools/flash_check/flash_check.py --styles "$STYLES" --fps "$FPS" --seconds "$SECONDS_EACH"
+          --out flash-check-out
+
+      - name: Put the report on the run's page
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f flash-check-out/report.txt ]; then
+            { echo '```'; cat flash-check-out/report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the report and the clips
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flash-check-${{ github.run_number }}-${{ github.run_attempt }}
+          path: flash-check-out/
+          if-no-files-found: warn
+          retention-days: 14

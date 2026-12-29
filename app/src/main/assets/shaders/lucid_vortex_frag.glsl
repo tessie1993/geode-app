@@ -329,7 +329,7 @@ void main() {
         vec3 key = normalize(mix(vec3(0.4, 0.5, 0.55), vec3(0.5, -0.3, 0.75), drop));
         float lit = 0.5 + 0.5 * dot(n, key);
         lit *= lit * (p.z > 0.0 ? mix(0.55, 1.0, drop) : 1.0);
-        float cf = max(-dot(n, rd), 0.0);
+        float cf = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - cf, 3.0);
         float ao = 1.0 - 0.55 * smoothstep(22.0, 80.0, float(used));
         float hue = 0.05 * sin(0.5 * p.x + 0.3 * gTime) + 0.10 * smoothstep(1.2, 0.3, near_) + (p.z > 0.0 ? 0.10 * (1.0 - drop) : 0.0);

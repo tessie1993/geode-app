@@ -310,7 +310,7 @@ void main() {
             l2 = smoothstep(0.75, 1.0, abs(fract(lv) - 0.5) * 2.0) * smoothstep(0.5, 0.1, per * 2.0);
             float hue = 0.52 + 0.14 * id;
             c = ink(hue + 0.05 * in_) * (0.03 + 0.05 * ndv + 0.6 * note * (1.0 - in_));
-            c += ink(hue + 0.10 + 0.2 * look.y) * pow(0.5 + 0.5 * look.z, 4.0) * 0.22;
+            c += ink(hue + 0.10 + 0.2 * look.y) * pow(max(0.5 + 0.5 * look.z, 0.0), 4.0) * 0.22;
             c += ink(0.08 + 0.2 * id) * l1 * (0.75 + 1.4 * ring) * want;
             c += ink(0.24 + 0.2 * id) * l2 * (0.10 + 0.35 * k1) * want;
             c *= ao;
@@ -326,7 +326,7 @@ void main() {
             vec3 cc = chart(on, foot / 0.7, DN_TAU * id + 0.35 * gTime * (fract(id * 31.0) - 0.5) * 2.0);
             float hue = 0.60 + 0.12 * id;
             c = ink(hue) * (0.03 + 0.10 * cc.z + 0.65 * note * cc.z);
-            c += ink(hue + 0.12 + 0.2 * look.y) * pow(0.5 + 0.5 * look.z, 4.0) * 0.25;
+            c += ink(hue + 0.12 + 0.2 * look.y) * pow(max(0.5 + 0.5 * look.z, 0.0), 4.0) * 0.25;
             c += ink(0.12 + 0.2 * id) * cc.x * (0.70 + 1.2 * note + ring) * want;
             c += ink(0.30 + 0.2 * id) * cc.y * 0.45 * want * (0.4 + 1.2 * k1);
             c *= ao;

@@ -307,7 +307,7 @@ void main() {
     vec3 f = flow(look);
     float px = gPx * t;
     float r = length(at.xz);
-    float ring_ = atan(at.z, at.x) / SS_TAU;
+    float ring_ = angleOf(at.xz) / SS_TAU;
     float deep = at.y + (gWell > 0.5 ? gFall : 0.0);
     bool flat_ = met && abs(n.y) > 0.45;
     // The tongues of light: curtains in the sky, inlay in the terraces, slits in the core and in the wall of the well.
@@ -331,7 +331,7 @@ void main() {
     vec3 lampHue = mix(ink(0.97), vec3(1.0, 0.86, 0.62), 0.45);
     vec3 col = dusk + ink(0.50 + 0.03 * g.y) * (g.z * (0.05 + 0.20 * f.y) * (0.25 + 0.9 * exp(-22.0 * g.x)) + 0.25 * edge) * (1.0 - 0.5 * drop);
     if (met) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = 0.05 + 0.95 * pow(1.0 - ndv, 4.0);
         vec3 lamp = normalize(vec3(0.7 * sin(0.4 * bars), 0.6 + high, 0.6));
         float key = 0.5 + 0.5 * dot(n, lamp);

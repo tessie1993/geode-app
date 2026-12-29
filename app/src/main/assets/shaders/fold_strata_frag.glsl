@@ -360,7 +360,7 @@ void main() {
     if (seen.w > 0.0) {
         n = length(n) > 1.0e-9 ? normalize(n) : -rd;
         float occ = clamp(1.15 - 1.1 * used / most, 0.10, 1.0);
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         vec3 lamp = ro + vec3(1.8, 2.0, 0.8) - at;
         float lit = length(lamp);

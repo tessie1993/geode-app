@@ -291,7 +291,7 @@ void main() {
     float da = max(dot(N, normalize(la)), 0.0) / (0.4 + 2.0 * dot(la, la));
     float db = max(dot(N, normalize(lb)), 0.0);
     float sp = pow(max(dot(N, normalize(normalize(lb) - rd)), 0.0), 150.0);
-    float rim = pow(1.0 - max(dot(N, -rd), 0.0), 3.0);
+    float rim = pow(1.0 - clamp(dot(N, -rd), 0.0, 1.0), 3.0);
     vec2 zz = plane(U);
     float drift = 0.10 * sin(1.3 * zz.x + 0.21 * gT) + 0.10 * sin(1.1 * zz.y - 0.17 * gT);
 
@@ -349,7 +349,7 @@ void main() {
         col = pane * pane * (0.03 + 0.14 * db + 0.25 * da + 0.22 * flow * flow * flow);
         col += ink(hue + 0.16) * vein * (0.16 + 0.9 * note + 0.8 * wave) * exp(-0.25 * gap_);
         vec3 bark = mix(ink(hue + 0.36), vec3(1.0, 0.85, 0.6), 0.2);
-        float round_ = sqrt(max(1.0 - pow(min(off / thick, 1.0), 2.0), 0.0));
+        float round_ = sqrt(max(1.0 - sqr(min(off / thick, 1.0)), 0.0));
         float sap = 0.5 + 0.5 * cos(RO_TAU * (2.0 * rho + 0.45 * gT));
         col = mix(col, bark * (0.10 + 0.55 * round_ * (0.4 + db) + 0.45 * sap * sap * round_ + 1.2 * wave), bough * see);
         col = mix(pane * 0.13, col, max(see, 0.25));
@@ -377,7 +377,7 @@ void main() {
             near_ = tb;
             vec3 n = (q + rd * tb) / r;
             vec3 rr = reflect(rd, n);
-            float fr = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
+            float fr = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5);
             // Clear glass: what lies behind it, tinted, and a small star of the same five lobes set in it.
             vec3 e = refract(rd, n, 0.7);
             float pa = atan(dot(e, up), dot(e, rt)), pr = length(vec2(dot(e, rt), dot(e, up)));

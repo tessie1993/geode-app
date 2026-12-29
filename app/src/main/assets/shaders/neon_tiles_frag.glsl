@@ -295,7 +295,7 @@ void main() {
             show = smoothstep(0.04, 0.30, abs(z - 1.0)) * (down ? smoothstep(floors + 0.2, floors - 0.8, k - part) : smoothstep(3.0, 1.4, k + part) * (1.0 + 0.5 * uBackLayer));
             show *= 1.0 - 0.6 * drop;
         }
-        float facing = abs(dot(rd, N));
+        float facing = min(abs(dot(rd, N)), 1.0);
         float foot = px * t / (size * max(facing, 0.08));
         show *= smoothstep(0.8, 0.25, foot);
         if (show < 0.01) continue;

@@ -71,8 +71,21 @@ std::vector<float> floats(const std::string& bytes) {
     return out;
 }
 
+const std::string& Event::value(Field field) const {
+    static const std::string kUnchanged;
+    if (((changed >> field) & 1u) == 0) return kUnchanged;
+    return values[static_cast<size_t>(std::popcount(changed & ((1u << field) - 1u)))];
+}
+
+void Event::apply(State* state) const {
+    size_t next = 0;
+    for (int f = 0; f < kFields; ++f) {
+        if ((changed >> f) & 1u) (*state)[static_cast<size_t>(f)] = values[next++];
+    }
+}
+
 bool Take::directed() const {
-    return std::any_of(events.begin(), events.end(), [](const Event& e) { return std::strtof(e.state[kDirector].c_str(), nullptr) > 0.0f; });
+    return std::any_of(events.begin(), events.end(), [](const Event& e) { return std::strtof(e.value(kDirector).c_str(), nullptr) > 0.0f; });
 }
 
 bool Log::due(int64_t ptsNs, const Place& place, uint64_t version) {
@@ -100,22 +113,29 @@ bool Log::due(int64_t ptsNs, const Place& place, uint64_t version) {
     return true;
 }
 
-void Log::add(const State& state) {
+void Log::add(State state) {
     std::lock_guard<std::mutex> guard(lock_);
+    if (broken_) return;
     Event e;
     e.ms = atMs_;
-    e.state = state;
     for (int f = 0; f < kFields; ++f) {
         const size_t i = static_cast<size_t>(f);
-        if (take_.events.empty() || take_.events.back().state[i] != state[i]) e.changed |= 1u << f;
+        if (take_.events.empty() || state_[i] != state[i]) e.changed |= 1u << f;
     }
-    if (e.changed != 0) take_.events.push_back(std::move(e));
+    if (e.changed == 0) return;
+    e.values.reserve(static_cast<size_t>(std::popcount(e.changed)));
+    for (int f = 0; f < kFields; ++f) {
+        if ((e.changed >> f) & 1u) e.values.push_back(state[static_cast<size_t>(f)]);
+    }
+    take_.events.push_back(std::move(e));
+    state_ = std::move(state);
 }
 
-std::shared_ptr<const Take> Log::take(int64_t durationMs, int width, int height, int fps) const {
+std::shared_ptr<const Take> Log::take(int64_t durationMs, int width, int height, int fps) {
     std::lock_guard<std::mutex> guard(lock_);
     if (broken_ || take_.events.empty() || durationMs <= 0 || width <= 0 || height <= 0 || fps <= 0) return nullptr;
-    auto out = std::make_shared<Take>(take_);
+    broken_ = true;  // a frame still being drawn is not logged after this
+    auto out = std::make_shared<Take>(std::move(take_));
     out->durationMs = durationMs;
     out->width = width;
     out->height = height;
@@ -128,7 +148,8 @@ const State* Player::at(int64_t ms, uint32_t* changed) {
     const State* state = nullptr;
     while (take_ && next_ < take_->events.size() && (next_ == 0 || take_->events[next_].ms <= ms)) {
         all |= take_->events[next_].changed;
-        state = &take_->events[next_].state;
+        take_->events[next_].apply(&state_);
+        state = &state_;
         ++next_;
     }
     if (changed) *changed = all;
@@ -149,9 +170,7 @@ std::string encode(const Take& take) {
     for (const Event& e : take.events) {
         put(body, static_cast<uint64_t>(e.ms), 8);
         put(body, e.changed, 4);
-        for (int f = 0; f < kFields; ++f) {
-            if ((e.changed >> f) & 1u) put(body, e.state[static_cast<size_t>(f)]);
-        }
+        for (const std::string& value : e.values) put(body, value);
     }
     std::string file(kMagic, sizeof kMagic);
     put(file, kVersion, 4);
@@ -172,17 +191,15 @@ std::shared_ptr<const Take> decode(const std::string& bytes) {
     take->height = static_cast<int>(in.number(4));
     take->fps = static_cast<int>(in.number(4));
     const uint64_t count = in.number(4);
-    State state;
     int64_t last = 0;
     for (uint64_t i = 0; i < count && in.ok; ++i) {
         Event e;
         e.ms = static_cast<int64_t>(in.number(8));
         e.changed = static_cast<uint32_t>(in.number(4));
         if (e.ms < last || (e.changed >> kFields) != 0) return nullptr;
-        for (int f = 0; f < kFields; ++f) {
-            if ((e.changed >> f) & 1u) state[static_cast<size_t>(f)] = in.text();
-        }
-        e.state = state;
+        const int values = std::popcount(e.changed);
+        e.values.reserve(static_cast<size_t>(values));
+        for (int v = 0; v < values; ++v) e.values.push_back(in.text());
         last = e.ms;
         take->events.push_back(std::move(e));
     }

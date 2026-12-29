@@ -405,6 +405,41 @@ void merging() {
     e = addTracks(doc({track("u1", "x", "   ", 100)}), doc({track("u2", "y", "   ", 100)}));
     eq(e.tracks.size(), size_t(2), "a blank file name is no file name");
 
+    // A retagged file changes size but not uri: a rescan updates its row and adds none.
+    e = addTracks(doc({track("u1", "held", "a.mp3", 100)}), doc({track("u1", "reread", "a.mp3", 104)}));
+    eq(titles(e), V({"reread"}), "a file that grew is still one track, with the tags it has now");
+    if (e.tracks.size() == 1) eq(e.tracks[0].sizeBytes, 104LL, "and its new size");
+    {
+        LibraryTrack held = track("u1", "held", "a.mp3", 100);
+        held.artist = "Anna";
+        held.comment = "mine";
+        const LibraryTrack unopened = track("u1", "a", "a.mp3", 104);
+        LibraryTrack reread = track("u1", "a", "a.mp3", 104);
+        reread.artist = "Ben";
+        e = addTracks(doc({held}), doc({unopened}));
+        check(titles(e) == V({"held"}) && e.tracks[0].artist == "Anna", "a file that did not open changes no tag");
+        e = addTracks(doc({held}), doc({reread}));
+        check(titles(e) == V({"a"}) && e.tracks[0].artist == "Ben" && e.tracks[0].comment == "mine",
+              "a title that is the file's name counts when the file was read, and no scan reads the comment");
+        held.userEdited = true;
+        e = addTracks(doc({held}), doc({reread}));
+        check(titles(e) == V({"held"}) && e.tracks[0].artist == "Anna", "tags edited by hand stay");
+    }
+    e = addTracks(doc({track("u1", "held", "a.mp3", 100)}), doc({track("u1", "reread", "a.mp3", 100)}));
+    eq(titles(e), V({"held"}), "the same file again changes nothing");
+    e = addTracks(doc({track("u1", "held", "a.mp3", 100)}), doc({track("u1", "reread", "a.mp3", 104)}));
+    e = addTracks(e.json, doc({track("u1", "reread", "b.mp3", 108)}));
+    eq(uris(e), V({"u1"}), "renamed and grown again, still one row");
+    {
+        LibraryTrack edited = track("u1", "mine", "a.mp3", 104);
+        edited.userEdited = true;
+        const auto rows = {track("u1", "a", "a.mp3", 100), edited, track("u1", "z", "a.mp3", 108), track("u2", "other")};
+        e = addTracks(doc(rows), doc({}));
+        eq(titles(e), V({"mine", "other"}), "rows an older rescan doubled become one, the user's edit first");
+    }
+    e = addTracks(doc({track("u1", "a", "a.mp3", 100), track("u1", "z", "a.mp3", 108)}), doc({}));
+    eq(titles(e), V({"z"}), "with no edit among them, the row the app shows");
+
     // A held track with no file name takes the identity of an added track with its uri.
     e = addTracks(doc({track("u1", "held")}), doc({track("u1", "added", "Real.mp3", 77)}));
     eq(e.tracks.size(), size_t(1), "the held track and its re-read are one");

@@ -154,7 +154,7 @@ void web(Web w, vec3 ro, vec3 rd, float px, int most) {
                 float note = sndChroma(mod(near, 12.0));
                 note = note * note * gLive;
                 float R = length(ro + rd * t + gAway);
-                float ring = gRingOn * exp(-6.0 * pow(log(R + 1e-3) - gRing, 2.0));
+                float ring = gRingOn * exp(-6.0 * sqr(log(R + 1e-3) - gRing));
                 float fold = 1.0 - lie;
                 float hue = w.tint + 0.16 * fold + 0.13 * cos(th * mix(w.petals.x, w.petals.y, step(0.5, w.blend))) * abs(2.0 * w.blend - 1.0) + 0.16 * abs(2.0 * s - 1.0);
                 vec3 lit = ink(hue), other = ink(hue + 0.33);
@@ -203,7 +203,7 @@ vec3 inlay(vec2 q, float foot, float K) {
         net += line(an * 12.0 / CN_TAU + side * (lr * 2.5 + 0.8 * turn) + 0.10 * gRun, 1.2 * f + 0.015);
     }
     col += ink(0.30 + 0.05 * turn) * net * 0.26;
-    float ring = gRingOn * exp(-6.0 * pow(lr - gRing, 2.0));
+    float ring = gRingOn * exp(-6.0 * sqr(lr - gRing));
     return col * (0.8 + 1.2 * ring) * (1.0 + 0.8 * uBackLayer);
 }
 

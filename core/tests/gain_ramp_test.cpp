@@ -180,6 +180,31 @@ void replayGainRule() {
     check(replayGainDb(t, 2, 5.0f, true) == 0.0f, "an untagged track plays at 0 dB");
 }
 
+// A tag no real file carries counts as missing: the other mode's value stands in, else 0 dB, never silence.
+void impossibleReplayGainTagsAreMissing() {
+    constexpr int kAll = GEODE_TAG_TRACK_GAIN | GEODE_TAG_TRACK_PEAK | GEODE_TAG_ALBUM_GAIN | GEODE_TAG_ALBUM_PEAK;
+    const auto heard = [](int mode, int clipGuard, int mask, float trackGain, float trackPeak, float albumGain, float albumPeak) {
+        geode_dsp* d = fresh();
+        geode_dsp_set_replaygain(d, mode, 0.0f, clipGuard);
+        geode_dsp_set_stream_tags(d, "t", mask, trackGain, trackPeak, albumGain, albumPeak);
+        geode_dsp_begin_stream(d, "t", 0, 0);
+        const double db = run(d, 8).front();
+        geode_dsp_destroy(d);
+        return db;
+    };
+    constexpr int kTrack = GEODE_TAG_TRACK_GAIN | GEODE_TAG_TRACK_PEAK;
+    check(near(heard(1, 1, kTrack, -6.5f, 32767.0f, 0.0f, 0.0f), -6.5, 1e-4), "a peak in 16-bit units does not silence the track");
+    check(near(heard(1, 1, kAll, 9.0f, 98.8f, 0.0f, 0.5f), 20.0 * std::log10(2.0), 1e-4), "the album peak stands in for it");
+    check(near(heard(2, 1, kAll, 9.0f, 0.5f, 9.0f, 98.8f), 20.0 * std::log10(2.0), 1e-4), "and the track peak for the album's");
+    check(near(heard(1, 0, GEODE_TAG_TRACK_GAIN, -100.0f, 0.0f, 0.0f, 0.0f), 0.0, 1e-4), "a gain of -100 dB plays as untagged");
+    check(near(heard(1, 0, kAll, -650.0f, 1.0f, -4.0f, 1.0f), -4.0, 1e-4), "the album gain stands in for an impossible track gain");
+    check(near(heard(2, 0, kAll, -4.0f, 1.0f, 650.0f, 1.0f), -4.0, 1e-4), "and the track gain for the album's");
+    // What a real file can say still counts.
+    check(near(heard(1, 1, kTrack, 0.0f, 1.5f, 0.0f, 0.0f), -20.0 * std::log10(1.5), 1e-4), "a float master's peak over full scale is held");
+    check(near(heard(1, 1, kTrack, -30.0f, 0.5f, 0.0f, 0.0f), -30.0, 1e-4), "a large gain is applied");
+    check(near(heard(1, 1, kAll, 3.0f, 0.0f, 0.0f, 0.9f), 3.0, 1e-4), "a peak of 0 holds nothing down");
+}
+
 // #351: each track's gain is on its own first sample, and a track whose tags are late keeps the last gain,
 // never 0 dB, then glides to its own.
 void replayGainSwitchesOnTheBoundary() {
@@ -414,6 +439,7 @@ int main() {
     uiFadeAudibleIsFullLevelElseSilence();
     silenceWinsOverBoost();
     replayGainRule();
+    impossibleReplayGainTagsAreMissing();
     replayGainSwitchesOnTheBoundary();
     crossfadeHalvesMirror();
     crossfadeFollowsSpeed();

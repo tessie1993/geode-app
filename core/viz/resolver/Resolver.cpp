@@ -9,6 +9,9 @@
 namespace geode::signal {
 
 namespace {
+static_assert(viz::nodes::NodeRunner::kLightRise == viz::ReactionEngine::kLuminanceMinAttack &&
+                  viz::nodes::NodeRunner::kLightFall == viz::ReactionEngine::kLuminanceMinRelease,
+              "a sound graph's outs keep the reaction routes' luminance floors");
 // The id used when no style is on screen.
 const std::string kNoStyle;
 // The feeling when nothing is heard (FrameReader::forget's).
@@ -54,6 +57,7 @@ void Resolver::reset() {
     songPlace_ = {};
     directorReach_.reset();
     momentWatch_.reset();
+    soundGraph_.restart();
 }
 
 void Resolver::newPlay() {
@@ -163,6 +167,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     // The reaction matrix: per-style routes from the sound frame to many targets. Ahead of the
     // safety clamp, like the matrix.
     reactions_.apply(p);
+    // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
+    if (soundGraph_.loaded()) soundGraph_.apply(p);
     // No stage follows the matrix with routes of its own: the director plays none (owner's rule).
     // Spin: Rotation is a rate the scenes integrate, so a style that turns gets a constant one added, scaled by
     // its own rate, the user's Spin dial and Speed. Nothing in the sound sets it. Reduced motion scales it next.

@@ -102,7 +102,6 @@ public:
     }
     void recordStop(const stage::RecordAsk& ask) override {
         geode_viz_record_stop(v_);
-        dropMark();
         geode_record_session_tee_closed(static_cast<geode_record_session*>(ask.session));
     }
     std::string error() override {
@@ -116,13 +115,12 @@ public:
         return geode::api::takeVizStill(v_, out.width, out.height, out.rgba);
     }
     void requestStill() override { geode_viz_still_request(v_); }
-
-private:
-    void dropMark() {
+    void dropMark() override {
         if (mark_) geode_export_pass_destroy(mark_);
         mark_ = nullptr;
     }
 
+private:
     geode_viz* v_;
     AAssetManager* assets_;
     geode_export_pass* mark_ = nullptr;  // stage thread

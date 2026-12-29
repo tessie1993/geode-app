@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <utility>
 
@@ -135,7 +136,7 @@ bool readTags(int fd, TrackTags& out) {
     return true;
 }
 
-bool writeTags(int fd, const TrackTagEdit& edit) {
+bool writeTags(int fd, const TrackTagEdit& wanted) {
     TagLib::FileStream stream(fd, false);
     if (!opened(stream, fd)) return false;
     if (stream.readOnly()) return false;
@@ -143,13 +144,24 @@ bool writeTags(int fd, const TrackTagEdit& edit) {
     if (ref.isNull()) return false;
     TagLib::Tag* tag = ref.tag();
     if (!tag) return false;
+    TrackTags held;
+    held.title = utf8(tag->title());
+    held.artist = utf8(tag->artist());
+    held.album = utf8(tag->album());
+    held.genre = utf8(tag->genre());
+    held.comment = utf8(tag->comment());
+    held.year = static_cast<int>(tag->year());
+    held.track = static_cast<int>(tag->track());
+    if (wanted.albumArtist) held.albumArtist = firstOf(ref.properties(), "ALBUMARTIST");
+    const TrackTagEdit edit = changesOnly(wanted, held);
+    if (changesNothing(edit)) return true;
     if (edit.title) tag->setTitle(fromUtf8(*edit.title));
     if (edit.artist) tag->setArtist(fromUtf8(*edit.artist));
     if (edit.album) tag->setAlbum(fromUtf8(*edit.album));
     if (edit.genre) tag->setGenre(fromUtf8(*edit.genre));
     if (edit.comment) tag->setComment(fromUtf8(*edit.comment));
-    tag->setYear(static_cast<unsigned int>(edit.year < 0 ? 0 : edit.year));
-    tag->setTrack(static_cast<unsigned int>(edit.track < 0 ? 0 : edit.track));
+    if (edit.year) tag->setYear(static_cast<unsigned int>(std::max(0, *edit.year)));
+    if (edit.track) tag->setTrack(static_cast<unsigned int>(std::max(0, *edit.track)));
     if (edit.albumArtist) {
         TagLib::PropertyMap map = ref.properties();
         if (edit.albumArtist->empty()) {

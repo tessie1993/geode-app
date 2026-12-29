@@ -124,6 +124,7 @@ class PrefsSchemaTest {
             Owner("$DATA/StudioPrefsStore.kt", StudioPrefsStore.PREF_KEYS) {
                 StudioPrefsStore(it[general]).saveLastTab("RENDER")
                 StudioPrefsStore(it[general]).saveRenderListing(RenderListing.ALWAYS)
+                StudioPrefsStore(it[general]).saveRenderLyrics(false)
             },
             Owner("$DATA/BootAnimationStore.kt", BootAnimationStore.PREF_KEYS) { BootAnimationStore(it[general]).save(false) },
             Owner("$DATA/CustomizeGroupsStore.kt", CustomizeGroupsCodec.keys) {

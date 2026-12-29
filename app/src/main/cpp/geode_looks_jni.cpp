@@ -171,11 +171,6 @@ JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_fileSafeName(
     return utf8String(env, geode_file_safe_name(textOf(text)));
 }
 
-JNIEXPORT jstring JNICALL Java_dev_geode_engine_bridge_LooksNative_fileSafeChars(JNIEnv* env, jobject, jstring name) {
-    Utf8Chars text(env, name);
-    return utf8String(env, geode_file_safe_chars(textOf(text)));
-}
-
 JNIEXPORT jintArray JNICALL
 Java_dev_geode_engine_bridge_LooksNative_looksOrder(JNIEnv* env, jobject, jobjectArray names, jboolean caseless) {
     const std::vector<std::string> list = stringsOf(env, names);

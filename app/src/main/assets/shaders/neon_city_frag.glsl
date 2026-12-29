@@ -446,7 +446,7 @@ void main() {
             vec3 o = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
             n += o * map(p + o * (0.8 * px * t + 0.0008));
         }
-        n = normalize(n);
+        n = unitOr(n, -rd);
         dir = normalize(rd - 0.55 * n);
         bend = 0.40 * vec2(dot(n, rt), dot(n, up));
     } else if (tG < 1e4) dir = normalize(vec3(rd.x, rd.y * (2.0 * eaten - 1.0), rd.z));
@@ -455,7 +455,7 @@ void main() {
     vec3 col = seen;
     if (hit) {
         float y = ro.y + rd.y * t - gStand;
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - ndv, 3.0);
         float key = max(dot(n, normalize(vec3(0.0, 0.7, 0.0) - 0.6 * fw + 0.6 * rt)), 0.0);
         bool loose = gLvl < 0.0;

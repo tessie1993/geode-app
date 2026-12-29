@@ -440,14 +440,14 @@ void seekMap() {
 }
 
 // The player's extractor over samples 100 bytes in, 40 long, four bytes a frame at 44.1 kHz: the reads and
-// stamps its Kotlin made before (skip to the start, at most 32 KiB, whole frames, timed from their first byte).
+// stamps its Kotlin made before (skip to the start, at most 8 KiB, whole frames, timed from their first byte).
 void extractorReads() {
-    check(kAiffMaxSampleBytes == 32 * 1024, "32 KiB at most a read");
+    check(kAiffMaxSampleBytes == 8 * 1024, "8 KiB at most a read");
     check(aiffGapBytes(0, 100) == 100 && aiffGapBytes(99, 100) == 1, "a seek to the file's start passes the header");
     check(aiffGapBytes(100, 100) == 0 && aiffGapBytes(500, 100) == 0, "on or past the samples, nothing to pass");
     check(aiffReadBytes(100, 100, 40) == 40 && aiffReadBytes(130, 100, 40) == 10, "the rest of the samples");
     check(aiffReadBytes(140, 100, 40) == 0 && aiffReadBytes(900, 100, 40) == 0, "none once they are done");
-    check(aiffReadBytes(100, 100, int64_t{1} << 33) == kAiffMaxSampleBytes, "a long file in 32 KiB reads");
+    check(aiffReadBytes(100, 100, int64_t{1} << 33) == kAiffMaxSampleBytes, "a long file in 8 KiB reads");
     check(aiffReadBytes(100, 100, 0) == 0, "no samples");
     check(aiffWholeBytes(11, 4) == 8 && aiffWholeBytes(3, 4) == 0 && aiffWholeBytes(12, 4) == 12, "whole frames");
     check(aiffWholeBytes(0, 4) == 0 && aiffWholeBytes(-4, 4) == 0 && aiffWholeBytes(8, 0) == 0, "none to give");

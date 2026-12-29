@@ -161,7 +161,7 @@ float bloom(vec3 p, out Loop l) {
         size *= smoothstep(0.42, 0.72, length(z));
         if (size > 0.02) {
             vec2 who1;
-            float way = (fract(atan(z.y, z.x) * gCells / CB_TAU + 0.35 * l.who) - 0.5) * CB_TAU / gCells * steep;
+            float way = (fract(angleOf(z) * gCells / CB_TAU + 0.35 * l.who) - 0.5) * CB_TAU / gCells * steep;
             vec3 c = vec3(edge, way);
             c.yz = vec2(gCurl.x * c.y - gCurl.y * c.z, gCurl.y * c.y + gCurl.x * c.z);
             float f = curl(c / size, 0.7 * gPx * steep * k / size, who1) * size * 0.65;
@@ -302,7 +302,7 @@ void main() {
         if (edge <= 0.0) continue;
         float vein = pow(0.5 + 0.5 * cos(60.0 * (abs(A.y) - 0.55 * tip)), 5.0), line = smoothstep(0.045, 0.0, edge), mid = exp(-abs(A.y) * 40.0);
         vec2 z = A - vec2(1.18, 0.0);
-        float ro2 = length(z), fl = ro2 - 0.13 * (0.72 + 0.28 * cos(8.0 * atan(z.y, z.x))), bud = smoothstep(0.02, 0.0, abs(fl)) + 0.5 * smoothstep(0.015, 0.0, abs(fl * 2.0 + ro2)) ;
+        float ro2 = length(z), fl = ro2 - 0.13 * (0.72 + 0.28 * cos(8.0 * angleOf(z))), bud = smoothstep(0.02, 0.0, abs(fl)) + 0.5 * smoothstep(0.015, 0.0, abs(fl * 2.0 + ro2)) ;
         vec3 leaf = ink(gTone + 0.42 + 0.05 * n1 + 0.22 * tip) * (0.05 + 0.26 * tip * tip + 0.22 * vein * (1.0 - tip) + 0.20 * mid) + ink(gTone + 0.62 + 0.05 * n1) * (0.55 * line + 0.45 * bud);
         far = leaf * smoothstep(0.0, 0.10, edge + 0.05) + air * 0.15;
         break;
@@ -314,11 +314,11 @@ void main() {
         vec3 p = hitAt;
         // How far along its loop a point lies: the angle against a loop that never moves.
         vec2 z = mul(at.z.xy, vec2(0.8, 0.0)) + mul(at.z.zw, vec2(0.36, 0.48));
-        float along = atan(z.y, z.x), kind = at.kind;
+        float along = angleOf(z), kind = at.kind;
         float note = max(sndChroma(at.who * 2.0), sndChroma(at.who * 2.0 + 1.0));
         note *= note * awake * min(pulse, 1.6);
         float hue = gTone + 0.055 * at.who;
-        float facing = abs(dot(n, rd)), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0);
+        float facing = min(abs(dot(n, rd)), 1.0), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0);
         vec3 lamp = normalize(vec3(0.45, -0.35, 0.8));
         float lit = max(dot(n, lamp), 0.0), back = max(-dot(n, lamp), 0.0);
         float run = 0.5 + 0.5 * cos(along - 0.9 * bars * 2.0 - 1.05 * at.who), w = px * t;
@@ -361,7 +361,7 @@ void main() {
             own += ink(hue + 0.42 + 0.5 * edge) * smoothstep(0.36, 0.47, lace) * lap * (0.45 + 0.5 * highs);
             // On its tip the bloom is drawn again, in that one the next, and in that one the next.
             vec2 z = vec2(at.at.x - 1.02, y);
-            float ang = 8.0 * atan(z.y, z.x), len = length(z) / 0.20, soft = 6.0 * w / max(length(p), 0.05);
+            float ang = 8.0 * angleOf(z), len = length(z) / 0.20, soft = 6.0 * w / max(length(p), 0.05);
             for (float g = 0.0; g < 4.0; g++) {
                 float fl = len - 0.70 - 0.30 * cos(ang + 3.14159 * g), in_ = smoothstep(0.03 + soft, -0.03 - soft, fl);
                 mat = mix(mat, ink(hue + 0.36 + 0.17 * g + 0.12 * len) * (0.35 + 0.75 * len), in_);

@@ -323,7 +323,7 @@ void main() {
             // The fifth look is for the open air over the place.
             if (tap == 4) { air = clamp(d / (0.10 * oSize), 0.0, 1.0); break; }
             nrm += kx * d;
-            if (++tap > 3) { nrm = normalize(nrm); oSize = wide; }
+            if (++tap > 3) { nrm = unitOr(nrm, -rd); oSize = wide; }
             continue;
         }
         used += 1.0;
@@ -359,7 +359,7 @@ void main() {
     vec3 col = sky;
     if (hitT > 0.0) {
         vec3 key = part * normalize(vec3(0.5, 0.8, 0.6));
-        float ndl = max(dot(nrm, key), 0.0), ndv = max(dot(nrm, -rd), 0.0);
+        float ndl = max(dot(nrm, key), 0.0), ndv = clamp(dot(nrm, -rd), 0.0, 1.0);
         float who = sndChroma(mod(deep * 5.0, 12.0)); who = who * who * live;
         float far = log(length(base - gFocus) / gScale + 1e-3);
         float ring = gRingOn * exp(-5.0 * (far - gRing) * (far - gRing));

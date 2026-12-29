@@ -100,6 +100,9 @@ public:
     void drawDisplay();
     // Frees the fields and keeps the programs: the next resize() starts the fluid again without a build.
     void releaseGrids();
+    // Frees what the next step writes whole before it reads it (the fields' write sides, MacCormack's scratch), for
+    // a fluid that is not drawn for a while. The fluid itself stays as it is; that step makes them again.
+    void shedScratch();
     void release();
 
 private:
@@ -137,6 +140,8 @@ private:
     void runBatchedSplats(DoubleFbo& target, int mode);
     // `scratch` null is first-order; else the field's MacCormack scratch, made on first use.
     void advect(DoubleFbo& field, std::optional<Fbo>* scratch, bool linearVelocity, float dt, float d0, float d1, float d2);
+    // Both sides of every field the next step writes, again after shedScratch(); false when one is refused.
+    bool ensureWriteSides();
     bool ensureScratch(std::optional<Fbo>& scratch, const DoubleFbo& like, TexFormat fmt, bool linear);
     void solvePressure();
     void vCycle(int level, const math::SolvePlan& plan);

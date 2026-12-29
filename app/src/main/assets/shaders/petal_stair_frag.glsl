@@ -312,7 +312,7 @@ void main() {
     vec3 sky = ink(0.5 * f.x) * (0.02 + 0.26 * f.y) * (0.45 + 0.55 * contour) + ink(0.5 * f.x + 0.35) * smoothstep(0.90, 0.99, contour) * (0.06 + 0.22 * f.y);
     vec3 col = sky;
     if (met) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = 0.06 + 0.94 * pow(1.0 - ndv, 4.0);
         vec3 lamp = normalize(vec3(0.8 * sin(0.4 * bars), 0.45 + high, 0.7));
         float key = 0.5 + 0.5 * dot(n, lamp);

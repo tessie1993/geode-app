@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace geode::output::sink {
@@ -53,14 +54,28 @@ inline bool brokenSample(const BufferInfo& info, const uint8_t* data, size_t cap
     return info.size < 0 || (info.size > 0 && (!data || static_cast<size_t>(info.size) > capacity));
 }
 
+// The codec's name says it runs on the CPU: Android's own software codecs are all named so.
+inline bool softwareCodec(std::string_view name) {
+    return name.substr(0, 11) == "c2.android." || name.substr(0, 11) == "OMX.google.";
+}
+
+// An AV1 track's csd-0 is its av1C record (AV1 in ISOBMFF, 2.3.3): four bytes or more, the first the marker bit and
+// version 1. MediaCodec calls it optional and MediaMuxer reports a missing one only when the file is finished, so it
+// is looked at before the track is made.
+inline bool av1Config(const uint8_t* data, size_t size) { return data && size >= 4 && data[0] == 0x81; }
+
 inline constexpr char kMimeAvc[] = "video/avc";
+inline constexpr char kMimeAv1[] = "video/av01";
 inline constexpr char kMimeAac[] = "audio/mp4a-latm";
 // MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface: the encoder reads its input surface.
 inline constexpr int kColorFormatSurface = 0x7F000789;
 // MediaCodecInfo.CodecProfileLevel.AACObjectLC.
 inline constexpr int kAacProfileLc = 2;
+// MediaCodecInfo.CodecProfileLevel.AV1ProfileMain8: Main profile, 4:2:0, 8-bit.
+inline constexpr int kAv1ProfileMain8 = 1;
 
-// What a video encoder is configured with. Every key is set.
+// What a video encoder is configured with. Every key is set but the profile and level, which go in together or, at
+// profile 0, are left to the encoder.
 struct VideoFormat {
     const char* mime = kMimeAvc;
     int width = 0;
@@ -69,6 +84,8 @@ struct VideoFormat {
     int bitRate = 0;
     int frameRate = 0;
     int iFrameIntervalSec = 1;
+    int profile = 0;
+    int level = 0;
 };
 
 // What an audio encoder is configured with. Every key is set; the PCM fed to it is s16 interleaved.
@@ -186,8 +203,6 @@ public:
     virtual int takePcm(int16_t* out, int capacityFrames, int64_t* ptsUs) = 0;
     // One video sample came out of the encoder.
     virtual void videoEncoded() = 0;
-    // The muxer took this many bytes more.
-    virtual void wrote(int64_t bytes) = 0;
     // A codec or the muxer failed: the stream ends now.
     virtual void failed() = 0;
 };

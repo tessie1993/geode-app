@@ -492,7 +492,15 @@ class PlaybackService : MediaLibraryService() {
                 RingLog.note("PlaybackService.resumption", "no saved session, resuming nothing")
                 return null
             }
-            val saved = source.saved
+            return resumptionOf(source.saved)
+        }
+
+        /**
+         * [saved] as Media3 takes it, to play and to answer System UI's "recent media item" request after a
+         * boot: that one goes through [LibraryResult], which refuses an item with no id, or one that does
+         * not say whether it is browsable and playable.
+         */
+        internal fun resumptionOf(saved: SessionStore.Saved): MediaSession.MediaItemsWithStartPosition {
             val items =
                 saved.tracks.map { t ->
                     MediaItem
@@ -507,6 +515,8 @@ class PlaybackService : MediaLibraryService() {
                                 .Builder()
                                 .setTitle(t.title)
                                 .setArtist(t.artist.ifBlank { null })
+                                .setIsBrowsable(false)
+                                .setIsPlayable(true)
                                 .setExtras(MediaArtwork.embeddedArtExtras(t.uri))
                                 .build(),
                         ).build()

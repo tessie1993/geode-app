@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,7 +17,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -73,6 +77,21 @@ class CrystalSliderTest {
         compose.onNode(stateIs("Speed  1.00x")).performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
         compose.runOnIdle { assertEquals(1.5f, speed, 1e-4f) }
         compose.onNode(stateIs("Speed  1.50x")).assertExists()
+    }
+
+    /** A remote's arrow moves by the caller's own step: Material's hundredth of the track is rounded away by its snap. */
+    @Test
+    fun anArrowKeyMovesOneStep() {
+        showSpeed()
+        val slider = compose.onNode(stateIs("Speed  1.00x"))
+        slider.requestFocus()
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        compose.runOnIdle { assertEquals(1.05f, speed, 1e-4f) }
+        compose.onNode(stateIs("Speed  1.05x")).performKeyInput {
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionLeft)
+        }
+        compose.runOnIdle { assertEquals(0.95f, speed, 1e-4f) }
     }
 
     @Test

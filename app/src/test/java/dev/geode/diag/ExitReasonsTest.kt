@@ -91,6 +91,31 @@ class ExitReasonsTest {
     }
 
     @Test
+    fun `a kill at Android 17's memory limit is told apart from other kills`() {
+        val overLimit = "MemoryLimiter:AnonSwap limit=2048MB"
+        exit(ApplicationExitInfo.REASON_OTHER, description = overLimit, pid = 1)
+        assertEquals("17.0 and QPR1", ExitKind.MEMORY_LIMIT, record())
+        val report = crashFile.readText()
+        assertEquals(ExitKind.MEMORY_LIMIT, ExitKind.of(report))
+        assertTrue(report, report.contains("Description: $overLimit"))
+
+        exit(ExitReasons.REASON_MEMORY_LIMITER, pid = 2)
+        assertEquals("17 QPR2 on", ExitKind.MEMORY_LIMIT, record())
+        assertTrue(crashFile.readText(), crashFile.readText().contains("Reason: memory-limiter (17)"))
+
+        exit(ApplicationExitInfo.REASON_OTHER, description = "system update", pid = 3)
+        assertEquals(ExitKind.SYSTEM_KILL, record())
+
+        crashFile.delete()
+        val cached = RunningAppProcessInfo.IMPORTANCE_CACHED
+        exit(ExitReasons.REASON_MEMORY_LIMITER, importance = cached, pid = 4)
+        assertNull(record())
+        exit(ApplicationExitInfo.REASON_OTHER, importance = cached, description = overLimit, pid = 5)
+        assertNull(record())
+        assertFalse(crashFile.exists())
+    }
+
+    @Test
     fun `a JVM crash keeps the handler's report and a user stop is no report`() {
         crashFile.writeText("BeatRealms 1\nThread: main\n\njava.lang.IllegalStateException")
         exit(ApplicationExitInfo.REASON_CRASH)
@@ -385,8 +410,9 @@ class ExitReasonsTest {
         timestamp: Long = 1_000L,
         pid: Int = 100,
         summary: ByteArray? = null,
+        description: String? = null,
     ) {
-        last = LastExit(timestamp, pid, reason, importance, status = 0, description = null, summary = summary) { trace?.inputStream() }
+        last = LastExit(timestamp, pid, reason, importance, status = 0, description, summary) { trace?.inputStream() }
         byPid[pid] = last!!
     }
 

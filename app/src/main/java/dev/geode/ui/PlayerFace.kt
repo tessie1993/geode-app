@@ -292,6 +292,7 @@ private fun StageFoot(
     Row(
         modifier
             .fillMaxWidth()
+            .marksStageFoot()
             .background(FootShade)
             .padding(start = GeodeSpacing.S, end = GeodeSpacing.M, top = GeodeSpacing.XL, bottom = GeodeSpacing.S),
         verticalAlignment = Alignment.CenterVertically,

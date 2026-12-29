@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@
 namespace {
 
 using geode::jni::guarded;
+using geode::jni::utf8String;
 using TagsHandle = std::unique_ptr<geode_tags, decltype(&geode_tags_destroy)>;
 
 jbyteArray utf8Bytes(JNIEnv* env, const char* text) {
@@ -282,6 +284,53 @@ Java_dev_geode_engine_bridge_TagsNative_lyricsIndexAt(JNIEnv* env, jobject, jlon
         const jsize count = env->GetArrayLength(timesMs);
         const std::vector<long long> times = longsOf(env, timesMs, count);
         return geode_lyrics_index_at(times.data(), static_cast<int>(count), positionMs);
+    });
+}
+
+// The lyrics over the live picture ask this on every frame of a fade, so nothing here allocates.
+JNIEXPORT jint JNICALL
+Java_dev_geode_engine_bridge_TagsNative_lyricsCueAt(JNIEnv* env, jobject, jlongArray timesMs, jlong positionMs,
+                                                    jboolean fades, jfloatArray out) {
+    if (!timesMs || !out || env->GetArrayLength(out) < 3) return -1;
+    const jsize count = env->GetArrayLength(timesMs);
+    geode_lyrics_cue cue{-1, 0.0f, -1, 0.0f};
+    if (void* times = env->GetPrimitiveArrayCritical(timesMs, nullptr)) {
+        static_assert(sizeof(jlong) == sizeof(long long));
+        geode_lyrics_cue_at(static_cast<const long long*>(times), static_cast<int>(count), positionMs, fades ? 1 : 0, &cue);
+        env->ReleasePrimitiveArrayCritical(timesMs, times, JNI_ABORT);
+    }
+    const jfloat values[] = {cue.alpha, static_cast<jfloat>(cue.previous), cue.previous_alpha};
+    env->SetFloatArrayRegion(out, 0, 3, values);
+    return cue.line;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_geode_engine_bridge_TagsNative_lyricsPaint(JNIEnv* env, jobject, jint frameWidth, jint frameHeight, jfloatArray out) {
+    geode_lyrics_paint p{};
+    geode_lyrics_paint_for(frameWidth, frameHeight, &p);
+    const jfloat values[] = {static_cast<jfloat>(p.max_width), static_cast<jfloat>(p.max_height), static_cast<jfloat>(p.max_lines),
+                             p.outline_em, p.shadow_em, p.pad_em, p.sizes_px[0], p.sizes_px[1], p.sizes_px[2]};
+    static_assert(std::size(values) == 6 + GEODE_LYRICS_SIZES);
+    if (out && env->GetArrayLength(out) >= static_cast<jsize>(std::size(values))) {
+        env->SetFloatArrayRegion(out, 0, static_cast<jsize>(std::size(values)), values);
+    }
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_geode_engine_bridge_TagsNative_lyricsPlace(JNIEnv*, jobject, jint frameWidth, jint frameHeight, jint tileWidth,
+                                                    jint tileHeight, jint foot) {
+    int x = 0;
+    int y = 0;
+    geode_lyrics_place(frameWidth, frameHeight, tileWidth, tileHeight, foot, &x, &y);
+    return static_cast<jlong>((static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y));
+}
+
+// The charset of an unlabelled text file (core/library/CodePage).
+JNIEXPORT jstring JNICALL
+Java_dev_geode_engine_bridge_TagsNative_textCodePage(JNIEnv* env, jobject, jbyteArray text) {
+    return guarded(env, jstring{}, [&]() -> jstring {
+        const std::string source = textOf(env, text);
+        return utf8String(env, geode_text_code_page(source.data(), static_cast<int>(source.size())));
     });
 }
 

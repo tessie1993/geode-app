@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +55,9 @@ internal fun RenderBar(
 ) {
     // Read here, not by the caller: progress moves up to 20 times a second and only this bar needs it.
     val export = exportState.value
+    // A loop render, or one an earlier window started: only one runs at a time, and this one's progress is not here.
+    val run = ExportRun.state.collectAsStateWithLifecycle()
+    val otherRunning by remember { derivedStateOf { run.value.running } }
     Column(
         modifier
             .fillMaxWidth()
@@ -77,7 +82,14 @@ internal fun RenderBar(
             ExportPhase.Idle -> export.batch?.let { BatchSummary(it, onClearResult) }
         }
         if (!export.phase.isBusy) {
-            BigButton(renderLabel, onRender, Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender)
+            if (otherRunning) {
+                Text(
+                    stringResource(R.string.export_other_running),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            BigButton(renderLabel, onRender, Modifier.tourTarget(TourSpot.STUDIO_RENDER), enabled = canRender && !otherRunning)
         }
     }
 }
@@ -147,7 +159,7 @@ private fun RenderResult(
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CrystalButton(compact = true, onClick = { context.viewVideo(phase.resultUri) }) {
+        CrystalButton(compact = true, onClick = { StudioInbox.request = StudioRequest.Play(phase.resultUri, export.fileName) }) {
             Text(stringResource(R.string.render_open))
         }
         CrystalButton(compact = true, filled = false, onClick = {
@@ -239,7 +251,7 @@ internal fun android.content.Context.shareVideo(
     runCatching { startActivity(Intent.createChooser(send, chooserTitle)) }
 }
 
-// Plays a finished video in the user's player: the Render bar's Open and a tap in My videos.
+// Plays a finished video in another app: "Open in another app" in My videos and in the app's own player.
 internal fun android.content.Context.viewVideo(uri: Uri) {
     val view =
         Intent(Intent.ACTION_VIEW)

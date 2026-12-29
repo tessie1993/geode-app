@@ -234,7 +234,8 @@ vec3 reliefShade(int look, vec3 albedo, Relief r, vec3 light, float sparkle) {
         float slope = length(n.xy);
         vec3 disp = vec3(rlHue(albedo, 0.06 * slope).r, albedo.g, rlHue(albedo, -0.06 * slope).b);
         vec3 body = disp * (0.35 + 0.65 * r.h) * mix(0.6, 1.0, r.ao);
-        float caustic = pow(rlSat(1.2 - r.ao), 2.0) * 0.6 + pow(max(dot(n, hv), 0.0), 24.0) * 0.4;
+        float crease = rlSat(1.2 - r.ao);
+        float caustic = crease * crease * 0.6 + pow(max(dot(n, hv), 0.0), 24.0) * 0.4;
         float spec = pow(max(dot(n, hv), 0.0), 120.0) * kick;
         col = mix(body + albedo * caustic, refl, f) + vec3(spec) * 1.4 + vec3(glint);
     } else if (look == RELIEF_CHROME) {

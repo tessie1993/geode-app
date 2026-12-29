@@ -327,7 +327,7 @@ void main() {
         vec3 rdd = gOver > 0.5 ? vec3(rd.xy, -rd.z) : rd;
         vec3 key = normalize(vec3(0.6, 0.35, 0.55));
         float lit = max(dot(n, key), 0.0);
-        float fr = pow(1.0 - max(-dot(n, rdd), 0.0), 3.0);
+        float fr = pow(1.0 - clamp(-dot(n, rdd), 0.0, 1.0), 3.0);
         float spec = pow(max(dot(reflect(rdd, n), key), 0.0), 24.0);
         float hue = 0.35 * gOver + 0.045 * sin(FD_TAU * gLevel / 12.0);
         float deep = smoothstep(0.0, 0.25, e);

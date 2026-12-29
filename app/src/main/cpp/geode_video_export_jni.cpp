@@ -6,6 +6,7 @@
 #include <android/asset_manager_jni.h>
 
 #include <cstdint>
+#include <vector>
 
 #include "api/geode_video_export_api.h"
 #include "jni_util.hpp"
@@ -97,6 +98,32 @@ JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoE
     geode_video_export_set_mark(jobOf(job), whole ? bytes : nullptr, whole ? tileWidth : 0, whole ? tileHeight : 0,
                                 placement, corner);
     return whole ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetLyrics(JNIEnv* env, jobject, jlong job,
+                                                                                      jlongArray timesMs, jlong startMs) {
+    if (!timesMs) return;
+    std::vector<jlong> read(static_cast<size_t>(env->GetArrayLength(timesMs)));
+    env->GetLongArrayRegion(timesMs, 0, static_cast<jsize>(read.size()), read.data());
+    const std::vector<long long> times(read.begin(), read.end());
+    geode_video_export_set_lyrics(jobOf(job), times.data(), static_cast<int>(times.size()), startMs);
+}
+
+JNIEXPORT jint JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportNextLyric(JNIEnv*, jobject, jlong job) {
+    return geode_video_export_next_lyric(jobOf(job));
+}
+
+// As videoExportSetMark reads its tile; a null buffer is a line with nothing to see.
+JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportPutLyric(JNIEnv* env, jobject, jlong job,
+                                                                                         jint line, jobject rgba,
+                                                                                         jint tileWidth, jint tileHeight) {
+    const jlong needed = (tileWidth > 0 && tileHeight > 0)
+                             ? static_cast<jlong>(tileWidth) * static_cast<jlong>(tileHeight) * 4
+                             : 0;
+    auto* bytes = rgba ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(rgba)) : nullptr;
+    const bool whole = bytes && needed > 0 && env->GetDirectBufferCapacity(rgba) >= needed;
+    geode_video_export_put_lyric(jobOf(job), line, whole ? bytes : nullptr, whole ? tileWidth : 0, whole ? tileHeight : 0);
+    return whole || !rgba ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL Java_dev_geode_engine_bridge_VideoExportNative_videoExportSetAudio(JNIEnv* env, jobject,

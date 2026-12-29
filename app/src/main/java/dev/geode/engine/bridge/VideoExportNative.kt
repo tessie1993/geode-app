@@ -92,6 +92,28 @@ object VideoExportNative {
         corner: Int,
     ): Boolean
 
+    /** The song's timed lyrics over the frames: every line's time in the song, ascending, and where the video starts in it. */
+    external fun videoExportSetLyrics(
+        job: Long,
+        timesMs: LongArray,
+        startMs: Long,
+    )
+
+    /**
+     * The line to draw next, asked on a worker thread while [videoExportRun] runs and answered with
+     * [videoExportPutLyric]. Blocks until one is wanted; -1 when the render has ended or was cancelled.
+     */
+    external fun videoExportNextLyric(job: Long): Int
+
+    /** [line]'s tile, as [videoExportSetMark] takes one; [rgba] null is a line with nothing to see. */
+    external fun videoExportPutLyric(
+        job: Long,
+        line: Int,
+        rgba: java.nio.ByteBuffer?,
+        tileWidth: Int,
+        tileHeight: Int,
+    ): Boolean
+
     /** The encoded audio: the finished [ExportAudioNative] transcode [aacJob] and its scratch file at [path]; false when it cannot be read. */
     external fun videoExportSetAudio(
         job: Long,

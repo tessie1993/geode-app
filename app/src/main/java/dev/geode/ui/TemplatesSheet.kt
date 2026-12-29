@@ -100,7 +100,7 @@ fun TemplatesSheet(
                         }
                     }) { Text(stringResource(R.string.template_paste_link)) }
                     CrystalButton(compact = true, filled = false, onClick = {
-                        filePicker.launch(arrayOf("*/*"))
+                        filePicker.launchPicker(context, arrayOf("*/*"))
                     }) { Text(stringResource(R.string.template_open_file)) }
                 }
             }

@@ -422,7 +422,7 @@ void main() {
     vec3 back = lvInk(0.80) * 0.10 + lvInk(0.05) * 0.04;
     if (!hit) back = lvCrust(look, slid, slow, px);
     if (lone > 0.0) {
-        float c1 = max(-dot(ball, rd), 0.0);
+        float c1 = clamp(-dot(ball, rd), 0.0, 1.0);
         back *= 0.30 + 1.3 * max(dot(ball, key), 0.0) + 0.9 * max(dot(ball, normalize(mid_ - ro - rd * far_)), 0.0);
         back += lvInk(0.05) * (pow(1.0 - c1, 3.0) * 0.6 + 0.10 * (1.0 - burn));
     } else if (!hit) {
@@ -446,7 +446,7 @@ void main() {
         float hue;
         float roll = lvMelt(flat_ + 1.4 * max(tall, 0.0) * vec2(0.8, -0.6), gDrift, hue);
         vec3 fire = mix(lvInk(0.02 + 0.10 * hue), lvInk(0.22), roll * roll) * (0.22 + 1.15 * roll) * min(0.55 + 0.15 * shut + 0.25 * drop + 0.4 * bass + 0.9 * ring, 1.02);
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = pow(1.0 - c1, 3.0);
         vec3 c;
         if (part > 0.5) {

@@ -25,11 +25,20 @@ static_assert(geode::audio::fx::kLoudness == GEODE_DSP_FX_LOUDNESS);
 static_assert(geode::audio::kTrackGain == GEODE_TAG_TRACK_GAIN && geode::audio::kTrackPeak == GEODE_TAG_TRACK_PEAK);
 static_assert(geode::audio::kAlbumGain == GEODE_TAG_ALBUM_GAIN && geode::audio::kAlbumPeak == GEODE_TAG_ALBUM_PEAK);
 
-// A tag value that is not a number counts as missing rather than reaching the gain.
-int finiteMask(int mask, const float (&values)[4]) {
+// The most a real tag says. ReplayGain writes gains of some -20..+20 dB, and a float master's peak runs a little
+// over 1: a gain past 60 dB, or a peak past 8 (+18 dBFS; 32767 is one in 16-bit units), is a broken tag, which would
+// silence the track or blast it.
+constexpr float kMaxTagGainDb = 60.0f;
+constexpr float kMaxTagPeak = 8.0f;
+
+// A tag value that is not a number, or not a believable one, counts as missing rather than reaching the gain. A peak
+// of 0 or less stays: the clip guard already ignores it.
+int usableMask(int mask, const float (&values)[4]) {
     int m = mask & (GEODE_TAG_TRACK_GAIN | GEODE_TAG_TRACK_PEAK | GEODE_TAG_ALBUM_GAIN | GEODE_TAG_ALBUM_PEAK);
     for (int bit = 0; bit < 4; ++bit) {
-        if (!std::isfinite(values[bit])) m &= ~(1 << bit);
+        const bool gain = ((1 << bit) & (GEODE_TAG_TRACK_GAIN | GEODE_TAG_ALBUM_GAIN)) != 0;
+        const bool usable = gain ? std::fabs(values[bit]) <= kMaxTagGainDb : std::isfinite(values[bit]) && values[bit] <= kMaxTagPeak;
+        if (!usable) m &= ~(1 << bit);
     }
     return m;
 }
@@ -189,7 +198,7 @@ void geode_dsp_set_stream_tags(geode_dsp* d, const char* stream, int mask, float
     if (!d) return;
     const float values[4] = {track_gain_db, track_peak, album_gain_db, album_peak};
     geode::audio::ReplayGainTags tags;
-    tags.mask = finiteMask(mask, values);
+    tags.mask = usableMask(mask, values);
     tags.trackGainDb = track_gain_db;
     tags.trackPeak = track_peak;
     tags.albumGainDb = album_gain_db;
@@ -226,7 +235,23 @@ int geode_dsp_process_into(geode_dsp* d, const void* in, int in_bytes, void* out
     if (!in || !out || in_bytes <= 0) return 0;
     const size_t n = std::min(static_cast<size_t>(in_bytes), out_capacity);
     std::memcpy(out, in, n);
-    return geode_dsp_process_bytes(d, out, out_capacity, static_cast<int>(n), encoding, channels);
+    return geode_dsp_stream_bytes(d, out, out_capacity, static_cast<int>(n), encoding, channels);
+}
+
+int geode_dsp_stream_bytes(geode_dsp* d, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels) {
+    if (bytes <= 0) return 0;
+    const auto n = static_cast<size_t>(bytes);
+    using geode::audio::DspProcessor;
+    return static_cast<int>(d && pcm ? d->processor.streamBytes(pcm, capacity_bytes, n, encoding, channels)
+                                     : DspProcessor::wholeFrameBytes(n, encoding, channels));
+}
+
+int geode_dsp_held_bytes(const geode_dsp* d, int encoding) {
+    return d ? static_cast<int>(d->processor.heldBytes(encoding)) : 0;
+}
+
+int geode_dsp_drain_bytes(geode_dsp* d, void* out, size_t capacity_bytes, int encoding) {
+    return d ? static_cast<int>(d->processor.drainBytes(out, capacity_bytes, encoding)) : 0;
 }
 
 void geode_dsp_set_bit_perfect(geode_dsp* d, int on) {

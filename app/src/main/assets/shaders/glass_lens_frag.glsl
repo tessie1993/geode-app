@@ -275,7 +275,7 @@ void main() {
         vec3 c0 = gBall[k].xyz;
         vec3 n = (p - c0) / gBall[k].w;
         wide += spread * t;
-        float ndv = max(-dot(n, d), 0.02);
+        float ndv = clamp(-dot(n, d), 0.02, 1.0);
         float f = float(k);
         float hue = f * 0.215 + 0.30;
         float note = max(sndChroma(f * 2.0), sndChroma(f * 2.0 + 1.0));

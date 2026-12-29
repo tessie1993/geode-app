@@ -5,55 +5,94 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace geode::json {
 
+// Holds only what its kind needs: a library of 10,000 tracks parses to over 100,000 of these. An accessor of another
+// kind answers empty (0 for a number, but a bool's number() is 1 or 0).
 class Value {
 public:
     enum class Kind { Null, Bool, Number, String, Array, Object };
 
-    Kind kind() const { return kind_; }
-    bool isNull() const { return kind_ == Kind::Null; }
-    bool boolValue() const { return kind_ == Kind::Bool && number_ != 0.0; }
-    double number() const { return number_; }
+    Kind kind() const { return static_cast<Kind>(data_.index()); }
+    bool isNull() const { return kind() == Kind::Null; }
+    bool boolValue() const {
+        const bool* b = std::get_if<bool>(&data_);
+        return b && *b;
+    }
+    double number() const {
+        const Number* n = std::get_if<Number>(&data_);
+        return n ? n->value : boolValue() ? 1.0 : 0.0;
+    }
     // A number written whole (an optional '-' and digits) that fits in 64 bits, which org.json reads as an
     // Integer or a Long rather than a Double; integer() is its exact value.
-    bool integral() const { return integral_; }
-    long long integer() const { return integer_; }
-    const std::string& string() const { return string_; }
-    const std::vector<Value>& array() const { return array_; }
-    const std::map<std::string, Value>& object() const { return object_; }
+    bool integral() const {
+        const Number* n = std::get_if<Number>(&data_);
+        return n && n->integral;
+    }
+    long long integer() const {
+        const Number* n = std::get_if<Number>(&data_);
+        return n ? n->integer : 0;
+    }
+    const std::string& string() const { return held<std::string>(); }
+    const std::vector<Value>& array() const { return held<std::vector<Value>>(); }
+    const std::map<std::string, Value>& object() const;
     // An object's keys in the order the text first named them (a repeated key keeps its first place and takes
     // its last value, as org.json's map does).
-    const std::vector<std::string>& keys() const { return keys_; }
+    const std::vector<std::string>& keys() const;
     const Value* get(const std::string& key) const;
     std::string optString(const std::string& key, const std::string& fallback = "") const;
 
+    Value() = default;
     static Value null() { return Value(); }
-    static Value boolean(bool b) { Value v; v.kind_ = Kind::Bool; v.number_ = b ? 1.0 : 0.0; return v; }
-    static Value number(double d) { Value v; v.kind_ = Kind::Number; v.number_ = d; return v; }
-    static Value whole(double d, long long n) { Value v = number(d); v.integral_ = true; v.integer_ = n; return v; }
-    static Value string(std::string s) { Value v; v.kind_ = Kind::String; v.string_ = std::move(s); return v; }
-    static Value array(std::vector<Value> a) { Value v; v.kind_ = Kind::Array; v.array_ = std::move(a); return v; }
-    static Value object(std::map<std::string, Value> o, std::vector<std::string> keys = {}) {
-        Value v;
-        v.kind_ = Kind::Object;
-        v.object_ = std::move(o);
-        v.keys_ = std::move(keys);
-        return v;
-    }
+    static Value boolean(bool b) { return Value(Data(b)); }
+    static Value number(double d) { return Value(Data(Number{d, 0, false})); }
+    static Value whole(double d, long long n) { return Value(Data(Number{d, n, true})); }
+    static Value string(std::string s) { return Value(Data(std::move(s))); }
+    static Value array(std::vector<Value> a) { return Value(Data(std::move(a))); }
+    static Value object(std::map<std::string, Value> o, std::vector<std::string> keys = {});
 
 private:
-    Kind kind_ = Kind::Null;
-    double number_ = 0.0;
-    bool integral_ = false;
-    long long integer_ = 0;
-    std::string string_;
-    std::vector<Value> array_;
-    std::map<std::string, Value> object_;
-    std::vector<std::string> keys_;
+    struct Number {
+        double value;
+        long long integer;
+        bool integral;
+    };
+    struct Members;
+    // In Kind's order: kind() is the index. An object's members are never changed, so copies share them.
+    using Data = std::variant<std::monostate, bool, Number, std::string, std::vector<Value>, std::shared_ptr<const Members>>;
+
+    explicit Value(Data data) : data_(std::move(data)) {}
+
+    template <class T>
+    const T& held() const {
+        static const T none{};
+        const T* v = std::get_if<T>(&data_);
+        return v ? *v : none;
+    }
+    const Members& members() const;
+
+    Data data_;
 };
+
+struct Value::Members {
+    std::map<std::string, Value> values;
+    std::vector<std::string> keys;
+};
+
+inline const Value::Members& Value::members() const {
+    static const Members none{};
+    const auto& own = held<std::shared_ptr<const Members>>();
+    return own ? *own : none;  // null once moved from
+}
+inline const std::map<std::string, Value>& Value::object() const { return members().values; }
+inline const std::vector<std::string>& Value::keys() const { return members().keys; }
+inline Value Value::object(std::map<std::string, Value> o, std::vector<std::string> keys) {
+    return Value(Data(std::make_shared<const Members>(Members{std::move(o), std::move(keys)})));
+}
 
 // What a parse may build, for text from outside the app: the most elements of one array, members of one object (a
 // repeated key counts each time), and values in the whole document. Past any of them the parse fails as a syntax

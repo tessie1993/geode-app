@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "util/NumberText.hpp"
+
 namespace geode::viz::layer_state {
 
 namespace {
@@ -59,7 +61,7 @@ std::optional<int> intOf(std::string_view s) {
 
 // strtof, not from_chars: the NDK's libc++ has no float from_chars on older API levels.
 std::optional<float> floatOf(std::string_view s) {
-    if (s.empty()) return std::nullopt;
+    if (s.empty() || !numberFits(s)) return std::nullopt;
     const std::string text(s);
     char* end = nullptr;
     const float v = std::strtof(text.c_str(), &end);

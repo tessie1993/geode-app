@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.gradle.testing.jacoco.tasks.JacocoReport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -369,6 +370,19 @@ androidComponents {
             variant.sources.res?.addStaticSourceDirectory("src/fakeBilling/res")
         }
     }
+    onVariants { variant ->
+        if (variant.buildType != "debug") {
+            val name = variant.name.replaceFirstChar(Char::uppercase)
+            val strip =
+                tasks.register<StripShaderComments>("strip${name}ShaderComments") {
+                    description = "Takes the comments out of the packaged shaders."
+                }
+            variant.artifacts
+                .use(strip)
+                .wiredWithDirectories(StripShaderComments::merged, StripShaderComments::stripped)
+                .toTransform(SingleArtifact.ASSETS)
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         val fields = variant.buildConfigFields
         val check =
@@ -406,6 +420,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.common)
     implementation(libs.media3.session)
+    implementation(libs.media3.ui.compose)
     implementation(libs.media3.cast)
     implementation(libs.media3.muxer)
     // The native playback output (core/audio/output): liboboe.so, linked by libgeode.so through Prefab.
@@ -423,9 +438,10 @@ dependencies {
     debugImplementation(libs.compose.runtime.tracing)
     implementation(libs.compose.material3.adaptive)
     implementation(libs.hilt.android)
-    implementation(libs.hilt.navigation.compose)
+    implementation(libs.hilt.lifecycle.viewmodel.compose)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
+    implementation(libs.reorderable)
     ksp(libs.hilt.compiler)
     ksp(libs.kotlin.metadata.jvm)
     implementation(libs.compose.material.icons.extended)

@@ -226,7 +226,7 @@ void main() {
     if (seen > 0.0) {
         vec3 p = ro + rd * seen;
         norm = normalize(p);
-        float face = max(-dot(norm, rd), 0.0);
+        float face = clamp(-dot(norm, rd), 0.0, 1.0);
         float hp = px * seen / max(face, 0.12);
         vec3 q = norm + 0.018 * (1.0 + 2.5 * neonChaos()) * sin(norm.yzx * 9.0 + vec3(0.5, 0.37, 0.41) * gT);
         float spot, fibre;

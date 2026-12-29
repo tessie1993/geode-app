@@ -8,7 +8,34 @@ class LibraryDuplicatesTest {
     private fun track(
         uri: String,
         durationMs: Long,
-    ) = DeviceTrack(uri = uri, title = "Song", artist = "Band", album = "", folder = uri, durationMs = durationMs)
+        title: String = "Song",
+    ) = DeviceTrack(uri = uri, title = title, artist = "Band", album = "", folder = uri, durationMs = durationMs)
+
+    @Test
+    fun anotherVersionOfASongIsNoCopyOfIt() {
+        val tracks =
+            listOf(
+                track("content://a", 180_000),
+                track("content://b", 180_000, "Song (Instrumental)"),
+                track("content://c", 180_000, "Song [Clean]"),
+                track("content://d", 180_000, "[untitled]"),
+                track("content://e", 180_000, "(intro)"),
+            )
+        assertEquals(emptyList<DuplicateGroup>(), LibraryDuplicates.find(tracks))
+    }
+
+    @Test
+    fun aNumberedCopyAndOtherPunctuationAreTheSameSong() {
+        val tracks =
+            listOf(track("content://a", 180_000), track("content://b", 180_000, "song (1)"), track("content://c", 180_000, "Song!"))
+        assertEquals(
+            3,
+            LibraryDuplicates
+                .find(tracks)
+                .single()
+                .tracks.size,
+        )
+    }
 
     @Test
     fun oneSongSplitByLengthGivesGroupsWithDistinctKeys() {

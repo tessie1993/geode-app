@@ -439,7 +439,7 @@ void main() {
             float gone = al - gFront * (n > 0 ? 0.6 : 1.0);
             g.rgb += (dye + 0.2) * exp(-7.0 * gone * gone) * gRingOn;
             float near = smoothstep(0.03, 0.30, t) * there * fog;
-            float tip = exp(-pow((y - 0.99) * long_ / (0.05 * R), 2.0)) * exp(-d * d / (0.0016 * R * R + px * px));
+            float tip = exp(-sqr((y - 0.99) * long_ / (0.05 * R))) * exp(-d * d / (0.0016 * R * R + px * px));
             put(t, vec4(g.rgb * on * near + (fire + 0.1) * tip * near * (0.25 + 1.3 * hat), g.a * on * near));
         }
     }

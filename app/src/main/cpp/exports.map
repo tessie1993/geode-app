@@ -1,0 +1,10 @@
+# What is looked up in libgeode.so by name: the JNI functions (GameActivity's too), and the callback GameActivity
+# finds with dlsym. Everything else stays inside.
+{
+  global:
+    Java_*;
+    JNI_OnLoad*;
+    GameActivity_onCreate;
+  local:
+    *;
+};

@@ -397,7 +397,7 @@ void main() {
         // Between rims: engraved lines that follow them.
         float many = 46.0 * pow(max(large, 1.0), 0.6) * (1.35 - 0.7 * k1), cut = abs(fract(near * many) - 0.5), fine = clamp(1.3 - 1.3 * many * w, 0.0, 1.0) * k1 * 2.0 * step(near, 0.5) * (1.0 - 0.7 * there);
         vec3 lamp = normalize(vec3(0.45, up ? -0.60 : 0.60, -0.35)), away = reflect(rd, n);
-        float lit = max(dot(n, lamp), 0.0), facing = max(-dot(n, rd), 0.0), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0);
+        float lit = max(dot(n, lamp), 0.0), facing = clamp(-dot(n, rd), 0.0, 1.0), rim = 0.04 + 0.96 * pow(1.0 - facing, 4.0);
         float film = 0.5 + 0.5 * sin(6.0 * facing + 0.8 * slabs + 4.0 * dot(away, lamp));
         col = mat * (0.05 + 0.55 * lit) * (odd ? 1.0 : 0.45) * (0.5 + 0.7 * film);
         col *= 1.0 - 0.45 * fine * smoothstep(0.22, 0.05, cut);
@@ -409,7 +409,7 @@ void main() {
         col += mix(mat, vec3(1.0), 0.6) * pow(max(dot(away, lamp), 0.0), 30.0) * 0.6;
         col += heart * (0.30 + 0.3 * bass) * exp(-3.2 * ro_ / size) * (0.3 + 0.7 * drop);
         col += ink(gTone + 0.35) * wave * 0.35;
-        col = mix(col, air * 0.6 + mat * 0.05, 1.0 - exp(-pow(t / size / 13.0, 2.0)));
+        col = mix(col, air * 0.6 + mat * 0.05, 1.0 - exp(-sqr(t / size / 13.0)));
     } else {
         // Only lines: the rims, the petals with their veins, and thin lines that follow both. Vast and dim.
         bool leaf = slabs > 9.5;

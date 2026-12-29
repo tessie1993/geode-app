@@ -10,11 +10,13 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "output/LoopRender.hpp"
 #include "output/android/LoopRenderHost.hpp"
 #include "viz/looks/LookSnapshot.hpp"
+#include "viz/passes/Underlay.hpp"
 #include "util/ThreadName.hpp"
 
 namespace lr = geode::output::looprender;
@@ -82,7 +84,7 @@ geode_loop_job* geode_loop_job_create(void) {
 void geode_loop_job_destroy(geode_loop_job* h) { delete h; }
 
 void geode_loop_job_set_output(geode_loop_job* h, const char* cache_dir, int width, int height, int bit_rate,
-                               int64_t loop_ms, int64_t crossfade_ms, int fps, int64_t long_form_ms) {
+                               int64_t loop_ms, int64_t crossfade_ms, int fps) {
     if (!h) return;
     try {
         h->setup.cacheDir = cache_dir ? cache_dir : "";
@@ -94,7 +96,6 @@ void geode_loop_job_set_output(geode_loop_job* h, const char* cache_dir, int wid
         h->request.loopMs = loop_ms;
         h->request.crossfadeMs = crossfade_ms;
         h->request.fps = fps;
-        h->request.longFormMs = long_form_ms;
     } catch (...) {
     }
 }
@@ -198,8 +199,13 @@ void geode_loop_job_set_underlay(geode_loop_job* h, const uint32_t* pixels, int 
         h->setup.underlayAmount = amount;
         const int64_t needed = static_cast<int64_t>(width) * static_cast<int64_t>(height);
         const bool whole = pixels && width > 0 && height > 0 && needed <= count;
-        h->setup.underlay.clear();
-        if (whole) h->setup.underlay.assign(pixels, pixels + needed);
+        h->setup.underlay.reset();
+        if (whole) {
+            const size_t total = static_cast<size_t>(needed);
+            auto rgba = std::make_shared<std::vector<uint8_t>>(total * 4);
+            geode::viz::underlay::toRgbaBytes(pixels, total, rgba->data());
+            h->setup.underlay = std::move(rgba);
+        }
         h->setup.underlayWidth = whole ? width : 0;
         h->setup.underlayHeight = whole ? height : 0;
     } catch (...) {

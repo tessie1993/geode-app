@@ -109,7 +109,7 @@
     <string name="about_licenses_loading">Loading…</string>
 
     <!-- A device with the system file picker disabled (some TVs, managed phones). -->
-    <string name="picker_unavailable">This device has no file picker, so a folder can\'t be chosen here.</string>
+    <string name="picker_unavailable">This device has no file picker, so nothing can be chosen here.</string>
     <!-- Settings › Backup. One zip, saved and opened through the system file picker. -->
     <string name="backup_body">Save your settings, presets and playlists to one file, then restore them on this phone or a new one. Your music files are not included.</string>
     <string name="backup_export">Export backup…</string>
@@ -232,6 +232,8 @@
     <string name="seek_description">Seek. %1$s of %2$s</string>
 
     <!-- Lyrics panel. -->
+    <string name="lyrics_on_picture">Lyrics over the visuals</string>
+    <string name="lyrics_on_picture_summary">Shows the line being sung, for songs with timed lyrics. Studio has its own choice for videos.</string>
     <string name="lyrics_none">No lyrics</string>
     <string name="lyrics_none_explainer">Drop an .lrc file next to a track in a music folder you added — same name, .lrc extension — and it shows up here, timed and following the music. Lyrics saved in the track\'s own tags show too. Nothing is fetched: lyrics never come from the internet.</string>
     <string name="lyrics_source_timed">Timed lyrics from %1$s. Tap a line to jump there.</string>
@@ -253,6 +255,9 @@
     <string name="queue_save_as_playlist">Save as playlist</string>
     <string name="queue_save_dialog_title">Save queue as playlist</string>
     <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <!-- The handle of a queue row, dragged or tapped: %1$s is the song. -->
+    <string name="queue_move_track">Move %1$s</string>
     <string name="action_remove_from_queue">Remove from queue</string>
 
     <!-- Library: tabs, permission recovery, playlists and folders. -->
@@ -504,6 +509,11 @@
     <string name="render_group_play">Visuals</string>
     <string name="render_play_same">As they played</string>
     <string name="render_play_new">New each time</string>
+    <string name="render_lyrics">Lyrics</string>
+    <string name="render_lyrics_off">Off</string>
+    <string name="render_lyrics_on">On</string>
+    <string name="render_lyrics_none">This song has no timed lyrics. You can load an .lrc file in Settings › Library › Lyrics.</string>
+    <string name="render_lyrics_batch">Shown on the songs that have timed lyrics.</string>
     <string name="render_group_save">Save to</string>
     <string name="render_save_library">Videos library</string>
     <string name="render_save_ask">Ask each time</string>
@@ -537,6 +547,8 @@
     <string name="render_show_in_folder">Show in folder</string>
     <string name="export_frame_rate">Frame rate</string>
     <string name="export_codec_no_hevc">This device has no HEVC encoder; renders will use H.264 whichever is chosen.</string>
+    <string name="export_codec_no_av1">This device cannot make AV1 at this size and frame rate; the render will use HEVC or H.264.</string>
+    <string name="export_codec_av1_sharing">Some apps, sites and older devices cannot play AV1. H.264 works everywhere.</string>
     <string name="settings_export_moved">Export, loop render and the export defaults live in Studio › Render.</string>
     <string name="settings_export_open_studio">Open Studio › Render</string>
     <string name="export_rendering_offline">Rendering offline…</string>
@@ -552,10 +564,12 @@
     <string name="export_segment_hint">Drag to pick at least %1$d second of the track. Anything shorter renders the whole thing instead.</string>
     <string name="export_segment_summary">Renders %1$s–%2$s (%3$s). The clip starts at 0:00 in the file, and the visuals are the ones from that part of the track.</string>
     <string name="export_4k_fallback">4K depends on your device\'s encoder; it falls back automatically if unsupported.</string>
+    <string name="export_other_running">Another video is being made. This one can start when it is done.</string>
     <string name="export_render_to_folder">Render to chosen folder…</string>
     <string name="export_cancel">Cancel export</string>
     <string name="export_loop_title">Loop / long-form export</string>
     <string name="export_loop_source_hint">Loops the current track\'s visuals and repeats them into one long file. The soundtrack is the current track unless you add clips below.</string>
+    <string name="export_loop_no_lyrics">A loop has no lyrics: one short picture repeats under the whole sound.</string>
     <string name="export_loop_length">Loop length: %1$d s</string>
     <string name="export_loop_crossfade">Seam crossfade: %1$.1f s</string>
     <string name="export_loop_drift_toggle">Drift the palette over time</string>
@@ -628,6 +642,7 @@
     <string name="export_error_library_open">The new file in your Videos library could not be opened for writing.</string>
     <string name="export_error_library_publish">The render finished but could not be added to your Videos library, so it was removed. Try again.</string>
     <string name="export_error_destination_write">The folder you chose would not let the file be written. Some cloud providers refuse this; try your Videos library or a folder on the device.</string>
+    <string name="export_error_kept">The video is finished, but there was no room to save it. BeatRealms kept it: free some space, then open the app again to choose where it goes.</string>
     <string name="export_error_encoder">This phone could not make the video. Pick a smaller size, then render again.</string>
     <string name="export_error_loop_encoder_rejected">This device\'s video encoder would not accept %1$d×%2$d. Try a smaller size or a different aspect ratio.</string>
     <string name="export_error_loop_low_gpu_memory">There is not enough graphics memory to hold even one crossfade frame at %1$d×%2$d — render the loop at a smaller size.</string>
@@ -637,6 +652,7 @@
     <string name="export_error_loop_encoder_failed">This device\'s video encoder failed while rendering the loop: %1$s</string>
     <string name="export_error_loop_no_output">The video encoder produced no output for this loop.</string>
     <string name="export_error_loop_stalled">The video encoder stalled while finishing the loop.</string>
+    <string name="export_error_no_room">This video needs about %1$s of free space, and there is %2$s. Free up some space, make it shorter or pick a lower quality.</string>
     <string name="export_error_no_message">Something went wrong. Render again, or pick a smaller size.</string>
     <string name="export_stopped_time_limit">Android stopped the render at its time limit for work in the background. Open BeatRealms and render again.</string>
 
@@ -649,7 +665,6 @@
     <string name="export_error_extend_track_no_audio">One of the tracks in this mix has no audio BeatRealms can read: %1$s</string>
     <string name="export_error_extend_track_unreadable">One of the tracks in this mix could not be read — it may have moved or been deleted.</string>
     <string name="export_error_extend_soundtrack">The soundtrack could not be prepared.</string>
-    <string name="export_error_extend_too_big">%1$.1f h at this quality would come to about %2$.1f GB, past the %3$.0f GB an MP4 written on Android can address. Render the loop at about %4$.1f Mbps (a smaller size or lower quality) or make the video shorter.</string>
 
     <!-- Settings: Look tab. -->
     <string name="look_theme">Theme</string>
@@ -945,7 +960,6 @@
     <string name="record_length_minutes">%1$d min</string>
     <string name="record_size_per_minute">About %1$s for each minute recorded.</string>
     <string name="record_size_at_most">Recording stops there. A recording is about %1$s at most.</string>
-    <string name="record_size_lowered">Recording stops there. A recording is about %1$s at most; the quality is lowered to keep one this long under 4 GB.</string>
     <string name="record_free_cap">In the trial a recording stops after a minute, with the watermark.</string>
     <string name="record_stopped_at_max">Recording stopped at the maximum length (%1$s) and was saved</string>
     <string name="settings_group_preferences">Watermark &amp; buttons</string>

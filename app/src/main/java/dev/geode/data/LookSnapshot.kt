@@ -65,18 +65,50 @@ object NativeLookDefaults {
 }
 
 /**
- * A background image ready for a renderer's underlay. A plain class, not a data class: [pixels] is a large
- * array that the generated equals() would compare by reference anyway, which is misleading.
+ * A decoded background image, ready to upload: ARGB [pixels], [width]x[height] apart.
+ *
+ * They are 14 MB on a phone and the stage's native renderer keeps its own copy, so they are here only until a stage
+ * has [taken] them. What everything on this side goes on holding is this small object, which still says which picture
+ * it was.
+ *
+ * A plain class, not a data class: [pixels] is a large array, and the compiler-generated
+ * equals()/hashCode() a data class would get compare it by reference anyway, which is misleading.
  */
-class LookUnderlay(
-    val pixels: IntArray,
+class BackgroundPixels(
+    pixels: IntArray?,
     val width: Int,
     val height: Int,
+    private val bake: Any = Any(),
+) {
+    /** Null once a stage took them. */
+    @Volatile
+    var pixels: IntArray? = pixels
+        private set
+
+    /** Native has its own copy now. */
+    fun taken() {
+        pixels = null
+    }
+
+    /** Whether [other] is the same picture, its pixels here or taken. */
+    fun sameBake(other: BackgroundPixels): Boolean = bake === other.bake
+
+    /** These pixels as [gone] decoded again, so a stage that already shows [gone] neither takes nor uploads them. */
+    fun asBakeOf(gone: BackgroundPixels): BackgroundPixels = BackgroundPixels(pixels, width, height, gone.bake)
+}
+
+/** A background image as a renderer's underlay: the [picture], and how it is mixed. */
+class LookUnderlay(
+    val picture: BackgroundPixels,
     val blend: Int,
     val amount: Float,
 ) {
-    /** Whether [other] is the same baked picture (the same array), so only [blend] and [amount] can differ. */
-    fun samePicture(other: LookUnderlay): Boolean = pixels === other.pixels && width == other.width && height == other.height
+    val pixels: IntArray? get() = picture.pixels
+    val width: Int get() = picture.width
+    val height: Int get() = picture.height
+
+    /** Whether [other] is the same baked picture, so only [blend] and [amount] can differ. */
+    fun samePicture(other: LookUnderlay): Boolean = picture.sameBake(other.picture)
 }
 
 /** Where a host's look comes from: the saved stores (Cast) or the session's state (export). */

@@ -365,7 +365,7 @@ void main() {
         if (solid) {
             float dif = max(dot(nor, key), 0.0);
             float ao = clamp(1.15 - used / max(uSteps, 1.0), 0.15, 1.0) * smoothstep(0.0, 0.7, tr.x);
-            float rim = pow(1.0 - max(dot(nor, -rd), 0.0), 3.0);
+            float rim = pow(1.0 - clamp(dot(nor, -rd), 0.0, 1.0), 3.0);
             float carve = 0.5 + 0.5 * cos(BS_TAU * 3.0 * tr.x + 12.0 * tr.y);
             vec3 rind = ink(gHue + 0.72 + 0.35 * tr.x + 0.4 * shadeEscape(0.5 + 0.1 * tr.z)) * (0.12 + 0.85 * dif) * (0.45 + 0.7 * carve);
             rind += vec3(1.0, 0.8, 0.5) * pow(max(dot(reflect(rd, nor), key), 0.0), 18.0) * 0.5;

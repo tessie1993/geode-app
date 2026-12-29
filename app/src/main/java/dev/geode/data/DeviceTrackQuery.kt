@@ -101,15 +101,18 @@ object DeviceTrackQuery {
             )
         // A record per kept row (index, title, artist, album, folder), then the count left out.
         val kept = records.dropLast(1).filter { it.size >= DEVICE_ROW_FIELDS - 1 }
+        // Every row is a string of its own, and thousands of tracks share a few hundred names: each name is kept once.
+        val names = HashMap<String, String>()
+        val once = { name: String -> names.getOrPut(name) { name } }
         val out =
             kept.map { r ->
                 val at = r[0].toInt()
                 DeviceTrack(
                     uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ids[at]).toString(),
                     title = r[1],
-                    artist = r[2],
-                    album = r[3],
-                    folder = r.getOrElse(4) { "" },
+                    artist = once(r[2]),
+                    album = once(r[3]),
+                    folder = once(r.getOrElse(4) { "" }),
                     durationMs = durations[at],
                     addedSec = added[at],
                     fileName = fileNames[at],

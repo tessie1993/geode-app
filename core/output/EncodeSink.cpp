@@ -137,7 +137,6 @@ bool EncodeSink::write(int track, const uint8_t* data, const BufferInfo& info) {
     if (!muxer_.writeSample(tracks_[track], data, info)) return false;
     ++written_;
     wroteVideo_ = wroteVideo_ || track == kVideo;
-    host_.wrote(info.size);
     return true;
 }
 

@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
+import dev.geode.R
+import dev.geode.data.RecordFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +51,18 @@ class PickedOutputTest {
     }
 
     @Test
+    fun `a render that never wrote takes its empty document with it, and no other`() {
+        document("new.mp4", "")
+        document("holiday.mp4", "the user's video")
+
+        PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri("holiday.mp4"))
+        assertTrue("a file that holds something stays", RecordingProvider.calls.isEmpty())
+
+        PickedOutput.dropUnused(context.contentResolver, RecordingProvider.uri("new.mp4"))
+        assertEquals("the empty one goes", 1, RecordingProvider.calls.size)
+    }
+
+    @Test
     fun `a finished render replaces a file that was already there`() {
         val existing = document("holiday.mp4", "the user's video, which is longer than the render")
         val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
@@ -79,16 +93,24 @@ class PickedOutputTest {
     }
 
     @Test
-    fun `a render nothing takes stays until it is discarded`() {
+    fun `a render nothing takes waits for the save sheet`() {
         document("holiday.mp4", "the user's video")
         RecordingProvider.installLibrary(takes = false)
         RecordingProvider.full = RecordingProvider.uri("holiday.mp4")
         val output = PickedOutput.of(context, RecordingProvider.uri("holiday.mp4"))
 
         write(output.open(), "the render")
-        assertTrue(runCatching { output.commit("render.mp4") }.isFailure)
+        val failure = runCatching { output.commit("render.mp4") }.exceptionOrNull()
+        assertEquals(context.getString(R.string.export_error_kept), failure?.message)
         val read = requireNotNull(context.contentResolver.openInputStream(output.written))
         assertEquals("the render", read.use { it.readBytes().decodeToString() })
+
+        // What both exporters do with the failure.
+        output.discard()
+        val waiting = requireNotNull(RecordFiles(context).waiting())
+        assertEquals("render", waiting.title)
+        assertEquals("the render", waiting.file.readText())
+        waiting.file.delete()
     }
 
     @Test

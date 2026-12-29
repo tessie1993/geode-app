@@ -1,7 +1,8 @@
 // Host-side checks that no feature a user switches on compiles its programs on the frame that needs them: Liquid mode's
 // and Smear's flow field (core/viz/passes/Overlays.hpp), the physics layers (core/viz/physics/PhysicsLayers.hpp) and a
 // fluid style's quality and injection shaders (core/viz/styles/fluid). A link the frame waits for is the longest thing a
-// frame can do, and a slider, a macro or a wave can ask for one at any moment.
+// frame can do, and a slider, a macro or a wave can ask for one at any moment. Also the time Curl Flow gives a frame,
+// read from the uniforms it uploads.
 //
 // The real shaders, StagedPrograms, ProgramStager, solver and scenes run; GL is a small context model of the names
 // alive, the links, and the link results waited for. The binary cache is a link seam that holds nothing, the slowest
@@ -10,6 +11,7 @@
 #include <android/asset_manager.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -18,6 +20,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "viz/gl/BlueNoise.hpp"
 #include "viz/gl/GlProber.hpp"
@@ -29,6 +32,9 @@
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
+#include "viz/styles/acid/AcidScene.hpp"
+#include "viz/styles/life/LifeScene.hpp"
+#include "viz/styles/mycelium/MycoScene.hpp"
 
 using namespace geode::viz;
 
@@ -78,8 +84,16 @@ struct Context {
     int links = 0;
     int waits = 0;  // link results asked for: each holds the thread until the driver is done
     std::string refused;  // a program with a shader holding this text does not link
+    bool noTargets = false;  // the driver has no memory for another framebuffer
+    GLuint target = 0;       // the framebuffer bound
+    GLuint bound = 0;        // the texture bound last
+    std::set<GLuint> wrapping;  // the textures that repeat past their edges
+    int draws = 0;
+    int drawsNowhere = 0;  // draws with no framebuffer of the scene's own bound: they land on the screen
     std::map<GLuint, std::string> source;
     std::map<GLuint, std::set<GLuint>> attached;
+    std::vector<std::string> uniforms;  // by location
+    std::map<std::string, std::vector<float>> floats;  // every glUniform1f, by name, in order
 
     size_t alive() const {
         return programs.size() + shaders.size() + textures.size() + framebuffers.size() + buffers.size() + arrays.size() + samplers.size();
@@ -124,7 +138,10 @@ void glGetProgramiv(GLuint program, GLenum pname, GLint* params) {
     }
 }
 void glGenTextures(GLsizei n, GLuint* names) { fake::gen(fake::gl.textures, n, names); }
-void glDeleteTextures(GLsizei n, const GLuint* names) { fake::del(fake::gl.textures, n, names); }
+void glDeleteTextures(GLsizei n, const GLuint* names) {
+    fake::del(fake::gl.textures, n, names);
+    fake::del(fake::gl.wrapping, n, names);
+}
 void glGenFramebuffers(GLsizei n, GLuint* names) { fake::gen(fake::gl.framebuffers, n, names); }
 void glDeleteFramebuffers(GLsizei n, const GLuint* names) { fake::del(fake::gl.framebuffers, n, names); }
 void glGenBuffers(GLsizei n, GLuint* names) { fake::gen(fake::gl.buffers, n, names); }
@@ -133,7 +150,7 @@ void glGenVertexArrays(GLsizei n, GLuint* names) { fake::gen(fake::gl.arrays, n,
 void glDeleteVertexArrays(GLsizei n, const GLuint* names) { fake::del(fake::gl.arrays, n, names); }
 void glGenSamplers(GLsizei n, GLuint* names) { fake::gen(fake::gl.samplers, n, names); }
 void glDeleteSamplers(GLsizei n, const GLuint* names) { fake::del(fake::gl.samplers, n, names); }
-GLenum glCheckFramebufferStatus(GLenum) { return GL_FRAMEBUFFER_COMPLETE; }
+GLenum glCheckFramebufferStatus(GLenum) { return fake::gl.noTargets ? GL_FRAMEBUFFER_UNSUPPORTED : GL_FRAMEBUFFER_COMPLETE; }
 GLenum glGetError(void) { return 0; }
 const GLubyte* glGetString(GLenum) { return reinterpret_cast<const GLubyte*>(""); }
 void glGetIntegerv(GLenum pname, GLint* data) {
@@ -145,7 +162,13 @@ void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
 void glGetProgramInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
     if (length) *length = 0;
 }
-GLint glGetUniformLocation(GLuint, const GLchar*) { return 0; }
+GLint glGetUniformLocation(GLuint, const GLchar* name) {
+    std::vector<std::string>& known = fake::gl.uniforms;
+    const auto at = std::find(known.begin(), known.end(), name);
+    if (at != known.end()) return static_cast<GLint>(at - known.begin());
+    known.emplace_back(name);
+    return static_cast<GLint>(known.size()) - 1;
+}
 void glGetUniformIndices(GLuint, GLsizei count, const GLchar* const*, GLuint* indices) {
     for (GLsizei i = 0; i < count; ++i) indices[i] = GL_INVALID_INDEX;
 }
@@ -153,7 +176,9 @@ void glGetActiveUniformsiv(GLuint, GLsizei, const GLuint*, GLenum, GLint* params
 void glCompileShader(GLuint) {}
 void glDetachShader(GLuint, GLuint) {}
 void glUseProgram(GLuint) {}
-void glUniform1f(GLint, GLfloat) {}
+void glUniform1f(GLint location, GLfloat value) {
+    if (location >= 0 && location < static_cast<GLint>(fake::gl.uniforms.size())) fake::gl.floats[fake::gl.uniforms[static_cast<size_t>(location)]].push_back(value);
+}
 void glUniform1i(GLint, GLint) {}
 void glUniform2f(GLint, GLfloat, GLfloat) {}
 void glUniform2i(GLint, GLint, GLint) {}
@@ -165,7 +190,7 @@ void glUniform2fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform3fv(GLint, GLsizei, const GLfloat*) {}
 void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
-void glBindFramebuffer(GLenum, GLuint) {}
+void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
 void glEnable(GLenum) {}
 void glDisable(GLenum) {}
@@ -173,7 +198,10 @@ void glBlendEquation(GLenum) {}
 void glBlendFunc(GLenum, GLenum) {}
 void glBlendFuncSeparate(GLenum, GLenum, GLenum, GLenum) {}
 void glBindVertexArray(GLuint) {}
-void glDrawArrays(GLenum, GLint, GLsizei) {}
+void glDrawArrays(GLenum, GLint, GLsizei) {
+    ++fake::gl.draws;
+    if (fake::gl.target == 0) ++fake::gl.drawsNowhere;
+}
 void glDrawArraysInstanced(GLenum, GLint, GLsizei, GLsizei) {}
 void glBindBuffer(GLenum, GLuint) {}
 void glBufferData(GLenum, GLsizeiptr, const void*, GLenum) {}
@@ -187,8 +215,15 @@ void glPixelStorei(GLenum, GLint) {}
 void glBindSampler(GLuint, GLuint) {}
 void glSamplerParameteri(GLuint, GLenum, GLint) {}
 void glActiveTexture(GLenum) {}
-void glBindTexture(GLenum, GLuint) {}
-void glTexParameteri(GLenum, GLenum, GLint) {}
+void glBindTexture(GLenum, GLuint name) { fake::gl.bound = name; }
+void glTexParameteri(GLenum, GLenum pname, GLint value) {
+    if (pname != GL_TEXTURE_WRAP_S) return;
+    if (value == GL_REPEAT) {
+        fake::gl.wrapping.insert(fake::gl.bound);
+    } else {
+        fake::gl.wrapping.erase(fake::gl.bound);
+    }
+}
 void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
 void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*) {}
 void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint) {}
@@ -197,6 +232,15 @@ void glClear(GLbitfield) {}
 void glInvalidateFramebuffer(GLenum, GLsizei, const GLenum*) {}
 void glDrawBuffers(GLsizei, const GLenum*) {}
 void glGenerateMipmap(GLenum) {}
+void glTexImage3D(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
+// Life's census of its own field: never read back, so it changes nothing here.
+void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) {}
+void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr, GLbitfield) { return nullptr; }
+GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
+GLsync glFenceSync(GLenum, GLbitfield) { return nullptr; }
+void glDeleteSync(GLsync) {}
+GLenum glClientWaitSync(GLsync, GLbitfield, GLuint64) { return GL_TIMEOUT_EXPIRED; }
+EGLContext eglGetCurrentContext(void) { return EGL_NO_CONTEXT; }
 }  // extern "C"
 
 // ---- the checks -----------------------------------------------------------------------------------------
@@ -366,6 +410,21 @@ void thePhysicsLayersNeverHoldAFrameUp() {
     check(fake::gl.alive() == 0, "the layers take every name with them");
 }
 
+// Kills a style that draws nothing taken for one that built: the renderer keeps the picture it had only when the style
+// says that its programs or buffers were refused (Scene::buildFailed).
+template <class Make>
+void aStyleTheDriverRefusesSaysSo(const std::string& name, const std::string& uniform, const Make& make) {
+    for (const bool refuse : {false, true}) {
+        fake::gl = {};
+        if (refuse) fake::gl.refused = uniform;
+        const std::unique_ptr<Scene> scene = make();
+        scene->init();
+        scene->resize(kWidth, kHeight);
+        scene->prepare();
+        check(scene->buildFailed() == refuse, name + (refuse ? ": a refused program is a failed build" : ": a whole build is none"));
+    }
+}
+
 // Kills a fluid style building its particles again, four programs, on the first frame it is seen, and on the frame its
 // quality is changed.
 template <class Make>
@@ -397,6 +456,64 @@ void aFluidStylesQualityLinksNothing(const std::string& name, const Make& make) 
         scene.reset();
         check(fake::gl.alive() == 0, at + ": the style takes every name with it");
     }
+}
+
+// Kills a hidden or resting fluid that holds the targets its next step writes whole, one that comes back without them or
+// without its picture, and one that draws over the screen when the driver has no memory left to give them back.
+template <class Make>
+void aRestingFluidKeepsOnlyItsPicture(const std::string& name, const Make& make) {
+    fake::gl = {};
+    std::unique_ptr<Scene> scene = make();
+    SceneParams p;
+    p.fluidQuality = 0;
+    const auto frame = [&] {
+        scene->setParams(p);
+        scene->update(GeodeSoundFrame{}, kFrame);
+        scene->simulate();
+    };
+    scene->setParams(p);
+    scene->init();
+    scene->resize(kWidth, kHeight);
+    scene->prepare();
+    frame();
+    frame();
+    const size_t playing = fake::gl.textures.size();
+    const size_t wrapping = fake::gl.wrapping.size();
+    const int links = fake::gl.links;
+    scene->shedScratch();
+    const size_t resting = fake::gl.textures.size();
+    check(resting < playing, name + " at rest gives textures back");
+    scene->shedScratch();
+    check(fake::gl.textures.size() == resting, name + ": resting twice gives back nothing more");
+    frame();
+    check(fake::gl.textures.size() == playing && fake::gl.links == links, name + " has them again on its next frame and links nothing");
+    check(fake::gl.wrapping.size() == wrapping, name + ": and they meet their edges as they did");
+
+    // A resize copies the picture into the new grids: as many copies after a rest as without one.
+    const auto resizeDraws = [&](int height) {
+        fake::gl.draws = 0;
+        scene->resize(kWidth, height);
+        return fake::gl.draws;
+    };
+    const int copies = resizeDraws(kHeight / 2);
+    frame();
+    scene->shedScratch();
+    check(resizeDraws(kHeight) == copies, name + " resized at rest keeps its picture");
+    frame();
+
+    scene->shedScratch();
+    fake::gl.noTargets = true;
+    fake::gl.target = 0;
+    fake::gl.drawsNowhere = 0;
+    frame();
+    check(fake::gl.drawsNowhere == 0, name + " with no memory to go on draws nothing over the screen");
+    check(fake::gl.textures.size() == resting, name + ": and leaves no half-made target");
+    fake::gl.noTargets = false;
+    frame();
+    check(fake::gl.textures.size() == playing, name + " goes on once there is memory");
+    scene->release();
+    scene.reset();
+    check(fake::gl.alive() == 0, name + " takes every name with it after a rest");
 }
 
 // Kills both of a fluid's injection shaders compiling on the frame that takes them.
@@ -470,6 +587,54 @@ void anInjectionEditNeverHoldsAFrameUp() {
     check(fake::gl.alive() == 0, "nor does it once it is gone");
 }
 
+// Kills Curl Flow's old cut of every frame to 1/30 s, which ran a 24 fps export at 80 %.
+void curlFlowRunsAtTheMusicsPaceAtAnyFrameRate() {
+    struct Clocks {
+        double particles = 0.0;  // the particles' steps, summed
+        double wall = 0.0;
+        double noise = 0.0;
+    };
+    const auto play = [](int fps, bool exporting) {
+        fake::gl = {};
+        SceneHost host;
+        host.onShaderError = [](const std::string& error) { check(false, "Curl Flow reported: " + error); };
+        host.offscreen = [exporting] { return exporting; };
+        CurlFlowScene scene(loader, host);
+        scene.setParams(SceneParams{});
+        scene.init();
+        scene.resize(kWidth, kHeight);
+        scene.prepare();
+        Clocks out;
+        for (int i = 0; i < 10 * fps; ++i) {
+            fake::gl.floats.clear();
+            scene.update(GeodeSoundFrame{}, 1.0f / static_cast<float>(fps));
+            scene.simulate();
+            const std::vector<float>& times = fake::gl.floats["uTime"];  // the field's, then the particles'
+            const std::vector<float>& steps = fake::gl.floats["uDt"];
+            if (times.size() < 2 || steps.size() != 1) {
+                check(false, "Curl Flow uploads its clocks");
+                break;
+            }
+            out.particles += static_cast<double>(steps.front());
+            out.noise = static_cast<double>(times.front());
+            out.wall = static_cast<double>(times.back());
+        }
+        return out;
+    };
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 0.01; };
+    const double noise = play(60, true).noise;
+    check(noise > 0.1, "the field churns");
+    for (const bool exporting : {true, false}) {
+        for (const int fps : {24, 25, 30, 60}) {
+            const Clocks c = play(fps, exporting);
+            check(near(c.particles, 10.0) && near(c.wall, 10.0) && near(c.noise, noise),
+                  std::string(exporting ? "an export" : "a live frame") + " at " + std::to_string(fps) + " fps moves Curl Flow ten seconds in ten, it moved " +
+                      std::to_string(c.particles));
+        }
+    }
+    check(near(play(10, false).particles, 100.0 / 15.0), "a slow phone's frame steps it 1/15 s at most");
+}
+
 }  // namespace
 
 int main() {
@@ -480,9 +645,19 @@ int main() {
     thePhysicsLayersNeverHoldAFrameUp();
     anInjectionEditNeverHoldsAFrameUp();
     SceneHost host;
-    host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
+    host.onShaderError = [](const std::string& error) { check(error.empty(), "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
+    aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
+    host.onShaderError = [](const std::string&) {};
+    aStyleTheDriverRefusesSaysSo("the fluid", "uCurlStrength",
+                                 [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
+    aStyleTheDriverRefusesSaysSo("Curl Flow", "uPeriod", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

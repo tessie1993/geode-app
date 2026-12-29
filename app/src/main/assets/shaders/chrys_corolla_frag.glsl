@@ -349,7 +349,7 @@ void main() {
         col += gold * en.a * (0.20 + 0.30 * ringS + 0.12 * hat);
         col += coInk(0.68) * hug * (0.16 + 0.35 * bass) + en.rgb * ringS * 0.16;
     } else {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         if (dot(n, rd) > 0.0) n = -n;
         float inside = hz.side < 0.0 ? 1.0 : 0.0;
         float note = hz.whorl < 0.0 ? bass : sndChroma(mod(hz.whorl * 5.0 + hz.id * 2.0, 12.0));
@@ -357,7 +357,7 @@ void main() {
         vec3 L = normalize(vec3(0.45, 0.85, 0.30));
         float key = max(dot(n, L), 0.0);
         float fill = 0.5 + 0.5 * n.y;
-        float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+        float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.0);
         float depth = 1.0 / hz.y;
         // Deep in the throat it is dark but for its own lamp.
         float shade = mix(1.0, mix(0.25, 1.0, smoothstep(0.05, 0.85, depth)), inside);

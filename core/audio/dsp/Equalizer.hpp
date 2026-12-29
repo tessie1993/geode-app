@@ -29,6 +29,8 @@ public:
 
     // RT-safe: no allocation, no locks.
     void process(float* interleaved, size_t frames, int channels);
+    // Whether the last process() ran any filter. A cut counts too: its phase shift can raise a peak. Audio thread.
+    bool filtering() const { return running_ && filtering_; }
 
 private:
     static constexpr float kQ = 1.41f;
@@ -46,6 +48,7 @@ private:
     std::array<Biquad, kMaxChannels> bass_{};
     bool bassActive_ = false;
     std::array<bool, kBands> active_{};
+    bool filtering_ = false;  // a band or the shelf is active
     bool running_ = false;  // the audio thread's: whether the last process() filtered
 };
 

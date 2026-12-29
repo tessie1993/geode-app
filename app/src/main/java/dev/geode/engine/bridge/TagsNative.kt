@@ -25,12 +25,12 @@ object TagsNative {
     external fun tagsLyrics(fd: Int): ByteArray
 
     /**
-     * Writes the six UTF-8 [texts] plus [year] and [track] to [fd], which native closes. A missing array
-     * slot leaves that field unchanged.
+     * Writes the six UTF-8 [texts] plus [year] and [track] to [fd], which native closes. A null or missing
+     * array slot, or a negative number, leaves that field unchanged; an empty text or 0 clears it.
      */
     external fun tagsWrite(
         fd: Int,
-        texts: Array<ByteArray>,
+        texts: Array<ByteArray?>,
         year: Int,
         track: Int,
     ): Boolean
@@ -101,6 +101,9 @@ object TagsNative {
         data: ByteArray,
     ): ByteArray
 
+    /** The charset an unlabelled [text] file was written in, for `Charset.forName` (core/library/CodePage, `geode_text_code_page`). */
+    external fun textCodePage(text: ByteArray): String
+
     /**
      * An .lrc or plain lyrics (UTF-8 [text]) as core/library/Lyrics' wire form: "S" or "P" and a newline, then one
      * "<timeMs>\t<text>\n" per line; empty when there are no lyrics.
@@ -112,4 +115,34 @@ object TagsNative {
         timesMs: LongArray,
         positionMs: Long,
     ): Int
+
+    /**
+     * The line shown over the picture at [positionMs], as [lyricsIndexAt] picks it; [out] takes how strongly, the line
+     * it fades over (-1 none) and how strongly that one still shows. [fades] false: each line is there at once.
+     */
+    external fun lyricsCueAt(
+        timesMs: LongArray,
+        positionMs: Long,
+        fades: Boolean,
+        out: FloatArray,
+    ): Int
+
+    /**
+     * How a line is written on a frame that size: [out] takes the width and height its text may take, its lines, then in
+     * ems the outline, the shadow and the room around it, then three sizes in px, largest first.
+     */
+    external fun lyricsPaint(
+        frameWidth: Int,
+        frameHeight: Int,
+        out: FloatArray,
+    )
+
+    /** The top left corner of a line's tile, x in the high half and y in the low, above [foot] px of controls. */
+    external fun lyricsPlace(
+        frameWidth: Int,
+        frameHeight: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+        foot: Int,
+    ): Long
 }

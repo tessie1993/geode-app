@@ -35,6 +35,10 @@ sink::VideoFormat videoFormat(const std::string& mime, int width, int height, co
     format.height = height;
     format.bitRate = rung.bitRate;
     format.frameRate = rung.fps;
+    if (mime == sink::kMimeAv1) {
+        format.profile = sink::kAv1ProfileMain8;
+        format.level = encode::av1Level(width, height, rung.fps, rung.bitRate);
+    }
     return format;
 }
 
@@ -81,19 +85,26 @@ public:
         return Failure::None;
     }
 
-    // A refused rung's codec is released here, before the next is made.
+    // A refused rung's codec is released here, before the next is made. Some drivers take a format and then refuse its
+    // surface or its start, so a rung counts as open only once it runs.
     bool openEncoder(const sink::VideoFormat& format) {
         std::unique_ptr<sink::Encoder> codec = codecs_->createEncoder(format.mime);
         if (!codec || !codec->configure(format)) return false;
+        if (!codec->useSurfaceInput() || !codec->start()) {
+            wouldNotStart_ = true;
+            return false;
+        }
         encoder_ = std::move(codec);
         return true;
     }
 
-    bool start() { return encoder_->useSurfaceInput() && encoder_->start(); }
+    // An encoder took a rung's format and would not run it.
+    bool wouldNotStart() const { return wouldNotStart_; }
     void* window() const { return encoder_ ? encoder_->inputWindow() : nullptr; }
     bool endInput() { return encoder_->endSurfaceInput(); }
     bool muxing() const { return muxing_; }
     bool sawEndOfStream() const { return sawEndOfStream_; }
+    bool brokeSample() const { return brokeSample_; }
 
     // Moves what the encoder has ready into the file. Between frames it stops at the first empty poll; at the
     // end it keeps polling, waiting kIdleWaitUs on each empty one, until the end of stream or kMaxIdlePolls.
@@ -115,6 +126,7 @@ public:
                     // past the buffer. A null buffer holding nothing (the end-of-stream marker) is no failure.
                     if (sink::brokenSample(info, data, capacity)) {
                         encoder_->releaseOutput(index);
+                        brokeSample_ = true;
                         return data ? Failure::Stopped : Failure::EmptyBuffer;
                     }
                     bool written = true;
@@ -207,12 +219,14 @@ private:
     bool stopped_ = false;
     bool wroteSample_ = false;
     bool sawEndOfStream_ = false;
+    bool brokeSample_ = false;  // the encoder handed out bytes its buffer cannot hold
+    bool wouldNotStart_ = false;
     size_t next_ = 0;
     std::vector<uint8_t> scratch_;
 };
 
-Job::Job(const Request& request, Host& host)
-    : request_(request), host_(host), durationUs_(audioDurationUs(request.audio, request.audioFormat)) {
+Job::Job(Request request, Host& host)
+    : request_(std::move(request)), host_(host), durationUs_(audioDurationUs(request_.audio, request_.audioFormat)) {
     progress_.store(kLeadInSpan, std::memory_order_relaxed);
 }
 
@@ -222,52 +236,78 @@ Job::End Job::fail(Failure failure, const char* detail) {
     return End::Failed;
 }
 
+Job::End Job::failEncoder(Failure failure, const char* detail) {
+    encoderFailed_ = true;
+    return fail(failure, detail);
+}
+
+// Only a render that asked for AV1 starts over: its encoders are new, and one that takes the format may still not
+// deliver. The codec only moves on, so each starts once.
+int Job::retryCodec() const {
+    const int codecs = std::clamp(request_.codecCount, 0, kAttemptMaxCodecs);
+    if (!encoderFailed_ || codec_ < 0 || codec_ + 1 >= codecs || cancelled_.load(std::memory_order_relaxed)) return -1;
+    return request_.mimes[0] == sink::kMimeAv1 ? codec_ + 1 : -1;
+}
+
+Job::End Job::renderFrom(int firstCodec) {
+    failure_ = Failure::None;
+    detail_.clear();
+    codec_ = -1;
+    encoderFailed_ = false;
+    progress_.store(kLeadInSpan, std::memory_order_relaxed);
+    Writer writer(host_, request_, durationUs_);
+    // The teardown in its one order, however the render ends, a throw included: what holds GL names while
+    // the context is current, then the muxer and the encoder with its window, then the surface.
+    struct Teardown {
+        Host& host;
+        Writer& writer;
+        ~Teardown() {
+            host.closeScene();
+            writer.close();
+            host.closeSurface();
+        }
+    };
+    const Teardown teardown{host_, writer};
+    return render(writer, firstCodec);
+}
+
 void Job::run() {
     state_.store(State::Running, std::memory_order_release);
-    Writer writer(host_, request_, durationUs_);
-    End end = End::Failed;
-    {
-        // The teardown in its one order, however the render ends, a throw included: what holds GL names while
-        // the context is current, then the muxer and the encoder with its window, then the surface.
-        struct Teardown {
-            Host& host;
-            Writer& writer;
-            ~Teardown() {
-                host.closeScene();
-                writer.close();
-                host.closeSurface();
-            }
-        };
-        const Teardown teardown{host_, writer};
-        end = render(writer);
-    }
+    End end = renderFrom(0);
+    for (int next = 0; end == End::Failed && (next = retryCodec()) >= 0;) end = renderFrom(next);
     if (end == End::Done) progress_.store(1.0f, std::memory_order_relaxed);
     const State state = end == End::Done ? State::Rendered : end == End::Cancelled ? State::Cancelled : State::Failed;
     state_.store(state, std::memory_order_release);
 }
 
-Job::End Job::render(Writer& writer) {
+// Stopped before the muxer ran is a track it would not take, the encoder's format; after, a sample not written.
+Job::End Job::failDrain(const Writer& writer, Failure failure) {
+    const bool written = writer.muxing() && failure == Failure::Stopped && !writer.brokeSample();
+    return written ? fail(failure, drainDetail(failure)) : failEncoder(failure, drainDetail(failure));
+}
+
+Job::End Job::render(Writer& writer, int firstCodec) {
     const char* why = nullptr;
     if (const Failure failure = writer.openMuxer(&why); failure != Failure::None) return fail(failure, why);
 
-    // The audio says how long the file runs, and so how far the bit rate must come down for a long render to
-    // stay under the muxer's limit.
-    const int capped = encode::cappedVideoBps(request_.bitRate, durationUs_, request_.audioBytes);
     EncoderAttempt attempts[kAttemptMaxCount];
-    const int codecs = std::clamp(request_.codecCount, 0, kAttemptMaxCodecs);
-    const int count = encoderAttempts(encode::clampFps(request_.fps), capped, request_.topFps, codecs, attempts);
+    const int codecs = std::clamp(request_.codecCount, 0, kAttemptMaxCodecs) - firstCodec;
+    const int count =
+        encoderAttempts(encode::clampFps(request_.fps), request_.bitRate, request_.topFps + firstCodec, codecs, attempts);
     bool opened = false;
     for (int i = 0; i < count && !opened; ++i) {
-        const std::string& mime = request_.mimes[attempts[i].codec];
+        const int codec = firstCodec + attempts[i].codec;
+        const std::string& mime = request_.mimes[codec];
         opened = writer.openEncoder(videoFormat(mime, request_.width, request_.height, attempts[i].rung));
         if (opened) {
+            codec_ = codec;
             fps_ = attempts[i].rung.fps;
             bitRate_ = attempts[i].rung.bitRate;
         }
     }
+    if (!opened && writer.wouldNotStart()) return fail(Failure::EncoderFailed, "the video encoder would not start");
     if (!opened) return fail(Failure::EncoderRejected);
-    if (!writer.start()) return fail(Failure::EncoderFailed, "the video encoder would not start");
-    if ((why = host_.openSurface(writer.window()))) return fail(Failure::Stopped, why);
+    if ((why = host_.openSurface(writer.window()))) return failEncoder(Failure::Stopped, why);
 
     const FrameClock clock(fps_, 0);
     frames_ = clock.framesFor(durationUs_);
@@ -282,21 +322,18 @@ Job::End Job::render(Writer& writer) {
         if (cancelled_.load(std::memory_order_relaxed)) break;
         if (!host_.renderFrame(frame)) return fail(Failure::Stopped, "the track's audio could not be decoded");
         const int64_t timeMs = clock.frameTimeMs(frame);
-        if ((why = host_.present(clock.ptsNs(frame), timeMs))) return fail(Failure::Stopped, why);
-        if (const Failure failure = writer.drain(false); failure != Failure::None) {
-            return fail(failure, drainDetail(failure));
-        }
+        // An encoder that died shows first as a refused swap into its surface.
+        if ((why = host_.present(clock.ptsNs(frame), timeMs))) return failEncoder(Failure::Stopped, why);
+        if (const Failure failure = writer.drain(false); failure != Failure::None) return failDrain(writer, failure);
         if (!writer.feedAudio(timeMs * 1000)) return fail(Failure::Stopped, "the audio track could not be written");
         progress_.store(frameProgress(frame, frames_), std::memory_order_relaxed);
     }
-    if (!writer.endInput()) return fail(Failure::EncoderFailed, "the video encoder would not end its input");
+    if (!writer.endInput()) return failEncoder(Failure::EncoderFailed, "the video encoder would not end its input");
     // A cancelled file is discarded: its tail is not worth the drain.
     if (cancelled_.load(std::memory_order_relaxed)) return End::Cancelled;
-    if (const Failure failure = writer.drain(true); failure != Failure::None) {
-        return fail(failure, drainDetail(failure));
-    }
-    if (!writer.muxing()) return fail(Failure::NoOutput);
-    if (!writer.sawEndOfStream()) return fail(Failure::Stalled);
+    if (const Failure failure = writer.drain(true); failure != Failure::None) return failDrain(writer, failure);
+    if (!writer.muxing()) return failEncoder(Failure::NoOutput);
+    if (!writer.sawEndOfStream()) return failEncoder(Failure::Stalled);
     if (!writer.feedAudio(std::numeric_limits<int64_t>::max())) {
         return fail(Failure::Stopped, "the audio track could not be written");
     }

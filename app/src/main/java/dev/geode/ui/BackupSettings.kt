@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ private val zipMimeTypes = arrayOf("application/zip", "application/x-zip-compres
 
 @Composable
 internal fun BackupSection() {
+    val context = LocalContext.current
     val viewModel: BackupViewModel = geodeViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val exportPicker =
@@ -52,8 +54,8 @@ internal fun BackupSection() {
     )
     BackupActions(
         enabled = idle,
-        onExport = { exportPicker.launch(BackupFormat.defaultFileName(LocalDate.now())) },
-        onImport = { importPicker.launch(zipMimeTypes) },
+        onExport = { exportPicker.launchPicker(context, BackupFormat.defaultFileName(LocalDate.now())) },
+        onImport = { importPicker.launchPicker(context, zipMimeTypes) },
     )
     BackupStatus(state, onDismiss = viewModel::dismiss, onCancel = viewModel::cancelInspect)
     BackupDialogs(state, viewModel)

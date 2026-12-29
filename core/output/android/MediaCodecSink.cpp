@@ -7,13 +7,15 @@
 #include <media/NdkMediaMuxer.h>
 
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 // Only moves calls across: every decision is EncodeSink's (host-tested). Every call here is in the NDK's
-// media library at API 26 or lower (createInputSurface and signalEndOfInputStream are 26, the rest 21), under
-// the app's minimum of 33. Ownership, from the NDK headers: a format from AMediaCodec_getOutputFormat is the
-// caller's to delete; the window from AMediaCodec_createInputSurface is the caller's to ANativeWindow_release;
-// AMediaMuxer_addTrack reads the format during the call; AMediaMuxer_new duplicates the fd.
+// media library at API 28 or lower (getName, releaseName and the profile and level keys are 28,
+// createInputSurface and signalEndOfInputStream 26, the rest 21), under the app's minimum of 33. Ownership,
+// from the NDK headers: a format from AMediaCodec_getOutputFormat is the caller's to delete; the window from
+// AMediaCodec_createInputSurface is the caller's to ANativeWindow_release; AMediaMuxer_addTrack reads the
+// format during the call; AMediaMuxer_new duplicates the fd.
 
 namespace geode::output::sink {
 
@@ -57,6 +59,10 @@ public:
         AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_BIT_RATE, f.bitRate);
         AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_FRAME_RATE, f.frameRate);
         AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, f.iFrameIntervalSec);
+        if (f.profile > 0) {
+            AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_PROFILE, f.profile);
+            AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_LEVEL, f.level);
+        }
         return AMediaCodec_configure(codec_, format.get(), nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE) ==
                AMEDIA_OK;
     }
@@ -141,6 +147,28 @@ private:
     bool running_ = false;
 };
 
+// False for an AV1 track without its av1C record.
+bool muxable(AMediaFormat* format) {
+    const char* mime = nullptr;
+    if (!AMediaFormat_getString(format, AMEDIAFORMAT_KEY_MIME, &mime) || !mime || std::strcmp(mime, kMimeAv1) != 0) {
+        return true;
+    }
+    void* data = nullptr;
+    size_t size = 0;
+    return AMediaFormat_getBuffer(format, AMEDIAFORMAT_KEY_CSD_0, &data, &size) &&
+           av1Config(static_cast<const uint8_t*>(data), size);
+}
+
+// createEncoderByType goes on to the next encoder in the list when the first is taken, and the last of them is
+// Android's own on the CPU, which would take hours over a video.
+bool onCpu(AMediaCodec* codec) {
+    char* name = nullptr;
+    if (AMediaCodec_getName(codec, &name) != AMEDIA_OK || !name) return false;
+    const bool software = softwareCodec(name);
+    AMediaCodec_releaseName(codec, name);
+    return software;
+}
+
 class MediaMuxerSink final : public Muxer {
 public:
     explicit MediaMuxerSink(AMediaMuxer* muxer) : muxer_(muxer) {}
@@ -150,7 +178,9 @@ public:
 
     int addTrack(const TrackFormat& format) override {
         // Every format the sink hands over came out of a MediaEncoder above.
-        const ssize_t track = AMediaMuxer_addTrack(muxer_, static_cast<const MediaTrackFormat&>(format).get());
+        const AMediaFormat* media = static_cast<const MediaTrackFormat&>(format).get();
+        if (!muxable(const_cast<AMediaFormat*>(media))) return -1;
+        const ssize_t track = AMediaMuxer_addTrack(muxer_, media);
         return track >= 0 ? static_cast<int>(track) : -1;
     }
 
@@ -174,6 +204,10 @@ public:
     std::unique_ptr<Encoder> createEncoder(const char* mime) override {
         AMediaCodec* codec = mime ? AMediaCodec_createEncoderByType(mime) : nullptr;
         if (!codec) return nullptr;
+        if (std::strcmp(mime, kMimeAv1) == 0 && onCpu(codec)) {
+            AMediaCodec_delete(codec);
+            return nullptr;
+        }
         return std::make_unique<MediaEncoder>(codec);
     }
 

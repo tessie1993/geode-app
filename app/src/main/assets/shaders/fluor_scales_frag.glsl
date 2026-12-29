@@ -326,7 +326,7 @@ void main() {
         vec3 L = normalize(vec3(cos(0.21 * gT), sin(0.21 * gT), 0.75 + 0.45 * high));
         float key = 0.5 + 0.5 * dot(N, L);
         key *= key;
-        float ndv = max(dot(N, -rd), 0.0), rim = pow(1.0 - ndv, 3.0);
+        float ndv = clamp(dot(N, -rd), 0.0, 1.0), rim = pow(1.0 - ndv, 3.0);
         float sp = pow(max(dot(N, normalize(L - rd)), 0.0), 60.0);
         float note = sndChroma(mod(floor(who.x + 5.0 * who.y + 7.0 * shell), 12.0));
         note *= note * gLive;

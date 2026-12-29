@@ -304,7 +304,7 @@ void main() {
     bool hit = tap > 0;
     vec3 look = rd;
     if (hit) {
-        n = normalize(n);
+        n = unitOr(n, -rd);
         look = normalize(kind > 2.5 ? mix(refract(rd, n, 0.72), reflect(rd, n), 0.45) : reflect(rd, n));
         // Far off the look straightens, or small things would sparkle.
         look = normalize(mix(look, rd, smoothstep(3.5, 9.0, t)));
@@ -312,7 +312,7 @@ void main() {
     vec3 back = behind(look, hit ? 0.35 : 0.0);
     vec3 col = back;
     if (hit) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         float ring = ringOf(t);
         float h = hash1(who);
         float sounds = sndChroma(mod(note * 7.0 + (kind > 2.5 ? 5.0 : 0.0), 12.0));

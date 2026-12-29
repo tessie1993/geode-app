@@ -9,6 +9,8 @@
     <string name="exit_not_responding_body">Last time, Android closed BeatRealms because it stopped responding for too long. Copy the details to report it.\n\n%1$s</string>
     <string name="exit_low_memory_title">Android closed BeatRealms to free memory</string>
     <string name="exit_low_memory_body">Last time, the phone ran low on memory and Android closed BeatRealms while you were using it or while it was rendering. Closing other apps can help. Copy the details to report it.\n\n%1$s</string>
+    <string name="exit_memory_limit_title">BeatRealms used too much memory</string>
+    <string name="exit_memory_limit_body">Last time, BeatRealms used more memory than this phone allows one app, so Android closed it while you were using it or while it was rendering. Your music and settings are fine. Copy the details to report it.\n\n%1$s</string>
     <string name="exit_system_kill_title">Android closed BeatRealms</string>
     <string name="exit_system_kill_body">Last time, the system closed BeatRealms while you were using it or while it was rendering, often to save battery. If it happens during renders, set BeatRealms\' battery use to Unrestricted in the phone\'s settings. Copy the details to report it.\n\n%1$s</string>
 </resources>

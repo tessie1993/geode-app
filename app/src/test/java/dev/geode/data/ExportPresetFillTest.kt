@@ -46,6 +46,12 @@ class ExportPresetFillTest {
         assertEquals(youtube.ratio, changed.ratio)
     }
 
+    // YouTube's and TikTok's upload pages do not name AV1, so it is only ever the user's own pick.
+    @Test
+    fun everyDestinationStartsInH264() {
+        for (destination in ExportDestination.entries) assertEquals(ExportCodec.H264, destination.factoryDefaults().codec)
+    }
+
     // That every platform's frame rate is offered is core/tests/shell_prefs_test.cpp's (native owns the rates).
     @Test
     fun everyPlatformFillsAnOfferedCombination() {

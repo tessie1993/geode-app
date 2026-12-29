@@ -240,7 +240,9 @@ internal fun StudioRenderTab(
     val studioPrefs = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general) }
     var destinationName by rememberSaveable { mutableStateOf<String?>(null) }
     val destination = destinationName?.let { ExportDestination.byName(it) }
-    var options by remember { mutableStateOf(store.load()) }
+    // Read for the destination that is lit: it outlives the page, and Custom's options under TikTok's name would be
+    // rendered and then saved as TikTok's own.
+    var options by remember { mutableStateOf(destination?.let(store::loadFor) ?: store.load()) }
     val update: (ExportDefaults) -> Unit = {
         options = it
         if (destination == null) store.save(it) else store.saveFor(destination, it)
@@ -365,6 +367,7 @@ internal fun StudioRenderTab(
                     onChooseSong = onOpenLibrary.takeIf { selection.scope == RenderScope.CURRENT_TRACK && !player.hasMedia },
                 )
                 RenderVideoOptions(options, update, newSeed) { newSeed = it }
+                RenderLyricsOption(viewModel, studioPrefs, oneSong = !selection.scope.isBatch && player.hasMedia)
                 FoldRow(
                     stringResource(R.string.render_more_options),
                     listOfNotNull(
@@ -451,7 +454,7 @@ internal fun StudioRenderTab(
             onDismiss = { choosing = false },
         )
     }
-    if (loopOpen) ExportHost(viewModel, visualizerView) { loopOpen = false }
+    if (loopOpen) ExportHost(viewModel, visualizerView, options) { loopOpen = false }
     keepAsk?.let { chosen ->
         RenderKeepProjectDialog(
             onAnswer = { keep, dontAskAgain ->
@@ -619,14 +622,50 @@ private fun RenderVideoOptions(
         if (newSeed) 1 else 0,
         { onNewSeed(it == 1) },
     )
+    val codecs = remember(options.codec) { ExportCodec.offered(options.codec) }
     ChoiceRow(
         stringResource(R.string.render_codec),
-        ExportCodec.entries.map { exportCodecLabel(it) },
-        options.codec.ordinal,
-        { update(options.copy(codec = ExportCodec.entries[it])) },
+        codecs.map { exportCodecLabel(it) },
+        codecs.indexOf(options.codec),
+        { update(options.copy(codec = codecs[it])) },
     )
-    val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
-    if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
+    if (options.codec == ExportCodec.AV1) {
+        val fits =
+            remember(options.quality, options.ratio, options.fps) {
+                ExportCodec.AV1.canEncode(ExportAspect.of(options.quality, options.ratio), options.fps)
+            }
+        OptionHint(stringResource(if (fits) R.string.export_codec_av1_sharing else R.string.export_codec_no_av1))
+    } else {
+        val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
+        if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
+    }
+}
+
+/** The song's timed lyrics over the picture. With [oneSong] chosen that has none, it says so instead. */
+@Composable
+private fun RenderLyricsOption(
+    viewModel: PlayerViewModel,
+    prefs: StudioPrefsStore,
+    oneSong: Boolean,
+) {
+    val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
+    var on by remember { mutableStateOf(prefs.renderLyrics()) }
+    val possible = !oneSong || lyrics?.synced == true
+    ChoiceRow(
+        stringResource(R.string.render_lyrics),
+        listOf(stringResource(R.string.render_lyrics_off), stringResource(R.string.render_lyrics_on)),
+        if (on && possible) 1 else 0,
+        {
+            on = it == 1
+            prefs.saveRenderLyrics(on)
+        },
+        enabled = possible,
+    )
+    if (!possible) {
+        OptionHint(stringResource(R.string.render_lyrics_none))
+    } else if (on && !oneSong) {
+        OptionHint(stringResource(R.string.render_lyrics_batch))
+    }
 }
 
 @Composable

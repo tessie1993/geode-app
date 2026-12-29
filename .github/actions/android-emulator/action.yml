@@ -13,13 +13,17 @@ inputs:
     default: ""
   phone:
     description: >-
-      The phone whose screen size in dp the emulator takes: oppo-find-x9 (the owner's), pixel-9,
+      The phone whose screen size in dp the emulator takes: oppo-find-x9 (the owner's), high-end (the same
+      phone's screen at its full 1256x2760 pixels; needs profile pixel_9_pro), pixel-9,
       compact-1080p (most Samsung and Xiaomi phones), budget-720p, tablet-10in, or avd-default
       (avdmanager's own 320x640 device).
     default: avd-default
   api-level:
     description: The Android API level of the system image (33 is minSdk, 36 targetSdk).
     default: "36"
+  ram-size:
+    description: The emulator's memory; a high-end phone has more.
+    default: 4096M
 
 runs:
   using: composite
@@ -46,6 +50,8 @@ runs:
       run: |
         case "$PHONE" in
           oppo-find-x9)  dp=419x920  ;;  # 1256x2760 at 480 dpi
+          high-end)
+            echo "wm=adb shell wm size 1256x2760 && adb shell wm density 480" >> "$GITHUB_OUTPUT"; exit 0 ;;
           pixel-9)       dp=411x923  ;;  # 1080x2424 at 420
           compact-1080p) dp=393x851  ;;  # 1080x2340 at 440, most Samsung and Xiaomi phones
           budget-720p)   dp=360x800  ;;  # 720x1600 at 320
@@ -67,7 +73,7 @@ runs:
         # The default 2 GB left the guest at ~75 MB free mid-suite. The journeys
         # pin Settings > Performance themselves (journey/Journeys.kt, Onboarded),
         # so the extra RAM does not change what the app renders.
-        ram-size: 4096M
+        ram-size: ${{ inputs.ram-size }}
         heap-size: 576M
         # Three guest vCPUs: the fourth is left for the host side of
         # swiftshader, which renders every GL frame the app draws.

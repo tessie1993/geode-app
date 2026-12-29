@@ -335,7 +335,7 @@ void main() {
     if (what > 0) {
         float lit = max(dot(n, key), 0.0);
         float spec = pow(max(dot(look, key), 0.0), 24.0);
-        float c1 = max(-dot(n, rd), 0.0);
+        float c1 = clamp(-dot(n, rd), 0.0, 1.0);
         float fr = 0.12 + 0.88 * pow(1.0 - c1, 4.0);
         float hue = 0.09 * log2(size) + 0.075 * mod(code, 5.0) + 0.03 * floor(code / 25.0);
         float rd_ = length(p.xz);

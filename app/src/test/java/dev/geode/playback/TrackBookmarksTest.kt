@@ -69,6 +69,77 @@ class TrackBookmarksTest {
             assertEquals(65_000L, store.positionFor(uri))
         }
 
+    private fun at(
+        uri: String,
+        index: Int,
+        positionMs: Long,
+    ) = Player.PositionInfo(null, index, MediaItem.fromUri(uri), null, index, positionMs, positionMs, -1, -1)
+
+    @Test
+    fun `a track that played to its end keeps no bookmark`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPlaying(true)
+            positionMs = HOUR_MS - 15_000
+            advanceTimeBy(TrackBookmarks.SAVE_EVERY_MS + 1)
+            assertEquals(positionMs, store.positionFor(uri))
+            // The player answers for the next track by the time it says so.
+            val ended = uri
+            uri = "content://b"
+            positionMs = 0
+            bookmarks.onPositionDiscontinuity(at(ended, 0, HOUR_MS), at(uri, 1, 0), Player.DISCONTINUITY_REASON_AUTO_TRANSITION)
+            assertNull(store.positionFor(ended))
+        }
+
+    @Test
+    fun `a track skipped away from is saved where it was left`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPlaying(true)
+            val left = uri
+            uri = "content://b"
+            bookmarks.onPositionDiscontinuity(at(left, 0, 75_000), at(uri, 1, 0), Player.DISCONTINUITY_REASON_SEEK)
+            assertEquals(75_000L, store.positionFor(left))
+            // A seek inside a track is no farewell to it.
+            bookmarks.onPositionDiscontinuity(at(uri, 1, 80_000), at(uri, 1, 0), Player.DISCONTINUITY_REASON_SEEK)
+            assertNull(store.positionFor(uri))
+        }
+
+    @Test
+    fun `a track moved while paused is saved when it is skipped, though it never played`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPositionDiscontinuity(at(uri, 0, 0), at(uri, 0, 90_000), Player.DISCONTINUITY_REASON_SEEK)
+            val left = uri
+            uri = "content://b"
+            bookmarks.onPositionDiscontinuity(at(left, 0, 90_000), at(uri, 1, 0), Player.DISCONTINUITY_REASON_SEEK)
+            assertEquals(90_000L, store.positionFor(left))
+        }
+
+    @Test
+    fun `a track that followed another by itself is saved when it is skipped before the first tick`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPlaying(true)
+            uri = "content://b"
+            bookmarks.onTrackStarted()
+            val left = uri
+            uri = "content://c"
+            bookmarks.onPositionDiscontinuity(at(left, 1, 15_000), at(uri, 2, 0), Player.DISCONTINUITY_REASON_SEEK)
+            assertEquals(15_000L, store.positionFor(left))
+        }
+
+    @Test
+    fun `a track whose queue another one replaced is saved where it was left`() =
+        runTest {
+            val bookmarks = bookmarks()
+            bookmarks.onPlaying(true)
+            val left = uri
+            uri = "content://b"
+            bookmarks.onPositionDiscontinuity(at(left, 0, 75_000), at(uri, 0, 0), Player.DISCONTINUITY_REASON_REMOVE)
+            assertEquals(75_000L, store.positionFor(left))
+        }
+
     @Test
     fun `a session released while playing saves where it was`() =
         runTest {

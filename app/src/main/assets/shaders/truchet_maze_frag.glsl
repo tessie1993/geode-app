@@ -329,7 +329,7 @@ void main() {
         float ao = clamp(1.25 - float(used) / 70.0, 0.25, 1.0);
         vec3 c = own * (0.12 + 0.95 * lit + 0.18 * max(n.y, 0.0)) * ao * ao;
         c += face * pan * full * wall * 0.7;
-        c += own * 0.35 * pow(1.0 - max(dot(-rd, n), 0.0), 3.0);
+        c += own * 0.35 * pow(1.0 - clamp(dot(-rd, n), 0.0, 1.0), 3.0);
         // The shore itself burns: one line, lit by its own band.
         float edge = abs(out_) + abs(p.y - top);
         float shore = exp(-edge / (0.007 * size + 1.4 * px * t)) * smoothstep(0.6, 0.1, fine);

@@ -100,12 +100,12 @@ fun VisualizerEngineBindings(
     // The look is one value fed from one collector (#345): a slider drag or a pinch edits params at
     // pointer rate, and an effect keyed on them relaunched a coroutine per edit, each a frame late. The
     // stage passes on only the parts that changed (`geode_stage_set_look`), so an unrelated vizState change costs nothing.
-    // The underlay is mapped once per background push; the stage re-sends the image only when its pixels are a new array.
+    // The underlay is mapped once per background push; the stage re-sends the image only when it is another one.
     LaunchedEffect(reducedMotion) {
         val stage = visualizerView.stage
         val underlay =
             visualsViewModel.backgroundPush.map { b ->
-                b.pixels?.let { LookUnderlay(it.pixels, it.width, it.height, b.blend, b.amount) }
+                b.pixels?.let { LookUnderlay(it, b.blend, b.amount) }
             }
         val vm = visualsViewModel
         val modulation = combine(vm.matrix, vm.reactions) { m, r -> m to r }
@@ -114,7 +114,13 @@ fun VisualizerEngineBindings(
             combine(viewModel.vizState, modulation, tuning, underlay) { v, m, t, u ->
                 liveLook(v, m.first, "", m.second, t, reducedMotion, u)
             }
-        withContext(stageFeed) { looks.collect { stage.look = it } }
+        withContext(stageFeed) {
+            looks.collect { look ->
+                stage.look = look
+                // A new stage in a session that lived on: the last one took the picture's pixels, so it is decoded again.
+                stage.missingPicture?.let { mainScope.launch { vm.rebakeBackground(it) } }
+            }
+        }
     }
     // The Song events page previews on this stage and reads its event lights.
     DisposableEffect(visualizerView) {

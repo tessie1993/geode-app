@@ -2,6 +2,10 @@
 // phone's codecs (output/android/MediaCodecSink). Android only: the host test drives RecordSession with fakes
 // (core/tests/encode_sink_test.cpp), and geode_record_api.cpp, which the recorder's host test builds, stays
 // free of the NDK media library.
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+
+#include <cstdint>
 #include <memory>
 
 #include "api/geode_api.h"
@@ -23,10 +27,24 @@ static_assert(static_cast<int>(Session::State::Closing) == GEODE_RECORD_SESSION_
 static_assert(static_cast<int>(Session::State::Saved) == GEODE_RECORD_SESSION_SAVED);
 static_assert(static_cast<int>(Session::State::Failed) == GEODE_RECORD_SESSION_FAILED);
 
+namespace {
+
+// How many bytes a recording on fd may still take: what is free on its storage, less its own size when it is copied
+// to its place afterwards. No limit when the storage does not say.
+int64_t roomFor(int fd, bool copied) {
+    struct statvfs storage {};
+    if (::fstatvfs(fd, &storage) != 0 || storage.f_blocks == 0) return INT64_MAX;
+    const int64_t free = static_cast<int64_t>(storage.f_bavail) * static_cast<int64_t>(storage.f_frsize);
+    struct stat file {};
+    return copied && ::fstat(fd, &file) == 0 ? free - file.st_size : free;
+}
+
+}  // namespace
+
 extern "C" {
 
 geode_record_session* geode_record_session_open(const geode_recorder* recorder, int fd, int stage_w, int stage_h,
-                                                int short_side, int fps) {
+                                                int short_side, int fps, int copied) {
     if (!recorder || !recorder->recorder || fd < 0) return nullptr;
     try {
         auto h = std::make_unique<geode_record_session>();
@@ -39,7 +57,8 @@ geode_record_session* geode_record_session_open(const geode_recorder* recorder, 
             if (const auto take = log->take(ms, s.width(), s.height(), fps)) geode::output::take::keep(fd, 0, -1, *take);
         };
         h->session = Session::open(recorder->recorder, geode::output::sink::mediaCodecs(fd), stage_w, stage_h,
-                                   short_side, fps, [] { return geode_record_now_ns(); }, keepTake);
+                                   short_side, fps, [] { return geode_record_now_ns(); }, keepTake,
+                                   [fd, copied] { return roomFor(fd, copied != 0); });
         if (!h->session) return nullptr;
         return h.release();
     } catch (...) {

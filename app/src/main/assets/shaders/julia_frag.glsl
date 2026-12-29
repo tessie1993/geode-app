@@ -342,7 +342,7 @@ void main() {
     vec3 air = ink(0.12 + 0.10 * rd.y + 0.03 * t) * (0.24 + 0.12 * rd.y);
     vec3 col = lost ? air : heaven;
     if (met) {
-        float ndv = max(-dot(n, rd), 0.0);
+        float ndv = clamp(-dot(n, rd), 0.0, 1.0);
         vec3 lamp = normalize(vec3(cos(way + 1.0), 0.3 + 1.2 * high, sin(way + 1.0)));
         float key = clamp(0.5 + 0.5 * dot(n, lamp), 0.0, 1.0);
         float note = sndChroma(mod(cell, 12.0));
@@ -363,7 +363,7 @@ void main() {
         } else {
             // The set's own field lines: they run down the wall, and where the lace begins each one forks.
             float nr = length(net) + 1.0e-4, nr2 = length(net2) + 1.0e-4;
-            float ang = atan(net.y, net.x) / JU_TAU, ang2 = atan(net2.y, net2.x) / JU_TAU;
+            float ang = angleOf(net) / JU_TAU, ang2 = angleOf(net2) / JU_TAU;
             float wide = sqrt(netFine) * px * t / nr, wide2 = sqrt(net2Fine) * px * t / nr2;
             float on1 = smoothstep(0.9, 0.2, wide), on2 = smoothstep(0.7, 0.1, wide2) * smoothstep(0.0, 0.5, k1);
             float f1 = abs(fract(2.0 * ang + 0.12 * log(nr)) - 0.5) * 2.0;

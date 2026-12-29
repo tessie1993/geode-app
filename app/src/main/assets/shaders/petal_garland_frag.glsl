@@ -379,7 +379,7 @@ void main() {
         float key = 0.5 + 0.5 * dot(N, L);
         key *= key;
         float up_ = 0.5 - 0.5 * N.y * gGrav;            // lit from under, by the lamps
-        float ndv = max(dot(N, -rd), 0.0), rim = pow(1.0 - ndv, 3.0);
+        float ndv = clamp(dot(N, -rd), 0.0, 1.0), rim = pow(1.0 - ndv, 3.0);
         float sp = pow(max(dot(N, normalize(L - rd)), 0.0), 60.0);
         float l = log(length(P.xz)) / GA_LOG;
         float wave = gRingOn * exp(-2.5 * (l - gRing) * (l - gRing));

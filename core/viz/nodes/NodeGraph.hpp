@@ -28,7 +28,7 @@ namespace geode::viz::nodes {
 // What one graph may hold. A file past any of these is refused with a message.
 inline constexpr size_t kMaxTextBytes = 64 * 1024;
 inline constexpr int kMaxNodes = 64;
-inline constexpr int kMaxOuts = 16;
+inline constexpr int kMaxOuts = 24;
 inline constexpr int kMaxPoints = 16;    // on one curve
 inline constexpr int kMaxHistories = 16;  // envelopes and filters, which remember the last second
 inline constexpr int kMaxDelays = 8;      // delays and echoes, which remember the last two seconds

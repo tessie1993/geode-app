@@ -56,9 +56,9 @@ public:
 
     // Its hops and its restarts, as any graph's; without a graph when it only rests.
     GraphPlayer& player() { return player_; }
-    // It has a graph: what the music moves in this style stands there, and the reactions dealt to it by its id do not play
-    // (viz/resolver). False when it only rests.
-    bool playing() const { return player_.loaded(); }
+    // Its graph moves the style itself: what the music moves in it stands there, and the reactions dealt to it by its id do
+    // not play (viz/resolver). False when it only rests, or moves nothing but its particles ("sparks.rate").
+    bool playing() const { return movesStyle_; }
     std::uint32_t needs() const { return player_.loaded() ? player_.program()->needs : 0u; }
 
     // One drawn frame, once player() knows where it is: works out the properties for a look with this Reaction strength, by
@@ -82,6 +82,7 @@ private:
     std::vector<float> values_;
     GraphPlayer player_;
     float eased_ = 0.0f;
+    bool movesStyle_ = false;
 };
 
 }  // namespace geode::viz::nodes

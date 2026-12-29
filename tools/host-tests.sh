@@ -71,6 +71,19 @@ pre_jolt() {
         -c "third_party/JoltPhysics/$0" -o "$o"' {}
 }
 
+pre_effekseer() {
+  # Effekseer as geode_effekseer in core/CMakeLists.txt builds it; kept for the next test that wants it.
+  mkdir -p effekseer_obj
+  find third_party/effekseer/Effekseer -name '*.cpp' \
+    | xargs -P "$(nproc)" -I{} sh -c 'o="effekseer_obj/$(basename "$0").o"; [ -f "$o" ] || g++ -std=c++20 -O2 -DNDEBUG -w -pthread \
+        -isystem third_party/effekseer -c "$0" -o "$o"' {}
+}
+
+pre_jolt_effekseer() {
+  pre_jolt
+  pre_effekseer
+}
+
 wanted() {  # is entry $1 selected?
   local i="$1" g
   if [ "${#only[@]}" -gt 0 ]; then

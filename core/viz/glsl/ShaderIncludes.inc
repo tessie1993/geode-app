@@ -32,6 +32,8 @@
 "lib_sound",
 // The feedback pass's UV transform (core/viz/liquid/FeedbackMotion.hpp); liquid_frag.
 "lib_feedback",
+// A style's own distances as gl_FragDepth, which sparks are drawn against (core/viz/sparks/SparkLayer).
+"lib_depth",
 // The simulation scenes' shared 2.5D look (parallax relief, light, eight materials); after lib_sound.
 "lib_relief",
 // A simulation presented in 3D on the camera rig (core/viz/styles/life/FieldPresent); its march comes after the present's colours.

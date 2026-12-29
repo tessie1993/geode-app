@@ -2,6 +2,9 @@
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/acid/AcidScene.hpp"
+#include "viz/nodes/LinkedStyles.hpp"
+#include "viz/sparks/SparkLayer.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 #include "viz/styles/burst/BurstScene.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/cymatics/CymaticsScene.hpp"
@@ -26,7 +29,27 @@ bool SceneRegistry::knows(const std::string& id) const { return catalogue::knows
 
 std::vector<std::string> SceneRegistry::availableIds() const { return catalogue::allIds(); }
 
-std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::string& quadVert) const {
+std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::string& quadVert, std::shared_ptr<const nodes::StyleLinks> links) const {
+    std::unique_ptr<Scene> scene = createBare(id, quadVert);
+    if (!scene || !links) return scene;
+    scene->setLayer(particlesOf(id, links));
+    scene->setLinks(std::move(links));
+    return scene;
+}
+
+std::unique_ptr<SceneLayer> SceneRegistry::particlesOf(const std::string& id, std::shared_ptr<const nodes::StyleLinks> links) const {
+    const auto file = loader_.assets.readAsset(nodes::LinkedStyles::pathOf(id));
+    if (!file) return nullptr;
+    // What is wrong with the list is told where the links are read (StyleProperties).
+    std::vector<sparks::Stream> streams = sparks::streamsIn(*file);
+    if (streams.empty()) return nullptr;
+    std::vector<std::string> effects;
+    for (const sparks::Stream& s : streams) effects.push_back(loader_.assets.readAsset("effects/" + s.effect + ".efk").value_or(std::string()));
+    const auto source = catalogue::isShaderStyle(id) ? loader_.assets.readAsset("shaders/" + id + "_frag.glsl") : std::nullopt;
+    return std::make_unique<SparkLayer>(loader_, host_, std::move(streams), effects, std::move(links), source && SparkLayer::handsOverDepth(*source));
+}
+
+std::unique_ptr<Scene> SceneRegistry::createBare(const std::string& id, const std::string& quadVert) const {
     if (catalogue::isShaderStyle(id)) {
         std::string error;
         const auto fragment = loader_.assets.load(id + "_frag.glsl", &error);

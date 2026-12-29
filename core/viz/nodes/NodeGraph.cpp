@@ -513,7 +513,8 @@ std::optional<Document> parse(const std::string& text, Error& error) {
         return fail("version " + std::to_string(version->integer()) + " is newer than this app reads (" + std::to_string(kFormatVersion) + ")");
     }
     for (const std::string& key : root->keys()) {
-        if (key != "format" && key != "version" && key != "name" && key != "nodes") return fail("there is no setting " + shown(key));
+        // A style's links file names its particles too: viz/sparks/SparkStreams reads those.
+        if (key != "format" && key != "version" && key != "name" && key != "nodes" && key != "particles") return fail("there is no setting " + shown(key));
     }
     Document document;
     if (const json::Value* name = root->get("name")) {

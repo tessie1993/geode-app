@@ -166,7 +166,8 @@ void testOrder() {
     check(onlyItsTarget, "and on its target alone: the look under it stands");
 }
 
-// A style with links of its own plays them and none of the routes its id is dealt; one whose links only rest keeps the routes.
+// A style with links of its own plays them and none of the routes its id is dealt; one whose links only rest, or move
+// nothing but its particles, keeps the routes.
 void testLinksInPlaceOfRoutes() {
     const EngineSettings s;
     std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
@@ -177,6 +178,10 @@ void testLinksInPlaceOfRoutes() {
     check(playing != nullptr, "the links load: " + why);
     if (playing == nullptr) return;
     const auto resting = geode::viz::nodes::StyleLinks::resting({});
+    const auto particles = geode::viz::nodes::StyleLinks::load(
+        R"({"format":"geode-sound-nodes","version":1,"nodes":[{"id":"n","type":"constant","value":0},{"id":"o","type":"out","in":"n","target":"sparks.rate"}]})",
+        {{.name = "sparks.rate"}}, &why);
+    check(particles != nullptr, "links of particles load: " + why);
     const auto zooms = [&](const geode::viz::nodes::StyleLinks* links) {
         auto r = std::make_unique<Resolver>();
         r->setReactionRoutes(routes);
@@ -191,6 +196,7 @@ void testLinksInPlaceOfRoutes() {
     };
     check(zooms(nullptr) > 0.01f && zooms(resting.get()) > 0.01f, "a style without links plays the routes it is dealt");
     check(zooms(playing.get()) == 0.0f, "one with links plays those and not the routes");
+    check(zooms(particles.get()) > 0.01f, "one whose links move only its particles keeps the routes");
 }
 
 // The owner's two rules, held on the whole chain with Auto on.

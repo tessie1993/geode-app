@@ -58,7 +58,10 @@ void ShaderScene::setLinks(std::shared_ptr<const nodes::StyleLinks> links) {
     links_ = std::move(links);
     linkUniforms_.clear();
     if (links_ == nullptr) return;
-    for (const nodes::Property& p : links_->properties()) linkUniforms_.push_back(nodes::uniformOf(p));
+    for (const nodes::Property& p : links_->properties()) {
+        // One with a dot is its particles' (sparks::propertiesOf), no uniform.
+        linkUniforms_.push_back(p.name.find('.') == std::string::npos ? nodes::uniformOf(p) : std::string());
+    }
 }
 
 void ShaderScene::setWorldAssets(const std::string& shapes, const std::string& maps) {
@@ -251,6 +254,7 @@ void ShaderScene::uploadMotion() {
 void ShaderScene::uploadLinks() {
     if (links_ == nullptr) return;
     for (size_t i = 0; i < links_->properties().size(); ++i) {
+        if (linkUniforms_[i].empty()) continue;
         const std::span<const float> values = links_->values(i);
         const GLint at = uniforms_.loc(std::string_view(linkUniforms_[i]));
         if (at >= 0) glUniform1fv(at, static_cast<GLsizei>(values.size()), values.data());

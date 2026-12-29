@@ -1,0 +1,15 @@
+Effekseer, an effect (particle) runtime, by the Effekseer Project.
+
+source   https://github.com/effekseer/Effekseer
+tag      1808, commit b5700082b49bc5f919610880dafddc90211a9a4e
+files    Dev/Cpp/Effekseer/ (the runtime core), without Effekseer/Network/ and the CMakeLists.txt
+licence  MIT, in LICENSE and THIRD_PARTY_NOTICES
+
+Vendored, not a submodule: the repository pulls in some seventeen submodules of its own (editor, samples, tests),
+none of which the app needs. The core has no drawing in it; core/viz/sparks draws what it moves.
+
+Changed, everything else is as upstream has it:
+  Effekseer.h                                        the two Network includes are gone (the editor's live link, sockets)
+  Effekseer/Noise/Effekseer.PerlinNoise.h            our own: upstream's follows a blog post that states no licence
+  Effekseer/Model/Effekseer.SplineGenerator.h, .cpp  our own, for the same reason
+  Effekseer/VectorField/Effekseer.VectorFieldLoader.cpp   reads no files, for the same reason

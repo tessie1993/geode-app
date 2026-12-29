@@ -625,7 +625,7 @@ private:
     bool stillPostFx_ = true;
     std::remove_cvref_t<decltype(std::declval<const TouchField&>().points())> stillTouch_{};
     // Hands the scene this frame's clock step, then steps it.
-    void updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt);
+    void updateScene(Scene& scene, const SceneParams& p, float dt);
     bool stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo);
     void noteStillDrawn();
     // Seconds (the wall step) a request the params do not carry keeps drawing a stopped clock: a new style's

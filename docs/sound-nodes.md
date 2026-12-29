@@ -119,7 +119,7 @@ A band under about 400 Hz rises some 10 ms later than a higher one.
 | Channel | Places | What it is |
 |---|---|---|
 | `notePitch`, `noteLevel`, `noteStart`, `noteAge`, `noteHeld` | 12 each | The notes that sound, each in a slot of its own: MIDI pitch with a fraction, loudness, 1 on the step it starts, seconds since then, whether it is held |
-| `noteSet` | `count`, `lowest`, `highest`, `strongest` | How many sound, and the pitches of three of them |
+| `noteSet` | `count`, `lowest`, `highest`, `strongest` | How many sound, the lowest and the highest pitch, and how hard the strongest note that starts on this step is struck |
 | `keysLow`, `keysHigh` | 36, 37 | How likely each of 73 keys sounds, the lowest first |
 | `slide` | `amount`, `begin`, `end`, `direction`, `travel`, `velocity`, `target` | One note that glides to another |
 | `noteSlide` | 12 | How fast each slot's note slides, in semitones a second |
@@ -248,9 +248,57 @@ What to know:
 
 - A property is where it rests + amount × value, added up over its outs and kept in its range. Reaction strength and how loud the music is scale it, as every out. One that `turns` is not scaled.
 - The links come in over their first 0.8 seconds, and the style asked for hears the song while it still builds.
-- They take the place of the reactions a style is dealt by its id (`core/viz/modulation/ReactionDna.hpp`), most of which kick on the drums. A style with links hears nothing but its links, its knobs and a loaded sound graph, in that order. The flash and motion limits run after all of them, but see only the controls. What a property does to the picture is up to the shader.
+- They take the place of the reactions a style is dealt by its id (`core/viz/modulation/ReactionDna.hpp`), most of which kick on the drums. Links that move only particles leave those reactions playing. A style with links of its own hears nothing but its links, its knobs and a loaded sound graph, in that order. The flash and motion limits run after all of them, but see only the controls. What a property does to the picture is up to the shader.
 - A steady `out` can move a property, and not a control: where a control stands without sound is the look's.
 - A shader that declares properties has to have a file. A file has to move every property of its style. `bash tools/host-tests.sh --only style_links_test` checks this, and that every file loads.
+
+## Particles
+
+A style can have particles in its own scene, of any kind of style: a fragment style, a simulation, a scene drawn in C++. The same links file names them, beside the graph that moves them:
+
+```json
+"particles": [
+  {"name": "embers", "effect": "motes", "light": 1.6, "rate": [0, 80], "lift": [-0.5, 0.7, 0.06], "end": [0, 2.5]}
+],
+"nodes": [
+  {"id": "full", "type": "channel", "channel": "density[now]"},
+  {"id": "place", "type": "range", "in": "full", "memory": 16},
+  {"id": "eased", "type": "lag", "in": "place", "rise": 0.25, "fall": 0.8},
+  {"id": "come", "type": "out", "in": "eased", "target": "embers.rate", "amount": 1}
+]
+```
+
+Each entry is a stream: one kind of particle, up to 4 to a style. `effect` is a file in `app/src/main/assets/effects`: `streaks`, `splinters`, `motes`, `bubbles` or `grains`. Everything else is a job. A job is
+
+- a number: it stays there, or
+- `[at 0, at 1]`, with where it rests as a third number if that is not the first. Then it is a property of the style, `embers.rate`, and an out moves it: a value of 1 at `amount` 1 goes the whole way. The first number may be the larger one: `"life": [2, 0.5]` lets them live shorter the more there is. For a value that runs from -1 to 1, rest in the middle and give the out an `amount` of 0.5.
+
+| Job | From, to (left out) | What it does |
+|---|---|---|
+| `rate` | 0, 240 (must be given) | How many puffs come a second. A puff is 1 to 3 sparks |
+| `across`, `up` | -1, 1 (0) | Around which spot of the picture they come: left to right, bottom to top |
+| `spread` | 0.05, 4 (4) | How far around it. 4 is everywhere |
+| `near` | -1, 1 (0) | The far things first, or the near ones |
+| `side`, `lean` | -1, 1 (0) | Which way they set out: 0 is off the surface, the ends are left or right, down or up |
+| `speed`, `life`, `size` | 0.1 or 0.2, 4 (1) | Times the effect's own, from birth on. None changes the others |
+| `white` | 0, 1 (0.25) | Their colour, from the picture's own where they come off to white |
+| `light` | 0, 2 (1) | How bright those in the air are. Held to the flash floors |
+| `flow` | 0, 3 (1) | How fast time runs for those in the air |
+| `lift`, `wind` | -1, 1 (0) | What carries those in the air, in units a second: up or down, right or left. One unit is how far away the scene is |
+| `end` | 0, 8 (0) | How many of those in the air end early, as a share a second. They fade in 0.3 s |
+
+What to know:
+
+- Everything runs on: the links are read anew each frame, so a sound that changes also changes the particles that fly. No beat or note throws a burst. Send a level that rises and falls to `rate`, and only for many small things a note's start.
+- A style whose shader writes `gl_FragDepth` with `lib_depth` has them fly behind its shapes. Any other needs nothing in its source: its picture is taken for a relief, they leave the edges of what is bright, and nothing hides them.
+- `noteSet[lowest]` and `noteSet[highest]` are 0 while no note sounds, so a range or a slope of them swings at every rest. Hold the last real note first, as `top_note`, `top_note_now` and `top_last` do in `foam_ember.json`.
+- They come off bright places first. Not off black.
+- There are at most 1200 sparks in the air. Over 70 % of that, fewer come than are asked for. As a rule, sparks in the air = `rate` x `life` x 1.8 for `streaks`, 2.3 for `splinters`, 3 for `grains`, 2.5 for `motes`, 2.8 for `bubbles`.
+- They move on the style's own clock, so Speed is theirs too, and a stopped picture holds them.
+- Settings, Performance's extra effects turns them all off. No style can turn them on.
+- A new effect: add it to `tools/effects/make_particles.py`, run `tools/effects/export.sh`, and name it in `sparks_test`. The way a sprite turns says how it is drawn (`Shape` in `core/viz/sparks/SparkBursts.hpp`).
+
+`bash tools/host-tests.sh --only style_links_test` checks that every file loads, that its effects exist and that every range is moved. Then look at it on real music.
 
 ## Time
 
@@ -268,7 +316,7 @@ What to know:
 
 ## Limits
 
-64 nodes, 8 inputs a node, 16 outs, 16 points a curve, 16 envelopes and filters together, 8 delays and echoes together, 8 knobs, 64 KB of text.
+64 nodes, 8 inputs a node, 24 outs, 16 points a curve, 16 envelopes and filters together, 8 delays and echoes together, 8 knobs, 64 KB of text.
 
 Channels count too:
 

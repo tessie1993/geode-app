@@ -154,7 +154,7 @@ float nebulaAt(vec3 p) {
 }
 
 void main() {
-    // view() first, so zoom, rotation, kaleidoscope and the rest still steer
+    // view() first, so zoom, rotation and the rest still steer
     // the ray, then the rig turns that screen point into a world ray.
     vec2 uv = view();
     vec3 ro;

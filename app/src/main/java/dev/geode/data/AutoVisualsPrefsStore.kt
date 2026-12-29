@@ -52,6 +52,8 @@ class AutoVisualsPrefsStore(
                 .map { f -> VizPlaylistEntry(sceneId = f[0].orEmpty(), presetName = f[1], label = f[2].orEmpty()) }
                 // An entry of a style this build no longer has is dropped, never played.
                 .filter { it.sceneId in StyleCatalogue.ids }
+                // So is one of the bundled Strobe looks, which are gone: no page lists them any more to take it out by.
+                .filterNot { it.presetName == "${it.sceneId} · Strobe" }
 
         override fun entriesToJson(entries: List<VizPlaylistEntry>): String =
             ShellNative.autoPlaylistToJson(

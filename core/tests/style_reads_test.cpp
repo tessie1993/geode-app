@@ -315,15 +315,14 @@ void theSceneTermsMatchTheSharedHelpers() {
     check(neutral.rotation == std::array<float, 4>{1.0f, 0.0f, 0.0f, 1.0f}, "neutral scene rotation is identity");
     check(neutral.motion == std::array<float, 4>{0.0f, 0.0f, 1.0f, 0.0f}, "neutral scene motion is unchanged");
 
-    p.kaleidoFolds = 6.0f;
     p.morph = 0.5f;
     p.sway = 0.0f;
+    p.kaleidoFolds = 6.0f;
     p.warp = 0.8f;
     speedclock::DriftClock drift(shader::kDriftPeriod);
     drift.step(1.0f, -1.0f, 10.0f);
     const shader::SceneViewTerms moved = shader::describeView(p, 1600, 900, 0.25f, 10.0f, 0.25f, drift);
-    check(moved.view[1] == 0.0f, "the retired Pixelate slot stays empty");
-    check(std::fabs(moved.view[2] - 6.2831853f / 6.0f) < 1e-6f, "kaleidoscope segment is resolved on the CPU");
+    check(moved.view[1] == 0.0f && moved.view[2] == 0.0f, "the retired Pixelate and Kaleidoscope slots stay empty");
     const float morphFade = 0.5f * (0.6f + 0.15f * std::sin(10.0f * 0.31f));
     check(std::fabs(moved.view[3] - morphFade) < 1e-6f, "morph fade is resolved on the CPU");
     check(std::fabs(moved.rotation[0] - std::cos(0.25f)) < 1e-6f && std::fabs(moved.rotation[1] + std::sin(0.25f)) < 1e-6f,
@@ -541,16 +540,20 @@ void noStyleDeclaresAFunctionAhead(const std::string& assetsRoot) {
     }
 }
 
-// Pixelate is retired: no shader declares or reads its uniforms and nothing uploads them.
-void pixelateIsGone(const std::string& assetsRoot) {
+// Pixelate and Kaleidoscope are retired: no shader declares or reads their uniforms and nothing uploads them.
+void theRetiredEffectsAreGone(const std::string& assetsRoot) {
     for (const auto& entry : std::filesystem::directory_iterator(assetsRoot + "shaders")) {
         std::ifstream in(entry.path(), std::ios::binary);
         std::ostringstream text;
         text << in.rdbuf();
-        check(text.str().find("Pixelate") == std::string::npos, entry.path().filename().string() + " names a Pixelate uniform");
+        for (const char* gone : {"Pixelate", "uKaleido", "uSymmetry"}) {
+            check(text.str().find(gone) == std::string::npos, entry.path().filename().string() + " names the retired " + gone);
+        }
     }
     for (const char* name : kUniformNames) {
-        check(std::strstr(name, "Pixelate") == nullptr, std::string(name) + " is still uploaded");
+        for (const char* gone : {"Pixelate", "uKaleido", "uSymmetry"}) {
+            check(std::strstr(name, gone) == nullptr, std::string(name) + " is still uploaded");
+        }
     }
 }
 
@@ -574,8 +577,6 @@ const std::vector<Carrier>& shaderCarriers() {
         {"ripple", {"uRipple"}},
         {"morph", {"uMorph", "uSceneView"}},
         {"twist", {"uTwist"}},
-        // Kaleidoscope's one amount: on from 2 folds (uKaleido) at its count (uSymmetry), SceneParams::kaleidoUniforms.
-        {"kaleidoFolds", {"uKaleido", "uSymmetry", "uSceneView"}},
         // Grow and layers, only on the family styles whose library draws them.
         {"spawn", {"uSpawn"}},
         {"fractal", {"uFractal"}},
@@ -786,7 +787,7 @@ grade::Gate compositeGate(catalogue::Kind kind, const std::string& coreRoot) {
 }
 
 bool compositeApplies(const grade::Gate& gate, const std::string& field) {
-    static const std::set<std::string> kGeo = {"warp",   "ripple", "kaleidoFolds", "tile",        "twist",    "posterize",
+    static const std::set<std::string> kGeo = {"warp",   "ripple", "tile",        "twist",    "posterize",
                                                "driftX", "driftY", "sway",         "temperature", "solarize", "life"};
     static const std::set<std::string> kGrade = {"zoom",     "rotation", "saturation", "brightness", "intensity",
                                                  "contrast", "gamma",    "colorShift"};
@@ -934,7 +935,7 @@ int main(int argc, char** argv) {
     everyShaderStyleReadsTheLookParams(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
-    pixelateIsGone(root);
+    theRetiredEffectsAreGone(root);
     everyWorldEchoIsAShaderStyle();
     everyReachingParamMovesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");

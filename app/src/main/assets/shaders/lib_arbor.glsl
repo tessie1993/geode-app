@@ -385,7 +385,7 @@ ArborHit arborDendrite2(vec2 p, float side, float mainRatio, float sideRatio, fl
  * per-branch jitter, a spiral in the forks). view() would ALSO bend the
  * finished picture with them, and a marched style's rays with it, so a Morph of 1 turned the
  * scene into a polar smear instead of a denser tree. Everything else view()
- * does (aspect, mirror, kaleidoscope, drift, rotation and sway, the
+ * does (aspect, mirror, drift, rotation and sway, the
  * beat pulse and zoom, ripple) is kept line for line, so those params mean
  * what they mean on every other style.
  */
@@ -393,13 +393,6 @@ vec2 arbView() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
-    if (uKaleido > 0.5 && uSymmetry >= 2.0) {
-        float ang = (abs(uv.y) + abs(uv.x) > 0.0 ? atan(uv.y, uv.x) : 0.0);
-        float rad = length(uv);
-        float seg = 6.2831853 / uSymmetry;
-        ang = abs(mod(ang, seg) - seg * 0.5);
-        uv = vec2(cos(ang), sin(ang)) * rad;
-    }
     float a = uRotation + uSway * 0.35 * sin(uTime * 0.7);
     uv = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
     // Drift after the spin, so the rotation pivots on the screen centre.

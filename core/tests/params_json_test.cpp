@@ -214,11 +214,10 @@ void keysTypesRetiredUnknownAndSanitize() {
     for (const auto& [key, value] : entries(viz::writeParamsJson(kDefaults))) written.insert(key);
     check(written == liveNames(), "written keys: the live schema names");
 
-    const SceneParams typed = read(R"({"particleShape":2.75,"kaleidoscope":"true","endlessZoomSpeed":"abc",
-        "symmetry":"7.9","mirror":1,"speed":"1.5","palette":true})");
-    // The retired Kaleidoscope switch and count still read this way, into kaleidoFolds: on ("true") at 7.
-    check(typed.particleShape == 2 && typed.kaleidoFolds == 7.0f, "an int reads through optInt");
-    check(typed.kaleidoFolds != 1.0f && typed.mirror == kDefaults.mirror, "a flag takes \"true\", not 1");
+    const SceneParams typed = read(R"({"particleShape":2.75,"trails":"true","endlessZoomSpeed":"abc",
+        "mirror":1,"speed":"1.5","palette":true})");
+    check(typed.particleShape == 2, "an int reads through optInt");
+    check(typed.trails && typed.mirror == kDefaults.mirror, "a flag takes \"true\", not 1");
     check(typed.endlessZoomSpeed == kDefaults.endlessZoomSpeed && typed.speed == 1.5f, "a float takes a numeric string only");
     check(typed.palette == kDefaults.palette, "a bool where an int goes is the default");
 
@@ -240,19 +239,19 @@ void keysTypesRetiredUnknownAndSanitize() {
         check(written.count(SceneParams::schema()[slot].name) == 0, std::string("retired ") + SceneParams::schema()[slot].name + " is not written");
     }
 
-    const SceneParams wild = read(R"({"speed":99,"zoom":-5,"camFov":1e39,"kaleidoFolds":40,"colorShift":1.5,"rotation":"Infinity"})");
-    check(wild.speed == 4.0f && wild.zoom == 0.3f && wild.kaleidoFolds == 16.0f, "sanitized: held to the schema ranges");
+    const SceneParams wild = read(R"({"speed":99,"zoom":-5,"camFov":1e39,"tile":40,"colorShift":1.5,"rotation":"Infinity"})");
+    check(wild.speed == 4.0f && wild.zoom == 0.3f && wild.tile == 6.0f, "sanitized: held to the schema ranges");
 
-    // A look saved before kaleidoFolds opens as it was: switched off is 1 whatever its count, on is its count held
-    // to 2..16, and a kaleidoFolds the look carries wins over the old keys.
-    check(read(R"({"kaleidoscope":false,"symmetry":8})").kaleidoFolds == 1.0f, "an old look switched off is off");
-    check(read(R"({"kaleidoscope":true,"symmetry":8})").kaleidoFolds == 8.0f, "an old look switched on keeps its folds");
-    check(read(R"({"kaleidoscope":true,"symmetry":0})").kaleidoFolds == 2.0f &&
-              read(R"({"kaleidoscope":true,"symmetry":99})").kaleidoFolds == 16.0f,
-          "an old count is held to 2..16");
-    check(read(R"({"kaleidoscope":true})").kaleidoFolds == static_cast<float>(SceneParams::kDefaultSymmetryFolds),
-          "an old switch with no count takes the old default count");
-    check(read(R"({"kaleidoscope":true,"symmetry":8,"kaleidoFolds":3})").kaleidoFolds == 3.0f, "kaleidoFolds wins over the old keys");
+    // Kaleidoscope is retired: a look saved with its old switch and count, or with the amount that replaced them,
+    // loads, ignores them all and never writes them again.
+    for (const char* text : {R"({"kaleidoscope":true,"symmetry":8,"speed":2})", R"({"kaleidoscope":"true","speed":2})",
+                             R"({"kaleidoFolds":7.5,"speed":2})", R"({"kaleidoscope":true,"symmetry":99,"kaleidoFolds":40,"speed":2})"}) {
+        const SceneParams look = read(text);
+        SceneParams plain = kDefaults;
+        plain.speed = 2.0f;
+        check(wire(look) == wire(plain) && viz::writeParamsJson(look) == viz::writeParamsJson(plain),
+              std::string("a look naming the retired Kaleidoscope loads and ignores it: ") + text);
+    }
     check(wild.camFov == kDefaults.camFov && wild.rotation == kDefaults.rotation, "sanitized: an overflow reads as the default");
     check(wild.colorShift == 1.5f, "sanitized: a circular value is left to wrap");
 
@@ -452,7 +451,6 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
     check(viz::readParamsJson(legacyText, legacy), "legacy.json reads");
     check(legacy.speed == 1.5f && legacy.zoom == 1.25f && legacy.palette == 3, "legacy.json: its values");
     check(legacy.trails, "legacy.json: flags");
-    check(legacy.kaleidoFolds == 8.0f, "legacy.json: its kaleidoscope, on at 8 folds, opens as kaleidoFolds 8");
     check(legacy.flowCurl == kDefaults.flowCurl && legacy.camFly == kDefaults.camFly &&
               legacy.fluidCatchPoints == kDefaults.fluidCatchPoints && legacy.liquidBorn == kDefaults.liquidBorn &&
               legacy.noteDrums == kDefaults.noteDrums,
@@ -462,7 +460,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
                                            "waterDamping", "waterRippleStrength", "waterDepth", "waterSpecular", "waterFlow",
                                            "waterLiquid", "waterLiquidFlow", "waterLiquidFade", "rippleOverlayEnabled",
                                            "rippleOverlayStrength", "rippleOverlaySpecular", "formDrive", "motionOrbit",
-                                           "symmetry", "kaleidoscope", "palette2", "paletteMix", "palette2BaseOverride",
+                                           "symmetry", "kaleidoscope", "kaleidoFolds", "palette2", "paletteMix", "palette2BaseOverride",
                                            "palette2RangeOverride", "colorCycle", "cycleSpeed", "paletteLut",
                                            "fluidAutoQuality", "motionBreath", "motionHue", "noteColor",
                                            "notePitch", "noteIntervals", "noteTension", "noteChords", "noteDrums", "pixelate",
@@ -476,7 +474,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
         retiredNow.insert(SceneParams::schema()[slot].name);
         check(legacyWire[slot] == defaults[slot], std::string("legacy.json: retired ") + SceneParams::schema()[slot].name);
     }
-    check(retiredNow == retired, "the retired rows are the twenty PresetGoldenTest named, the old Kaleidoscope pair, Palette 2's four, "
+    check(retiredNow == retired, "the retired rows are the twenty PresetGoldenTest named, Kaleidoscope's three, Palette 2's four, "
                                  "the colour cycle's two, Colour map, the auto quality switch, Pixelate, the palette amounts, Layer mix and the camera's two input switches");
     const auto legacyWritten = entries(viz::writeParamsJson(legacy));
     for (const auto& name : retired) check(legacyWritten.count(name) == 0, "legacy.json: " + name + " not written again");
@@ -495,7 +493,8 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
           "hostile.json: infinities and NaN read as the default");
     check(hostile.palette == 0 && hostile.reactSeed == 16777215, "hostile.json: ints held to their ranges");
     check(hostile.paletteLut == kDefaults.paletteLut, "hostile.json: the retired colour map is dropped");
-    check(hostile.kaleidoFolds == 16.0f, "hostile.json: an old kaleidoscope's count of 40 opens held to 16 folds");
+    check(hostile.symmetry == kDefaults.symmetry && !hostile.kaleidoscope && hostile.kaleidoFolds == kDefaults.kaleidoFolds,
+          "hostile.json: the retired kaleidoscope is dropped");
     check(hostile.intensity == 2.0f && hostile.cymaticsFundamental == 40.0f && hostile.flowCurl == 50.0f,
           "hostile.json: floats held to their ranges");
     check(hostile.colorShift == 1.5f, "hostile.json: a circular value wraps where it is drawn");

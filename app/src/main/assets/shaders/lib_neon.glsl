@@ -32,7 +32,7 @@
 // fold scale over a wide range, a line family's frequency): that shimmers at
 // the tempo. A hard cut (SND_CUT_COUNT) is the place for a jump.
 //
-// Twist, tile, ripple, kaleidoscope, mirror and zoom stay with
+// Twist, tile, ripple, mirror and zoom stay with
 // view(): they are views of the picture, and apply to these styles as to any.
 // The six style knobs (lib_scene_uniforms' uKnob: PULSE, TEXTURE, FLOW, TONE,
 // BUILD, SPACE) are a third way in: they rest at exactly 0.5. Each style

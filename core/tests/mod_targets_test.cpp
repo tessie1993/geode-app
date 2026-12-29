@@ -64,10 +64,8 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"PALETTE_AMOUNT_1", "UNIVERSAL"}, {"PALETTE_AMOUNT_3", "UNIVERSAL"}, {"PALETTE_AMOUNT_4", "UNIVERSAL"},
     {"PALETTE_AMOUNT_5", "UNIVERSAL"}, {"PALETTE_AMOUNT_6", "UNIVERSAL"}, {"PALETTE_AMOUNT_7", "UNIVERSAL"},
     {"PALETTE_AMOUNT_8", "UNIVERSAL"}, {"PALETTE_SHIFT", "UNIVERSAL"},
-    // The kaleidoscope's folds, the amount that replaced its switch: on Kaleidoscope's scope.
-    {"KALEIDO_FOLDS", "UNIVERSAL"},
     // Retired.
-    {"LAYER_MIX", "UNIVERSAL"},
+    {"RETIRED_68", "UNIVERSAL"}, {"LAYER_MIX", "UNIVERSAL"},
     // The physics layers (viz/physics): a stage over the finished picture, on every style.
     {"SIM_FLUID", "UNIVERSAL"}, {"SIM_PARTICLES", "UNIVERSAL"}, {"SIM_FORCE", "UNIVERSAL"}, {"SIM_LAYER_ORDER", "UNIVERSAL"},
     // Grow and layers: on the family libraries' scope, the styles whose library draws them.
@@ -119,7 +117,7 @@ void everyTargetKeepsItsNameAndScope() {
     check(static_cast<int>(LfoTarget::CamShake) == 52 && static_cast<int>(LfoTarget::EndlessZoomSpeed) == 55 &&
               static_cast<int>(LfoTarget::DiveAimY) == 58 && static_cast<int>(LfoTarget::Macro) == 59 &&
               static_cast<int>(LfoTarget::PaletteAmount1) == 60 && static_cast<int>(LfoTarget::PaletteShift) == 67 &&
-              static_cast<int>(LfoTarget::KaleidoFolds) == 68 && static_cast<int>(LfoTarget::LayerMix) == 69 &&
+              static_cast<int>(LfoTarget::Retired68) == 68 && static_cast<int>(LfoTarget::LayerMix) == 69 &&
               static_cast<int>(LfoTarget::SimFluid) == 70 && static_cast<int>(LfoTarget::SimLayerOrder) == 73 &&
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
@@ -156,8 +154,6 @@ void everyTargetKeepsItsNameAndScope() {
                   !modtargets::reaches(t, "flame_veil") && !modtargets::reaches(t, "glass_gem"),
               std::string(modtargets::name(t)) + ": a shape, reaching a style that draws it and no other");
     }
-    check(paramSlotOf(LfoTarget::KaleidoFolds) == static_cast<int>(ParamSlot::kaleidoFolds) && !isLuminanceTarget(LfoTarget::KaleidoFolds),
-          "the kaleidoscope's target writes its folds, a shape and no luminance target");
     // The physics layers' mixes and the fluid's place change the picture's light; their force moves it.
     check(paramSlotOf(LfoTarget::SimFluid) == static_cast<int>(ParamSlot::simFluid) &&
               paramSlotOf(LfoTarget::SimParticles) == static_cast<int>(ParamSlot::simParticles) &&
@@ -187,7 +183,7 @@ void legacyTargetsKeepTheirLightAndScale() {
         {T::Rotation, 1.5f}, {T::Tile, 2.0f}, {T::ColorShift, 0.5f}, {T::FluidCurl, 25.0f}, {T::FluidRadius, 0.15f},
         {T::FluidForce, 1.5f}, {T::FluidFade, 1.5f}, {T::FluidCatchPull, 1.5f}, {T::FluidCatchRadius, 0.12f}, {T::FlowCurl, 25.0f},
         {T::FlowForce, 1.5f}, {T::EndlessZoomSpeed, 0.5f}, {T::DiveTwist, 0.5f}, {T::DiveAimX, 0.5f}, {T::DiveAimY, 0.5f},
-        {T::PaletteShift, 0.5f}, {T::KaleidoFolds, 8.0f}};
+        {T::PaletteShift, 0.5f}};
     for (int i = 0; i <= static_cast<int>(T::Life); ++i) {
         const auto t = static_cast<T>(i);
         const int slot = paramSlotOf(t);
@@ -206,7 +202,7 @@ void retiredTargetsWriteNothing() {
     const std::vector<T> gone = {T::None, T::Retired5, T::Retired13, T::PaletteMix, T::Retired25, T::Retired37, T::Retired38,
                                  T::Lfo1Rate, T::Lfo1Depth, T::Lfo2Rate, T::Lfo2Depth, T::Lfo3Rate, T::Lfo3Depth, T::Macro,
                                  T::PaletteAmount1, T::PaletteAmount3, T::PaletteAmount4, T::PaletteAmount5, T::PaletteAmount6,
-                                 T::PaletteAmount7, T::PaletteAmount8, T::LayerMix};
+                                 T::PaletteAmount7, T::PaletteAmount8, T::Retired68, T::LayerMix};
     for (int i = 0; i < modtargets::kTargetCount; ++i) {
         const auto t = static_cast<T>(i);
         const bool want = std::find(gone.begin(), gone.end(), t) != gone.end();

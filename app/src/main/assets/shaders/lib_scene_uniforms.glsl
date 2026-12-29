@@ -41,7 +41,7 @@ vec3 unitOr(vec3 n, vec3 other) { return dot(n, n) > 0.0 ? normalize(n) : other;
 uniform float uTime;
 uniform vec2 uResolution;
 // Frame-invariant view() terms from core/viz/styles/shader/SceneTerms.hpp.
-uniform vec4 uSceneView;        // aspect, unused, kaleidoscope segment, morph fade
+uniform vec4 uSceneView;        // aspect, unused, unused, morph fade
 uniform vec4 uSceneRotation;    // mat2(cos, -sin, sin, cos), column-major constructor payload
 uniform vec4 uSceneViewMotion;  // bounded drift x/y, twist exponent, warp amplitude
 uniform float uZoom;
@@ -60,8 +60,6 @@ uniform float uDuotone;
 uniform float uBloom;
 uniform float uWarp;
 uniform float uRipple;
-uniform float uSymmetry;
-uniform float uKaleido;
 uniform float uMorph;
 uniform float uPosterize;
 uniform float uSway;
@@ -189,18 +187,6 @@ vec2 view() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uSceneView.x;
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
-    // VIEW_BENDS_IN_3D: a present that bends its 3D shape by the Kaleidoscope, Twist, Tile and Ripple
-    // (lib_field3d) defines it before including this file, so the screen is not bent a second time.
-#ifndef VIEW_BENDS_IN_3D
-    // Kaleidoscope: fold the plane into uSymmetry angular wedges.
-    if (uSceneView.z > 0.0) {
-        float rad = length(uv);
-        float ang = rad > 1e-5 ? atan(uv.y, uv.x) : 0.0; // atan(0, 0) is undefined in GLSL ES
-        float seg = uSceneView.z;
-        ang = abs(mod(ang, seg) - seg * 0.5);
-        uv = vec2(cos(ang), sin(ang)) * rad;
-    }
-#endif
     // VIEW_OWNS_SHAPE: a style that spends uMorph, uTurbulence and uWarp on
     // its own geometry (the style families)
     // defines it before including this file, so the generic screen
@@ -242,6 +228,8 @@ vec2 view() {
 #ifndef VIEW_OWNS_SHAPE
     uv += uTurbulence * 0.06 * vec2(sin(uv.y * 6.0 + uTime), cos(uv.x * 6.0 + uTime * 1.3));
 #endif
+    // VIEW_BENDS_IN_3D: a present that bends its 3D shape by Twist, Tile and Ripple (lib_field3d)
+    // defines it before including this file, so the screen is not bent a second time.
 #ifndef VIEW_BENDS_IN_3D
     // Radial twist: rotate by an angle growing with radius.
     if (abs(uTwist) > 0.001) {

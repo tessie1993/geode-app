@@ -192,12 +192,6 @@ void ShaderScene::uploadParams() {
     set1f(Uniform::uBloom, p.bloom);
     set1f(Uniform::uWarp, p.warp);
     set1f(Uniform::uRipple, p.ripple);
-    {
-        // The resolved (modulated) folds, rounded natively to a whole count (SceneParams::kaleidoUniforms).
-        const SceneParams::KaleidoUniforms k = SceneParams::kaleidoUniforms(p.kaleidoFolds);
-        set1f(Uniform::uSymmetry, k.folds);
-        set1f(Uniform::uKaleido, k.on);
-    }
     set1f(Uniform::uMorph, p.morph);
     // Grow and layers (ParamTable.inc), resolved: the family libraries draw them and take their old path at 0.
     set1f(Uniform::uSpawn, p.spawn);

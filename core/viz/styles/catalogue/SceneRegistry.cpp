@@ -2,6 +2,7 @@
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/acid/AcidScene.hpp"
+#include "viz/styles/burst/BurstScene.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/cymatics/CymaticsScene.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -59,6 +60,7 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
     if (const auto* style = styles::fluid(id)) return std::make_unique<FluidScene>(*style, loader_, host_);
     switch (catalogue::kindOf(id)) {
         case catalogue::Kind::CurlFlow: return std::make_unique<CurlFlowScene>(loader_, host_);
+        case catalogue::Kind::Burst: return std::make_unique<BurstScene>(loader_, host_);
         default: return nullptr;
     }
 }

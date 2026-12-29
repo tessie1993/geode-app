@@ -54,6 +54,9 @@ struct StyleTraits {
     float spinRate = 0.0f;
     // A shader style reads morph (ParamScope.SHADER_LOOK).
     bool shaderLook = false;
+    // One solid 3D object whose finished picture the composite bends (catalogue::holdsShape): the DNA deals it
+    // no Twist, Warp or Ripple, which would wind the object and smear what flies round it.
+    bool holdsShape = false;
 };
 
 using RouteArray = std::array<ReactRoute, ReactionEngine::kRoutes>;

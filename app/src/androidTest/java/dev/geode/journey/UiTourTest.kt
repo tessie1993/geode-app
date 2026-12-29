@@ -447,7 +447,7 @@ class UiTourTest {
                 tour.tap(family)
                 tour.tap(hasContentDescription(style))
                 openPage(KNOBS)
-                tour.pass(PICTURE_MS)
+                tour.pass(STYLE_MS)
                 "dials: ${tour.nodes(DIAL).size}"
             }
             tour.step("knobs", "${slug(style)}-sound", "$style with both sound knobs at the top") { turnDials(0, 1) }
@@ -850,15 +850,17 @@ class UiTourTest {
         /** A frame of a visual takes seconds on an emulator; a turned knob needs a few of them. */
         const val PICTURE_MS = 6_000L
 
-        /** Styles by the chip they are under: two kinds of shader, then silk, a feedback picture, a fluid and trails. */
+        /** A style's first picture: the one before it fades out, and a simulation starts from nothing. */
+        const val STYLE_MS = 20_000L
+
+        /** Styles by the chip they are under, each at the top of its page: two shaders, silk, a fluid and a sound plate. */
         val KNOB_STYLES =
             listOf(
                 "Terrain" to "Terra Ridge",
                 "Nebula" to "Nebula Dust",
                 "Silk" to "Concentric Shells",
-                "Acid" to "Droste Throat",
-                "Fluid" to "Aurora",
-                "Prism" to "Prism Braid",
+                "Fluid" to "Dye",
+                "Sound plates" to "Resonant Field",
             )
 
         // The app's English strings (res/values), as the user reads them.

@@ -261,7 +261,21 @@ void noDrumFlashes(const std::string& root) {
     for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json");
 }
 
-// The table: 333 styles, eight places each, and every word a person reads.
+// Extra effects (Settings > Performance) is a switch of its own, on or off for every style. What it turns off is no style's to
+// turn: a knob there would do nothing. Silk's trails are its own, not the pass this is about.
+void noKnobOnExtraEffects(const std::string& root) {
+    const auto look = [](const std::string& path, bool trailsToo) {
+        const std::string text = readFile(path);
+        for (const std::string extra : {"sharpen", "edgeGlow", "edgeHue", "fluidBloom", "trailZoom", "trailWarp", "trailLength", "trails"}) {
+            if (!trailsToo && extra == "trailLength") continue;
+            check(text.find("\"target\": \"" + extra + "\"") == std::string::npos, path + ": " + extra + " belongs to Extra effects");
+        }
+    };
+    for (const std::string_view name : knobs::graphNames()) look(root + std::string(name) + ".json", false);
+    for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json", true);
+}
+
+// The table: 334 styles, eight places each, and every word a person reads.
 void everyStyleHasItsEight(const knobs::KnobGraphs& graphs) {
     std::map<std::string, std::string> longNames;
     std::map<std::pair<std::string, std::string>, size_t> pairs;
@@ -304,7 +318,7 @@ void everyStyleHasItsEight(const knobs::KnobGraphs& graphs) {
             check(!share(last, movedBy(*graph, place)), id + ": its last knob moves nothing knob " + std::to_string(place + 1) + " moves");
         }
     }
-    check(styles == 333 && catalogue::allIds().size() == 333, "all 333 styles, and not " + std::to_string(styles));
+    check(styles == 334 && catalogue::allIds().size() == 334, "all 334 styles, and not " + std::to_string(styles));
     for (const std::string_view part : knobs::partNames()) check(used.contains(std::string(part)), std::string(part) + " is a style's");
     for (const auto& [two, count] : pairs) {
         check(count <= kSameTwoParts, two.first + " with " + two.second + " is on " + std::to_string(count) + " styles, more than a quarter");
@@ -467,6 +481,10 @@ void theEndsAreThePlans(const Files& files) {
         {"fluid", "glow", "fluidSunraysWeight", 0.3f, 1.0f},
         {"fluid", "drop", "fluidSplatRadius", 0.04f, 0.3f},
         {"curl_flow", "size", "particleSize", 0.4f, 2.5f},
+        {"marble_burst", "size", "particleSize", 0.4f, 2.5f},
+        {"marble_burst", "stay", "fluidParticleLife", 1.5f, 15.0f},
+        {"marble_burst", "air", "fluidParticleDrag", 0.05f, 0.95f},
+        {"marble_burst", "wildness", "turbulence", 0.0f, 1.5f},
         {"pool", "tilt", "morph", 0.0f, 1.0f},
         {"pool", "depth", "warp", 0.0f, 1.0f},
         {"morph_world", "view", "camFov", 0.7f, 1.6f},
@@ -488,7 +506,6 @@ void theEndsAreThePlans(const Files& files) {
         {"moving_speed", "moving_speed", "speed", 0.2f, 2.8f},
         {"endless_dive", "endless_dive", "camFlat", 0.0f, 1.0f},
         {"old_film", "old_film", "scanlines", 0.0f, 0.8f},
-        {"light_trails", "light_trails", "trailLength", 0.05f, 0.98f},
         {"other_shape", "other_shape", "formula", 0.0f, 1.0f},
     };
     const SceneParams built;
@@ -556,7 +573,7 @@ void whatIsSavedComesBack(const knobs::KnobGraphs& graphs) {
         for (const Knob& k : *eight) check(saved.set(id, k, std::uniform_real_distribution<float>(k.min, k.max)(rng)), id + " keeps " + k.id);
     }
     const std::string all = saved.text();
-    check(SavedKnobs::parse(all) == saved, "all 333 styles read back bit for bit");
+    check(SavedKnobs::parse(all) == saved, "all 334 styles read back bit for bit");
     check(all.size() < SavedKnobs::kMaxTextBytes / 4, "in " + std::to_string(all.size()) + " bytes, far under the limit");
 }
 
@@ -602,6 +619,7 @@ int main(int argc, char** argv) {
     const Files files = loadFiles(root);
     const knobs::KnobGraphs graphs = graphsIn(root);
     noDrumFlashes(root);
+    noKnobOnExtraEffects(root);
     everyStyleHasItsEight(graphs);
     everyTargetReachesItsStyle(graphs, gaps);
     everyOutBelongsToAKnob(graphs);

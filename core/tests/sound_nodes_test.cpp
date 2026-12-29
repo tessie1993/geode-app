@@ -436,6 +436,7 @@ void testAreaAndCount() {
     };
     near(after("", 1000), 1000, 0, "count without a wrap");
     near(after(",\"step\":-1,\"wrap\":4", 1), 3, 0, "count down wraps");
+    near(after(",\"step\":5000,\"wrap\":7", 1), 2, 0, "a step far over the wrap goes round to what is left");
     near(after(",\"step\":0.1,\"wrap\":1", 10), 0, 0, "ten steps of 0.1 come round");
     near(after(",\"step\":0.1,\"wrap\":1", 100003), 0.3f, 1e-4f, "and still do after ten thousand rounds");
     near(after(",\"step\":0.7,\"wrap\":7", 10), 0, 0, "ten steps of 0.7 come round");

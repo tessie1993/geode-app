@@ -116,7 +116,7 @@ public:
 
     // What a loaded sound graph hears beyond the frame (sound/SoundDetail): from the analysis's next hops on they carry it
     // too, for the DetailNeed bits any asker still needs, each by its Heard::index in the ring returned; null when there is
-    // no memory for it (about 370 KB, made here, on the asker's thread). The ring lives as long as an asker holds it. With
+    // no memory for it (about 450 KB, made here, on the asker's thread). The ring lives as long as an asker holds it. With
     // no asker nothing is computed or kept, and the published hops are the same bit for bit either way. Each askDetail is
     // paired with one dropDetail of the same bits (SharedAnalysis::Asking does it). Any thread but the analysis's.
     std::shared_ptr<const DetailRing> askDetail(uint32_t needs);

@@ -500,7 +500,7 @@ float NodeRunner::count(const Program::Op& op, State& s, float x) const {
             const double end = static_cast<double>(wrap);
             s.y = loop(s.y, end);
             // Ten steps of 0.1 come round to 0, though 0.1 has no exact float.
-            const double close = std::fabs(step) * 1.0e-3;
+            const double close = std::min(std::fabs(step), end) * 1.0e-3;
             if (s.y < close || end - s.y < close) s.y = 0.0;
         }
         s.y = std::clamp(s.y, -static_cast<double>(kLimit), static_cast<double>(kLimit));

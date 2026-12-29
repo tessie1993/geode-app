@@ -151,7 +151,7 @@ What to know:
 
 ## Limits
 
-64 nodes, 8 inputs a node, 16 outs, 16 points a curve, 16 envelopes and filters together, 8 delays and echoes together, 8 knobs, 64 KB of text. Loading allocates memory: about 41 KB for the running graph, 12 KB of it for the two seconds that delays and echoes remember, whether or not the graph has any. Running does not, and takes no lock. With no graph loaded nothing runs. A graph with a `band`, `drums` or `notes` also keeps about 370 KB of extra analysis while it is loaded.
+64 nodes, 8 inputs a node, 16 outs, 16 points a curve, 16 envelopes and filters together, 8 delays and echoes together, 8 knobs, 64 KB of text. Loading allocates memory: about 41 KB for the running graph, 12 KB of it for the two seconds that delays and echoes remember, whether or not the graph has any. Running does not, and takes no lock. With no graph loaded nothing runs. A graph with a `band`, `drums` or `notes` also keeps about 450 KB of extra analysis while it is loaded.
 
 ## In code
 

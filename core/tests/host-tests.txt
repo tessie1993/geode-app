@@ -178,6 +178,11 @@ ops_spectrum_test | core | core/tests/ops_spectrum_test.cpp core/sound/Tuning.cp
 ops_events_test | core | core/tests/ops_events_test.cpp |
 ops_new_test | core | core/tests/ops_new_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 ops_detail_test | core | core/tests/ops_detail_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+# The notes heard in the spectrum, and the arps, slides and runs among them, from sound through the real transforms.
+notes_test | core | core/tests/notes_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+arp_glide_test | core | core/tests/arp_glide_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+# How full the frequency range is: thin tones, chords, noise; not how loud.
+density_test | core | core/tests/density_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # Transients (core/sound/Transient): every click and pluck fires within a few frames; swells, crescendos, held tones, silence and near-silent clicks never; same at every rate.

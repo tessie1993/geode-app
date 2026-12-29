@@ -2042,3 +2042,19 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Note detector weights (core/sound/ops/NoteEarWeights.inc)
+---------------------------------------------------------
+The app's own small neural network, trained by us on synthetic pieces and on
+these recordings, all under the Creative Commons Attribution 4.0 licence
+(https://creativecommons.org/licenses/by/4.0/). No recording is in the app.
+
+  Groove MIDI Dataset, Google LLC
+    https://magenta.tensorflow.org/datasets/groove
+  NSynth, Google Inc. (Engel et al., 2017)
+    https://magenta.tensorflow.org/datasets/nsynth
+  BabySlakh / Slakh2100 (Manilow, Wichern, Seetharaman, Le Roux, 2019)
+    https://zenodo.org/records/4603870
+  GuitarSet (Xi, Bittner, Pauwels, Ye, Bello, 2018)
+    https://zenodo.org/records/3371780
+  WaivOps SYN-SE1, Patchbanks

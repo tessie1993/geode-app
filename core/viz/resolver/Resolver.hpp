@@ -30,7 +30,7 @@ namespace geode::signal {
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
 //   → the modulation matrix (the user's LFOs and envelopes, viz/modulation/ModMatrix)
-//   → reaction routes (the user's or the style's DNA; the director plays no route)
+//   → reaction routes (the user's, or the style's DNA for a style without links; the director plays no route)
 //   → the style's own links (viz/nodes/StyleLinks)
 //   → the sound graph's other outs, when one is loaded (viz/nodes), then the flying particles' (viz/flying)
 //   → Spin (a steady turn on a style that turns)

@@ -88,12 +88,6 @@ std::vector<Property> propertiesIn(std::string_view source, std::string* why) {
     return found;
 }
 
-std::string uniformOf(const Property& property) {
-    std::string name = "u" + property.name;
-    name[1] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[1])));
-    return name;
-}
-
 StyleLinks::StyleLinks(std::vector<Property> properties) : properties_(std::move(properties)) {
     for (const Property& p : properties_) {
         at_.push_back(values_.size());

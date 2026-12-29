@@ -9,19 +9,21 @@
 #include "viz/gl/GlHandle.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/gl/ProgramLoader.hpp"
-#include "viz/styles/burst/BandLevels.hpp"
 #include "viz/styles/burst/BodyPicture.hpp"
 #include "viz/styles/burst/SurfaceParticles.hpp"
 #include "viz/styles/shared/Scene.hpp"
 #include "viz/styles/solids/SolidWorld.hpp"
+#include "viz/styles/solids/TumbleLinks.hpp"
 
 namespace geode::viz {
 
-// Crystal Tumble: a dish of dark hexagonal columns full of cut crystals. Each band of the spectrum lifts its own
-// columns, which throw what lies on them; the crystals collide, tumble, fall and scatter as solid things do (SolidWorld,
-// Jolt Physics), and a hard knock lights them in the colour of the band that threw them. In silence all lies still.
+// Crystal Tumble: a dish of dark hexagonal columns full of cut crystals, in front of a streaming marble of colour.
 //
-// It reads levels only: the spectrum, eased (BandLevels). No hit, no onset, no PCM.
+// The columns stand on the spectrum, low in the middle and high at the rim, and throw what lies on them (SolidWorld, Jolt
+// Physics). What they heard in the last two seconds runs down their sides and outward through the marble; the crystals
+// bend, split and mirror it, and leave light behind them. How they weigh, lean and crowd, how the marble streams, bends
+// and folds, and how smooth or sharp the glass is are its properties (TumbleLinks): which sound moves which stands in its
+// sound graph and not here. In silence all lies still.
 class TumbleScene : public Scene {
 public:
     TumbleScene(ProgramLoader loader, SceneHost host) : loader_(loader), host_(std::move(host)), body_(loader_) {}
@@ -38,6 +40,7 @@ public:
     void redrawHeld() override;
     void shedScratch() override;
     void release() override;
+    void setLinks(std::shared_ptr<const nodes::StyleLinks> links) override { links_ = std::move(links); }
     void setCamera(const CameraPose* pose) override { camera_ = pose; }
     bool drawsCamera() const override { return true; }
     // As Marble Burst: it grades nothing and bends nothing itself, the composite does both to its picture.
@@ -61,6 +64,18 @@ private:
     void fail(const std::string& why);
     void uploadMeshes();
     bool ensureShadow(int side);
+    bool ensureDream(int side);
+    bool ensureEcho();
+    void dropEcho();
+    float moved(solids::Moved which) const;
+    void hearColumns();
+    void remember(float dt);
+    void uploadPast();
+    void uploadField(UniformCache& to, const burst::PaletteTerms& palette) const;
+    void beginScreen() const;
+    void drawDream(const burst::PaletteTerms& palette);
+    void stepEcho();
+    void followCamera();
     burst::View view(float aspect, float* yaw) const;
     void gather();
     void drawInstances(int mesh, int first, int count) const;
@@ -74,10 +89,15 @@ private:
     SceneParams params_;
     const CameraPose* camera_ = nullptr;
     std::unique_ptr<solids::SolidWorld> world_;
-    burst::BandLevels levels_;
+    std::shared_ptr<const nodes::StyleLinks> links_;
+    solids::Heights heights_{};
     burst::BodyPicture body_;
     OwnedProgram solidProgram_;
     OwnedProgram shadowProgram_;
+    OwnedProgram dreamProgram_;
+    OwnedProgram echoProgram_;
+    OwnedProgram compositeProgram_;
+    GlVertexArray emptyVao_;
     GlVertexArray vao_;
     GlBuffer meshes_;
     GlBuffer instances_;
@@ -87,10 +107,32 @@ private:
     GlFramebuffer shadowFbo_;
     GlTexture shadow_;
     int shadowSide_ = 0;
+    // The last two seconds of the columns, kPastRows rows of 1/60 s going round.
+    static constexpr int kPastRows = 128;
+    static constexpr int kPastWide = 64;
+    std::array<std::array<unsigned char, kPastWide>, kPastRows> pastRows_{};
+    int pastRow_ = 0;            // the newest
+    int pastNew_ = kPastRows;    // rows the texture does not have yet
+    float pastPart_ = 0.0f;      // of a row since the newest
+    GlTexture past_;
+    burst::Vec3 fieldAt_{};      // how far in the marble the eye is
+    float flow_ = 0.0f;
+    GlFramebuffer dreamFbo_;     // the colour field in every direction
+    GlTexture dream_;
+    int dreamSide_ = 0;
+    std::array<GlFramebuffer, 2> echoFbo_;   // the light left behind, half the body picture's size
+    std::array<GlTexture, 2> echo_;
+    int echoAt_ = 0;             // the one that holds the last picture
+    int echoWidth_ = 0;
+    int echoHeight_ = 0;
+    burst::View eye_;            // of the body picture
+    float travel_ = 0.0f;        // the rig's at the last step
+    float cutAway_ = 0.0f;       // what its cuts have jumped, taken off again
     int width_ = 1;
     int height_ = 1;
     float aspect_ = 1.0f;
     float dt_ = 0.0f;
+    float heard_ = 0.0f;         // the music's own time since the last step: Speed does not change it
     bool stepped_ = false;
     bool pending_ = false;
     bool available_ = false;

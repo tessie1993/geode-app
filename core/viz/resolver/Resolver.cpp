@@ -180,11 +180,12 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     p = directorReach_.applyModulation(p);
     if (settings.bank) p = viz::macrobank::apply(p, *settings.bank, reach_, &frame_.knobMods);
     matrix_.apply(p);
-    // The reaction matrix: per-style routes from the sound frame to many targets. Ahead of the
-    // safety clamp, like the matrix.
-    reactions_.apply(p);
-    // The style's own links: what the music moves in it, by its own file.
-    if (style.links != nullptr) style.links->apply(p);
+    // What the music moves in the style: its own links, or for a style without any the routes its id is dealt. Never both:
+    // those would kick, on the drums, what the links move with the music. The user's own routes and Song events play on
+    // every style, ahead of its links.
+    const bool linked = style.links != nullptr && style.links->playing();
+    reactions_.apply(p, !linked);
+    if (linked) style.links->apply(p);
     // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
     if (soundGraph_.loaded()) soundGraph_.apply(p);
     // It only shapes particles that are there: none fly until the user, a knob or a route asks for some.

@@ -328,7 +328,8 @@ public:
     // The level an external route reads this frame (0..1); cleared by reset().
     void setExternal(int route, float level);
     // Adds every enabled route's output to its target's field in `p`, in place, scaled by its reactAmount and the drive.
-    void apply(SceneParams& p) const;
+    // `dealt` false leaves out the routes the style's DNA dealt (styleDefault): a style that is moved by links of its own.
+    void apply(SceneParams& p, bool dealt = true) const;
 
     const ReactSignals& signals() const { return signals_; }
     float output(int route) const { return out_[static_cast<size_t>(route)]; }

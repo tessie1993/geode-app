@@ -3,6 +3,7 @@ package dev.geode.ui
 import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -163,6 +164,26 @@ class GeodeAppStateTest {
         state.playerPage = PlayerPage.UP_NEXT
         val saved = with(GeodeAppState.Saver) { keepsAll.save(state) }
         assertEquals(PlayerPage.UP_NEXT, checkNotNull(GeodeAppState.Saver.restore(checkNotNull(saved))).playerPage)
+    }
+
+    @Test
+    fun theOpenTabTappedAgainGoesToItsFirstPageAndAnotherOpensAsItWasLeft() {
+        val state = GeodeAppState(dest = GeodeDestination.LIBRARY, studioSection = StudioSection.MY_VIDEOS)
+        state.pickTab(GeodeDestination.LIBRARY)
+        assertTrue(state.libraryHomeRequest)
+        state.pickTab(GeodeDestination.VISUALS)
+        assertEquals(GeodeDestination.VISUALS, state.dest)
+        assertNull(state.visualsPageRequest)
+        state.pickTab(GeodeDestination.VISUALS)
+        assertEquals(VisualsPage.STYLES, state.visualsPageRequest)
+        state.pickTab(GeodeDestination.STUDIO)
+        assertEquals(StudioSection.MY_VIDEOS, state.studioSection)
+        state.pickTab(GeodeDestination.STUDIO)
+        assertEquals(StudioSection.RENDER, state.studioSection)
+        state.pickTab(GeodeDestination.PLAYER)
+        state.playerPage = PlayerPage.SOUND
+        state.pickTab(GeodeDestination.PLAYER)
+        assertEquals(PlayerPage.NOW, state.playerPage)
     }
 
     @Test

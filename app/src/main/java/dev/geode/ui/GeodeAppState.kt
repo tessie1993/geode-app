@@ -145,6 +145,22 @@ class GeodeAppState(
         if (fullScreen) navigateTo(GeodeDestination.VISUALS)
     }
 
+    /** Library is asked for its first page; the screen puts it back to false. */
+    var libraryHomeRequest by mutableStateOf(false)
+
+    /** A tab picked in the bar: its screen as it was left, or its first page when it is the one on show already. */
+    fun pickTab(tab: GeodeDestination) {
+        if (tab == dest && !fullScreen) {
+            when (tab) {
+                GeodeDestination.LIBRARY -> libraryHomeRequest = true
+                GeodeDestination.VISUALS -> visualsPageRequest = VisualsPage.STYLES
+                GeodeDestination.STUDIO -> studioSection = StudioSection.RENDER
+                GeodeDestination.PLAYER, GeodeDestination.SETTINGS -> Unit
+            }
+        }
+        navigateTo(tab)
+    }
+
     fun openSettings() = navigateTo(GeodeDestination.SETTINGS)
 
     /** Back from a whole screen: Settings to the one it was opened from, every other to the Player. */

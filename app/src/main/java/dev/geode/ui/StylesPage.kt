@@ -25,6 +25,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -208,8 +209,13 @@ internal fun StylesTab(
         }
     }
     val grid = rememberLazyGridState()
-    // Only a new pick scrolls: a tap leaves the grid where it is.
-    LaunchedEffect(families.picked) { grid.scrollToItem(maxOf(0, ids.indexOf(sceneId))) }
+    // Only a new pick scrolls: a tap leaves the grid where it is, and so does coming back from Presets or full screen.
+    var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(families.picked) {
+        if (scrolledFor == families.picked) return@LaunchedEffect
+        scrolledFor = families.picked
+        grid.scrollToItem(maxOf(0, ids.indexOf(sceneId)))
+    }
     // After the paywall's effects above, so a locked style's preview is not ended by the page's first look at them.
     val requested = request.id()
     LaunchedEffect(requested) {

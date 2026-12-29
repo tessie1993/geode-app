@@ -197,7 +197,7 @@ vec3 foldRepeat(vec3 p, float h) {
     return abs(mod(p + h, 2.0 * h) - h) - 0.5 * h;
 }
 
-/** The user's palette at t, from the five reads of foldSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of foldSetup(): there and back, so no seam. */
 vec3 foldCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gFoldPal0, gFoldPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

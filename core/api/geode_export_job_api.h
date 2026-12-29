@@ -20,9 +20,8 @@ GEODE_API geode_export_job* geode_export_job_create(geode_viz* viz, int fd, int6
                                                     int64_t range_start_ms);
 GEODE_API void              geode_export_job_destroy(geode_export_job*);
 /* The prepare order up to the look: offscreen pin, frame rate, surface, scene,
-   engine settings pinned for pin_duration_ms. The pinned hand mask (>= 0) the shell applies the look's reactions
-   under, or -1 when the renderer cannot draw scene_id. */
-GEODE_API int64_t           geode_export_job_begin(geode_export_job*, int width, int height, const char* scene_id,
+   engine settings pinned for pin_duration_ms. 1, or 0 when the renderer cannot draw scene_id. */
+GEODE_API int               geode_export_job_begin(geode_export_job*, int width, int height, const char* scene_id,
                                                    int entitled, int64_t pin_duration_ms);
 /* The song map the pinned Auto Director plans from (viz/director/SongMap): the track's kept one, else the track is
    analysed here and the map kept. Works for about slice_ms; 1 while there is more to do. Between begin and warm. A

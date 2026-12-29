@@ -34,7 +34,7 @@ out vec4 fragColor;
 // opens to its full breadth and the cliffs fall back; phrase - another turn.
 // Knobs: 0 PULSE "Star pulse", 1 TEXTURE "Cliff carving", 2 FLOW "Canyon roll", 3 TONE "Dawn to neon",
 // 4 BUILD "Needle to petal", 5 SPACE "Canyon width".
-// Complexity turns the folds, Chaos and Warp make the road wind, Energy the depth of the breath.
+// Morph turns the folds, Chaos and Warp make the road wind, Energy the depth of the breath.
 // Cost: at most 84 steps, four folds a step and four blades inside the star's own ball.
 
 #define FL_STEPS 84

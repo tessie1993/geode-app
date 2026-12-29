@@ -1,10 +1,9 @@
 // Host-side checks for a renderer's reaction resolve (core/viz/modulation/ReactionResolve, #750). Built and run by CI
 // ("Native host tests" in .github/workflows/native-host-tests.yml) with the system compiler; no GL, no device.
 //
-// What is pinned: what the native renderer plays equals the old Kotlin path (StyleReactionsCache): the
-// style's DNA (buildStyleDna) with no list of the user's, else the user's routes (mergeHand). And it works the
-// routes out again exactly when the seed, the scene or the user's routes change: never on a repeat of the same
-// inputs, never on routes that are not a list of the user's, and once for several changes made between two renders.
+// What is pinned: what the native renderer plays is the style's DNA (buildStyleDna), slots past its count off. And it
+// works the routes out again exactly when the seed or the scene changes: never on a repeat of the same inputs, and once
+// for several changes made between two renders.
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -38,24 +37,12 @@ bool sameRoute(const ReactRoute& a, const ReactRoute& b) {
            a.releaseSeconds == b.releaseSeconds;
 }
 
-// The old Kotlin path. No user list: the DNA, padded with disabled routes (ModConfigCodec.packReactions).
-// A list: the user's routes.
-int oldPath(std::string_view scene, int seed, const HandRoutes* user, RouteArray& out) {
-    out = RouteArray{};
-    const StyleDna dna = buildStyleDna(scene, seed, traitsOf(scene));
-    if (!user) {
-        for (int i = 0; i < dna.count; ++i) out[static_cast<size_t>(i)] = dna.routes[static_cast<size_t>(i)];
-        return dna.count;
-    }
-    return mergeHand(*user, dna, out);
-}
-
 // Every enabled slot the same, every slot past the count off: what the matrix plays is identical.
-bool plays(const RouteArray& got, const RouteArray& want, int count) {
+bool plays(const RouteArray& got, const StyleDna& want) {
     for (int i = 0; i < ReactionEngine::kRoutes; ++i) {
         const ReactRoute& g = got[static_cast<size_t>(i)];
-        const ReactRoute& w = want[static_cast<size_t>(i)];
-        if (i < count) {
+        const ReactRoute& w = want.routes[static_cast<size_t>(i)];
+        if (i < want.count) {
             if (!sameRoute(g, w)) return false;
         } else if (g.enabled) {
             return false;
@@ -64,47 +51,24 @@ bool plays(const RouteArray& got, const RouteArray& want, int count) {
     return true;
 }
 
-HandRoutes userList(float amount) {
-    HandRoutes h;
-    h.user = true;
-    h.count = 2;
-    ReactRoute& kick = h.routes[0];
-    kick.enabled = true;
-    kick.source = ReactSource::Bass;
-    kick.target = LfoTarget::Zoom;
-    kick.mode = ReactMode::Follow;
-    kick.amount = amount;
-    ReactRoute& hat = h.routes[1];
-    hat.enabled = true;
-    hat.source = ReactSource::Treble;
-    hat.target = LfoTarget::Bloom;
-    hat.amount = 0.5f;
-    return h;
-}
-
-// One resolve call: did it work the routes out, and is the result the old path's?
-bool step(ReactionResolve& r, std::string_view scene, int seed, const HandRoutes* user, const char* what) {
+// One resolve call: did it work the routes out, and is the result the style's DNA?
+bool step(ReactionResolve& r, std::string_view scene, int seed, const char* what) {
+    // Every slot on to begin with: resolve() clears what the last style left.
     RouteArray got{};
+    for (ReactRoute& route : got) route.enabled = true;
     const bool resolved = r.resolve(got);
-    if (resolved) {
-        RouteArray want{};
-        const int n = oldPath(scene, seed, user, want);
-        check(plays(got, want, n), what);
-    }
+    if (resolved) check(plays(got, buildStyleDna(scene, seed, traitsOf(scene))), what);
     return resolved;
 }
 
-void testMatchesOldPath() {
+void testPlaysTheDna() {
     const char* scenes[] = {"neon_chrome_sea", "glow_vortex", "fluid", "arbor_1"};
     for (const char* scene : scenes) {
         for (int seed : {0, 1, 7, 4242}) {
             ReactionResolve r(&traitsOf);
             r.setScene(scene);
             r.setSeed(seed);
-            check(step(r, scene, seed, nullptr, "the DNA alone equals buildStyleDna"), "resolved the DNA");
-            const HandRoutes user = userList(1.2f);
-            r.setHand(user);
-            check(step(r, scene, seed, &user, "the user's list equals mergeHand"), "resolved the user's list");
+            check(step(r, scene, seed, "a style plays its DNA"), "resolved the DNA");
         }
     }
 }
@@ -117,43 +81,22 @@ void testResolvesExactlyOnChange() {
     check(!r.resolve(out) && r.resolves() == 0, "a seed alone does not resolve without a scene");
 
     r.setScene("neon_chrome_sea");
-    check(step(r, "neon_chrome_sea", 3, nullptr, "first scene"), "the first scene resolves");
+    check(step(r, "neon_chrome_sea", 3, "first scene"), "the first scene resolves");
     check(!r.resolve(out), "the same inputs do not resolve again");
     r.setScene("neon_chrome_sea");
     r.setSeed(3);
     check(!r.resolve(out) && r.resolves() == 1, "setting the same scene and seed again does not resolve");
 
     r.setSeed(4);
-    check(step(r, "neon_chrome_sea", 4, nullptr, "seed"), "a new seed resolves");
+    check(step(r, "neon_chrome_sea", 4, "seed"), "a new seed resolves");
     r.setScene("glow_vortex");
-    check(step(r, "glow_vortex", 4, nullptr, "scene"), "a new scene resolves");
+    check(step(r, "glow_vortex", 4, "scene"), "a new scene resolves");
     check(r.resolves() == 3, "one resolve per change");
-
-    HandRoutes none = userList(1.0f);
-    none.user = false;
-    r.setHand(none);
-    check(!r.resolve(out), "routes that are not a list of the user's do not resolve");
-
-    HandRoutes user = userList(1.0f);
-    r.setHand(user);
-    check(step(r, "glow_vortex", 4, &user, "routes"), "the user's routes resolve");
-    const HandRoutes copy = userList(1.0f);
-    r.setHand(copy);
-    check(!r.resolve(out), "the same routes again (a new list, equal values) do not resolve");
-
-    user = userList(-0.7f);
-    r.setHand(user);
-    check(step(r, "glow_vortex", 4, &user, "route values"), "a changed route resolves");
-
-    r.setHand(HandRoutes{});
-    check(step(r, "glow_vortex", 4, nullptr, "back to Auto"), "dropping the user's list resolves the DNA");
 
     const int before = r.resolves();
     r.setScene("arbor_1");
     r.setSeed(9);
-    user = userList(0.9f);
-    r.setHand(user);
-    check(step(r, "arbor_1", 9, &user, "coalesced"), "several changes before a render resolve");
+    check(step(r, "arbor_1", 9, "coalesced"), "several changes before a render resolve");
     check(r.resolves() == before + 1, "several changes between two renders resolve once");
 
     r.setScene("glow_vortex");
@@ -171,15 +114,15 @@ void testScheduleSwitchesFollowTheirStyle() {
     RouteArray first{};
     check(r.resolve(first), "the starting style resolves");
     for (const char* scene : {"glow_vortex", "arbor_1", "neon_chrome_sea"}) {
-        r.setScene(scene);  // a scheduled cue, same seed and hand
-        check(step(r, scene, 2, nullptr, "a scheduled switch plays the new style's DNA"), "the switch resolves");
+        r.setScene(scene);  // a scheduled cue, same seed
+        check(step(r, scene, 2, "a scheduled switch plays the new style's DNA"), "the switch resolves");
     }
 }
 
 }  // namespace
 
 int main() {
-    testMatchesOldPath();
+    testPlaysTheDna();
     testResolvesExactlyOnChange();
     testScheduleSwitchesFollowTheirStyle();
     if (failures) {

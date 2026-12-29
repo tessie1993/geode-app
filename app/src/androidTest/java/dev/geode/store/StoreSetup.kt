@@ -22,6 +22,7 @@ import dev.geode.billing.CachedEntitlement
 import dev.geode.billing.PrefsEntitlementStore
 import dev.geode.data.AppStateCodec
 import dev.geode.data.GeodePrefsFiles
+import dev.geode.data.LookStore
 import dev.geode.data.PerformanceMode
 import dev.geode.data.PerformanceStore
 import dev.geode.data.Preset
@@ -132,9 +133,9 @@ internal class StoreSetup(
         // Through the live store, which may have read its prefs before this rule ran.
         if (!pro && !shot.director) onMain { context.geodeContainer.autoDirector.setEnabled(false) }
         val fresh = VizUiState()
-        val look = Preset(LIVE_LOOK_NAME, shot.styleId, fresh.attack, fresh.decay, null, fresh.params)
+        val look = Preset(LIVE_LOOK_NAME, shot.styleId, fresh.attack, fresh.decay, fresh.params)
         context.getSharedPreferences(GeodePrefsFiles.VIZ, Context.MODE_PRIVATE).edit(commit = true) {
-            putString(LIVE_STATE_KEY, PresetStore.toJson(look))
+            putString(LookStore.KEY_LOOK, PresetStore.toJson(look))
         }
         if (pro) {
             val store = PrefsEntitlementStore(PrefsEntitlementStore.open(context))
@@ -152,8 +153,7 @@ internal class StoreSetup(
         const val QUALITY_ARG = "storeQuality"
         const val DEFAULT_FORM = "phone"
 
-        // VizStateStore's key and the name it saves the live look under; both private there.
-        const val LIVE_STATE_KEY = "live_state"
+        // The name VizStateStore saves the live look under; private there.
         const val LIVE_LOOK_NAME = "__live__"
     }
 }

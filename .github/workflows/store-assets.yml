@@ -188,7 +188,7 @@ jobs:
             return "${PIPESTATUS[0]}"
           }
 
-          SHOTS=8
+          SHOTS=7
           for form in $STORE_FORMS; do
             if [ -z "$(screen "$form")" ]; then echo "::warning::unknown form $form"; continue; fi
             set_screen "$form"

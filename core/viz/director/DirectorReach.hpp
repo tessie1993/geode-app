@@ -2,10 +2,7 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
-#include <memory>
-#include <set>
 #include <string>
-#include <string_view>
 
 #include "sound/SoundFrame.h"
 #include "viz/director/Director.hpp"
@@ -18,37 +15,30 @@ namespace geode::viz {
 namespace director {
 // How far the director reaches past its look (GLOSSARY "Director reach"). Wire ordinals; append only.
 //   Look      the look alone: the picture as it was before this setting existed
-//   Shuffle   + at a new section, a drop or a long stretch it rolls some Customize categories
-//   Modulate  + its own slow waves and sound followers on sliders the style reaches
+//   Shuffle   + at a new section, a drop or a long stretch it rolls some categories of controls
+//   Modulate  + its own slow waves and sound followers on controls the style reaches
 enum class Reach { Look, Shuffle, Modulate };
 // Process-wide like the director's switch. Anything outside the enum is Look.
 void setReach(int level);
 Reach reach();
-// Customize's keep set, which nothing of the director touches: no shuffle, no modulator, and neither the look, its
-// axes, the song's arc nor the build's lean (DirectorReach::holdKept). One control key or "#CATEGORY" a
-// line, expanded here (customize::expandLocks). Process-wide; never null.
-using Kept = std::set<std::string>;
-void setKept(std::string_view lines);
-std::shared_ptr<const Kept> kept();
 }  // namespace director
 
-// The director's reach past its look. Both halves are offsets over the params the user asked for, never
-// a write back to them, so the sliders in Customize stay where the user left them.
+// The director's reach past its look. Both halves are offsets over the params of the look on screen, never
+// a write back to them.
 //
 // Shuffle: at a new section, a drop or a long stretch with neither, some categories are rolled by the
-// Customize randomizer (the one roll table) from (play seed, commit number). How many, and how far each
-// slider goes toward its rolled value, grows with the feeling's energy; a drop takes every category all
-// the way. A slider glides there in seconds; a toggle or a choice flips on the moment and is held until
+// randomizer (the one roll table) from (play seed, commit number). How many, and how far each
+// control goes toward its rolled value, grows with the feeling's energy; a drop takes every category all
+// the way. A continuous control glides there in seconds; a toggle or a choice flips on the moment and is held until
 // the next one. Categories a moment does not roll keep what they had.
 //
 // Modulation: three slow waves and three slow sound followers, dealt again at every look the director
-// commits and crossfaded, each an offset added by the engines the user's own waves and routes run on
+// commits and crossfaded, each an offset added by the engines the style's own routes and the waves run on
 // (LfoEngine, ReactionEngine), so the luminance limits there hold here too.
 //
-// It keeps off: kept controls and categories, controls the style on screen does not reach, the palette
-// and the dials the look already decides, a control the user moved since the last moment (until the
-// next), and, while the user's own route list plays (the hand mask), the Drop and New section moments and every
-// sound follower.
+// It keeps off: controls the style on screen does not reach, the palette
+// and the dials the look already decides, and a control that moved under it since the last moment (until the
+// next).
 //
 // No tempo anywhere: moments come from the director, every time is in seconds.
 // A pure function of (inputs, dt); state resets with the renderer.
@@ -67,9 +57,7 @@ public:
     struct Inputs {
         director::Reach reach = director::Reach::Look;
         std::uint64_t seed = 0;
-        std::uint32_t handMask = 0;
         bool reducedMotion = false;
-        std::shared_ptr<const director::Kept> kept;
         const std::string* styleId = nullptr;
         // The director this frame: how much it drives, whether it committed a look, why, its commit
         // count and the energy of the feeling the look was made for.
@@ -78,20 +66,14 @@ public:
         Director::Reason reason = Director::Reason::First;
         int commit = 0;
         float energy = 0.5f;
-        // The frame's wall time, which a control handed back to the user glides home on; < 0 = dt.
+        // The frame's wall time, which a control let go glides home on; < 0 = dt.
         float wallDt = -1.0f;
     };
 
     void step(const SceneParams& requested, const GeodeSoundFrame& sound, float dt, const Inputs& in);
-    // Before the director's look: the rolled offsets and held toggles over the user's params.
+    // Before the director's look: the rolled offsets and held toggles over the look's params.
     SceneParams applyShuffle(const SceneParams& p) const;
-    // After the director's look, axes, arc and lean: `turned` with every kept control back at `asked`, the value it had
-    // before them. One place, so a field the director learns to turn is held too. A control kept while the director has
-    // it turned goes home over kLetGoSeconds, and one let go comes back the same way.
-    SceneParams holdKept(const SceneParams& turned, const SceneParams& asked) const;
-    // The rig's music moves with Camera shake kept: played as styled, not as the director turns them.
-    CameraRig::Moves holdKept(const CameraRig::Moves& moves) const;
-    // After the director's axes, before the user's macro bank.
+    // After the director's axes.
     SceneParams applyModulation(const SceneParams& p) const;
     void reset();
 
@@ -121,16 +103,11 @@ private:
     void letGoAll();
     void roll(const SceneParams& requested, const Wire& wire, float seconds);
     Deal deal(int commit, float energy) const;
-    void stepModulation(const GeodeSoundFrame& sound, float dt, const Inputs& in);
+    void stepModulation(const GeodeSoundFrame& sound, float dt, bool reducedMotion);
 
     bool primed_ = false;
     std::string style_;
     std::uint64_t seed_ = 0;
-    std::shared_ptr<const director::Kept> kept_;
-    Slots keptSlots_;
-    // How far each slot is held at the user's value: 0 the director's, 1 kept.
-    Wire held_{};
-    bool anyHeld_ = false;
     float weight_ = 0.0f;
 
     // The shuffle. Offsets glide from_ → to_; a toggle or a choice holds override_ while overridden_.

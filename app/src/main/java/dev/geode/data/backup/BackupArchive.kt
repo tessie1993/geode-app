@@ -135,12 +135,7 @@ internal object BackupArchive {
         answer.failure()
         val createdAtMs = answer.long()
         val appVersionCode = answer.int()
-        val sections = answer.strs()
-        repeat(answer.int()) {
-            val target = File(staging, answer.str()).apply { parentFile?.mkdirs() }
-            target.writeBytes(answer.str().toByteArray(Charsets.UTF_8))
-        }
-        return Unpacked(createdAtMs, appVersionCode, sections)
+        return Unpacked(createdAtMs, appVersionCode, answer.strs())
     }
 
     private class Item(

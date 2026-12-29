@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Gaps       lace, nearly all open .. closed armour
 //   SPACE    Closeness  the body far off in its field .. right up against it
 //
-// Complexity (Morph) walks on to other bodies, Warp and Turbulence bend the field, Twist winds it, Fractal adds a shell,
+// Morph walks on to other bodies, Warp and Turbulence bend the field, Twist winds it, Fractal adds a shell,
 // Spawn thickens the field lines and adds more, Front layer lights the body and near shells, Back layer the far ones.
 //
 // Written from scratch; no code was taken from any published shader.
@@ -156,7 +156,7 @@ void main() {
         vec3 c = 0.5 + 0.5 * cos(BC_TAU * (vec3(0.0, 0.22, 0.44) + x));
         c = c * cos(hue) + cross(axis, c) * sin(hue) + axis * dot(axis, c) * (1.0 - cos(hue));
         c = max(mix(vec3(dot(c, vec3(0.33))), c, 1.4), 0.0);
-        gInk[i] = mix(c, pal(x + 0.1 * sec), mix(0.12, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(x + 0.1 * sec), 0.12);
     }
     // The body walks along the edge of the Mandelbrot set, where the Julia sets are richest: c = m/2 - m*m/4.
     float walk = 1.9 + 0.17 * gT + 1.7 * sec + 0.5 * climb + 4.0 * uMorph;

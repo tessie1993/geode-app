@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <random>
 
-// Liquid mode (Customize › Advanced › Liquid): every style becomes a liquid that keeps its own look.
+// Liquid mode (the liquid* params): every style becomes a liquid that keeps its own look.
 //
 // The pipeline (viz/liquid/LiquidPass): the style draws its frame as always; a feedback buffer, the
 // liquid, is carried forward every frame by the flow field's velocity and by the dive, and the style's
@@ -20,13 +20,13 @@
 // This file is the pure part (no GL), so core/tests/liquid_test.cpp can pin it on the host.
 namespace geode::viz::liquid {
 
-// Customize › Liquid › Born inside: what forms at the vanishing point and swells outward as you dive.
+// The liquidBorn param: what forms at the vanishing point and swells outward as you dive.
 enum class Born { Live = 0, Rerolled = 1, NextStyle = 2, Forms = 3 };
-// Customize › Liquid › Colour age: what happens to liquid as it ages and streams past.
+// The liquidAge param: what happens to liquid as it ages and streams past.
 enum class Age { Pure = 0, FadeDeep = 1, InkBleed = 2 };
-// Customize › Liquid › Surface.
+// The liquidSurface param.
 enum class Surface { Ink = 0, Gloss = 1, Glass = 2 };
-// What the liquid runs this frame; Kotlin reads it back.
+// What the liquid runs this frame.
 enum class Mode { Off = 0, Full = 1 };
 
 Born bornFrom(int v);

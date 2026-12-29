@@ -33,7 +33,7 @@ out vec4 fragColor;
 // drop - it bursts into a flower far past the hoops, star bare; phrase - another axis.
 // Knobs: 0 PULSE "Star burst", 1 TEXTURE "Filigree", 2 FLOW "Inner twist", 3 TONE "Enamel to glow",
 // 4 BUILD "Crown or lotus", 5 SPACE "Open the seed".
-// Complexity adds a winding of its own, Chaos and Warp make it breathe out of true, Energy the size of the hits.
+// Morph adds a winding of its own, Chaos and Warp make it breathe out of true, Energy the size of the hits.
 // Cost: at most 72 steps to the seen thing and 26 to the one in the water, five folds each.
 
 #define NV_STEPS 72

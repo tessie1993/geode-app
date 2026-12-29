@@ -62,7 +62,7 @@ out vec4 fragColor;
 //   BUILD    Pop up        from a flat map to towering mountains, scenes and strip
 //   SPACE    World curl    from a little round world that drops away to a road that rolls up over your head
 //
-// Speed runs the clocks (the rig drives). Complexity (Morph) turns the Miura fold to a diamond one and tightens the
+// Speed runs the clocks (the rig drives). Morph turns the Miura fold to a diamond one and tightens the
 // strip, Warp winds the road and curls it, Turbulence crumples the sheet, Intensity the light. Life is lib_grow's
 // births over the picture.
 //

@@ -50,7 +50,7 @@ out vec4 fragColor;
 //   BUILD    Fold           from a flat window to a shut crown
 //   SPACE    Way in         from a stone far off to close against it; in the drop, how wide the shaft opens
 //
-// Speed runs the clocks. Complexity (Morph) and Fractal add generations, Formula folds on, Warp and Turbulence bend the
+// Speed runs the clocks. Morph and Fractal add generations, Formula folds on, Warp and Turbulence bend the
 // wall of light, Spawn doubles the threads, Front layer sizes the prism, Back layer the wall.
 //
 // Written from scratch; no code was taken from any published shader.

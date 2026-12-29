@@ -2,7 +2,7 @@
 //
 // core/viz/CameraRig.cpp steps the pose on the CPU once per frame from the
 // final SceneParams (camFly, camPath, camPush, camYaw, ... which reaction
-// routes and LFOs modulate) and springs toward them, so everything here is
+// routes modulate) and springs toward them, so everything here is
 // already smoothed. Live view and export both run the same
 // rig, so an exported video flies the path the screen did.
 //
@@ -51,7 +51,7 @@ void camFly(vec2 uv, out vec3 ro, out vec3 rd) {
  */
 void camAround(vec2 uv, float radius, float spin, out vec3 ro, out vec3 rd) {
     // A whole multiple, so the turn still closes at the travel wrap. Without it Fly speed turned the
-    // subject at about half a degree a second at its default, too slow to see the slider act.
+    // subject at about half a degree a second at its default, too slow to see it act.
     float a = uCamTravel * spin * CAM_AROUND_GAIN;
     mat3 turn = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a));
     mat3 b = turn * uCamBasis;

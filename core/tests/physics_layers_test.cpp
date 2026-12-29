@@ -214,8 +214,8 @@ void theParamsAreTargetsTheSafetyRulesHold() {
     const SceneParams base{};
     check(lfoMoved(base, LfoTarget::SimFluid, 0.5f).simFluid == 0.5f, "a wave turns the fluid layer up");
     check(lfoMoved(base, LfoTarget::SimParticles, 2.0f).simParticles == 1.0f, "a route holds the particles to full");
-    check(lfoMoved(base, LfoTarget::SimLayerOrder, 1.0f).simLayerOrder == 1.0f, "a knob moves the fluid over the style");
-    check(lfoMoved(base, LfoTarget::SimForce, -5.0f).simForce == 0.0f, "an envelope stills the force at 0");
+    check(lfoMoved(base, LfoTarget::SimLayerOrder, 1.0f).simLayerOrder == 1.0f, "a route moves the fluid over the style");
+    check(lfoMoved(base, LfoTarget::SimForce, -5.0f).simForce == 0.0f, "a route stills the force at 0");
     for (LfoTarget t : {LfoTarget::SimFluid, LfoTarget::SimParticles, LfoTarget::SimLayerOrder}) {
         check(safety::limitLfoRate(10.0f, t) == safety::kWcagFlashesPerSecond, "a wave on a physics mix runs at 3 Hz at most");
     }
@@ -225,7 +225,7 @@ void theParamsAreTargetsTheSafetyRulesHold() {
     p.simFluid = 1.0f;
     const SceneParams calm = safety::apply(p, true);
     check(calm.simForce == 2.0f * safety::kReducedMotionScale, "reduced motion slows the stir");
-    check(calm.simFluid == 1.0f, "and leaves the layer's mix to the user");
+    check(calm.simFluid == 1.0f, "and leaves the layer's mix to the look");
     check(safety::apply(p, false).simForce == 2.0f, "full motion leaves the force alone");
 }
 

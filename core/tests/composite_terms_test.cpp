@@ -223,7 +223,7 @@ void screenEffects() {
     const auto& hue = t.screen[composite::kScreenEdgeHue];
     check(near(hue[0], std::cos(0.25f * grade::kTau)) && near(hue[1], std::sin(0.25f * grade::kTau)), "edge hue: cos and sin of the turn");
     // The dot grid is laid on the screen's own pixels (gl_FragCoord): `cells` cells across the output's height,
-    // whichever way it turns, square pixels, so no ratio; every texture, transition and layer reads the same grid.
+    // whichever way it turns, square pixels, so no ratio; every texture reads the same grid.
     const float cells = 0.5f * (composite::kDotsFine + composite::kDotsCoarse);
     const float c = std::cos(composite::kDotAngle) * cells / 2400.0f, sn = std::sin(composite::kDotAngle) * cells / 2400.0f;
     const auto& dots = t.screen[composite::kScreenDots];
@@ -255,7 +255,7 @@ void screenEffects() {
           "an unknown output height or ratio still gives finite rows");
 }
 
-// Glow and the finishing controls: frame stages too.
+// Glow and the finishing params: frame stages too.
 void finishing() {
     check((frameOf([](composite::Look& l) { l.bloom = 0.0011f; }) == composite::kGlowLift), "glow with no blurred picture lifts in place");
     check((frameOf([](composite::Look& l) { l.bloom = 0.5f; l.glowReady = true; }) == composite::kGlow), "glow adds the blurred picture");
@@ -358,8 +358,8 @@ void theShaderAgrees() {
     }
     check(stages == 11, "geo()'s eleven stages were read");
     check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
-    // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which a Slide, a Zoom,
-    // a Melt or a gl-transition moves per texture).
+    // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which
+    // geo() moves per texture).
     const size_t at = glsl.find("vec3 halftone(");
     const size_t end = glsl.find("\n}\n", at);
     const std::string body = at == std::string::npos ? "" : glsl.substr(at, end - at);
@@ -380,7 +380,7 @@ void theShaderAgrees() {
 void descriptor() {
     composite::Source s;
     composite::Descriptor d = composite::describe(s);
-    check(d.a.flags == 0 && d.b.flags == 0 && d.l.flags == 0 && d.frame.frameFlags == 0, "a neutral frame describes no stage");
+    check(d.a.flags == 0 && d.b.flags == 0 && d.frame.frameFlags == 0, "a neutral frame describes no stage");
     check(d.tile == 1.0f && d.saturation == 1.0f && d.contrast == 1.0f && d.brightness == 1.0f, "and neutral grade values");
 
     s.cameraA = true;
@@ -394,8 +394,8 @@ void descriptor() {
     s.time = 3.0f;
     d = composite::describe(s);
     check(d.a.flags == composite::kCameraFold, "texture A: only the fold, its scene applied the rest");
-    check((d.b.flags & (composite::kZoom | composite::kRotate)) == (composite::kZoom | composite::kRotate) && d.l.flags == 0,
-          "texture B (graded) runs the zoom and rotation, the layer none");
+    check((d.b.flags & (composite::kZoom | composite::kRotate)) == (composite::kZoom | composite::kRotate),
+          "texture B (graded) runs the zoom and rotation");
     check(near(d.brightness, 1.0f), "brightness is the param times the intensity");
     check((d.frame.frameFlags & composite::kFlow) != 0 && near(d.frame.lens[0], 0.5f * 0.015f), "the flow strength reaches the lens terms");
     const TwistShape t = twistShape(7u, 3.0f);
@@ -412,7 +412,7 @@ void descriptor() {
     d = composite::describe(fx);
     check((d.frame.frameFlags & (composite::kEdgeGlow | composite::kHalftone)) == (composite::kEdgeGlow | composite::kHalftone),
           "both screen effects run");
-    check(d.a.flags == 0 && d.b.flags == 0 && d.l.flags == 0, "and no texture stage, whatever the gates");
+    check(d.a.flags == 0 && d.b.flags == 0, "and no texture stage, whatever the gates");
     check(near(d.frame.screen[composite::kScreenEdge][0], composite::kEdgeReach / 2.0f) && near(d.frame.screen[composite::kScreenEdge][2], 0.6f) &&
               near(d.frame.screen[composite::kScreenEdgeHue][0], -1.0f) && near(d.frame.screen[composite::kScreenDotRim][1], 0.4f),
           "the params and the ratio reach the rows");

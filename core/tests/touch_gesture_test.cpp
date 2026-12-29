@@ -291,7 +291,7 @@ void pairs() {
     check(r.end() == -1, "a drag given touch play fires nothing at the lift");
     check(geode_gesture_release(r.g) == 1 && geode_gesture_release(r.g) == 0, "its fingers lift, once");
 
-    r.actions[G(Gesture::TwoFingerDrag)] = A(Action::Macros);
+    r.actions[G(Gesture::TwoFingerDrag)] = A(Action::PlayPause);
     r.down(300.0f, 1000.0f, 4000);
     r.two(300.0f, 1000.0f, 500.0f, 1000.0f, 4010);
     check(r.two(400.0f, 1000.0f, 600.0f, 1000.0f, 4020) == 0, "a drag not given touch play hands nothing down");
@@ -319,7 +319,7 @@ void gestureMap() {
               && geode_gesture_default_action(G(Gesture::DoubleTap)) == A(Action::ToggleSheet)
               && geode_gesture_default_action(G(Gesture::SwipeSideways)) == A(Action::StepStyle)
               && geode_gesture_default_action(G(Gesture::SwipeUp)) == A(Action::ShowMiniPlayer)
-              && geode_gesture_default_action(G(Gesture::SwipeDown)) == A(Action::Macros)
+              && geode_gesture_default_action(G(Gesture::SwipeDown)) == A(Action::Off)
               && geode_gesture_default_action(G(Gesture::LongPress)) == A(Action::Record)
               && geode_gesture_default_action(G(Gesture::Swirl)) == A(Action::RandomizeAll)
               && geode_gesture_default_action(G(Gesture::TwoFingerDrag)) == A(Action::TouchPlay)
@@ -334,10 +334,10 @@ void gestureMap() {
     check(geode_gesture_choices(G(Gesture::PinchTwist), A(Action::Off), list, GEODE_GESTURE_MAX_CHOICES) == 2
               && list[0] == A(Action::TouchPlay) && list[1] == A(Action::Off),
           "a pinch moves over the visual");
-    check(geode_gesture_choices(G(Gesture::TapTop), A(Action::QuickSettings), list, GEODE_GESTURE_MAX_CHOICES) == 8
+    check(geode_gesture_choices(G(Gesture::TapTop), A(Action::QuickSettings), list, GEODE_GESTURE_MAX_CHOICES) == 7
               && list[0] == A(Action::QuickSettings) && list[1] == A(Action::ShowMiniPlayer) && list[2] == A(Action::ToggleSheet)
-              && list[3] == A(Action::Macros) && list[4] == A(Action::Record) && list[5] == A(Action::RandomizeAll)
-              && list[6] == A(Action::PlayPause) && list[7] == A(Action::Off),
+              && list[3] == A(Action::Record) && list[4] == A(Action::RandomizeAll) && list[5] == A(Action::PlayPause)
+              && list[6] == A(Action::Off),
           "a one-shot gesture: the current unsuited action stays, first");
     check(geode_gesture_choices(G(Gesture::TwoFingerDrag), A(Action::StepStyle), list, 1) == 3 && list[0] == A(Action::StepStyle),
           "a short buffer gets the head, the count is whole");

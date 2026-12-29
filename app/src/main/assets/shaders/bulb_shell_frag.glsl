@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Shells       few, far apart .. many, close together
 //   SPACE    Way in       the whole nest in its room .. inside it, near the lamp
 //
-// Complexity (Morph) cuts one more size of window, Warp and Turbulence bend the nest, Soft shadows deepens the lace of
+// Morph cuts one more size of window, Warp and Turbulence bend the nest, Soft shadows deepens the lace of
 // shadow. Spawn, Fractal, Life and the layers are the family's (lib_bulb_field). Written from scratch.
 
 #define BH_STEPS 92

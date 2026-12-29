@@ -10,7 +10,7 @@
 // Quilez's articles on it are the usual reference); what follows is this
 // family's own formulation of it, written for a phone GPU.
 //
-// Twelve styles share one formulation so that one slider means one thing:
+// Twelve styles share one formulation so that one param means one thing:
 // "warp strength" is the same push in every Lucid style, "depth" is the same
 // number of levels, and the Detail budget (uSteps) trims every one of them the
 // same way. What makes the styles different is everything AROUND the nest -
@@ -30,7 +30,7 @@
 // caps below are hard: depth <= 5, octaves <= 5, constant loop bounds with a
 // break on the requested count, which is what GLSL ES wants and what keeps the
 // compiler from unrolling a variable loop into nonsense. lucidBudget() picks
-// the lean figure when the user's Detail budget is low (uSteps < 80), so a
+// the lean figure when the look's Detail budget is low (uSteps < 80), so a
 // slow phone draws a softer picture instead of a slower one.
 //
 // INCLUDE ORDER
@@ -56,7 +56,7 @@
 //
 // Every shape variable of the family is read once, normalized, in lucidIn():
 // one field of LucidIn each, 0 at rest, -1..1 from a knob (its offset from 0.5,
-// doubled) or the Twist slider, 0..1 from the other params (0 their default).
+// doubled) or Twist, 0..1 from the other params (0 their default).
 // The shared ones are mapped to their range in the helper that spends them
 // (lucidChaos, lucidJitter, lucidDetail, lucidView's twist); a style maps its
 // own through lucidSpan in its setup block, once. The drivers are params and
@@ -212,7 +212,7 @@ float lucidSeed(float count, float env) {
     return mix(lucidHash1(count), lucidHash1(count - 1.0), e);
 }
 
-/** Pick `full` normally, `lean` when the user's Detail budget is low. Capped at 5. */
+/** Pick `full` normally, `lean` when the look's Detail budget is low. Capped at 5. */
 int lucidBudget(int full, int lean) {
     return min(uSteps < 80.0 ? lean : full, 5);
 }
@@ -326,11 +326,11 @@ float lucidFbm(vec2 p, int kind, int octaves) {
     return sum / max(norm, 1e-4);
 }
 
-// ---- the Customize macros ------------------------------------------------------
+// ---- the shared controls -------------------------------------------------------
 //
-// The six Customize macros move standard scene params; a Lucid style answers
-// them with no uniforms of its own. Speed is already in uTime and uFlowTime (ShaderScene
-// integrates both; never multiply either clock by Speed), Energy is
+// A Lucid style answers the standard scene params
+// with no uniforms of its own. Speed is already in uTime and uFlowTime (ShaderScene
+// integrates both; never multiply either clock by Speed), Intensity is
 // uIntensity on the audio amounts, Color is pal(), Space is uZoom/uRotation -
 // those a style reads directly. The three below need a shared reading so they
 // mean the same thing on all twelve styles.
@@ -342,10 +342,10 @@ float lucidFbm(vec2 p, int kind, int octaves) {
 // uMorph can mean "more detail" and uTurbulence/uWarp can mean "a wilder
 // nest" without the domain being bent twice. Everything else - mirror,
 // the drift ping-pong, rotation, sway, zoom with its phase, twist,
-// tile, ripple - is kept verbatim so those sliders still mean one thing.
+// tile, ripple - is kept verbatim so those params still mean one thing.
 
 /**
- * view() for the Lucid family. `fold` false skips the user's kaleidoscope,
+ * view() for the Lucid family. `fold` false skips the look's kaleidoscope,
  * for styles that do their own fold and read uKaleido/uSymmetry themselves
  * (folding the plane twice would square the segment count).
  */
@@ -400,9 +400,9 @@ vec2 lucidJitter(vec2 p, float t) {
 }
 
 /**
- * Complexity: lucidBudget plus one level once uMorph passes 0.5, still capped
+ * Morph: lucidBudget plus one level once uMorph passes 0.5, still capped
  * at 5. A step, not a blend - a nest level cannot be half there - but it only
- * ever moves when the user moves the slider.
+ * ever moves when Morph moves.
  */
 int lucidDetail(int full, int lean) {
     return min(lucidBudget(full, lean) + (lucidIn().depth >= 0.5 ? 1 : 0), 5);

@@ -1,10 +1,10 @@
 // grade() - the shared colour grade every fragment style ends on.
 //
 // Shared by every fragment style, for the same reason lib_scene_uniforms is:
-// this block is the meaning of ten user controls (Posterize,
+// this block is the meaning of ten params (Posterize,
 // Duotone, Saturation, Contrast, Gamma, Temperature, Solarize, Flash,
-// Brightness/Intensity, Invert), and one slider has to mean one thing on every
-// style that offers it.
+// Brightness/Intensity, Invert), and each has to mean one thing on every
+// style.
 //
 // It reads pal(), so lib_palette must be included ABOVE this file. Include
 // order for a style is: lib_scene_uniforms, lib_palette, lib_scene_grade.

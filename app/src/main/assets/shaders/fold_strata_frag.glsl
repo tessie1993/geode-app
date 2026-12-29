@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    from solid rock to thin leaves with light between
 //   SPACE    from a crack in close rock to a wide cave through slabs far apart
 //
-// Complexity (Morph) sends it on through its ways to lie, Formula picks chevrons or long level beds, Warp sways the
+// Morph sends it on through its ways to lie, Formula picks chevrons or long level beds, Warp sways the
 // beds, Turbulence crumples them. Spawn opens a second cave, Fractal folds it once more, Front layer brings the
 // cut face nearer, Back layer sets the slabs behind further apart, Escape colour bands the leaves from heart to rim; Detail the
 // steps. Written from scratch; no code was taken from any published shader.

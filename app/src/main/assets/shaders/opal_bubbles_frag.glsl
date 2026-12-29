@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Cut           on through the solids, from thin wire to thick cords
 //   SPACE    Closeness     the whole ball of foam from outside .. among the bubbles
 //
-// Complexity (Morph) goes on through the cuts, Warp and Turbulence bend the frame, Fractal feeds the inner foams,
+// Morph goes on through the cuts, Warp and Turbulence bend the frame, Fractal feeds the inner foams,
 // Spawn the small bubbles, Front layer the wires, Back layer the size of the far side.
 //
 // Written from scratch from the reflection groups F4 and H4; no code was taken from any published shader.

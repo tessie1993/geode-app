@@ -58,11 +58,11 @@ out vec4 fragColor;
 //   k4 BUILD   "Gorge or tower"  holds the world down as a gorge or up as a tower
 //   k5 SPACE   "Stair coils"     from many tight coils to a few vast terraces
 //
-// Speed runs the clocks. Complexity (uMorph) turns the paving to birds and lets the plan flow. Fractal grows towers
+// Speed runs the clocks. Morph turns the paving to birds and lets the plan flow. Fractal grows towers
 // on the towers. Chaos (uWarp, uTurbulence, uTwist)
 // melts it, pulls the plan into a star and winds the arms. Energy scales every jump. Spawn grows a second row of
 // spires out of the stair side; Front and Back layer open the near and the far turns; Life's births are bubbles
-// that push the streets up from below. Detail is the march. Colour is tint(), which leans on the user's palette.
+// that push the streets up from below. Detail is the march. Colour is tint(), which leans on the look's palette.
 
 #define PC_MAX_STEPS 190
 #define PC_FAR 26.0
@@ -244,7 +244,7 @@ float gPixel;    // a pixel's width at the hit, world units
 float gGold;     // how the inlay glows
 float gJewel;    // 0 chalk, 1 rainbow glass
 
-/** The world's five colours (coral, gold, teal, indigo, magenta), mixed with the user's palette once a pixel. */
+/** The world's five colours (coral, gold, teal, indigo, magenta), mixed with the look's palette once a pixel. */
 vec3 gTints[5];
 
 void tintSetup() {

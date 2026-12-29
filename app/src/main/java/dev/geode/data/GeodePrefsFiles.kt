@@ -23,7 +23,6 @@ class GeodePrefsFiles(
     val player: SharedPreferences by lazy { restorable(PLAYER) }
     val favourites: SharedPreferences by lazy { restorable(FAVOURITES) }
     val audioFx: SharedPreferences by lazy { restorable(AUDIO_FX) }
-    val modulation: SharedPreferences by lazy { restorable(MODULATION) }
     val library: SharedPreferences by lazy { restorable(LIBRARY) }
     val background: SharedPreferences by lazy { restorable(BACKGROUND) }
 
@@ -44,7 +43,6 @@ class GeodePrefsFiles(
         const val PLAYER = "geode-player"
         const val FAVOURITES = "geode-favourites"
         const val AUDIO_FX = "geode-audiofx"
-        const val MODULATION = "geode-mod"
         const val LIBRARY = "geode-library"
         const val BACKGROUND = "geode-background"
         const val WIDGET = "geode-widget"

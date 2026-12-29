@@ -246,7 +246,7 @@ void main() {
     float used = 0.0;
     vec3 glow = vec3(0.0);
     for (int i = 0; i < PL_MAX_STEPS; i++) {
-        // uSteps is the user's Detail; this loop's own bound is the constant.
+        // uSteps is the look's Detail; this loop's own bound is the constant.
         if (float(i) >= uSteps) break;
         if (t > PL_FAR) break;
         used = float(i);

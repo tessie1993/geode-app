@@ -64,7 +64,7 @@ out vec4 fragColor;
 //   BUILD    Splash        from a drop in a flat sea to a towering crown, big beads and a great knot
 //   SPACE    Lens          from nose to nose with the pearl to a wide sea with rings on rings
 //
-// Speed runs the clocks. Complexity (Morph) pushes the pearl on through its shapes, Warp heaves the swell, Turbulence
+// Speed runs the clocks. Morph pushes the pearl on through its shapes, Warp heaves the swell, Turbulence
 // roughens sea and pearl, Intensity lights the rings. Spawn splits a second pearl off, Fractal deepens pearl and
 // rings, Front layer swells the pearl, Back layer the rings and the planet; Life is lib_grow's births.
 //

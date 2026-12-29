@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Doors      pieces shut tight .. far apart
 //   SPACE    Shaft      low islands on a near sea .. tall cliffs over a deep one
 //
-// Complexity (Morph) builds the terraces up, Warp and Turbulence set islands and gates swaying, Fractal lights the finest
+// Morph builds the terraces up, Warp and Turbulence set islands and gates swaying, Fractal lights the finest
 // borders, Spawn draws the pieces apart, Front layer lifts the first island or gate, Back layer the sea or the deep gates.
 //
 // Written from scratch from the Arnoux-Ito dual substitution; no code was taken from any published shader.

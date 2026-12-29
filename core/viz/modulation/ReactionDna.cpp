@@ -261,7 +261,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     }
 
     // No layer turns a style on a music clock (owner 2026-11-12, no style spins to the music): a turning
-    // style turns at the user's Spin dial alone.
+    // style turns at its look's Spin alone.
 
     // The body: a sustained level moves something continuous, not another hit thing. Each band against its own
     // mean, or how many partials sound: never the absolute loudness (volume is not what the picture hears).
@@ -371,7 +371,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
 
     // The owner: react to transients "but also to longer things like 8 beats or 16, or melody lines", and "respond
     // in varied ways to musical content rather than volume". So after the groove every style has four more ordinary
-    // routes, drawn like any layer and seen and edited like any route: one on the music's bars, one on its tune, one
+    // routes, drawn like any layer: one on the music's bars, one on its tune, one
     // on its harmony and form, one on its feel and timbre. They come after every draw above.
     b.cap = StyleDna::kMaxRoutes;
 
@@ -434,7 +434,7 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     // a build, a drop or a breakdown. The levels are followed, or for tension, a build-up and being in a build
     // added up, so a tight passage carries the shape on rather than pushing it out and back. Onto the shape,
     // depth, field of view, turbulence, warp or the camera's look; never a colour (the owner's rule: the palette
-    // is the style's and the user's) and never a turn.
+    // is the style's and the preset's) and never a turn.
     //
     // A style that switches formulas hears its harmony or form in the formula instead: a new section or one coming
     // back lands on a new formula (settled, so a run of them cannot flicker it), a chord change or every other
@@ -532,16 +532,12 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     return b.dna;
 }
 
-// ── The user's own routes ───────────────────────────────────────────────────────────────────────────
+// ── What a route on a target can reach ───────────────────────────────────────────────────────────────
 
 namespace {
 
-void push(RouteArray& out, int& n, const ReactRoute& r) {
-    if (n < ReactionEngine::kRoutes) out[static_cast<size_t>(n++)] = r;
-}
-
-// The catalogue scope each target moves, as Kotlin's LfoTarget.scope names it: what a route on it can
-// reach. Anything not listed is applied to the finished frame or the camera rig, so every style.
+// The catalogue scope each target moves. Anything not listed is applied to the finished frame or the camera
+// rig, so every style.
 catalogue::Scope targetScope(LfoTarget t) {
     using T = LfoTarget;
     using Sc = catalogue::Scope;
@@ -564,21 +560,6 @@ catalogue::Scope targetScope(LfoTarget t) {
 }
 
 }  // namespace
-
-int mergeHand(const HandRoutes& user, const StyleDna& dna, RouteArray& out) {
-    out = RouteArray{};
-    int n = 0;
-    if (user.user) {
-        for (int i = 0; i < user.count; ++i) push(out, n, user.routes[static_cast<size_t>(i)]);
-        return n;
-    }
-    for (int i = 0; i < dna.count; ++i) {
-        ReactRoute r = dna.routes[static_cast<size_t>(i)];
-        r.styleDefault = true;
-        push(out, n, r);
-    }
-    return n;
-}
 
 bool targetReaches(LfoTarget target, const std::string& styleId) { return catalogue::reaches(targetScope(target), styleId); }
 

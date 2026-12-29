@@ -2,7 +2,6 @@
 <resources>
     <!-- Looks' page tabs (ui/VisualsNavigation.kt, VisualsPage). -->
     <string name="visuals_tab_styles">Styles</string>
-    <string name="visuals_tab_customize">Customize</string>
     <string name="visuals_tab_presets">Presets</string>
 
     <!-- Shown over a style that would not draw (ui/VisualsStage.kt). -->

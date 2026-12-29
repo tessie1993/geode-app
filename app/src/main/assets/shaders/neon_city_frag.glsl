@@ -54,7 +54,7 @@ out vec4 fragColor;
 //   BUILD    Growth        from a low stub to a tower with great arms
 //   SPACE    Altitude      from a crystal rooted in the streets to one that floats high over them
 //
-// Speed runs the clocks. Complexity (Morph) sends the crystal on through its habits, Warp bends the land into a little
+// Speed runs the clocks. Morph sends the crystal on through its habits, Warp bends the land into a little
 // planet, Turbulence sets the shards at odds, Intensity the light. Spawn grows a second crystal, Fractal one more round
 // of shards, Front layer the loose shards, Back layer the sun; Detail (steps) how many rounds are drawn.
 //
@@ -348,7 +348,7 @@ void main() {
     float alt = mix(mix(0.0, 1.7, min(2.0 * k5, 1.0)), 3.8, max(2.0 * k5 - 1.0, 0.0));
     gStand = alt * (1.0 - c0) + 0.10 * sin(uTime * NC_RATE(700)) + (0.12 * step_ - 0.42 * kick) * stomp * (1.0 - 0.7 * c0) + leap + 0.5 * drop;
 
-    // The habit: another to each section, half a one to each bar of a verse, more by Complexity.
+    // The habit: another to each section, half a one to each bar of a verse, more by Morph.
     float g = SND_SECTION_GLIDE + 0.5 * (SND_BAR_COUNT + into) + 3.4 * neonForm() + 0.35 * sin(uTime * NC_RATE(210));
     g = max(g, 0.0);
     gHabit = mix(habit(floor(g)), habit(floor(g) + 1.0), smoothstep(0.0, 1.0, fract(g)));

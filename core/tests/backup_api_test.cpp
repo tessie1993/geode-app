@@ -5,6 +5,7 @@
 //
 //   g++ -std=c++20 -O1 -Wall -Wextra -Werror -Icore -Icore/tests/stub core/tests/backup_api_test.cpp
 //     core/api/geode_backup_api.cpp core/backup/*.cpp core/util/Json.cpp -o backup_api_test && ./backup_api_test
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -51,9 +52,8 @@ void layoutCrosses() {
           "settings first, its six prefs files each with its archive path");
     size_t at = 7 + 12;
     check(l[at] == "0", "settings has no roots");
-    bool creative = false;
-    for (size_t i = 0; i + 1 < l.size(); ++i) creative = creative || (l[i] == "prefs/creative/geode-prefs.json");
-    check(creative, "creative's slice of the settings file is listed");
+    const auto creative = std::find(l.begin(), l.end(), "creative");
+    check(creative != l.end() && *(creative + 1) == "0", "creative has no prefs file");
 }
 
 void exportToRestore() {
@@ -108,7 +108,7 @@ void exportToRestore() {
     const List cut = call(geode_backup_check_extracted, List{"presets/a.json", "10", kDigest, "536870912", "536870913", kDigest, "1"});
     check(cut[0] == "5", "a read cut at the budget is too large");
 
-    // Finish, on a version 1 backup holding the macros in Settings' file.
+    // Finish, on a version 1 backup.
     const std::string v1 =
         "{\"format\":\"muzviz-backup\",\"version\":1,\"appVersionCode\":20,\"createdAtMs\":5,\"sections\":[\"settings\",\"creative\"],"
         "\"entries\":[{\"path\":\"presets/a.json\",\"size\":3,\"sha256\":\"aa\"},{\"path\":\"prefs/geode-prefs.json\",\"size\":9,\"sha256\":\"bb\"}]}";
@@ -117,24 +117,25 @@ void exportToRestore() {
     const List fin = call(geode_backup_finish_unpack, List{v1, "prefs/geode-prefs.json", prefsText});
     check(fin[0] == "0" && fin[2] == "5" && fin[3] == "20" && fin[4] == "2" && fin[5] == "settings" && fin[6] == "creative",
           "the preview: when, which app, which sections");
-    check(fin[7] == "2" && fin[8] == "prefs/geode-prefs.json" && fin[10] == "prefs/creative/geode-prefs.json",
-          "migration's rewritten files come back for the shell to write");
+    check(fin.size() == 7, "and nothing after them");
     const List broken = call(geode_backup_finish_unpack, List{v1, "prefs/geode-prefs.json", "not json"});
     check(broken[0] == "4", "a prefs file that does not parse is damage");
 
-    // Restore Creative from the migrated slice (the second rewritten file); the phone holds the macros, an opacity and
-    // a stray LFO key in Settings' file.
+    // Restore Settings from that file; the phone holds an opacity, a safe-start flag and a key no build reads any more.
     const List restore = call(geode_backup_plan_restore,
-                              List{"1", "2", "settings", "creative", "1", "creative", "1", fin[10], fin[11], "geode-prefs", "3",
-                                   "macro_bank", "gui_opacity", "lfos"});
-    check(restore[0] == "0" && restore[2] == "1" && restore[3] == "creative", "only the requested section");
-    check(restore[4] == "7" && restore[12] == "0" && restore[13] == "7", "its seven directories, no cache to carry, seven to create");
-    check(restore[21] == "1" && restore[22] == "geode-prefs" && restore[23] == "prefs/creative/geode-prefs.json",
-          "one prefs file: Creative's slice of Settings' file");
-    check(restore[24] == "2" && restore[25] == "macro_bank" && restore[26] == "lfos",
-          "Creative's keys the phone holds are removed, Settings' opacity stays");
-    check(restore[27] == "1" && restore[28] == "macro_bank" && restore[29] == "s" && restore[30] == "bank" && restore[31] == "0",
-          "the backup's macro bank is written back as a string");
+                              List{"1", "2", "settings", "creative", "1", "settings", "1", "prefs/geode-prefs.json", prefsText, "geode-prefs",
+                                   "3", "macro_bank", "gui_opacity", "gui_setup_done"});
+    check(restore[0] == "0" && restore[2] == "1" && restore[3] == "settings", "only the requested section");
+    check(restore[4] == "0" && restore[5] == "0" && restore[6] == "0", "it owns no directory");
+    check(restore[7] == "1" && restore[8] == "geode-prefs" && restore[9] == "prefs/geode-prefs.json", "one prefs file");
+    check(restore[10] == "1" && restore[11] == "gui_opacity", "its key the phone holds is removed, the phone's own two stay");
+    check(restore.size() == 17 && restore[12] == "1" && restore[13] == "gui_opacity" && restore[14] == "f" && restore[15] == "0.5" &&
+              restore[16] == "0",
+          "the backup's opacity is written back as a float, its macro bank is not");
+    // Creative owns directories: what it holds is replaced whole.
+    const List whole = call(geode_backup_plan_restore, List{"1", "2", "settings", "creative", "1", "creative", "0", "geode-prefs", "0"});
+    check(whole[2] == "1" && whole[3] == "creative" && whole[4] == "6" && whole[11] == "0" && whole[12] == "6" && whole[19] == "0",
+          "its six directories, no cache to carry, six to create, no prefs");
     const List none = call(geode_backup_plan_restore, List{"0", "0", "0", "0"});
     check(none[0] == "6", "nothing staged is problem 6");
 }

@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   BUILD    Relief     shallow carving .. deep wells and tall towers
 //   SPACE    Lens       close to one wall .. the whole drum
 //
-// Complexity (Morph) turns squares towards lozenges, Warp and Turbulence bend the plan, Fractal cuts finer squares, Spawn
+// Morph turns squares towards lozenges, Warp and Turbulence bend the plan, Fractal cuts finer squares, Spawn
 // sets a spire on the small squares, Front layer raises the near land, Back layer the far.
 //
 // Written from scratch from Robinson's tiling; no code was taken from any published shader.

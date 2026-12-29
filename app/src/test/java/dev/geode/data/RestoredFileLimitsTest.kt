@@ -2,7 +2,6 @@ package dev.geode.data
 
 import android.content.ContextWrapper
 import dev.geode.export.StudioClips
-import dev.geode.model.ImportLimits
 import dev.geode.model.LibraryTrack
 import dev.geode.model.TestCatalogue
 import dev.geode.util.LocalMedia
@@ -80,7 +79,7 @@ class RestoredFileLimitsTest {
             assertThrows(IOException::class.java) { kind.text(sparse(kind.name, kind.bytes + 1)) }
         }
         val fits = File(tmp.root, "fits.json").apply { writeText("{}") }
-        assertEquals("{}", StoreFile.PALETTE.text(fits))
+        assertEquals("{}", StoreFile.TEMPLATE.text(fits))
     }
 
     @Test
@@ -125,8 +124,6 @@ class RestoredFileLimitsTest {
         listOf("http", "https", "HTTP", "rtsp", "udp", "rtmp", "data", "").forEach { assertFalse(it, LocalMedia.isLocal(it)) }
     }
 
-    private fun preset(shader: String?) = Preset("Restored", "style", attack = 0.5f, decay = 0.1f, customShader = shader)
-
     /** #1565 */
     @Test
     fun `a restored preset file past the size cap is refused before it is read`() {
@@ -135,18 +132,10 @@ class RestoredFileLimitsTest {
         assertThrows(IllegalArgumentException::class.java) {
             PresetStore.readFile(file) {
                 parsed = true
-                preset(null)
+                Preset("Restored", "style", attack = 0.5f, decay = 0.1f)
             }
         }
         assertFalse(parsed)
-    }
-
-    @Test
-    fun `a restored preset is held to the shader cap an imported one is`() {
-        val file = File(tmp.root, "look.json").apply { writeText("{}") }
-        val atCap = "x".repeat(ImportLimits.MAX_SHADER_CHARS)
-        assertEquals(atCap, PresetStore.readFile(file) { preset(atCap) }.customShader)
-        assertThrows(IllegalArgumentException::class.java) { PresetStore.readFile(file) { preset(atCap + "x") } }
     }
 
     /** #1548: the seed of the app's own renders reads what the projects list without trusting their shape. */

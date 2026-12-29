@@ -20,21 +20,14 @@ import dev.geode.data.AutoDirectorStore
 import dev.geode.data.BehaviourCodec
 import dev.geode.data.BehaviourRepository
 import dev.geode.data.CacheSweeper
-import dev.geode.data.CustomizeGroupsCodec
-import dev.geode.data.CustomizeGroupsStore
 import dev.geode.data.GeneralSettingsCodec
 import dev.geode.data.GeneralSettingsRepository
 import dev.geode.data.GeodePrefsFiles
-import dev.geode.data.KeepSetStore
 import dev.geode.data.LibrarySettingsCodec
 import dev.geode.data.LibrarySettingsRepository
 import dev.geode.data.LookStore
-import dev.geode.data.MacroBankCodec
-import dev.geode.data.MacroStore
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.OpenedAudioSource
-import dev.geode.data.PaletteStackCodec
-import dev.geode.data.PaletteStackStore
 import dev.geode.data.PerformanceStore
 import dev.geode.data.SongAnalyser
 import dev.geode.data.SoundInputSettingsCodec
@@ -61,7 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class GeodeContainer(
@@ -111,33 +103,19 @@ class GeodeContainer(
     /** What the app remembers about this install (onboarding, the tour); not a preference. */
     val appState: AppStateRepository = PrefsSettingsRepository(prefsFiles.general, AppStateCodec, appScope)
 
+    /** The saved look. */
+    val looks = LookStore(prefsFiles, context.applicationContext.contentResolver)
+
     // The process-wide engine configuration: each hands its saved value to native as soon as the
     // read is back, so the app and an export both start from it.
 
-    val macros = MacroStore(PrefsSettingsRepository(prefsFiles.general, MacroBankCodec(), appScope), appScope)
-
-    val paletteStack = PaletteStackStore(PrefsSettingsRepository(prefsFiles.general, PaletteStackCodec(), appScope), appScope)
-
-    /** The saved look: native gets the saved Customize › Layers line once read, and keeps the layer (core/viz/LayerState). */
-    val looks =
-        LookStore(prefsFiles, context.applicationContext.contentResolver).also { appScope.launch(Dispatchers.IO) { it.pushLayer() } }
-
-    /** Customize's keep set, read into native on first use (the director's start, on IO); a Keep tap goes through it. */
-    val keepSet = KeepSetStore(prefsFiles.modulation)
-
-    val autoDirector =
-        AutoDirectorStore(PrefsSettingsRepository(prefsFiles.general, AutoDirectorCodec, appScope), appScope) {
-            withContext(Dispatchers.IO) { keepSet.start() }
-        }
+    val autoDirector = AutoDirectorStore(PrefsSettingsRepository(prefsFiles.general, AutoDirectorCodec, appScope), appScope)
 
     /** The tracks analysed ahead for the Auto Director, their .bin files in the app's own files. */
     val songAnalyser: SongAnalyser by lazy { SongAnalyser(context.applicationContext, appScope) }
 
     /** The Styles grid's favourites and recents. */
     val styleShelf = StyleShelfStore(PrefsSettingsRepository(prefsFiles.viz, StyleShelfCodec, appScope), appScope)
-
-    /** Customize's tab and the groups the user opened. */
-    val customizeGroups = CustomizeGroupsStore(PrefsSettingsRepository(prefsFiles.general, CustomizeGroupsCodec, appScope), appScope)
 
     /** What the app says after an action, on whatever screen the user is then. */
     internal val notes = AppNotes()

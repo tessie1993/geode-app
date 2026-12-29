@@ -1,12 +1,14 @@
 package dev.geode.journey
 
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.geode.BuildConfig
@@ -87,5 +89,30 @@ class PaywallJourneyTest {
         // Buying from the paywall the tap opened chooses that style: no second trip to the list.
         compose.awaitNode(hasText("Halvorsen Web"))
         assertThat(compose.onAllNodes(stylesTitle).fetchSemanticsNodes()).isEmpty()
+    }
+
+    /**
+     * Closing the paywall over a page with a text field (Settings' search) leaves the field alone. The window coming
+     * back asked Compose for the focus, and under touch only a text field takes it: the keyboard opened by itself.
+     * The view is asked whether text is being typed.
+     */
+    @Test
+    fun closingThePaywallDoesNotOpenAField() {
+        compose.awaitEmptyPlayer()
+        compose.openSettings()
+        compose.awaitNode(hasSetTextAction())
+        compose.tap("Go Pro")
+        compose.awaitNode(hasText("Restore purchase"))
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { !compose.activity.hasWindowFocus() }
+        compose.tap("Close")
+        compose.waitUntil(JOURNEY_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
+        val typing = { compose.runOnUiThread { compose.activity.currentFocus?.onCheckIsTextEditor() == true } }
+        val taken = runCatching { compose.waitUntil(STAYS_MS, typing) }.isSuccess
+        assertWithMessage("a text field took the focus when the paywall closed").that(taken).isFalse()
+    }
+
+    private companion object {
+        /** How long a field has to take the focus after the window is back. */
+        const val STAYS_MS = 3_000L
     }
 }

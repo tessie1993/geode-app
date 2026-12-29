@@ -49,14 +49,8 @@ struct Setup {
     // The look; lookSet false: none was handed over whole, the renderer keeps its own.
     bool lookSet = false;
     std::vector<float> params;
-    std::string lfos;
-    std::string adsrs;
     std::vector<float> soundTuning;
-    std::string reactions;
-    bool hasReactions = false;
     bool reducedMotion = false;
-    std::string transitionId;
-    int64_t transitionMs = 0;
     std::shared_ptr<const std::vector<uint8_t>> underlay;  // RGBA8, shared with the renderer; null for none
     int underlayWidth = 0;
     int underlayHeight = 0;

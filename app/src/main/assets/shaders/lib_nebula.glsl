@@ -20,8 +20,8 @@
 // solved once:
 //
 //   NOISE THAT DOES NOT POP. The octave count is a FLOAT (nebOctaves): the
-//   last octave fades in by its fractional part. The Complexity macro (uMorph)
-//   and MotionField move uMorph continuously, and an integer octave count
+//   last octave fades in by its fractional part. The reaction matrix
+//   moves uMorph continuously, and an integer octave count
 //   stepped the fine detail in and out of the cloud on the music. The fbm
 //   normalises by the weight it actually summed, so the mean stays at 0.5
 //   however many octaves are in play: the Detail control trims texture, never
@@ -57,17 +57,17 @@
 // at a per-pixel dither (nebDither) so the step pattern reads as fine grain,
 // not as contour bands.
 //
-// THE CUSTOMIZE MACROS
+// THE SHARED CONTROLS
 //
-// The app's macros move standard scene params. Every Nebula style answers
-// them through the helpers below, and at their defaults each is the identity:
+// Every Nebula style answers the standard scene params
+// through the helpers below, and at their defaults each is the identity:
 // Speed is already in uTime (nebTime) and uFlowTime (nebFlow): ShaderScene
-// integrates both, so neither is ever multiplied by Speed; Complexity is uMorph on octaves
+// integrates both, so neither is ever multiplied by Speed; Morph is uMorph on octaves
 // (nebOctaves); Chaos is uWarp and uTurbulence as a curl-like domain warp
 // (nebWarp2, nebWarp3) - a curl field rather than a plain displacement
 // because it swirls the gas without pinching it into hard bright knots; uTwist
 // is applied by view() on the screen, which keeps it from swinging a
-// fly-through cloud around the world origin far off the camera's path; Energy
+// fly-through cloud around the world origin far off the camera's path; Intensity
 // is uIntensity as a gain on in-shader audio (nebEnergy); Colour is pal();
 // Space is view() for the flat styles and the rig for the marched ones.
 //
@@ -154,19 +154,19 @@ mat2 nebRot(float a) {
     return mat2(c, s, -s, c);
 }
 
-// ---- the Customize macros -------------------------------------------------------
+// ---- the shared controls --------------------------------------------------------
 
-/** Animation time under the Speed macro. */
+/** Animation time under Speed. */
 float nebTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
 }
 
-/** Travel under the Speed macro: uFlowPhase only ever advances, loudness sets its rate. */
+/** Travel under Speed: uFlowPhase only ever advances, loudness sets its rate. */
 float nebFlow() {
     return uFlowTime;
 }
 
-/** The Energy macro as a gain on in-shader audio, clamped so a high setting cannot fling gas off screen. */
+/** Intensity as a gain on in-shader audio, clamped so a high setting cannot fling gas off screen. */
 float nebEnergy() {
     return clamp(uIntensity, 0.0, 2.0);
 }
@@ -289,7 +289,7 @@ float nebChaos() {
 
 /**
  * The octave count for this frame, as a float (the last octave fades in by
- * its fraction): `full` at the defaults, up to two more with Complexity, one
+ * its fraction): `full` at the defaults, up to two more with Morph, one
  * fewer when the Detail budget is low (uSteps < 80). Uniform-only: call it
  * once in main().
  */

@@ -36,7 +36,7 @@ out vec4 fragColor;
 // silence it sinks and folds.
 // Knobs: 0 PULSE "Swim stroke", 1 TEXTURE "Veins and hems", 2 FLOW "Current", 3 TONE "Reef light",
 // 4 BUILD "Skirt opening", 5 SPACE "Dive depth".
-// Morph (Complexity) adds folds upon folds, Warp turns the skirts against each other, Turbulence shakes the water.
+// Morph adds folds upon folds, Warp turns the skirts against each other, Turbulence shakes the water.
 // Cost: up to 72 steps; the ruffle, the brain coral, the sponges and the bed are each read only near themselves,
 // the sea fans, the tide and the water are not marched.
 

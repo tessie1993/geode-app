@@ -8,7 +8,6 @@ import dev.geode.data.prefs.PrefsCodec
 import dev.geode.data.prefs.SettingsRepository
 import dev.geode.data.prefs.prefKeys
 import dev.geode.model.AppTheme
-import dev.geode.model.KnobSize
 import dev.geode.model.LibraryStartTab
 import dev.geode.model.ScreenRotation
 import dev.geode.model.TabLabels
@@ -61,7 +60,6 @@ data class GeneralSettings(
     /** Player shows the time left (−m:ss) where the track's length is, instead of the length. */
     val showTimeLeft: Boolean = false,
     val screenRotation: ScreenRotation = ScreenRotation.FOLLOW,
-    val knobSize: KnobSize = KnobSize.SMALL,
     /** Settings › Watermark & buttons › Library: the page Library opens on. */
     val libraryStartTab: LibraryStartTab = LibraryStartTab.HOME,
     /**
@@ -107,7 +105,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
     internal const val KEY_TAB_LABELS = "gui_tab_labels"
     internal const val KEY_SHOW_TIME_LEFT = "gui_show_time_left"
     internal const val KEY_SCREEN_ROTATION = "gui_screen_rotation"
-    internal const val KEY_KNOB_SIZE = "gui_knob_size"
     internal const val KEY_LIBRARY_START_TAB = "gui_library_opens_on"
     internal const val KEY_LIBRARY_SORT = "gui_library_sort"
     internal const val KEY_TRACK_TAP = "gui_track_tap"
@@ -143,7 +140,7 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
 
     override val keys =
         prefKeys(GeodePrefsFiles.GENERAL) {
-            portable(PrefType.STRING, KEY_THEME, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION, KEY_KNOB_SIZE)
+            portable(PrefType.STRING, KEY_THEME, KEY_CORNER, KEY_TAB_LABELS, KEY_SCREEN_ROTATION)
             portable(PrefType.FLOAT, KEY_ACCENT, KEY_MINI_PLAYER_FADE, KEY_TEXT_SCALE)
             portable(PrefType.INT, KEY_FONT_COLOR, KEY_ACCENT_COLOR)
             portable(PrefType.BOOLEAN, KEY_AUTO_ENTER_PIP, KEY_UI_SOUNDS)
@@ -177,7 +174,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             tabLabels = TabLabels.fromName(prefs.getString(KEY_TAB_LABELS, null)),
             showTimeLeft = prefs.getBoolean(KEY_SHOW_TIME_LEFT, d.showTimeLeft),
             screenRotation = ScreenRotation.fromName(prefs.getString(KEY_SCREEN_ROTATION, null)),
-            knobSize = KnobSize.fromName(prefs.getString(KEY_KNOB_SIZE, null)),
             libraryStartTab = LibraryStartTab.fromName(prefs.getString(KEY_LIBRARY_START_TAB, null)),
             librarySort = prefs.getString(KEY_LIBRARY_SORT, null).orEmpty(),
             trackTap = TrackTap.fromName(prefs.getString(KEY_TRACK_TAP, null)),
@@ -211,7 +207,6 @@ object GeneralSettingsCodec : PrefsCodec<GeneralSettings> {
             .putString(KEY_TAB_LABELS, value.tabLabels.name)
             .putBoolean(KEY_SHOW_TIME_LEFT, value.showTimeLeft)
             .putString(KEY_SCREEN_ROTATION, value.screenRotation.name)
-            .putString(KEY_KNOB_SIZE, value.knobSize.name)
             .putString(KEY_LIBRARY_START_TAB, value.libraryStartTab.name)
             .putString(KEY_LIBRARY_SORT, value.librarySort)
             .putString(KEY_TRACK_TAP, value.trackTap.name)

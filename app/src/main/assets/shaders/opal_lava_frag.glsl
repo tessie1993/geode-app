@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Plumes        nearly level layers .. plumes that reach across the hollow
 //   SPACE    Saw Depth     from outside, barely cut .. close to, cut far past the heart
 //
-// Complexity (Morph) parts the layers, Warp and Turbulence slump the shells, Fractal raises the smallest plumes, Front layer
+// Morph parts the layers, Warp and Turbulence slump the shells, Fractal raises the smallest plumes, Front layer
 // the greatest, Back layer widens the hollows, Life hangs small worlds in it.
 //
 // Written from scratch; no code was taken from any published shader.

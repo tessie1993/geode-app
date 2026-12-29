@@ -54,14 +54,14 @@
 // on the frame the count steps, so the first frame of a roll is still the old
 // tile - nothing snaps. Brightness never moves with a hit; only geometry.
 //
-// THE CUSTOMIZE MACROS
+// THE SHARED CONTROLS
 //
-// Speed: truchetTime() is uTime, which already integrates Speed. Complexity: truchetMorph() is uMorph
+// Speed: truchetTime() is uTime, which already integrates Speed. Morph: truchetMorph() is uMorph
 // 0..1; each style spends it on detail of its own (more cells, more lanes, a
 // deeper quadtree). Chaos: truchetWarp() bends the plane slowly BEFORE it is
 // tiled (uWarp, uTurbulence; uTwist already twists it in view()), so the paths
 // meander but stay joined. The warp's slope is kept under 1, so the plane never
-// folds over itself and no cell is drawn twice. Energy: truchetEnergy() is
+// folds over itself and no cell is drawn twice. Intensity: truchetEnergy() is
 // uIntensity clamped 0..2, the gain on everything audio. Colour: pal().
 // Space: view() (zoom, rotation, drift) or the camera rig. At their defaults
 // every one of these is the identity.
@@ -172,19 +172,19 @@ mat2 truchetRot(float a) {
     return mat2(c, s, -s, c);
 }
 
-// ---- the Customize macros ---------------------------------------------------------
+// ---- the shared controls ----------------------------------------------------------
 
-/** Animation time under the Speed macro. */
+/** Animation time under Speed. */
 float truchetTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
 }
 
-/** The Energy macro: gain on in-shader audio reaction, clamped so a high setting cannot tear the tiling. */
+/** Intensity: gain on in-shader audio reaction, clamped so a high setting cannot tear the tiling. */
 float truchetEnergy() {
     return clamp(uIntensity, 0.0, 2.0);
 }
 
-/** The Complexity macro, 0..1. */
+/** Morph, 0..1. */
 float truchetMorph() {
     return clamp(uMorph, 0.0, 1.0);
 }
@@ -259,7 +259,7 @@ float truchetShift(float n, float span) {
  */
 float gTruchetFlow = 0.0;
 
-/** Warp's share of the bend, 0..2.25: the slider, FLOW added, never below none. */
+/** Warp's share of the bend, 0..2.25: the param, FLOW added, never below none. */
 float truchetWarpShare() {
     return max(2.0 * gTruchetIn.warp + 0.5 * gTruchetFlow, 0.0);
 }
@@ -267,7 +267,7 @@ float truchetWarpShare() {
 /**
  * Chaos: a slow, low-frequency bend of the plane in CELL units, applied before
  * tiling so the paths meander but stay joined. The largest slope is about 0.97
- * at the top of both sliders and FLOW (0.8 * 2.25 * 0.31 + 0.18 * 2 * 1.13),
+ * at the top of both params and FLOW (0.8 * 2.25 * 0.31 + 0.18 * 2 * 1.13),
  * under 1, so the map never folds. Identity at default.
  */
 vec2 truchetWarp(vec2 p, float t) {

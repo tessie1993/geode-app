@@ -78,8 +78,8 @@ uniform vec2 uFieldRes;
 uniform vec4 uFieldGeom;
 /** World length of one field period along s and t, the relief of a full field, the most it ever rises (top). */
 uniform vec4 uFieldShape;
-/** Young matter's material (a, b), old matter's (a, b), then the style's palette offset and span (core/viz/present/FieldPresent). */
-uniform vec4 uFieldLook[5];
+/** Young matter's material (a, b), old matter's (a, b), then the style's palette offset and span, then four numbers of the present's own (core/viz/present/FieldPresent). */
+uniform vec4 uFieldLook[6];
 
 int gFieldSurface;
 float gFieldForm;

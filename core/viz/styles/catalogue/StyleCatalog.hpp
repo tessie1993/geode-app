@@ -99,8 +99,13 @@ struct MycoStyle {
     float selfB = 1.0f;
     float snap = 0.0f;
     float aniso = 0.0f;
-    int look = 0;
-    float exposure = 3.4f;
+    // What stands on the cave's floor and hangs from its roof (myco_show_frag's MYCO_BODY_*).
+    int body = 0;
+    // The trail level where a cord stands at its full height: higher for the species whose trails run wide.
+    float full = 0.6f;
+    // The hanging cords' girth, and how far species B's cords hang from A's (world units).
+    float thick = 1.0f;
+    float split = 0.0f;
     float hueOffset = 0.0f;
     float hueSpan = 1.0f;
 };

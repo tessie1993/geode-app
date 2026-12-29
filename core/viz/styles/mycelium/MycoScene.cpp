@@ -9,8 +9,22 @@
 
 namespace geode::viz {
 
+namespace {
+
+// The materials of the living cords and of the ground they grow on (lib_field3d's uFieldLook):
+// a = diffuse, specular, shininess, rim; b = sky reflection, emission, contour lines, sheen.
+constexpr present::Material kCord{{0.55f, 0.6f, 48.0f, 0.9f}, {0.25f, 0.8f, 0.0f, 0.45f}};
+constexpr present::Material kGround{{0.8f, 0.25f, 18.0f, 0.2f}, {0.05f, 0.0f, 0.0f, 0.15f}};
+
+// The trail level (both species) where a cord starts to rise; MycoStyle::full is where it stands full.
+constexpr float kCordFoot = 0.0f;
+// The species' trails on their way to the present, where only their ratio is read: a trunk's level runs well over 1.
+constexpr float kShareScale = 1.0f / 32.0f;
+
+}  // namespace
+
 void MycoScene::init() {
-    for (UniformCache* c : {&agent_, &deposit_, &blur_, &show_}) *c = UniformCache(0);
+    for (UniformCache* c : {&agent_, &deposit_, &blur_}) *c = UniformCache(0);
     vao_ = 0;
     programOk_ = false;
     formats_.reset();
@@ -27,13 +41,14 @@ void MycoScene::init() {
     if (deposit == 0) fail("deposit");
     const GLuint blur = loader_.buildSource(quad, loader_.source("myco_blur_frag.glsl", &error), &error);
     if (blur == 0) fail("trail");
-    const GLuint show = loader_.buildSource(quad, loader_.source("myco_show_frag.glsl", &error), &error);
-    if (show == 0) fail("present");
     agent_ = UniformCache(agent);
     deposit_ = UniformCache(deposit);
     blur_ = UniformCache(blur);
-    show_ = UniformCache(show);
-    if (agent == 0 || deposit == 0 || blur == 0 || show == 0) return;
+    if (agent == 0 || deposit == 0 || blur == 0) return;
+    if (!present_.init(id_, loader_, host_, "myco_show_frag.glsl")) return;
+    present_.resize(width_, height_);
+    present_.setLook(present::Surface::Terrain, 1.0f, kCord, kGround, style_.hueOffset, style_.hueSpan,
+                     {static_cast<float>(style_.body), style_.thick, style_.split, 0.0f});
     glGenVertexArrays(1, &vao_);
     programOk_ = true;
 }
@@ -43,12 +58,14 @@ void MycoScene::resize(int width, int height) {
     height_ = std::max(height, 1);
     if (trail_) trail_->release();
     trail_.reset();
+    present_.resize(width_, height_);
 }
 
 void MycoScene::update(const GeodeSoundFrame& features, float dt) {
     time_ = std::fmod(time_ + dt, kSceneTimeWrapSeconds);
     lastDt_ = dt;
     pcmStrike_ = pcmPulse_.tick(dt);
+    present_.update(features, dt);
     pending_ = features;
     hasPending_ = true;
 }
@@ -91,7 +108,6 @@ void MycoScene::simulate() {
     const float dt = std::clamp(lastDt_, 0.0f, 1.0f / 15.0f);
     const GeodeSoundFrame f = hasPending_ ? pending_ : GeodeSoundFrame{};
     hasPending_ = false;
-    shownEnergy_ = clampedBand(f.rms);
 
     const float speed = std::clamp(p.speed, 0.05f, 4.0f);
     const float drive = safeAudioDrive(p.audioDrive);
@@ -108,6 +124,10 @@ void MycoScene::simulate() {
     const float jitter = style_.jitter + 0.35f * envTreble_ * drive + std::clamp(p.turbulence, 0.0f, 1.5f) * (0.5f / 1.5f);
     const float birthRate = std::min(kTouchBirthPerSecond * myco::kTick, kTouchBirthPerFrameCap);
     const float decay = std::pow(style_.decay, myco::kTick * 60.0f);
+
+    // The fingers where their rays meet the floor, in the trail's own space.
+    std::array<float, TouchField::kMaxPoints * TouchField::kPointStride> touched{};
+    const int touchedCount = mapTouch(touched);
 
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(vao_);
@@ -137,7 +157,7 @@ void MycoScene::simulate() {
         glUniform1f(agent_.loc("uTime"), time_ - static_cast<float>(ticks - 1 - tick) * myco::kTick);
         glUniform1f(agent_.loc("uAniso"), style_.aniso);
         glUniform1f(agent_.loc("uTouchBirth"), birthRate * (touch_ ? touch_->anchorStrength() : 0.0f));
-        uploadSceneTouch(agent_, touch_);
+        uploadSceneTouch(agent_, touched, touchedCount);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         colony.swap();
         agentsSeeded_ = true;
@@ -183,30 +203,45 @@ void MycoScene::draw(float timeSeconds) {
         return;
     }
     fluid::DoubleFbo& field = *trail_;
-    const SceneParams& p = params_;
-    glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
-    glBindVertexArray(vao_);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
     glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-    glUseProgram(show_.program());
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, field.read().tex());
-    glUniform1i(show_.loc("uTrail"), 0);
-    glUniform2f(show_.loc("uRes"), static_cast<float>(width_), static_cast<float>(height_));
-    glUniform2f(show_.loc("uTrailRes"), static_cast<float>(field.width()), static_cast<float>(field.height()));
-    glUniform1i(show_.loc("uLook"), style_.look);
-    glUniform1f(show_.loc("uBaseHue"), hue::base(p.paletteBase()) + style_.hueOffset);
-    glUniform1f(show_.loc("uHueSpan"), hue::span(p.hueRange, p.paletteRange()) * style_.hueSpan);
-    glUniform1f(show_.loc("uExposure"), style_.exposure * (byteTrail_ ? 1.0f / kByteFallbackDeposit : 1.0f));
-    glUniform1f(show_.loc("uEnergy"), shownEnergy_);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindVertexArray(0);
+    // The present: both species' trail is the height, B's share the second hue. The byte fallback deposits less.
+    const float level = byteTrail_ ? kByteFallbackDeposit : 1.0f;
+    present::Channels ch;
+    ch.height = {1.0f, 1.0f, 0.0f, 0.0f};
+    ch.low = kCordFoot * level;
+    ch.high = style_.full * level;
+    // Only the two species' shares are read, so both go in at one scale, low enough that a thick trunk of a float
+    // trail stays under the age's ceiling of 1 (a byte trail never passes it).
+    const float share = byteTrail_ ? 1.0f : kShareScale;
+    ch.tint = {0.0f, share, 0.0f, 0.0f};
+    ch.age = {share, 0.0f, 0.0f, 0.0f};
+    present_.draw(field.read().tex(), field.width(), field.height(), 0.0f, 0.0f, ch, formats_->ok ? formats_->rgba : fluid::kRgba8);
     glUseProgram(0);
 }
 
+int MycoScene::mapTouch(std::array<float, TouchField::kMaxPoints * TouchField::kPointStride>& out) const {
+    if (!touch_ || !trail_) return 0;
+    const auto& pts = touch_->points();
+    int n = 0;
+    for (int i = 0; i < std::min(touch_->count(), TouchField::kMaxPoints); ++i) {
+        const size_t in = static_cast<size_t>(i * TouchField::kPointStride);
+        // A finger on the roof or on the far dark seeds nothing.
+        const auto at = present_.touchToState(pts[in], pts[in + 1], trail_->width(), trail_->height(), 0.0f, 0.0f);
+        if (!at) continue;
+        const size_t o = static_cast<size_t>(n * TouchField::kPointStride);
+        out[o] = (*at)[0];
+        out[o + 1] = (*at)[1];
+        out[o + 2] = pts[in + 2];
+        out[o + 3] = pts[in + 3];
+        ++n;
+    }
+    return n;
+}
+
 void MycoScene::release() {
-    for (UniformCache* c : {&agent_, &deposit_, &blur_, &show_}) {
+    present_.release();
+    for (UniformCache* c : {&agent_, &deposit_, &blur_}) {
         if (c->program() != 0) glDeleteProgram(c->program());
         *c = UniformCache(0);
     }

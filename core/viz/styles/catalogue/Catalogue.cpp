@@ -161,7 +161,7 @@ static_assert(noneNull(kLookNames), "kLookNames: one name per Look");
 
 // A simulation presented in 3D (core/viz/styles/life/FieldPresent): its present is drawn by a ShaderScene on the
 // shared block, so it reads the shader look, the bands and Turbulence as a shader style does, and marches.
-bool presentsIn3d(Kind k) { return k == Kind::Life; }
+bool presentsIn3d(Kind k) { return k == Kind::Life || k == Kind::Mycelium; }
 
 // Per-band gain reaches only a style that reads that band's envelope. Marble Burst hears the spectrum alone, which no
 // band trim scales and no Rise or Fall shapes (BandTrim.hpp).

@@ -63,8 +63,9 @@ public:
     void update(const GeodeSoundFrame& sound, float dt);
     bool drawsCamera() const;
 
-    // The style's look, held until changed.
-    void setLook(Surface surface, float depth, const Material& young, const Material& old, float tone, float span);
+    // The style's look, held until changed. `own`: up to four numbers only the kind's present reads (uFieldLook[5]).
+    void setLook(Surface surface, float depth, const Material& young, const Material& old, float tone, float span,
+                 const std::array<float, 4>& own = {});
 
     // Writes the field from `state` (stateW x stateH, with fracX, fracY texels of drift not yet in it) and
     // draws the present into the framebuffer and viewport bound on entry, which it leaves bound.

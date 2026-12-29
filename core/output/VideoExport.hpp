@@ -103,11 +103,11 @@ public:
     virtual const char* openSurface(void* window) = 0;
     // The renderer, its scene, the look and a warm sound engine.
     virtual const char* prepareScene(const Scene& scene) = 0;
-    // The wordmark's pass, when these frames carry one.
+    // The passes over the finished frames, the lyrics' and the wordmark's, when these frames carry them.
     virtual const char* prepareMark(int64_t lengthMs) = 0;
     // Draws frame `frame` of the range; false when the track's audio could not be decoded.
     virtual bool renderFrame(int64_t frame) = 0;
-    // The wordmark over the frame at timeMs, its presentation time, then the swap into the encoder.
+    // The lyrics and the wordmark over the frame at timeMs, its presentation time, then the swap into the encoder.
     virtual const char* present(int64_t ptsNs, int64_t timeMs) = 0;
     // Frees the mark and the renderer; then, after the encoder is gone, the surface.
     virtual void closeScene() = 0;

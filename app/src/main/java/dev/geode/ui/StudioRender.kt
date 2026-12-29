@@ -365,6 +365,7 @@ internal fun StudioRenderTab(
                     onChooseSong = onOpenLibrary.takeIf { selection.scope == RenderScope.CURRENT_TRACK && !player.hasMedia },
                 )
                 RenderVideoOptions(options, update, newSeed) { newSeed = it }
+                RenderLyricsOption(viewModel, studioPrefs, oneSong = !selection.scope.isBatch && player.hasMedia)
                 FoldRow(
                     stringResource(R.string.render_more_options),
                     listOfNotNull(
@@ -635,6 +636,33 @@ private fun RenderVideoOptions(
     } else {
         val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
         if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
+    }
+}
+
+/** The song's timed lyrics over the picture. With [oneSong] chosen that has none, it says so instead. */
+@Composable
+private fun RenderLyricsOption(
+    viewModel: PlayerViewModel,
+    prefs: StudioPrefsStore,
+    oneSong: Boolean,
+) {
+    val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
+    var on by remember { mutableStateOf(prefs.renderLyrics()) }
+    val possible = !oneSong || lyrics?.synced == true
+    ChoiceRow(
+        stringResource(R.string.render_lyrics),
+        listOf(stringResource(R.string.render_lyrics_off), stringResource(R.string.render_lyrics_on)),
+        if (on && possible) 1 else 0,
+        {
+            on = it == 1
+            prefs.saveRenderLyrics(on)
+        },
+        enabled = possible,
+    )
+    if (!possible) {
+        OptionHint(stringResource(R.string.render_lyrics_none))
+    } else if (on && !oneSong) {
+        OptionHint(stringResource(R.string.render_lyrics_batch))
     }
 }
 

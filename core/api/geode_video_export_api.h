@@ -13,8 +13,8 @@ extern "C" {
    cancel or a failure leaves. The shell fills the job in with the set calls, runs it on a worker thread and polls
    it from another; native never calls back. The file's row, its name and its fate are the shell's.
 
-   Threads: the set calls and run on one thread (run holds the GL context it makes). cancel, progress and state
-   from any thread, during the run too. Everything else after run has returned. destroy once no call is in
+   Threads: the set calls and run on one thread (run holds the GL context it makes). cancel, progress, state and
+   the two lyric calls from any thread, during the run too. Everything else after run has returned. destroy once no call is in
    flight. NULL when out of memory; every call takes NULL. */
 typedef struct geode_video_export geode_video_export;
 GEODE_API geode_video_export* geode_video_export_create(void);
@@ -44,6 +44,15 @@ GEODE_API void geode_video_export_set_underlay(geode_video_export*, const uint32
    placement 0 or rgba NULL: these frames carry none. */
 GEODE_API void geode_video_export_set_mark(geode_video_export*, const uint8_t* rgba, int tile_w, int tile_h,
                                            int placement, int corner);
+/* The song's timed lyrics over the frames, under the wordmark: every line's time in the song, ascending, and where
+   the video starts in it. Unset, or count 0: none. The shell draws the lines while run runs, on a worker of its own:
+   next_lyric waits until one is wanted and names it (-1: no more, the render ended or was cancelled), put_lyric hands
+   over its tile (tile_w * tile_h * 4 bytes, copied; rgba NULL: a line with nothing to see). A few lines ahead of the
+   picture at most; the render waits for a line that is not there yet, so keep answering until -1. */
+GEODE_API void geode_video_export_set_lyrics(geode_video_export*, const long long* times_ms, int count,
+                                             int64_t start_ms);
+GEODE_API int  geode_video_export_next_lyric(geode_video_export*);
+GEODE_API void geode_video_export_put_lyric(geode_video_export*, int line, const uint8_t* rgba, int tile_w, int tile_h);
 /* Which play of the song is rendered; neither set, the live one as it is. take_path (null or "": none): a recording's
    take (geode_take_find), whose look, changes and seed then stand in for the look and the seed set here. new_seed: a play
    nobody has seen, another one each time. 0 when the take cannot be read. */

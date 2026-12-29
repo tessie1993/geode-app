@@ -103,6 +103,9 @@ typedef unsigned char GLubyte;
 #define GL_RGBA32F 0x8814
 #define GL_FRAMEBUFFER_BINDING 0x8CA6
 #define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_NO_ERROR 0
+#define GL_CURRENT_PROGRAM 0x8B8D
+#define GL_READ_FRAMEBUFFER 0x8CA8
 
 #define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
 #define GL_PROGRAM_BINARY_LENGTH 0x8741
@@ -197,6 +200,9 @@ void glClear(GLbitfield mask);
 void glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum* attachments);
 void glDrawBuffers(GLsizei n, const GLenum* bufs);
 void glGetIntegerv(GLenum pname, GLint* data);
+GLboolean glIsEnabled(GLenum cap);
+void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height);
+void glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
 const GLubyte* glGetString(GLenum name);
 void glTexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border,
                   GLenum format, GLenum type, const void* pixels);

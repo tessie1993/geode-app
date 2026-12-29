@@ -52,6 +52,9 @@ class PlayerViewModel
 
         val positionMs: StateFlow<Long> get() = playback.positionMs
 
+        /** The place in this app's own song right now, finer than [positionMs]'s ticks. Main thread. */
+        fun songPositionMs(): Long = session.player.currentPosition.coerceAtLeast(0L)
+
         val queue: StateFlow<QueueUiState> get() = playback.queue
 
         val abLoop: StateFlow<AbLoop?> get() = playback.abLoop

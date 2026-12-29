@@ -110,6 +110,7 @@ add_library(geode_core STATIC
     library/Tags.cpp
     library/Search.cpp
     library/Lyrics.cpp
+    library/LyricsShow.cpp
     library/Playlist.cpp
     library/TrackRules.cpp
     library/TrackLibraryDoc.cpp

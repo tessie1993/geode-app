@@ -26,6 +26,55 @@ void createTriangle(FullscreenTriangle& triangle) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
+// One tile over the frame as export_watermark_*.glsl lays it down: repeated, or once at its origin (clip).
+struct TileDraw {
+    float originU = 0.0f;
+    float originV = 0.0f;
+    float tilesU = 0.0f;
+    float tilesV = 0.0f;
+    float clip = 0.0f;
+    float dim = 0.0f;
+    float alpha = 1.0f;
+};
+
+void drawTile(UniformCache& uniforms, const Texture& tile, const TileDraw& at, FullscreenTriangle& triangle) {
+    tile.bind(0);
+    glUniform1i(uniforms.loc("uTexture"), 0);
+    glUniform2f(uniforms.loc("uTiles"), at.tilesU, at.tilesV);
+    glUniform2f(uniforms.loc("uOrigin"), at.originU, at.originV);
+    glUniform1f(uniforms.loc("uClip"), at.clip);
+    glUniform1f(uniforms.loc("uDim"), at.dim);
+    glUniform1f(uniforms.loc("uAlpha"), at.alpha);
+    triangle.draw();
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+// Premultiplied blending with `program` over the target while it lives; what the caller had is put back after it.
+class TileBlend {
+public:
+    TileBlend(GLuint program, const PassTarget& target) : blendWasOn_(glIsEnabled(GL_BLEND)) {
+        glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram_);
+        glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
+        glViewport(0, 0, target.width, target.height);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glEnable(GL_BLEND);
+        // The tile is premultiplied (an Android bitmap), so ONE rather than SRC_ALPHA for the source.
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(program);
+    }
+    ~TileBlend() {
+        glUseProgram(static_cast<GLuint>(previousProgram_));
+        if (!blendWasOn_) glDisable(GL_BLEND);
+    }
+    TileBlend(const TileBlend&) = delete;
+    TileBlend& operator=(const TileBlend&) = delete;
+
+private:
+    const GLboolean blendWasOn_;
+    GLint previousProgram_ = 0;
+};
+
 void drainErrors() {
     for (int guard = 0; guard < 32 && glGetError() != GL_NO_ERROR; guard++) {
     }
@@ -76,28 +125,9 @@ void WatermarkPass::prepare(const FrameCtx& ctx) {
 }
 
 void WatermarkPass::draw(const PassInputs&, const PassTarget& target) {
-    const GLboolean blendWasOn = glIsEnabled(GL_BLEND);
-    GLint previousProgram = 0;
-    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
-    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
-    glViewport(0, 0, target.width, target.height);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_SCISSOR_TEST);
-    glEnable(GL_BLEND);
-    // The tile is premultiplied (an Android bitmap), so ONE rather than SRC_ALPHA for the source.
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(program_);
-    tile_.bind(0);
-    glUniform1i(uniforms_.loc("uTexture"), 0);
-    glUniform2f(uniforms_.loc("uTiles"), tilesU_, tilesV_);
-    glUniform2f(uniforms_.loc("uOrigin"), originU_, originV_);
-    glUniform1f(uniforms_.loc("uClip"), clip_);
-    glUniform1f(uniforms_.loc("uDim"), exportmath::watermark::dim(placement_));
-    glUniform1f(uniforms_.loc("uAlpha"), opacity_);
-    triangle_.draw();
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glUseProgram(static_cast<GLuint>(previousProgram));
-    if (!blendWasOn) glDisable(GL_BLEND);
+    const TileBlend blend(program_, target);
+    drawTile(uniforms_, tile_, {originU_, originV_, tilesU_, tilesV_, clip_, exportmath::watermark::dim(placement_), opacity_},
+             triangle_);
 }
 
 void WatermarkPass::release() {
@@ -106,6 +136,79 @@ void WatermarkPass::release() {
     uniforms_ = UniformCache(0);
     tile_.release();
     triangle_.release();
+}
+
+// ---- LyricsPass -------------------------------------------------------------------------------------
+
+bool LyricsPass::create(const ShaderSource& assets, std::string* error) {
+    release();
+    program_ = buildFrom(assets, "export_watermark_vert.glsl", "export_watermark_frag.glsl", error);
+    if (program_ == 0) return false;
+    uniforms_ = UniformCache(program_);
+    createTriangle(triangle_);
+    return true;
+}
+
+bool LyricsPass::has(int line) const { return line >= 0 && (slots_[0].line == line || slots_[1].line == line); }
+
+LyricsPass::Slot* LyricsPass::slotOf(int line) {
+    for (Slot& slot : slots_) {
+        if (line >= 0 && slot.line == line && slot.tile.ok()) return &slot;
+    }
+    return nullptr;
+}
+
+void LyricsPass::put(int line, int keep, const void* rgba, int tileWidth, int tileHeight) {
+    Slot& slot = keep >= 0 && slots_[0].line == keep ? slots_[1] : slots_[0];
+    slot.line = line;
+    slot.tile.release();
+    if (!rgba || tileWidth <= 0 || tileHeight <= 0) return;
+    glActiveTexture(GL_TEXTURE0);
+    slot.tile.createImage(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, tileWidth, tileHeight, GL_LINEAR, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    slot.tile.upload(GL_RGBA, GL_UNSIGNED_BYTE, rgba, tileWidth, tileHeight);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+bool LyricsPass::wants(const FrameCtx& ctx) const {
+    return ctx.surface == Surface::Export && program_ != 0 && ctx.width > 0 && ctx.height > 0 &&
+           ((cue_.line >= 0 && cue_.alpha > 0.0f) || (cue_.previous >= 0 && cue_.previousAlpha > 0.0f));
+}
+
+void LyricsPass::prepare(const FrameCtx& ctx) {
+    const auto width = static_cast<float>(ctx.width);
+    const auto height = static_cast<float>(ctx.height);
+    for (Slot& slot : slots_) {
+        if (!slot.tile.ok()) continue;
+        const auto at = library::lyricsPlace(ctx.width, ctx.height, slot.tile.width(), slot.tile.height(), 0);
+        slot.originU = static_cast<float>(at.x) / width;
+        slot.originV = static_cast<float>(at.y) / height;
+        slot.tilesU = width / static_cast<float>(slot.tile.width());
+        slot.tilesV = height / static_cast<float>(slot.tile.height());
+    }
+}
+
+void LyricsPass::draw(const PassInputs&, const PassTarget& target) {
+    const TileBlend blend(program_, target);
+    const auto show = [&](int line, float alpha) {
+        const Slot* slot = alpha > 0.0f ? slotOf(line) : nullptr;
+        if (!slot) return;
+        drawTile(uniforms_, slot->tile, {slot->originU, slot->originV, slot->tilesU, slot->tilesV, 1.0f, 0.0f, alpha}, triangle_);
+    };
+    show(cue_.previous, cue_.previousAlpha);
+    show(cue_.line, cue_.alpha);
+}
+
+void LyricsPass::release() {
+    if (program_ != 0) glDeleteProgram(program_);
+    program_ = 0;
+    uniforms_ = UniformCache(0);
+    triangle_.release();
+    for (Slot& slot : slots_) {
+        slot.line = -1;
+        slot.tile.release();
+    }
+    cue_ = {};
 }
 
 // ---- SeamPass ---------------------------------------------------------------------------------------

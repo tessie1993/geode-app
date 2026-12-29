@@ -15,6 +15,8 @@ import dev.geode.R
 import dev.geode.RingLog
 import dev.geode.billing.ProSnapshot
 import dev.geode.data.LookSnapshot
+import dev.geode.data.Lyrics
+import dev.geode.data.LyricsLoader
 import dev.geode.data.pendingRows
 import dev.geode.data.publishPending
 import dev.geode.engine.bridge.ExportAudioNative
@@ -24,10 +26,13 @@ import dev.geode.model.LoudnessAdvice
 import dev.geode.model.LoudnessTarget
 import dev.geode.model.WatermarkChoice
 import dev.geode.pro.ProFeature
+import dev.geode.stage.LyricsArt
 import dev.geode.util.bestEffort
 import dev.geode.viz.BackgroundExportSpec
 import dev.geode.viz.BackgroundImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The codecs a render can be encoded with, each falling back to the ones above it. */
@@ -208,12 +213,15 @@ class VideoExporter(
         isCancelled: () -> Boolean,
         // The wordmark, as the render pinned it at its start; see WatermarkOverlay.
         watermark: WatermarkChoice = WatermarkChoice.NONE,
+        // The song's timed lyrics over the picture; a song without any renders as if this were off.
+        lyrics: Boolean = false,
     ): Result =
         withContext(Dispatchers.Default) {
             // Decoded once, at the export's own pixel size, and reused for whichever destination
             // path below runs - see BackgroundImage for why this never touches Main.
             val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
-            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark)
+            val sung = if (lyrics) withContext(Dispatchers.IO) { LyricsLoader.load(context, audioUri) }?.takeIf { it.synced } else null
+            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark, sung)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -259,6 +267,7 @@ class VideoExporter(
         val range: ExportRange?,
         val codec: ExportCodec,
         val watermark: WatermarkChoice,
+        val lyrics: Lyrics?,
     )
 
     private suspend fun exportToDestination(
@@ -376,11 +385,16 @@ class VideoExporter(
             setScene(job, render)
             setTrack(job, render)
             setMark(job, render)
-            runPolled(
-                cancelJob = { VideoExportNative.videoExportCancel(job) },
-                isCancelled = isCancelled,
-                onPoll = { onProgress(VideoExportNative.videoExportProgress(job), true) },
-            ) { VideoExportNative.videoExportRun(job) }
+            render.lyrics?.let { VideoExportNative.videoExportSetLyrics(job, it.timesMs, render.range?.startMs ?: 0L) }
+            coroutineScope {
+                // Ends with the run: native lets the drawing go however the render ends.
+                render.lyrics?.let { launch(Dispatchers.IO) { drawLyrics(job, it, aspect) } }
+                runPolled(
+                    cancelJob = { VideoExportNative.videoExportCancel(job) },
+                    isCancelled = isCancelled,
+                    onPoll = { onProgress(VideoExportNative.videoExportProgress(job), true) },
+                ) { VideoExportNative.videoExportRun(job) }
+            }
             return keptOrThrow(job, aspect, isCancelled)
         } finally {
             VideoExportNative.videoExportDestroy(job)
@@ -440,6 +454,17 @@ class VideoExporter(
             "watermark pass failed: out of memory"
         }
     }
+
+    /** Draws the lyric lines the running job asks for. */
+    private fun drawLyrics(
+        job: Long,
+        lyrics: Lyrics,
+        aspect: ExportAspect,
+    ) = LyricsArt(aspect.width, aspect.height).answer(
+        lyrics.lines,
+        next = { VideoExportNative.videoExportNextLyric(job) },
+        put = { line, rgba, width, height -> VideoExportNative.videoExportPutLyric(job, line, rgba, width, height) },
+    )
 
     /** What the finished job says: kept, cancelled, or a failure thrown in the shell's words. */
     private fun keptOrThrow(

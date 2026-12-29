@@ -13,7 +13,8 @@ data class Lyrics(
     val synced: Boolean,
     val source: String,
 ) {
-    private val timesMs = LongArray(lines.size) { lines[it].timeMs }
+    /** Every line's time in the song, ascending. Read only: native reads it in place. */
+    val timesMs = LongArray(lines.size) { lines[it].timeMs }
 
     fun indexAt(positionMs: Long): Int = TagsNative.lyricsIndexAt(timesMs, positionMs)
 }

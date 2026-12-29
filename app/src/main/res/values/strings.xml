@@ -232,6 +232,8 @@
     <string name="seek_description">Seek. %1$s of %2$s</string>
 
     <!-- Lyrics panel. -->
+    <string name="lyrics_on_picture">Lyrics over the visuals</string>
+    <string name="lyrics_on_picture_summary">Shows the line being sung, for songs with timed lyrics. Studio has its own choice for videos.</string>
     <string name="lyrics_none">No lyrics</string>
     <string name="lyrics_none_explainer">Drop an .lrc file next to a track in a music folder you added — same name, .lrc extension — and it shows up here, timed and following the music. Lyrics saved in the track\'s own tags show too. Nothing is fetched: lyrics never come from the internet.</string>
     <string name="lyrics_source_timed">Timed lyrics from %1$s. Tap a line to jump there.</string>
@@ -507,6 +509,11 @@
     <string name="render_group_play">Visuals</string>
     <string name="render_play_same">As they played</string>
     <string name="render_play_new">New each time</string>
+    <string name="render_lyrics">Lyrics</string>
+    <string name="render_lyrics_off">Off</string>
+    <string name="render_lyrics_on">On</string>
+    <string name="render_lyrics_none">This song has no timed lyrics. You can load an .lrc file in Settings › Library › Lyrics.</string>
+    <string name="render_lyrics_batch">Shown on the songs that have timed lyrics.</string>
     <string name="render_group_save">Save to</string>
     <string name="render_save_library">Videos library</string>
     <string name="render_save_ask">Ask each time</string>
@@ -561,6 +568,7 @@
     <string name="export_cancel">Cancel export</string>
     <string name="export_loop_title">Loop / long-form export</string>
     <string name="export_loop_source_hint">Loops the current track\'s visuals and repeats them into one long file. The soundtrack is the current track unless you add clips below.</string>
+    <string name="export_loop_no_lyrics">A loop has no lyrics: one short picture repeats under the whole sound.</string>
     <string name="export_loop_length">Loop length: %1$d s</string>
     <string name="export_loop_crossfade">Seam crossfade: %1$.1f s</string>
     <string name="export_loop_drift_toggle">Drift the palette over time</string>

@@ -92,6 +92,7 @@ public:
     }
 
     const char* prepareMark(int64_t lengthMs) override {
+        if (const char* problem = prepareLyrics()) return problem;
         if (setup_.markPlacement == 0) return nullptr;
         mark_ = geode_export_watermark_create(setup_.assets, setup_.markRgba.data(), setup_.markWidth,
                                               setup_.markHeight, setup_.markPlacement, setup_.markCorner, lengthMs);
@@ -109,6 +110,7 @@ public:
     }
 
     const char* present(int64_t ptsNs, int64_t timeMs) override {
+        if (lyrics_) drawLyrics(setup_.rangeStartMs + timeMs);
         if (mark_) geode_export_watermark_draw(mark_, setup_.width, setup_.height, timeMs);
         return gl_.present(ptsNs) ? nullptr : "eglSwapBuffers failed";
     }
@@ -117,6 +119,8 @@ public:
     void closeScene() override {
         if (mark_) geode_export_pass_destroy(mark_);
         mark_ = nullptr;
+        if (lyrics_) geode_export_pass_destroy(lyrics_);
+        lyrics_ = nullptr;
         if (job_) geode_export_job_destroy(job_);
         job_ = nullptr;
         if (viz_) geode_viz_destroy(viz_);
@@ -126,6 +130,35 @@ public:
     void closeSurface() override { gl_.close(); }
 
 private:
+    const char* prepareLyrics() {
+        if (!setup_.lyrics) return nullptr;
+        setup_.lyrics->rewind();
+        lyrics_ = geode_export_lyrics_create(setup_.assets);
+        const char* problem = lyrics_ ? geode_export_pass_error(lyrics_) : "out of memory";
+        if (problem && problem[0] != '\0') {
+            error_ = std::string("lyrics pass failed: ") + problem;
+            return error_.c_str();
+        }
+        return nullptr;
+    }
+
+    // The line sung at `songMs`, whatever part of the song the video covers.
+    void drawLyrics(int64_t songMs) {
+        const auto& times = setup_.lyrics->times();
+        geode_lyrics_cue cue{};
+        geode_lyrics_cue_at(times.data(), static_cast<int>(times.size()), songMs, setup_.reducedMotion ? 0 : 1, &cue);
+        loadLine(cue.previous, cue.line);
+        loadLine(cue.line, cue.previous);
+        geode_export_lyrics_draw(lyrics_, setup_.width, setup_.height, &cue);
+    }
+
+    void loadLine(int line, int keep) {
+        if (line < 0 || geode_export_lyrics_has(lyrics_, line)) return;
+        LyricsFeed::Tile tile;
+        setup_.lyrics->take(line, &tile);
+        geode_export_lyrics_put(lyrics_, line, keep, tile.rgba.data(), tile.width, tile.height);
+    }
+
     // The changes the take holds up to `ms` of the video.
     void perform(int64_t ms) {
         if (!play_) return;
@@ -164,6 +197,7 @@ private:
     geode_viz* viz_ = nullptr;
     geode_export_job* job_ = nullptr;
     geode_export_pass* mark_ = nullptr;
+    geode_export_pass* lyrics_ = nullptr;
     std::unique_ptr<take::Player> play_;
     int fps_ = 1;
     bool wroteOutput_ = false;

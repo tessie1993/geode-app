@@ -137,7 +137,8 @@ fun AppRoot(stageSurface: StageSurfaceController) {
     val nudge = remember(tourViewModel) { tourViewModel::nudge }
     val context = LocalContext.current
     val television = remember(context) { context.isTelevision() }
-    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television) {
+    val stageFeet = remember { StageFeet() }
+    CompositionLocalProvider(LocalTourNudge provides nudge, LocalTelevision provides television, LocalStageFeet provides stageFeet) {
         AppContent(tourViewModel, stageSurface)
     }
 }
@@ -472,13 +473,17 @@ private fun AppContent(
                     // made of its frames, so a hidden one would freeze the picture while the sound went on.
                     val casting by CastMirror.streaming.collectAsStateWithLifecycle()
                     val record by geodeViewModel<StudioViewModel>().recordState.collectAsStateWithLifecycle()
+                    // Not under a screen that hides all of it: the picture would cost the GPU a full frame, every frame.
+                    val pictureShown = stageShown && !appState.searchCovers && !paywall.coversVisual
                     VisualizerCanvasHost(
                         visualizerView,
-                        // Not under a screen that hides all of it: the picture would cost the GPU a full frame, every frame.
-                        shown = stageShown && !appState.searchCovers && !paywall.coversVisual,
+                        shown = pictureShown,
                         bounds = stageBounds,
                         keepDrawing = casting || record.recording,
                     )
+                    if (visualsSettings.lyrics && pictureShown) {
+                        LyricsOverlay(viewModel, stageBounds, fades = !reducedMotion)
+                    }
                 }
                 Box(Modifier.fillMaxSize().groundAround(stageBounds, open = stageShown && !onSecondScreen)) {
                     // Full screen and a PiP window are the visual alone. The Player has its own transport.

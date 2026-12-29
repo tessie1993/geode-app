@@ -24,7 +24,7 @@ struct geode_export_pass {
     // Which pass `pass` is: a tag rather than dynamic_cast, so nothing here depends on RTTI.
     const void* kind = nullptr;
     std::string error;
-    // The frame the encoder-surface passes draw into (watermark, seam): set at create or per draw.
+    // The frame the encoder-surface passes draw into (watermark, lyrics, seam): set at create or per draw.
     int width = 0;
     int height = 0;
 };
@@ -101,6 +101,28 @@ geode_export_pass* geode_export_watermark_create(AAssetManager* assets, const ui
 
 void geode_export_watermark_draw(geode_export_pass* h, int frame_w, int frame_h, int64_t time_ms) {
     if (auto* p = as<WatermarkPass>(h)) run(*p, {}, {0u, frame_w, frame_h}, static_cast<double>(time_ms) / 1000.0);
+}
+
+geode_export_pass* geode_export_lyrics_create(AAssetManager* assets) {
+    auto* h = make<LyricsPass>(assets);
+    if (h && !as<LyricsPass>(h)->create(h->source, &h->error) && h->error.empty()) h->error = "lyrics pass failed to build";
+    return h;
+}
+
+int geode_export_lyrics_has(const geode_export_pass* h, int line) {
+    const auto* p = h && h->kind == kindOf<LyricsPass>() ? static_cast<const LyricsPass*>(h->pass.get()) : nullptr;
+    return p && p->has(line) ? 1 : 0;
+}
+
+void geode_export_lyrics_put(geode_export_pass* h, int line, int keep, const uint8_t* rgba, int tile_w, int tile_h) {
+    if (auto* p = as<LyricsPass>(h)) p->put(line, keep, rgba, tile_w, tile_h);
+}
+
+void geode_export_lyrics_draw(geode_export_pass* h, int frame_w, int frame_h, const geode_lyrics_cue* cue) {
+    auto* p = as<LyricsPass>(h);
+    if (!p || !cue) return;
+    p->stage({cue->line, cue->alpha, cue->previous, cue->previous_alpha});
+    run(*p, {}, {0u, frame_w, frame_h});
 }
 
 geode_export_pass* geode_export_seam_create(AAssetManager* assets, int width, int height) {

@@ -825,8 +825,8 @@ void testCapacity() {
     refused(chain(kMaxNodes + 1, ""), "", "over the limit of 64");
     check(loadForParams(chain(kMaxHistories + 1, "\"type\":\"filter\"")).program != nullptr, "16 filters load");
     refused(chain(kMaxHistories + 2, "\"type\":\"filter\""), "n17", "over the limit of 16 envelopes and filters");
-    check(loadForParams(chain(kMaxOuts + 1, "\"type\":\"out\",\"target\":\"zoom\"")).program != nullptr, "16 outs load");
-    refused(chain(kMaxOuts + 2, "\"type\":\"out\",\"target\":\"zoom\""), "n17", "over the limit of 16 outs");
+    check(loadForParams(chain(kMaxOuts + 1, "\"type\":\"out\",\"target\":\"zoom\"")).program != nullptr, "as many outs as it may have load");
+    refused(chain(kMaxOuts + 2, "\"type\":\"out\",\"target\":\"zoom\""), "n25", "over the limit of 24 outs");
     // chain() makes its own first node, which feeds the rest.
     check(loadForParams(chain(kMaxDelays + 1, "\"type\":\"echo\"")).program != nullptr, "8 echoes load");
     refused(chain(kMaxDelays + 2, "\"type\":\"delay\""), "n9", "over the limit of 8 delays and echoes");

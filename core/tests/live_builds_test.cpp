@@ -34,6 +34,7 @@
 #include "viz/styles/solids/TumbleScene.hpp"
 #include "viz/gl/SceneTarget.hpp"
 #include "viz/sparks/SparkLayer.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -732,64 +733,78 @@ void marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate() {
     }
 }
 
-// Kills sparks that link a program while a style plays, that are drawn with the extra effects off or in silence, that take
-// the style's own picture with them where the device has no memory for their depth, and that leave a name behind.
-void sparksInAStyle() {
+// Kills particles that link a program while a style plays, that are drawn with the extra effects off or when the links ask for
+// none, that take the style's own picture with them where the device has no memory for their depth, that draw again while the
+// clock stands but do not move, and that leave a name behind. In a style with distances of its own and in one without.
+void particlesInAStyle() {
     std::string error;
-    const std::string quad = loader.source("quad_vert.glsl", &error), style = loader.source("shard_splinter_frag.glsl", &error);
-    check(SparkLayer::wantedBy(style) && !SparkLayer::wantedBy(loader.source("plasma_frag.glsl", &error)), "a style that hands over its distances has sparks, no other");
+    const std::string quad = loader.source("quad_vert.glsl", &error);
     struct Case {
         const char* name;
-        bool music, extras, memory, throws;
+        bool asked, extras, memory;
     };
-    for (const Case& c : {Case{"music", true, true, true, true}, Case{"silence", false, true, true, false},
-                          Case{"extra effects off", true, false, true, false}, Case{"no memory for the depth", true, true, false, false}}) {
-        for (const bool exporting : {true, false}) {
-            fake::gl = {};
-            {
-                SceneHost host;
-                host.onShaderError = [](const std::string& e) { check(e.empty(), "a style with sparks reported: " + e); };
-                host.offscreen = [exporting] { return exporting; };
-                host.extraEffects = [&c] { return c.extras; };
-                ShaderScene scene("shard_splinter", quad, style, nullptr, host);
-                scene.setLayer(std::make_unique<SparkLayer>(loader, host, *assets.readAsset("effects/glass_sparks.efk")));
-                scene.setParams(SceneParams{});
-                scene.init();
-                scene.resize(kWidth, kHeight);
-                scene.prepare();
-                const int links = fake::gl.links;
-                // A bright wall all over, a middling way off.
-                const auto size = sparks::ProbeSize::of(kWidth, kHeight);
-                fake::gl.picture.assign(size.bytes(), 128);
-                fake::gl.noTargets = !c.memory;
-                const int frames = 180;
-                const SceneTarget target(5, kWidth, kHeight);
-                int most = 0;
-                for (int i = 0; i < frames; ++i) {
-                    GeodeSoundFrame sound{};
-                    if (c.music) std::fill(std::begin(sound.spectrum), std::end(sound.spectrum), i % 30 < 6 ? 0.9f : 0.02f);
-                    scene.setClockStep(kFrame, 1.0f);
-                    scene.update(sound, kFrame);
-                    glBindFramebuffer(GL_FRAMEBUFFER, 5);
-                    const int before = fake::gl.draws;
-                    scene.draw(0.0f);
-                    most = std::max(most, fake::gl.draws - before);
-                    check(fake::gl.target == 5, "the scene's target is bound again after the sparks");
-                    const int once = fake::gl.draws;
-                    scene.draw(0.0f);
-                    check(fake::gl.draws == once + 1, "a second picture of the same frame has the style alone");
+    for (const std::string style : {"shard_splinter", "foam_ember"}) {
+        const std::string source = loader.source(style + "_frag.glsl", &error);
+        const bool deep = SparkLayer::handsOverDepth(source);
+        check(deep == (style == "shard_splinter"), style + ": whether it hands over its distances is read from its source");
+        for (const Case& c : {Case{"music", true, true, true}, Case{"none asked for", false, true, true}, Case{"extra effects off", true, false, true},
+                              Case{"no memory for the depth", true, true, false}}) {
+            if (!deep && !c.memory) continue;
+            for (const bool exporting : {true, false}) {
+                fake::gl = {};
+                {
+                    SceneHost host;
+                    host.onShaderError = [](const std::string& e) { check(e.empty(), "a style with particles reported: " + e); };
+                    host.offscreen = [exporting] { return exporting; };
+                    host.extraEffects = [&c] { return c.extras; };
+                    std::vector<sparks::Stream> streams =
+                        sparks::streamsIn(std::string("{\"particles\":[{\"name\":\"a\",\"effect\":\"motes\",\"rate\":[0,60,") + (c.asked ? "60" : "0") + "]}]}");
+                    check(streams.size() == 1, "the stream is read");
+                    const std::shared_ptr<const nodes::StyleLinks> links = nodes::StyleLinks::resting(sparks::propertiesOf(streams));
+                    ShaderScene scene(style, quad, source, nullptr, host);
+                    scene.setLayer(std::make_unique<SparkLayer>(loader, host, streams, std::vector<std::string>{*assets.readAsset("effects/motes.efk")}, links, deep));
+                    scene.setLinks(links);
+                    scene.setParams(SceneParams{});
+                    scene.start();
+                    scene.resize(kWidth, kHeight);
+                    scene.build();
+                    const int linked = fake::gl.links;
+                    // A bright wall all over, a middling way off.
+                    const auto size = sparks::ProbeSize::of(kWidth, kHeight);
+                    fake::gl.picture.assign(size.bytes(), 128);
+                    fake::gl.noTargets = !c.memory;
+                    const SceneTarget target(5, kWidth, kHeight);
+                    int most = 0;
+                    for (int i = 0; i < 180; ++i) {
+                        scene.step(GeodeSoundFrame{}, 1.0f, kFrame, 1.0f, kFrame);
+                        glBindFramebuffer(GL_FRAMEBUFFER, 5);
+                        const int before = fake::gl.draws;
+                        scene.paint(0.0f);
+                        most = std::max(most, fake::gl.draws - before);
+                        check(fake::gl.target == 5, "the scene's target is bound again after the particles");
+                        const int once = fake::gl.draws;
+                        scene.paint(0.0f);
+                        check(fake::gl.draws == once + 1, "a second picture of the same frame has the style alone");
+                    }
+                    const std::string at = style + "'s particles, " + c.name + (exporting ? ", an export" : ", live") + ": ";
+                    check(fake::gl.links == linked, at + "nothing links while it plays");
+                    // The style, the particles and the small copy; live, this driver never has the copy ready.
+                    const bool drawn = c.extras && c.memory;
+                    const int want = c.asked && drawn && exporting ? 3 : (drawn ? 2 : 1);
+                    check(most == want, at + std::to_string(want) + " draws a frame at most, there were " + std::to_string(most));
+                    if (want == 3) {
+                        scene.step(GeodeSoundFrame{}, 1.0f, 0.0f, 1.0f, kFrame);
+                        const int before = fake::gl.draws;
+                        scene.paint(0.0f);
+                        check(fake::gl.draws >= before + 2, at + "they stay in the picture while the clock stands");
+                    }
+                    const size_t held = fake::gl.alive();
+                    scene.rest();
+                    if (drawn) check(fake::gl.alive() == held - (deep ? 4 : 3), at + "at rest it gives back the depth, the small copy and what reads it");
+                    scene.close();
                 }
-                const std::string at = std::string("sparks, ") + c.name + (exporting ? ", an export" : ", live") + ": ";
-                check(fake::gl.links == links, at + "nothing links while it plays");
-                // The style, the sparks and the small copy; live, this driver never has the copy ready.
-                const int want = c.throws && exporting ? 3 : (c.extras && c.memory ? 2 : 1);
-                check(most == want, at + std::to_string(want) + " draws a frame at most, there were " + std::to_string(most));
-                const size_t held = fake::gl.alive();
-                scene.shedScratch();
-                if (c.extras && c.memory) check(fake::gl.alive() == held - 4, at + "at rest it gives back the depth, the small copy and what reads it");
-                scene.release();
+                check(fake::gl.alive() == 0, style + " takes every name of its particles with it");
             }
-            check(fake::gl.alive() == 0, "a style with sparks takes every name with it");
         }
     }
 }
@@ -797,7 +812,7 @@ void sparksInAStyle() {
 }  // namespace
 
 int main() {
-    sparksInAStyle();
+    particlesInAStyle();
     theFlowFieldNeverHoldsAFrameUp();
     aFieldStillBuildingGoesWithItsSurface();
     anExportHasTheFlowOnItsFirstFrame();

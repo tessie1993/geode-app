@@ -520,7 +520,7 @@ private:
     sound::SharedAnalysis::Asking graphAsking_;      // what the sound graph hears beyond the frame, and so is this
     // The styles' own links (viz/nodes/LinkedStyles), of every style drawn or coming up; GL thread.
     nodes::LinkedStyles links_;
-    std::array<std::string, 4> linkedIds_;
+    std::array<std::string, 5> linkedIds_;
     // What they hear beyond the frame.
     std::uint32_t linksNeed_ = 0;
     sound::SharedAnalysis::Asking linksAsking_;
@@ -781,7 +781,7 @@ private:
     bool stillBlurred_ = false;
     std::remove_cvref_t<decltype(std::declval<const TouchField&>().points())> stillTouch_{};
     // Hands the scene this frame's clock step and scale, then steps it.
-    void updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt);
+    void updateScene(Scene& scene, const SceneParams& p, float dt);
     bool stillRepeats(const Scene& scene, const SceneParams& p, float wallDt, bool trails, GLuint targetFbo);
     void noteStillDrawn(bool blurred);
     // Seconds (the wall step) a request the params do not carry keeps drawing a stopped clock: a new style's

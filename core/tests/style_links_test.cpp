@@ -21,6 +21,7 @@
 #include "sound/hop/SharedAnalysis.hpp"
 #include "viz/nodes/LinkedStyles.hpp"
 #include "viz/nodes/ParamTargets.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/catalogue/StyleProperties.hpp"
 
@@ -326,6 +327,9 @@ void testFiles(const std::string& assets) {
         const auto links = StyleLinks::load(*read(LinkedStyles::pathOf(id)), has, &why);
         check(links != nullptr, id + ".json: " + why);
         if (!links) continue;
+        for (const sparks::Stream& stream : sparks::streamsIn(*read(LinkedStyles::pathOf(id)))) {
+            check(std::filesystem::exists(assets + "effects/" + stream.effect + ".efk"), id + ": there is an effect named " + stream.effect);
+        }
         std::set<int> moved;
         for (const Program::Out& o : links->player().program()->outs) moved.insert(o.target.property);
         for (size_t i = 0; i < has.size(); ++i) check(moved.contains(static_cast<int>(i)), id + ": its links move " + has[i].name);

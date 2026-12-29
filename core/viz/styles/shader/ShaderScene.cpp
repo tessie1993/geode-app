@@ -73,7 +73,10 @@ void ShaderScene::setLinks(std::shared_ptr<const nodes::StyleLinks> links) {
     links_ = std::move(links);
     linkUniforms_.clear();
     if (links_ == nullptr) return;
-    for (const nodes::Property& p : links_->properties()) linkUniforms_.push_back(nodes::uniformOf(p));
+    for (const nodes::Property& p : links_->properties()) {
+        // One with a dot is its particles' (sparks::propertiesOf), no uniform.
+        linkUniforms_.push_back(p.name.find('.') == std::string::npos ? nodes::uniformOf(p) : std::string());
+    }
 }
 
 void ShaderScene::setWorldAssets(const std::string& shapes, const std::string& maps) {
@@ -101,7 +104,6 @@ void ShaderScene::init() {
     edit_.reset();
     glGenVertexArrays(1, &vao_);
     sound_.init();
-    if (layer_) layer_->init();
 }
 
 void ShaderScene::resize(int width, int height) {
@@ -121,7 +123,6 @@ void ShaderScene::update(const GeodeSoundFrame& sound, float dt) {
     const GeodeSoundFrame& shown = sound_.shown();
     const float soundTimes[3] = {shown.bassTime, shown.midTime, shown.trebleTime};
     for (int b = 0; b < 3; ++b) soundTimeSped_[b].step(soundTimes[b], p.speed * std::max(clockRate_, 0.0f), seam);
-    if (layer_) layer_->update(sound, p.audioDrive, dt, p.speed * clockStep_);
     if (pool_) {
         std::array<float, pool::kMaxFingers * 2> fingers{};
         int down = 0;
@@ -192,11 +193,9 @@ void ShaderScene::draw(float timeSeconds) {
     uploadShapes();
     // The whole GeodeSoundFrame for lib_sound; its texture takes unit 3 (1 and 2 are the flow and the palette LUT).
     sound_.upload(uniforms_, p.audioDrive);
-    const bool layered = layer_ && layer_->begin(width_, height_);
     glBindVertexArray(vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
-    if (layered) layer_->end();
 }
 
 void ShaderScene::uploadParams() {
@@ -295,6 +294,7 @@ void ShaderScene::uploadMotion() {
 void ShaderScene::uploadLinks() {
     if (links_ == nullptr) return;
     for (size_t i = 0; i < links_->properties().size(); ++i) {
+        if (linkUniforms_[i].empty()) continue;
         const std::span<const float> values = links_->values(i);
         const GLint at = uniforms_.loc(std::string_view(linkUniforms_[i]));
         if (at >= 0) glUniform1fv(at, static_cast<GLsizei>(values.size()), values.data());
@@ -573,7 +573,6 @@ void ShaderScene::release() {
     if (program_ != 0) glDeleteProgram(program_);
     if (vao_ != 0) glDeleteVertexArrays(1, &vao_);
     sound_.release();
-    if (layer_) layer_->release();
     if (worldShapesTex_ != 0) glDeleteTextures(1, &worldShapesTex_);
     if (worldMapsTex_ != 0) glDeleteTextures(1, &worldMapsTex_);
     worldShapesTex_ = 0;

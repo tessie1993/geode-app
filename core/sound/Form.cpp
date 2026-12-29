@@ -9,10 +9,6 @@ namespace geode::sound {
 
 namespace {
 
-constexpr float kArcEvery = 0.25f;
-// The arc starts after this much sound: the engine's means, the onset rate and the level peak all climb
-// from nothing at first, which reads exactly like a build.
-constexpr float kArcWarm = 4.0f;
 constexpr float kNoveltyOn = Form::kEventFloor;  // novelty a section change must pass ...
 constexpr float kNoveltyOverMean = 1.6f; // ... and this many times its own running mean
 constexpr int kMinSectionBars = 8;
@@ -20,30 +16,8 @@ constexpr int kMinDropBars = 4;         // a drop may cut a section shorter: bui
 constexpr float kSameSection = 0.3f;    // a returning section sits this close, against how far apart sections are
 constexpr float kBuildOn = 0.55f;
 constexpr float kBuildOff = 0.25f;
-constexpr float kDropAfterBuild = Form::kEventFloor;  // the build's peak, in the last 4 s, that arms a drop
-// ... and it must have been a build, not a swell: at least 2 s of the last 4 at kBuildOn. A piano cover's
-// louder phrase peaks the build reading for a moment and its left hand returns; that is not a drop.
-constexpr int kHeldBuildSamples = 8;
-constexpr float kDropRefractory = 8.0f;
+constexpr float kSinking = -0.35f;  // the passage's course under which a quiet stretch is the song's end
 constexpr float kCountWrap = 4096.0f;
-
-// Least-squares slope of y over its index, per sample.
-template <typename F>
-float slope(int count, F y) {
-    if (count < 2) return 0.0f;
-    const float mx = 0.5f * static_cast<float>(count - 1);
-    float my = 0.0f;
-    for (int i = 0; i < count; i++) my += y(i);
-    my /= static_cast<float>(count);
-    float num = 0.0f;
-    float den = 0.0f;
-    for (int i = 0; i < count; i++) {
-        const float dx = static_cast<float>(i) - mx;
-        num += dx * (y(i) - my);
-        den += dx * dx;
-    }
-    return num / den;
-}
 
 }  // namespace
 
@@ -61,7 +35,6 @@ float Form::distance2(const Vec& a, const Vec& b) const {
 
 void Form::step(const Input& in, const Rhythm::Tick* ticks, int tickCount, float dt, Rhythm& rhythm, GeodeSoundFrame& out) {
     if (!in.silent) {
-        heardSeconds_ += dt;
         for (int i = 0; i < GEODE_SOUND_EQ_BANDS; i++) acc_[i] += dt * in.eq[i];
         acc_[GEODE_SOUND_EQ_BANDS] += dt * in.centroid;
         acc_[GEODE_SOUND_EQ_BANDS + 1] += dt * in.flatness;
@@ -71,45 +44,15 @@ void Form::step(const Input& in, const Rhythm::Tick* ticks, int tickCount, float
         barBass_ += dt * in.bassShare;
         barWeight_ += dt;
 
-        bassShort_ = follow(bassShort_, in.bassShare, 0.1f, dt);
         bassLong_ = bassLong_ > 0.0f ? follow(bassLong_, in.bassShare, 16.0f, dt) : in.bassShare;
-        arcAcc_.loud += dt * in.loudnessDb;
-        arcAcc_.centroid += dt * in.centroid;
-        arcAcc_.bass += dt * in.bassShare;
-        arcWeight_ += dt;
     }
-    onsetRate_ = onsetRate_ * std::exp(-dt) + in.events;  // events in the last ~second
-    sinceDrop_ += dt;
-    if (due(sinceArc_, kArcEvery, dt)) {
-        if (heardSeconds_ >= kArcWarm) {
-            arcSample(dt);
-        } else {
-            arcAcc_ = {};
-            arcWeight_ = 0.0f;
-        }
-    }
-    if (in.silent) buildTarget_ = 0.0f;
-    buildUp_ = follow(buildUp_, buildTarget_, 1.0f, dt);
+    buildUp_ = in.build;
+    course_ = in.course;
 
-    // The drop: the bass back, well above where it sat for the last two seconds and near its usual
-    // share, while a build peaked in the last four (Yadati et al., ISMIR 2014: the bass return is the cue).
-    float buildPeak = buildUp_;
-    float bassMin = bassShort_;
-    int heldBuild = 0;
-    for (int i = 0; i < std::min(arcCount_, 16); i++) {
-        const ArcSample& a = arc_[(arcHead_ - 1 - i + kArc) % kArc];
-        buildPeak = std::max(buildPeak, a.build);
-        if (a.build >= kBuildOn) heldBuild++;
-        if (i < 8) bassMin = std::min(bassMin, a.bass);
-    }
-    if (!in.silent && sinceDrop_ >= kDropRefractory && buildPeak >= kDropAfterBuild && heldBuild >= kHeldBuildSamples &&
-        arcCount_ >= 8 &&
-        bassShort_ > std::max(2.0f * bassMin, 0.6f * bassLong_) && bassShort_ > 0.05f) {
-        out.drop = std::clamp(buildPeak, 0.05f, 1.0f);
-        sinceDrop_ = 0.0f;
-        buildTarget_ = 0.0f;
+    // The drop (ops::Passage): the one event that waits for no downbeat, for it says where the bar starts.
+    if (in.drop > 0.0f) {
+        out.drop = std::clamp(in.drop, kEventFloor, 1.0f);
         buildUp_ = 0.0f;
-        for (auto& a : arc_) a.build = 0.0f;
         rhythm.dropHere();
         if (barsSinceChange_ >= kMinDropBars) {
             out.sectionChange = out.drop;
@@ -127,54 +70,6 @@ void Form::step(const Input& in, const Rhythm::Tick* ticks, int tickCount, float
     out.sectionState = static_cast<float>(state_);
     out.sectionBars = std::fmod(static_cast<float>(stateBars_), kCountWrap);
     out.buildUp = std::clamp(buildUp_, 0.0f, 1.0f);
-}
-
-void Form::arcSample(float dt) {
-    ArcSample s{};
-    if (arcWeight_ > 0.0f) {
-        s.loud = arcAcc_.loud / arcWeight_;
-        s.centroid = arcAcc_.centroid / arcWeight_;
-        s.bass = arcAcc_.bass / arcWeight_;
-    } else if (arcCount_ > 0) {
-        s = arc_[(arcHead_ - 1 + kArc) % kArc];
-        s.loud = -120.0f;
-    } else {
-        s.loud = -120.0f;
-    }
-    s.rate = onsetRate_;
-    s.build = buildUp_;
-    arcAcc_ = {};
-    arcWeight_ = 0.0f;
-    arc_[arcHead_] = s;
-    arcHead_ = (arcHead_ + 1) % kArc;
-    arcCount_ = std::min(arcCount_ + 1, kArc);
-    (void)dt;
-    if (arcCount_ < 8) return;
-
-    // Slopes over the arc, oldest first, each as its change over the full 8 s.
-    const int n = arcCount_;
-    auto at = [&](int i) -> const ArcSample& { return arc_[(arcHead_ - n + i + 2 * kArc) % kArc]; };
-    const float span = static_cast<float>(kArc);
-    const float loud = slope(n, [&](int i) { return std::max(at(i).loud, -80.0f); }) * span;
-    const float bright = slope(n, [&](int i) { return at(i).centroid; }) * span;
-    const float rate = slope(n, [&](int i) { return at(i).rate; }) * span;
-    const float bass = slope(n, [&](int i) { return at(i).bass; }) * span;
-    loudSlope8s_ = loud;
-    float bassNow = 0.0f;
-    for (int i = n - 4; i < n; i++) bassNow += 0.25f * at(i).bass;
-
-    // A build: louder, brighter, busier (snare rolls, risers), the bass pulled out. Each cue 0..1 at a
-    // typical build's size over 8 s; two or more must agree before it reads as one.
-    const float cues[4] = {
-        clamp01(loud / 6.0f),
-        clamp01(bright / 0.08f),
-        clamp01(rate / 4.0f),
-        std::max(clamp01(-bass / std::max(0.5f * bassLong_, 1e-3f)), clamp01(1.0f - bassNow / std::max(bassLong_, 1e-3f))),
-    };
-    const float raw = 0.3f * cues[0] + 0.25f * cues[1] + 0.25f * cues[2] + 0.2f * cues[3];
-    int agree = 0;
-    for (float c : cues) agree += c > 0.3f ? 1 : 0;
-    buildTarget_ = clamp01((agree >= 2 ? raw : 0.5f * raw) * (loud < -1.0f ? 0.5f : 1.0f) * 1.4f);
 }
 
 Form::Vec Form::recentBar() const {
@@ -351,7 +246,7 @@ void Form::beat(const Rhythm::Tick& tick, Rhythm& rhythm, GeodeSoundFrame& out) 
         classifyAtSectionStart();
     } else if (state_ == GEODE_SECTION_DROP && stateBars_ >= 2 && (rel < -6.0f || bass < 0.4f)) {
         changeState(GEODE_SECTION_BREAKDOWN);
-    } else if (state_ != GEODE_SECTION_INTRO && state_ != GEODE_SECTION_OUTRO && quietBars_ >= 4 && loudSlope8s_ < -4.0f) {
+    } else if (state_ != GEODE_SECTION_INTRO && state_ != GEODE_SECTION_OUTRO && quietBars_ >= 4 && course_ < kSinking) {
         changeState(GEODE_SECTION_OUTRO);
     } else if (state_ == GEODE_SECTION_OUTRO && rel > -4.0f) {
         changeState(GEODE_SECTION_VERSE);

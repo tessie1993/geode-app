@@ -17,6 +17,7 @@
 #include "sound/ops/Flux.hpp"
 #include "sound/ops/Levels.hpp"
 #include "sound/ops/Melody.hpp"
+#include "sound/ops/Passage.hpp"
 #include "sound/ops/Ports.hpp"
 #include "sound/ops/Song.hpp"
 #include "sound/ops/SpectrumRow.hpp"
@@ -34,9 +35,12 @@ public:
 
     // Makes the outputs, so another operator can be wired to them. The widths of the inputs say how wide they are, so
     // an operator that feeds this one on the same hop is made first; one that feeds it a hop later may be wired after.
-    void make(const Format& format, const std::array<int, Op::kInputs>& widths) {
+    // Its settings are at their defaults.
+    void make(const Format& format, const std::array<int, Op::kInputs>& widths, std::span<const net::SettingInfo> settings = {}) {
         std::array<int, Op::kOutputs> made{};
-        [[maybe_unused]] const bool fits = op_.configure(format, {}, widths, made);
+        std::vector<float> set;
+        for (const net::SettingInfo& s : settings) set.push_back(s.fallback);
+        [[maybe_unused]] const bool fits = op_.configure(format, set, widths, made);
         assert(fits);
         size_t total = 0;
         for (const int width : made) total += static_cast<size_t>(width);
@@ -97,8 +101,9 @@ public:
         events_.make(format, {1, 1, 1, Events::kEnergyWidth, flow::kWidth, kTuned});
         melody_.make(format, {w(s.longMag), 1, slice::kWidth, drums::kWidth, flow::kWidth, kTuned});
         clocks_.make(format, {drums::kWidth, 1, kTuned});
+        passage_.make(format, {w(s.longMag), flow::kWidth}, kPassageSettings);
         song_.make(format, {Rhythm::kBands, slice::kWidth, w(s.longMag), GEODE_SOUND_EQ_BANDS, Tone::kWidth, 1, 1,
-                            drums::kWidth, 1, flow::kWidth});
+                            Passage::kWidth, flow::kWidth});
         drive_.make(format, {Drive::kMeterWidth, drums::kWidth, 1, 1, flow::kWidth});
 
         const std::span<const float> hits = drums_.out(DrumHits::kHits);
@@ -117,8 +122,9 @@ public:
                       energy_.out(Energy::kEnergy, Energy::kEnergyShort, Events::kEnergyWidth), s.flow, s.tuning});
         melody_.wire({s.longMag, s.rms, s.punch, hits, s.flow, s.tuning});
         clocks_.wire({hits, melody_.out(Melody::kMelody, Melody::kNoteChange), s.tuning});
-        song_.wire({s.power, s.slices, s.longMag, levels_.out(Levels::kEqSum), tone_.out(Tone::kTone), s.rms, onset, hits,
-                    clocks_.out(Clocks::kClocks, Clocks::kHitTime), s.flow});
+        passage_.wire({s.longMag, s.flow});
+        song_.wire({s.power, s.slices, s.longMag, levels_.out(Levels::kEqSum), tone_.out(Tone::kTone), s.rms,
+                    clocks_.out(Clocks::kClocks, Clocks::kHitTime), passage_.out(Passage::kPassage), s.flow});
         drive_.wire({s.meter, hits, onset, song_.out(Song::kBeat, Song::kBeatConf), s.flow});
     }
     // The wires point into the operators.
@@ -137,6 +143,7 @@ public:
         events_.step(hop);
         melody_.step(hop);
         clocks_.step(hop);
+        passage_.step(hop);
         song_.step(hop);
         drive_.step(hop);
     }
@@ -153,6 +160,7 @@ public:
         events_.reset();
         melody_.reset();
         clocks_.reset();
+        passage_.reset();
         song_.reset();
         drive_.reset();
     }
@@ -252,6 +260,7 @@ private:
     Wired<Events> events_;
     Wired<Melody> melody_;
     Wired<Clocks> clocks_;
+    Wired<Passage> passage_;
     Wired<Song> song_;
     Wired<Drive> drive_;
 };

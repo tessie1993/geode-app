@@ -85,7 +85,7 @@ There are two steps. `load()` finds everything that does not need the sample rat
 | `bands` | magnitude | `level`: one value per band, equally spaced in pitch. A sine inside a band reads its amplitude | `low` (27.5 Hz) and `high` (14080 Hz): the centres of the first and last band. `perOctave` (12) |
 | `level` | audio window | `rms`, `peak` | `window` (2048 samples). `scale`: `db`, `unit` (0 at the floor, 1 at full scale), `linear`. `floor` (-60 dB) |
 
-`levels`, `spectrumRow`, `tone`, `flux`, `energy`, `stereo`, `drums`, `attacks`, `events`, `melody`, `clocks`, `song` and `drive` are the operators of the default network. The comment at the top of each header in `core/sound/ops` lists its inputs and outputs, the `OperatorType` at its end their names. They have no settings: what a user can tune arrives as `engine.tuning`.
+`levels`, `spectrumRow`, `tone`, `flux`, `energy`, `stereo`, `drums`, `attacks`, `events`, `melody`, `clocks`, `passage`, `song` and `drive` are the operators of the default network. The comment at the top of each header in `core/sound/ops` lists its inputs and outputs, the `OperatorType` at its end their names. Only `passage` has settings: what a user can tune arrives as `engine.tuning`.
 
 `notes`, `glide`, `arp`, `runs` and `density` hear what is played instead of drum hits. None of them is in the default network yet, so they cost nothing until a file uses them:
 
@@ -117,7 +117,24 @@ There are two steps. `load()` finds everything that does not need the sample rat
 
 `runs` follows notes that go somewhere one after another: a melody, a scale, a riff, an arp. It is made for movement through space: `height` goes up and down with the pitch, `distance` only goes on, one for each note, `direction` tells rising from falling, and `trail` holds the last 8 notes. `density` is how full the frequency range is, whatever the loudness: `now`, `slow` (the passage), `low`, `middle`, `high`, `change` (filling up or thinning out), and `bands`, how filled each of 24 bands is.
 
-What they listen for is set in the file, not in the code: `notes` takes `startsAt` and `staysAbove`; `glide` takes `away` and `slowest`; `arp` takes `minSteps`, `fastest`, `slowest`, `sureFrom` and `sureUntil`; `runs` takes `fewest`, `longest` and `farthest`; `density` takes `empty`, `full`, `tilt`, `forget` and `passage`. The defaults are what the detectors were tuned with.
+`passage` follows the longer changes, over seconds to a minute, against what the song itself usually has. The default network runs it and publishes it as `passage` and `parts`:
+
+| Channel | Range | What |
+|---|---|---|
+| `energy` | 0..1 | how full this moment is between the quietest and the fullest of the song lately |
+| `trend`, `course` | -1..1 | the level falling or rising over 5 and over 20 seconds, weighed by how surely |
+| `build` | 0..1 | the highs climb and go on climbing. One step up is no build |
+| `emptied` | 0..1 | how much of what the song usually has is gone |
+| `change` | 0..1 | how different the last 4 seconds are from the 8 before |
+| `since` | seconds | since the last `section` |
+| `back` | one hop | what was missing for 4 seconds is back at once, 0..1 how much |
+| `drop` | one hop | the same after a build or a breakdown, 0..1 how tense that was |
+| `section` | one hop | another part has begun: at once with a strong `back`, else about 2.5 s after it began |
+| `parts[low]`, `[lowMiddle]`, `[highMiddle]`, `[top]` | -1..1 | each band against what the song usually has there: gone, as usual, more |
+
+`song` turns `build` and `drop` into the frame's `buildUp`, `drop` and `sectionState`. The frame's `sectionChange` and `sectionId` are still Form's own, on downbeats.
+
+What they listen for is set in the file, not in the code: `notes` takes `startsAt` and `staysAbove`; `glide` takes `away` and `slowest`; `arp` takes `minSteps`, `fastest`, `slowest`, `sureFrom` and `sureUntil`; `runs` takes `fewest`, `longest` and `farthest`; `density` takes `empty`, `full`, `tilt`, `forget` and `passage`; `passage` takes `usual`, `rise`, `missing`, `backAt`, `before`, `after`, `sectionAt`, `rest`, `tense`, `holds` and `opens`. The defaults are what the detectors were tuned with.
 
 Things to know:
 
@@ -218,7 +235,7 @@ All wires are in one block, made by `configure()`. The operators keep their own 
 
 ## The default network
 
-`core/sound/network/default-network.json` is the analysis the app runs: 13 operators on the engine's buffers, everything they give published, and the frame fields they fill. `SoundEngine` runs it through `net::DefaultAnalysis`.
+`core/sound/network/default-network.json` is the analysis the app runs: 14 operators on the engine's buffers, everything they give published, and the frame fields they fill. `SoundEngine` runs it through `net::DefaultAnalysis`.
 
 `default_analysis_test` runs it beside the same wiring written by hand (`core/tests/HandWired.hpp`) on the buffers of a real `SoundEngine`. Music, silence, stalls, seeks, track boundaries, tuning changes and the automatic gain, at 44.1, 48 and 96 kHz: all values are the same bits.
 

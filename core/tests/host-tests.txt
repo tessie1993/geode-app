@@ -183,6 +183,7 @@ notes_test | core | core/tests/notes_test.cpp core/sound/Fft.cpp core/sound/Pfff
 arp_glide_test | core | core/tests/arp_glide_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 # How full the frequency range is: thin tones, chords, noise; not how loud.
 density_test | core | core/tests/density_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+passage_test | core | core/tests/passage_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
 absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # Transients (core/sound/Transient): every click and pluck fires within a few frames; swells, crescendos, held tones, silence and near-silent clicks never; same at every rate.

@@ -12,8 +12,7 @@ namespace geode::sound {
 //   hop features ─► mean per beat (the rhythm's ticks) ─► 32-beat ring ─► pairwise distances
 //      ─► Foote's checkerboard at the last downbeat but one (16 beats before, 4 after) ─► novelty
 //      ─► on a downbeat, 8+ bars after the last: sectionChange ─► nearest stored section ─► sectionId
-//   hop features ─► 4 a second, 8 s ring ─► slopes of loudness, brightness, onset rate, bass share
-//      ─► buildUp ─► bass back after a build ─► drop
+//   Passage's build and drop ─► buildUp, drop, and the state they mean
 //
 // Live means no future: the checkerboard's "after" half is the bar just played, so a section change fires
 // one bar after the boundary (on the next downbeat), and the phrase count is told it began a bar ago. A
@@ -35,7 +34,9 @@ public:
         const float* chroma;  // the medium chroma, 12, loudest = 1
         float loudnessDb;     // the window's RMS, dBFS
         float bassShare;      // the low band's share of the mix's energy, 0..1
-        float events;         // onsets, snares and hats this hop, for the onset rate
+        float build;          // ops::Passage: a build is under way, 0..1
+        float drop;           // ... on one hop: everything is back after a tension, 0 or its strength
+        float course;         // ... the level over the last twenty seconds, falling or rising, -1..1
         bool silent;
     };
 
@@ -48,7 +49,6 @@ private:
     static constexpr int kAfter = 4;    // the checkerboard's newer half: one bar
     static constexpr int kBefore = 16;  // its older half: four bars
     static constexpr int kSections = 8;
-    static constexpr int kArc = 32;     // the energy arc's ring, 8 s at 4 a second
     using Vec = std::array<float, kDims>;
 
     void beat(const Rhythm::Tick& tick, Rhythm& rhythm, GeodeSoundFrame& out);
@@ -56,7 +56,6 @@ private:
     float novelty() const;
     Vec recentBar() const;
     int identify(const Vec& bar);
-    void arcSample(float dt);
     void changeState(int state);
     void classifyAtSectionStart();
 
@@ -91,28 +90,9 @@ private:
     float lastBarBass_ = 0.0f;
     float loudRef_ = -120.0f;
 
-    // The energy arc.
-    struct ArcSample {
-        float loud;
-        float centroid;
-        float rate;
-        float bass;
-        float build;
-    };
-    std::array<ArcSample, kArc> arc_{};
-    int arcHead_ = 0;
-    int arcCount_ = 0;
-    ArcSample arcAcc_{};
-    float arcWeight_ = 0.0f;
-    float sinceArc_ = 0.0f;
-    float onsetRate_ = 0.0f;
-    float bassShort_ = 0.0f;
     float bassLong_ = 0.0f;
-    float buildTarget_ = 0.0f;
     float buildUp_ = 0.0f;
-    float loudSlope8s_ = 0.0f;  // dB over the arc's 8 s
-    float sinceDrop_ = 1e9f;
-    float heardSeconds_ = 0.0f;  // sound so far; the arc skips the first seconds, when everything "rises" from nothing
+    float course_ = 0.0f;
 
     int state_ = GEODE_SECTION_INTRO;
     int stateBars_ = 0;

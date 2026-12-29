@@ -4,6 +4,7 @@
 #include "sound/ops/BandPan.hpp"
 #include "sound/ops/BassChordOp.hpp"
 #include "sound/ops/ContrastOp.hpp"
+#include "sound/ops/DrumHits.hpp"
 #include "sound/ops/DrumOnsetsOp.hpp"
 #include "sound/ops/PartialsOp.hpp"
 #include "sound/ops/SharpBass.hpp"
@@ -23,6 +24,7 @@ constexpr const OperatorType* kOperators[] = {
     &ops::kSplitType,
     &ops::kBandPanType,
     &ops::kDrumOnsetsType,
+    &ops::kDrumHitsType,
     &ops::kContrastType,
     &ops::kPartialsType,
     &ops::kBassChordType,

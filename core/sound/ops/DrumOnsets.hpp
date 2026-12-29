@@ -67,6 +67,9 @@ public:
         std::array<float, kLanes> hit{};
         // Seconds since the lane's last reported hit, 0 on its hop, up to kLongAgo.
         std::array<float, kLanes> secondsSince{kLongAgo, kLongAgo, kLongAgo};
+        // How much 4-10 kHz rose, 0 or more: over about 0.2 is the click of a beater. No lane reads it; it tells an
+        // acoustic kick from a bass note (DrumHits). 0 in silence.
+        float click = 0.0f;
     };
 
     void configure(const SpectrumSpec& spec) {
@@ -112,6 +115,11 @@ public:
         heard_ = 0.0f;
     }
 
+    // Each lane's threshold times this, 1 as measured: under 1 hears softer hits, and more that are none.
+    void setThresholdScale(const std::array<float, kLanes>& scale) {
+        for (size_t i = 0; i < threshold_.size(); i++) threshold_[i] = kThreshold[i] * scale[i];
+    }
+
     // `mag`: spec.bins() magnitudes, a full-scale sine reading 1. In silence the flux and hits rest at 0, the level
     // holds, and the past goes on being kept, so sound that comes back is compared with what really came before it.
     // A broken hop (a NaN, or louder than any audio) is as quiet as silence and leaves no trace: the next good one is
@@ -132,6 +140,7 @@ public:
         for (int b = 0; b < kBands; b++) rise[static_cast<size_t>(b)] = bandRise(b, mag, perLevel);
         pastHead_ = (pastHead_ + 1) % lag_;
 
+        out.click = silent ? 0.0f : rise[4];
         const std::array<float, kLanes> raw = {rise[0], std::min(rise[1], rise[2]), rise[3]};
         for (int l = 0; l < kLanes; l++) {
             const auto i = static_cast<size_t>(l);
@@ -149,11 +158,11 @@ public:
     }
 
 private:
-    static constexpr int kBands = 4;  // kick, snare body, snare noise, hat
+    static constexpr int kBands = 5;  // kick, snare body, snare noise, hat, click
     static constexpr std::array<std::array<float, 2>, kBands> kEdgesHz = {
-        {{40.0f, 120.0f}, {150.0f, 300.0f}, {2500.0f, 6000.0f}, {7000.0f, 16000.0f}}};
+        {{40.0f, 120.0f}, {150.0f, 300.0f}, {2500.0f, 6000.0f}, {7000.0f, 16000.0f}, {4000.0f, 10000.0f}}};
     static constexpr float kLoudest = 100.0f;  // a hop's mean square, 23 dB over a full-scale sine's: no audio is
-    static constexpr std::array<Lane, kBands> kLaneOf = {kKick, kSnare, kSnare, kHat};
+    static constexpr std::array<Lane, kBands> kLaneOf = {kKick, kSnare, kSnare, kHat, kSnare};  // whose gain it takes
 
     struct Band {
         int from = 0;   // first bin
@@ -231,9 +240,9 @@ private:
             return 0.0f;
         }
         if (s.left == 0) {
-            if (flux < 0.5f * kThreshold[i]) s.armed = true;
+            if (flux < 0.5f * threshold_[i]) s.armed = true;
             // Half a hop of grace: a crossing falls on a hop, and the wait is rounded to the nearest one.
-            if (!s.armed || flux <= kThreshold[i] || s.sinceCrossing + 0.5f * spec_.dt < kRefractorySeconds) return 0.0f;
+            if (!s.armed || flux <= threshold_[i] || s.sinceCrossing + 0.5f * spec_.dt < kRefractorySeconds) return 0.0f;
             s.armed = false;
             s.sinceCrossing = 0.0f;
             s.left = measure_ + 1;
@@ -246,16 +255,17 @@ private:
         if (lane == kSnare && s.kick > kKickBleed * s.peak) return 0.0f;
         s.sinceHit = 0.0f;
         // 0.1 at the threshold, 0.55 at twice it, and it never quite saturates, so harder always reads higher.
-        return 1.0f - 0.9f * kThreshold[i] / s.peak;
+        return 1.0f - 0.9f * threshold_[i] / s.peak;
     }
 
     SpectrumSpec spec_{};
+    std::array<float, kLanes> threshold_ = kThreshold;
     int lag_ = 1;
     int measure_ = 1;
     int window_ = 3;
     int stride_ = 0;
     std::array<Band, kBands> bands_{};
-    std::vector<float> past_;    // the last lag_ hops' magnitudes in the four bands, a row a hop
+    std::vector<float> past_;    // the last lag_ hops' magnitudes in the bands, a row a hop
     std::vector<float> ring_;    // per lane, the last window_ fluxes
     std::vector<float> sorted_;  // the same, each lane's in order
     int pastHead_ = 0;

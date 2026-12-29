@@ -369,6 +369,7 @@ double halfBandGainDb(double cycles) {  // a sine at `cycles` of the input rate,
 }
 
 int compareHiRes(const Run& at48, const Run& at96) {
+    constexpr float kWeakHit = 0.5f;  // about 1.4 times the threshold; a clear hit reads 0.7 and up
     int bad = 0;
     auto check = [&](bool ok, const char* what, double value) {
         if (!ok) {
@@ -411,7 +412,24 @@ int compareHiRes(const Run& at48, const Run& at96) {
             b += at96.values[i][k] > 0.0f;
         }
         std::printf("  %-10s %d at 48 kHz, %d at 96 kHz\n", name, a, b);
-        check(std::abs(a - b) <= 1, name, b - a);
+        if (std::strcmp(name, "kick") != 0 && std::strcmp(name, "snare") != 0 && std::strcmp(name, "hat") != 0) {
+            check(std::abs(a - b) <= 1, name, b - a);
+            continue;
+        }
+        // A drum just at its threshold may pass it at one rate and miss it at the other, as the hops fall 0.24 ms
+        // apart; it is then a weak hit. So hit by hit: one that a rate hears alone is a fault unless it is weak.
+        const auto alone = [&](const Run& here, const Run& there) {
+            int count = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (here.values[i][k] <= kWeakHit) continue;
+                bool heard = false;
+                for (size_t j = i < 2 ? 0 : i - 2; j < std::min(n, i + 3); j++) heard = heard || there.values[j][k] > 0.0f;
+                count += !heard;
+            }
+            return count;
+        };
+        const int only = alone(at48, at96) + alone(at96, at48);
+        check(only == 0, name, only);
     }
     if (bad == 0) std::printf("  96 kHz reads as 48 kHz\n");
     return bad;

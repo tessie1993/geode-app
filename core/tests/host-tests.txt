@@ -160,6 +160,7 @@ fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp |
 sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
 bass_chord_test | core | core/tests/bass_chord_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 contrast_test | core | core/tests/contrast_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+drum_hits_test | core | core/tests/drum_hits_test.cpp core/sound/*.cpp |
 drum_onsets_test | core | core/tests/drum_onsets_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 partials_test | core | core/tests/partials_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 ops_spectrum_test | core | core/tests/ops_spectrum_test.cpp core/sound/Tuning.cpp |

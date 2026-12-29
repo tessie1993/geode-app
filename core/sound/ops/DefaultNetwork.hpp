@@ -9,6 +9,7 @@
 #include "sound/ops/Attacks.hpp"
 #include "sound/ops/Clocks.hpp"
 #include "sound/ops/Drive.hpp"
+#include "sound/ops/DrumHits.hpp"
 #include "sound/ops/Drums.hpp"
 #include "sound/ops/Energy.hpp"
 #include "sound/ops/Events.hpp"
@@ -46,7 +47,7 @@ struct Sources {
 // The network every GeodeSoundFrame comes from: which operator reads which, in the order they run.
 //
 //   tilted, mag ─► Levels ─► SpectrumRow, Tone, Flux, Energy, Stereo
-//   slices, punch ─► Drums ─┬► Melody ─► Clocks ─► Song ─► Drive ─┐
+//   mag, punch ─► DrumHits ──┬► Melody ─► Clocks ─► Song ─► Drive ─┐
 //   attack ─► Attacks       └► Events (after Flux, Energy) ───────┤
 //      ▲          ▲                                               │
 //      └──────────┴── the hop before: Drive's eased, Events' silence
@@ -63,7 +64,7 @@ public:
         flux_.make(format, {w(s.mag), flow::kWidth});
         energy_.make(format, {1});
         stereo_.make(format, {w(s.left), w(s.right), flow::kWidth});
-        drums_.make(format, {slice::kWidth, slice::kWidth, slice::kWidth, flow::kWidth, kTuned, 1, 1});
+        drums_.make(format, {w(s.mag), slice::kWidth, flow::kWidth, kTuned, 1, 1});
         attacks_.make(format, {Attacks::kReportWidth, flow::kWidth, 1});
         events_.make(format, {1, 1, 1, Events::kEnergyWidth, flow::kWidth, kTuned});
         melody_.make(format, {w(s.longMag), 1, slice::kWidth, Drums::kHitWidth, flow::kWidth, kTuned});
@@ -72,7 +73,7 @@ public:
                             Drums::kHitWidth, 1, flow::kWidth});
         drive_.make(format, {Drive::kMeterWidth, Drums::kHitWidth, 1, 1, flow::kWidth});
 
-        const std::span<const float> hits = drums_.out(Drums::kHits);
+        const std::span<const float> hits = drums_.out(DrumHits::kHits);
         const std::span<const float> onset = events_.out(Events::kEvents, Events::kOnset);
         const std::span<const float> driveBefore = drive_.out(Drive::kEased);  // Drive runs last: the hop before's
         const std::span<const float> silenceBefore = events_.out(Events::kEvents, Events::kSilence);
@@ -82,7 +83,7 @@ public:
         flux_.wire({s.mag, s.flow});
         energy_.wire({s.rms});
         stereo_.wire({s.left, s.right, s.flow});
-        drums_.wire({s.slices, s.punch, s.punchAge, s.flow, s.tuning, driveBefore, silenceBefore});
+        drums_.wire({s.mag, s.punch, s.flow, s.tuning, driveBefore, silenceBefore});
         attacks_.wire({s.attack, s.flow, driveBefore});
         events_.wire({levels_.out(Levels::kRawVol), flux_.out(Flux::kFlux), s.rms,
                       energy_.out(Energy::kEnergy, Energy::kEnergyShort, Events::kEnergyWidth), s.flow, s.tuning});
@@ -166,9 +167,9 @@ public:
         put(f, levels_.out(Levels::kShaped), kShaped);
         put(f, tone_.out(Tone::kTone), kTone);
         put(f, stereo_.out(Stereo::kStereo), kStereo);
-        put(f, drums_.out(Drums::kHits), kHits);
-        put(f, drums_.out(Drums::kEnv), kEnv);
-        put(f, drums_.out(Drums::kCounted), kCounted);
+        put(f, drums_.out(DrumHits::kHits), kHits);
+        put(f, drums_.out(DrumHits::kEnv), kEnv);
+        put(f, drums_.out(DrumHits::kCounted), kCounted);
         put(f, attacks_.out(Attacks::kAttack), kAttack);
         put(f, events_.out(Events::kEvents), kEvents);
         put(f, melody_.out(Melody::kMelody), kMelody);
@@ -213,7 +214,7 @@ private:
     Wired<Flux> flux_;
     Wired<Energy> energy_;
     Wired<Stereo> stereo_;
-    Wired<Drums> drums_;
+    Wired<DrumHits> drums_;
     Wired<Attacks> attacks_;
     Wired<Events> events_;
     Wired<Melody> melody_;

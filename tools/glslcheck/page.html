@@ -78,13 +78,6 @@ makeTexture('sound', 128, 3, (x, y, px) => {
   const v = y === 0 ? Math.max(0, 0.9 - x / 128) : y === 1 ? 0.5 + 0.35 * Math.sin(x * 0.44) : 0.8;
   px[0] = px[1] = px[2] = Math.round(v * 255); px[3] = 255;
 });
-makeTexture('palette', 256, 1, (x, y, px) => {
-  const t = x / 256;
-  px[0] = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2831 * t)));
-  px[1] = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2831 * (t + 0.33))));
-  px[2] = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2831 * (t + 0.67))));
-  px[3] = 255;
-});
 makeTexture('white', 2, 2, (x, y, px) => { px[0] = px[1] = px[2] = px[3] = 255; });
 // The composite's stand-ins: the 1x1 zero texture CompositePass binds for an unused sampler, and a fixed 64x64
 // dither tile (a hash, not the app's blue noise) so two runs of --composite draw the same pixels.
@@ -234,8 +227,8 @@ function meanLinear(px, n) {
 
 // ---- The composite over a style (check.mjs --composite) ----------------------
 //
-// Renderer::composite's frame graph for one shader style at rest: the style (and an outgoing or layer style, when the
-// job has one) draws into its own target (half float when the context renders to it, as the app's scene targets),
+// Renderer::composite's frame graph for one shader style at rest: the style (and an outgoing one, when the job
+// has it) draws into its own target (half float when the context renders to it, as the app's scene targets),
 // then composite_frag.glsl writes the canvas.
 window.__composite = async function (job) {
   const out = { dropped: [] };
@@ -251,7 +244,7 @@ window.__composite = async function (job) {
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 1);
     const t0 = performance.now();
-    // One style into a target of its own, as Renderer::render draws the active, the outgoing and the layer scene.
+    // One style into a target of its own, as Renderer::render draws the active and the outgoing scene.
     const draw = (style) => {
       if (style.assets) for (const [name, a] of Object.entries(style.assets)) defineAsset(name, a);
       const prog = link(style.vert, style.frag); progs.push(prog);
@@ -269,12 +262,11 @@ window.__composite = async function (job) {
     };
     const sceneTex = draw(job);
     const outgoingTex = job.outgoing ? draw(job.outgoing) : sceneTex;
-    const layerTex = job.layer ? draw(job.layer) : textures.zero;
     const compProg = link(job.compVert, job.compFrag); progs.push(compProg);
     out.linkMs = performance.now() - t0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(compProg);
-    bindUniforms(compProg, job.compUniforms, { scene: sceneTex, outgoing: outgoingTex, layer: layerTex });
+    bindUniforms(compProg, job.compUniforms, { scene: sceneTex, outgoing: outgoingTex });
     const t1 = performance.now();
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -59,7 +59,6 @@ public:
 
     void setParams(const SceneParams& params);
     void setCamera(const CameraPose* pose);
-    void setPaletteLut(GLuint texture);
     void resize(int width, int height);
     void update(const GeodeSoundFrame& sound, float dt);
     bool drawsCamera() const;
@@ -89,7 +88,6 @@ private:
     std::optional<fluid::Fbo> fieldFbo_;
     GLenum fieldFormat_ = 0;
     const CameraPose* camera_ = nullptr;
-    GLuint paletteLut_ = 0;
     int width_ = 1;
     int height_ = 1;
     Surface surface_ = Surface::Terrain;

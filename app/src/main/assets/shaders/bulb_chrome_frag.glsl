@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Form       turns the round of forms: florets .. crystal .. frame
 //   SPACE    Closeness  a sculpture in a wide pool .. nose to the metal
 //
-// Complexity (Morph) goes on along the round of forms, Warp and Turbulence dent the metal, Twist winds it, Fractal
+// Morph goes on along the round of forms, Warp and Turbulence dent the metal, Twist winds it, Fractal
 // adds half a round, Spawn sets loose drops over the pool, Front layer swells the core, Back layer draws the sky larger.
 //
 // Written from scratch; no code was taken from any published shader.
@@ -320,7 +320,7 @@ void main() {
         vec3 c = 0.5 + 0.5 * cos(BM_TAU * (vec3(0.0, 0.20, 0.42) + x));
         c = c * cos(hue) + cross(axis, c) * sin(hue) + axis * dot(axis, c) * (1.0 - cos(hue));
         c = max(mix(vec3(dot(c, vec3(0.33))), c, 1.4), 0.0);
-        gInk[i] = mix(c, pal(x + 0.1 * sec), mix(0.12, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(x + 0.1 * sec), 0.12);
     }
 
     // Round florets, then a square crystal, then the crystal opened to a frame, then molten back to florets.

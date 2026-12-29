@@ -21,8 +21,8 @@
 #              A 120 passed to a tempo carrier also fails, named or not: brace or paren initialisation
 #              of a type or callee that carries a tempo (Song{120.0}, const Song s{120.0},
 #              checkGroove({"x", 120.0, ...}), Tempo(120f), bpm{120}, clicks/metronome/clockAt/musicAt
-#              (..., 120, ...)) and TapAlong's frame(t, phase, 120, ...). Any 120 among such a
-#              carrier's own arguments is read as its tempo: give a time there in other units.
+#              (..., 120, ...)). Any 120 among such a carrier's own arguments is read as its tempo:
+#              give a time there in other units.
 #
 # Usage: tools/no-bpm-bias-gate.sh [repo-root]. The default and literal shapes skip host tests (core/tests,
 # */src/test, androidTest) and tools/glslcheck, where a stimulus may set any tempo it plays. The

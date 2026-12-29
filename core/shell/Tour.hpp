@@ -15,8 +15,8 @@
 namespace geode::shell {
 
 // The chapters, in the order the tour plays them.
-enum class TourChapter : int { Start, Visuals, Customize, Studio };
-inline constexpr int kTourChapterCount = 4;
+enum class TourChapter : int { Start, Visuals, Studio };
+inline constexpr int kTourChapterCount = 3;
 
 // How a step ends: a pointer lights a control and waits for Next; a go lights a control the user is asked to
 // use and ends once they have; a wait is a line over a usable app, gone once the user has done the thing.
@@ -30,16 +30,13 @@ enum class TourSpot : int {
     NavPlayer,
     PlayerVisual,
     VisualsTabs,
-    CustomizeKnobs,
-    CustomizeList,
-    CustomizeRandomize,
     StudioRender,
     StudioMyVideos,
 };
-inline constexpr int kTourSpotCount = 10;
+inline constexpr int kTourSpotCount = 7;
 
-enum class GestureTip : int { SwipeStyles, DoubleTapSheet, HoldToRecord, SwipeUpPlayer, SwipeDownKnobs, SwirlRandomize };
-inline constexpr int kGestureTipCount = 6;
+enum class GestureTip : int { SwipeStyles, DoubleTapSheet, HoldToRecord, SwipeUpPlayer, SwirlRandomize };
+inline constexpr int kGestureTipCount = 5;
 
 enum class TourPlace : int { Library, Visuals, Player, Elsewhere };
 

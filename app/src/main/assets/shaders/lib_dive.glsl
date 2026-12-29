@@ -59,7 +59,7 @@
 // only: atan jumps by 2*pi at the negative x axis, and an integer count of
 // wedges makes that jump a whole number of wedges, so the seam lands on a
 // wedge border the fold already treats as a mirror. The mandala's fold count
-// steps with Complexity and crossfades across a short band at each step
+// steps with Morph and crossfades across a short band at each step
 // rather than popping a wedge in.
 //
 // WHY ONE MARCHER
@@ -81,16 +81,16 @@
 // of every scene, so a path that brushes a cap or a ring never parks the
 // lens inside geometry.
 //
-// ---- the Customize macros ---------------------------------------------------
+// ---- the shared controls ----------------------------------------------------
 //
 // Speed scales the animation clock (diveTime), the gyroscopes, the
 // orbit swing and the scene cycle; the dive itself runs on the rig's Fly.
-// Complexity: uMorph adds a layer to every scene - cross-braces in the
+// Morph (uMorph) adds a layer to every scene - cross-braces in the
 // lattice, a second ring of star facets on the jewels, a second, smaller
 // ring of mushrooms, a fourth gyroscope ring, more mandala folds.
 // Chaos: uWarp and uTurbulence bend space before the scene (diveChaos, the
 // estimate divided by its stretch); uTwist stays the screen twist in view().
-// Energy: diveEnergy() is the gain on every in-shader reaction, 0..2.
+// Intensity: diveEnergy() is the gain on every in-shader reaction, 0..2.
 // Colour: diveColor() is half the user's cosine palettes, half pal(), so the
 // Colour controls always move the picture. Space: the rig.
 // At defaults (Speed 1, uMorph 0, chaos 0, uIntensity 1) each is identity.
@@ -146,7 +146,7 @@
 // it does not depend on lib_sdf3.
 
 #define DIVE_TAU 6.2831853
-/** Compile-time march ceiling; the user's budget (uSteps) breaks below it. */
+/** Compile-time march ceiling; the look's budget (uSteps) breaks below it. */
 #define DIVE_MAX_STEPS 128
 /** Cell size of the lattice, jewel and gyroscope scenes, along every repeated axis. */
 #define DIVE_CELL 4.0
@@ -210,7 +210,7 @@ float dive_box2(vec2 v, vec2 b) {
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-// ---- the macros -------------------------------------------------------------
+// ---- the controls -----------------------------------------------------------
 
 float diveTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
@@ -442,7 +442,7 @@ vec3 diveLattice(vec3 p) {
     float node = (a.x + a.y + a.z - 4.2 * w) * 0.57735;
     vec3 h = vec3(beams, 0.0, bx < min(by, bz) ? 0.1 : (by < bz ? 0.35 : 0.6));
     if (node < h.x) h = vec3(node, 1.0, dive_hash31(mod(c, 64.0)));
-    // Complexity: X braces in the two faces that run along the dive. The
+    // Morph: X braces in the two faces that run along the dive. The
     // third face (the cross-section) would brace straight across the axis.
     float m = gDiveLayers;
     if (m > 0.01) {
@@ -526,7 +526,7 @@ vec3 diveMushrooms(vec3 p) {
     float d = dive_smin(wall, stem, 0.25);
     vec3 res = vec3(d, d < wall - 0.01 ? 2.0 : 0.0, h);
     if (cap < res.x) res.xy = vec2(cap, 1.0);
-    // Complexity: a second, smaller mushroom between each pair along the ring.
+    // Morph: a second, smaller mushroom between each pair along the ring.
     float mo = gDiveLayers;
     if (mo > 0.01) {
         vec3 m2 = vec3(m.x, m.y, 1.0 - abs(m.z));

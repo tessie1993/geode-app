@@ -1,6 +1,6 @@
-// Your colours (Customize › Colour, viz/colour/Colour.hpp): the picker's HSV and hex, the eyedropper's average,
-// the stops' loop the shader and the swatches draw, and the stops as scene params (the wire, the base
-// hue the simulation styles read, the Palette roll that clears them).
+// A look's own colours (viz/colour/Colour.hpp): HSV and hex, the average of a picture's pixels, the stops' loop
+// the shader and the swatches draw, and the stops as scene params (the wire, the base hue the simulation styles
+// read, the Palette roll that clears them).
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -53,7 +53,7 @@ void hexParsesAndFormats() {
     check(geode_colour_parse_hex(nullptr) == -1, "the ABI refuses null");
 }
 
-void eyedropperAverages() {
+void pixelsAverage() {
     const int32_t px[] = {static_cast<int32_t>(0xFF000000u | 0x102030), static_cast<int32_t>(0x80000000u | 0x304050)};
     check(geode_colour_average_argb(px, 2) == 0x203040, "the mean of the pixels, alpha ignored");
     check(geode_colour_average_argb(px, 0) == -1 && geode_colour_average_argb(nullptr, 3) == -1, "no pixels, no colour");
@@ -105,15 +105,13 @@ void stopsAreSceneParams() {
     geode_params_palette_preview(wire, 2, ramp);
     check(ramp[0] == 0x00FF00 && ramp[1] == 0xFFFFFF, "the preview of the look's palette is its stops");
 
-    SceneParams rolled = p;
     for (const auto& roll : randomizer::rolledKeys()) {
         if (std::string(roll.key) != "Palette") continue;
         bool listsStops = false;
         for (const char* f : roll.fields) listsStops = listsStops || (f && std::string(f) == "paletteStop7");
-        check(listsStops, "the Palette control owns the stops: Keep, Reset and borrow reach them");
+        check(listsStops, "the Palette control owns the stops");
     }
-    rolled = randomizer::resetTab(p, randomizer::Tab::Color);
-    check(rolled.paletteStopCount() == 0, "Reset takes your colours off with the palette");
+    check(randomizer::randomize(p, 1, randomizer::Tab::Color, "", {}).paletteStopCount() == 0, "a roll of the palette takes the look's own colours off");
 }
 
 }  // namespace
@@ -130,7 +128,7 @@ int main() {
     theShellAccentIsTheMiddleOfThePalette();
     hsvRoundTrips();
     hexParsesAndFormats();
-    eyedropperAverages();
+    pixelsAverage();
     theLoopHasNoSeam();
     aHueGradientBecomesStops();
     stopsAreSceneParams();

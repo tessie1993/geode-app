@@ -303,7 +303,7 @@ void main() {
         float tEnd = -bOff + bRoot;
         int hits = 0;
         for (int i = 0; i < RG_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
+            // uSteps is the look's Detail; this loop's own bound is the constant.
             if (float(i) >= uSteps) break;
             vec3 p = ro + rd * t;
             float d = abs(max(map(p), 0.5 - length(p - ro)));

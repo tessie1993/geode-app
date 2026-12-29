@@ -32,7 +32,7 @@ object DirectorNative {
 
     /**
      * How far the director reaches past its look (core/viz/DirectorReach): 0 the look alone, 1 it also
-     * shuffles Customize categories at a new section or a drop, 2 it also runs slow modulators of its own.
+     * shuffles the look's details at a new section or a drop, 2 it also runs slow modulators of its own.
      * Process-wide like [directorSet] and pinned with it by an export; nothing happens while Auto is off.
      */
     external fun directorReachSet(level: Int)
@@ -73,24 +73,4 @@ object DirectorNative {
         index: Int,
         value: Float,
     ): String
-
-    /** Process-wide (core/viz/ShaderOverrides): every renderer draws it; "" clears it. */
-    external fun shaderOverrideSet(
-        styleId: String,
-        fragmentSource: String,
-    )
-
-    /** The style's shader override; null when it draws its built-in shader. */
-    external fun shaderOverride(styleId: String): String?
-
-    /**
-     * The hand mask (core/viz/modulation/Reactions.hpp `hand::`): [GeodeNative.HAND_ALL] while the user's own route list
-     * plays, 0 while the style's DNA does. Process-wide like [directorSet]: every renderer plays the same list and every
-     * director keeps its hands off it. Without a list of the user's ([hasUser] false) native counts the mask as 0, so a
-     * stale mask cannot switch off the director's routes.
-     */
-    external fun handSet(
-        mask: Int,
-        hasUser: Boolean,
-    )
 }

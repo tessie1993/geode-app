@@ -43,7 +43,7 @@ out vec4 fragColor;
 //   BUILD    Dome to block  all round .. all square
 //   SPACE    Closeness    far off among the hoops .. against the wall
 //
-// Complexity (Morph) shifts which storeys are round, Warp and Turbulence bend the walls, Fractal adds a storey, Spawn
+// Morph shifts which storeys are round, Warp and Turbulence bend the walls, Fractal adds a storey, Spawn
 // two small buildings, Front layer widens the hoops, Back layer opens the sky's rose, Escape colour runs the ramp by depth.
 //
 // Written from scratch; no code was taken from any published shader.
@@ -236,7 +236,7 @@ void main() {
         vec3 c = 0.5 + 0.5 * cos(BH_TAU * (vec3(0.0, 0.17, 0.33) + x + 0.55));
         c = c * cos(hue) + cross(axis, c) * sin(hue) + axis * dot(axis, c) * (1.0 - cos(hue));
         c = max(mix(vec3(dot(c, vec3(0.33))), c, 1.35), 0.0);
-        gInk[i] = mix(c, pal(x + 0.1 * sec), mix(0.12, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(x + 0.1 * sec), 0.12);
     }
     // Which storeys are round and which square: gliding in the verse, another building to every bar of a build, and in
     // the drop one whose middle is hollow.

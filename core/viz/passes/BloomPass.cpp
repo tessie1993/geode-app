@@ -69,14 +69,11 @@ GLuint BloomPass::run(const Frame& frame, GLuint quadVao) {
 
     into(levels_[0], false);
     glUseProgram(prefilter_.program());
-    bind(2, frame.layerMix > 0.0f && frame.texL != 0 ? frame.texL : frame.texA);
     bind(1, frame.texB != 0 && frame.progress < 1.0f ? frame.texB : frame.texA);
     bind(0, frame.texA);
     prefilter_.set1i(Uniform::uTexA, 0);
     prefilter_.set1i(Uniform::uTexB, 1);
-    prefilter_.set1i(Uniform::uTexL, 2);
     prefilter_.set1f(Uniform::uProgress, std::clamp(frame.progress, 0.0f, 1.0f));
-    prefilter_.set1f(Uniform::uLayerMix, frame.texL != 0 ? std::clamp(frame.layerMix, 0.0f, 1.0f) : 0.0f);
     prefilter_.set2f(Uniform::uTexel, 1.0f / static_cast<float>(std::max(frame.width, 1)),
                      1.0f / static_cast<float>(std::max(frame.height, 1)));
     glDrawArrays(GL_TRIANGLES, 0, 3);

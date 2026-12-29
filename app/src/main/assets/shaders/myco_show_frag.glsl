@@ -12,7 +12,7 @@ precision highp sampler2D;
 //   uLook 4  ember     the network as heat, black-body ramped
 //   uLook 5  relief    gradient-lit skin, roots under a raking light
 //
-// Species A and B each take their own point on the user's palette, so a
+// Species A and B each take their own point on the look's palette, so a
 // two-population style is legible as two organisms sharing one world.
 
 in vec2 vUv;

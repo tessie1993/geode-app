@@ -54,7 +54,6 @@ import dev.geode.model.PresetEntry
 import dev.geode.model.PresetFilter
 import dev.geode.model.PresetFiltering
 import dev.geode.model.VizPlaylistEntry
-import dev.geode.stage.StageView
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LineIcon
 import dev.geode.ui.theme.LineIconArt
@@ -74,17 +73,13 @@ import dev.geode.ui.theme.litBar
  * "Folders", whose menu lists every folder and "New folder", so the strip stays one row however many there are.
  *
  * One way to save, at the top: "Save as preset" opens one dialog with the name and the
- * folder, and calls the same [VisualsViewModel.savePreset] as Customize's "Save as preset", with
- * the stage's own shader text so a custom GLSL look is kept too.
+ * folder, and saves the look on screen ([VisualsViewModel.savePreset]).
  *
  * A preset of a Pro style shows the ♛; tapping it opens the paywall through the session's gate
  * rather than hiding it: seeing what Pro holds is the case for it.
  */
 @Composable
-internal fun PresetsTab(
-    viewModel: PlayerViewModel,
-    visualizerView: StageView,
-) {
+internal fun PresetsTab(viewModel: PlayerViewModel) {
     val visualsViewModel: VisualsViewModel = geodeViewModel()
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     val presets by remember { derivedStateOf { vizState.value.presets } }
@@ -119,7 +114,7 @@ internal fun PresetsTab(
     // Two native calls per preset: once per list or style.
     val builtIn = remember(presets) { presets.map { BuiltInPresets.isBuiltIn(it.name) } }
     val forStyle = remember(presets, sceneId) { presets.map { LooksNative.presetMatchesScene(it.sceneId, sceneId) } }
-    // Derived: a pinch or a macro moves the params many times a second, and the page follows only when
+    // Derived: a pinch moves the params many times a second, and the page follows only when
     // that changes which presets match the stage.
     val onStage by remember(presets) {
         derivedStateOf {
@@ -250,11 +245,7 @@ internal fun PresetsTab(
     }
 
     val saveCurrent: (String, String) -> Unit = { name, folder ->
-        visualsViewModel.savePreset(
-            name,
-            visualizerView.stage.customShaderFor(viewModel.vizState.value.sceneId),
-            folder,
-        )
+        visualsViewModel.savePreset(name, folder)
         // What was just saved is what the stage shows, so it is the one lit.
         lastTapped = LooksNative.presetCleanName(name, "")
     }
@@ -352,7 +343,7 @@ internal fun PresetsTab(
             )
     }
     if (showTemplates) {
-        TemplatesSheet(viewModel, visualizerView, onDismiss = { showTemplates = false })
+        TemplatesSheet(onDismiss = { showTemplates = false })
     }
     if (showBackground) {
         BackgroundSheet(onDismiss = { showBackground = false })

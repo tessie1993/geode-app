@@ -135,7 +135,7 @@ void main() {
         float t = float(i) / float(CO_INKS);
         vec3 c = 0.5 + 0.5 * cos(CO_TAU * (vec3(0.0, 0.33, 0.67) + t + tone));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.9);
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
 
     gNiches = 14.0;

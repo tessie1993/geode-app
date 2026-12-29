@@ -139,7 +139,7 @@ vec3 petalHold(vec3 m, float bound) {
     return m;
 }
 
-/** The user's palette at t, from the five reads of petalSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of petalSetup(): there and back, so no seam. */
 vec3 petalCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gPetalPal0, gPetalPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

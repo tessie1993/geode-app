@@ -253,14 +253,6 @@ public:
         }
     }
 
-    // `id` is no longer the built-in style (a shader override draws it): stop guarding it.
-    void leave(const std::string& id) {
-        const auto it = armed_.find(id);
-        if (it == armed_.end()) return;
-        if (it->second.onDisk) disarm(id);
-        armed_.erase(it);
-    }
-
     // The builds this renderer still guards ended without a crash (a lost context, a closed view).
     void release() {
         for (const auto& [id, a] : armed_) {
@@ -286,6 +278,14 @@ private:
         quarantined_ = std::move(listed);
         for (const auto& id : quarantined_) leave(id);
         return true;
+    }
+
+    // Stops guarding `id`: it is quarantined.
+    void leave(const std::string& id) {
+        const auto it = armed_.find(id);
+        if (it == armed_.end()) return;
+        if (it->second.onDisk) disarm(id);
+        armed_.erase(it);
     }
 
     struct Armed {

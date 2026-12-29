@@ -50,7 +50,7 @@ out vec4 fragColor;
 //   BUILD    Towers       from round swells to thin spires
 //   SPACE    Depth        from a shallow dish close by to a deep hall of water
 //
-// Speed runs the clocks. Complexity (Morph) sharpens and adds waves, Formula glides the symmetry on, Warp and
+// Speed runs the clocks. Morph sharpens and adds waves, Formula glides the symmetry on, Warp and
 // Turbulence bend the wave fronts, Fractal strengthens the small waves, Spawn doubles the columns, Front layer lifts
 // the water, Back layer raises the ceiling.
 //

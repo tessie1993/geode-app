@@ -73,6 +73,11 @@ internal fun ColourPicker(
     }
 }
 
+private const val OPAQUE = 0xFF000000.toInt()
+
+/** [rgb] (0xRRGGBB) as an opaque Compose colour. */
+internal fun packedColour(rgb: Int): Color = Color(OPAQUE or rgb)
+
 private fun hsvOf(rgb: Int): FloatArray = FloatArray(3).also { PaletteNative.colourToHsv(rgb, it) }
 
 private const val A11Y_STEP = 0.1f

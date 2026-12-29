@@ -39,9 +39,8 @@ public:
         geode_viz_surface_changed(viz_, width, height);
     }
     bool setScene(const std::string& sceneId) override { return geode_viz_set_scene(viz_, sceneId.c_str()) != 0; }
-    void songStartsAt(double seconds) override { geode_viz_set_song_origin(viz_, seconds); }
-    uint32_t pinEngineSettings(bool entitled, int64_t durationMs) override {
-        return geode_viz_pin_engine_settings(viz_, entitled ? 1 : 0, static_cast<long long>(durationMs));
+    void pinEngineSettings(bool entitled, int64_t durationMs) override {
+        geode_viz_pin_engine_settings(viz_, entitled ? 1 : 0, static_cast<long long>(durationMs));
     }
     bool endPreRoll(int64_t rangeStartMs) override { return geode_viz_end_pre_roll(viz_, rangeStartMs) != 0; }
     void render(double timeSeconds, uint32_t targetFbo) override { geode_viz_render(viz_, timeSeconds, targetFbo); }
@@ -91,9 +90,9 @@ void geode_export_job_destroy(geode_export_job* job) {
     std::unique_ptr<geode_export_job> owned(job);
 }
 
-int64_t geode_export_job_begin(geode_export_job* job, int width, int height, const char* scene_id,
-                               int entitled, int64_t pin_duration_ms) {
-    if (!job || !scene_id) return -1;
+int geode_export_job_begin(geode_export_job* job, int width, int height, const char* scene_id, int entitled,
+                           int64_t pin_duration_ms) {
+    if (!job || !scene_id) return 0;
     try {
         geode::output::ExportStart start;
         start.width = width;
@@ -101,9 +100,9 @@ int64_t geode_export_job_begin(geode_export_job* job, int width, int height, con
         start.sceneId = scene_id;
         start.entitled = entitled != 0;
         start.pinDurationMs = pin_duration_ms;
-        return job->frames.begin(start, job->target);
+        return job->frames.begin(start, job->target) ? 1 : 0;
     } catch (...) {
-        return -1;
+        return 0;
     }
 }
 

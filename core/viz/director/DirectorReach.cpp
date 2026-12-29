@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <mutex>
 #include <optional>
+#include <set>
+#include <string_view>
 #include <vector>
 
-#include "viz/panel/CustomizeMap.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/panel/ParamRandomizer.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -16,18 +16,105 @@ namespace geode::viz {
 
 namespace {
 
-using customize::Category;
 using Reason = Director::Reason;
 
 std::atomic<int> gReach{0};
 
 const std::string kNoStyle;
 
-// The categories a moment may roll. Quick knobs has no roll; Music is how much the user wants the music
-// to move things, and the director deals its own routes; Engine tunes an engine, not a look, and Expert
-// has no roll.
+// The categories a moment may roll. The controls that say how much the music moves things and those that tune an
+// engine, not a look, are in none.
+enum class Category { Look, Shape, Motion, Dive, Camera, Effects, Liquid };
 constexpr std::array<Category, 7> kShuffled{Category::Look,   Category::Shape,   Category::Motion, Category::Dive,
                                             Category::Camera, Category::Effects, Category::Liquid};
+
+struct CategoryOf {
+    std::string_view key;
+    Category category;
+};
+constexpr CategoryOf kCategories[] = {
+    {"Palette", Category::Look},
+    {"Brightness", Category::Look},
+    {"Saturation", Category::Look},
+    {"Bloom", Category::Look},
+    {"Hue shift", Category::Look},
+    {"Hue range", Category::Look},
+    {"Temperature", Category::Look},
+    {"Filmic", Category::Look},
+    {"Contrast", Category::Look},
+    {"Gamma", Category::Look},
+    {"Intensity", Category::Look},
+    {"Morph", Category::Shape},
+    {"Kaleidoscope", Category::Shape},
+    {"Domain warp", Category::Shape},
+    {"Twist", Category::Shape},
+    {"Ripple", Category::Shape},
+    {"Turbulence", Category::Shape},
+    {"Mirror", Category::Shape},
+    {"Tile", Category::Shape},
+    {"Particle shape", Category::Shape},
+    {"Particle size", Category::Shape},
+    {"Density", Category::Shape},
+    {"Particle life (s)", Category::Shape},
+    {"Particle drag", Category::Shape},
+    {"Path", Category::Shape},
+    {"Spawn points", Category::Shape},
+    {"Catch points", Category::Shape},
+    {"Catch pull", Category::Shape},
+    {"Catch radius", Category::Shape},
+    {"Hit pattern", Category::Shape},
+    {"Hit splats", Category::Shape},
+    {"Fluid splat radius", Category::Shape},
+    {"Radius on hit", Category::Shape},
+    {"Fluid splat force", Category::Shape},
+    {"Bass pump", Category::Shape},
+    {"Treble sparkle", Category::Shape},
+    {"Stirrers", Category::Shape},
+    {"Stirrer speed", Category::Shape},
+    {"Speed", Category::Motion},
+    {"Zoom", Category::Motion},
+    {"Rotation", Category::Motion},
+    {"Sway", Category::Motion},
+    {"Drift X", Category::Motion},
+    {"Drift Y", Category::Motion},
+    {"Camera shake", Category::Motion},
+    {"Endless zoom", Category::Dive},
+    {"Dive speed", Category::Dive},
+    {"Ring spacing", Category::Dive},
+    {"Tunnel shape", Category::Dive},
+    {"Dive blend", Category::Dive},
+    {"Depth fade", Category::Dive},
+    {"Dive twist", Category::Dive},
+    {"Dive lens", Category::Dive},
+    {"Camera path", Category::Camera},
+    {"Fly speed", Category::Camera},
+    {"Field of view", Category::Camera},
+    {"Swing", Category::Camera},
+    {"Handheld shake", Category::Camera},
+    {"Trails", Category::Effects},
+    {"Vignette", Category::Effects},
+    {"Trail length", Category::Effects},
+    {"Trail zoom (echo in/out)", Category::Effects},
+    {"Trail warp (liquid echo)", Category::Effects},
+    {"Sharpen", Category::Effects},
+    {"Chromatic aberration", Category::Effects},
+    {"Fisheye", Category::Effects},
+    {"Film grain", Category::Effects},
+    {"Scanlines", Category::Effects},
+    {"Posterize", Category::Effects},
+    {"Duotone", Category::Effects},
+    {"Solarize", Category::Effects},
+    {"Invert", Category::Effects},
+    {"Flow strength", Category::Liquid},
+    {"Flow force", Category::Liquid},
+    {"Flow curl", Category::Liquid},
+};
+std::optional<Category> categoryOf(std::string_view key) {
+    for (const CategoryOf& row : kCategories) {
+        if (row.key == key) return row.category;
+    }
+    return std::nullopt;
+}
 
 // Controls inside those categories the shuffle leaves alone: the palette and the dials the director's
 // look already decides from the feeling (a roll there would undo it), and the two full-frame luminance
@@ -37,7 +124,7 @@ constexpr const char* kLooksOwn[] = {
     "Contrast", "Gamma",     "Invert",      "Solarize",
 };
 
-// What a modulator may move: sliders with a visible, continuous effect. Colour is the look's.
+// What a modulator may move: controls with a visible, continuous effect. Colour is the look's.
 constexpr LfoTarget kModTargets[] = {
     LfoTarget::Zoom,        LfoTarget::Rotation,   LfoTarget::Sway,         LfoTarget::Warp,         LfoTarget::Ripple,
     LfoTarget::Morph,       LfoTarget::Twist,      LfoTarget::Turbulence,   LfoTarget::Bloom,        LfoTarget::ChromaAb,
@@ -108,9 +195,9 @@ const Table& table() {
         Table t;
         t.ofSlot.fill(-1);
         for (const auto& roll : randomizer::rolledKeys()) {
-            Control c{roll.key, customize::categoryOf(roll.key), {}, false};
+            Control c{roll.key, categoryOf(roll.key), {}, false};
             c.slots.fill(-1);
-            c.shuffled = c.category && std::find(kShuffled.begin(), kShuffled.end(), *c.category) != kShuffled.end();
+            c.shuffled = c.category.has_value();
             for (const char* own : kLooksOwn) c.shuffled = c.shuffled && std::string_view(own) != roll.key;
             for (size_t i = 0; i < roll.fields.size(); ++i) {
                 if (!roll.fields[i]) continue;
@@ -132,14 +219,7 @@ float strengthOf(Reason reason, float energy) {
     return std::clamp(0.35f + 0.45f * (std::isfinite(energy) ? energy : 0.5f), 0.35f, 0.8f);
 }
 
-bool shuffleMoment(Reason reason, std::uint32_t handMask) {
-    switch (reason) {
-        case Reason::Drop:
-        case Reason::Section: return !hand::owns(handMask);
-        case Reason::Long: return true;
-        default: return false;
-    }
-}
+bool shuffleMoment(Reason reason) { return reason == Reason::Drop || reason == Reason::Section || reason == Reason::Long; }
 
 }  // namespace
 
@@ -151,10 +231,6 @@ void setReach(int level) {
 }
 
 Reach reach() { return static_cast<Reach>(gReach.load(std::memory_order_relaxed)); }
-
-void setKept(std::string_view lines) { customize::setKept(lines); }
-
-std::shared_ptr<const Kept> kept() { return customize::kept(); }
 
 }  // namespace director
 
@@ -189,13 +265,13 @@ void DirectorReach::roll(const SceneParams& requested, const Wire& wire, float s
                                  static_cast<int>(order.size()));
     const auto chosen = [&](Category c) { return std::find(order.begin(), order.begin() + count, c) != order.begin() + count; };
 
-    // The roll itself is Customize's: everything this moment may not touch is held, as a lock holds it.
+    // The roll itself is the randomizer's: everything this moment may not touch is held.
     const Table& t = table();
-    std::set<std::string> held = kept_ ? *kept_ : director::Kept{};
+    std::set<std::string> held;
     std::vector<char> rolls(t.controls.size(), 0);
     for (size_t i = 0; i < t.controls.size(); ++i) {
         const Control& c = t.controls[i];
-        bool free = c.shuffled && chosen(*c.category) && !held.count(c.key);
+        bool free = c.shuffled && chosen(*c.category);
         for (int slot : c.slots) free = free && (slot < 0 || !left_[static_cast<size_t>(slot)]);
         rolls[i] = free ? 1 : 0;
         if (!free) held.insert(c.key);
@@ -238,8 +314,8 @@ DirectorReach::Deal DirectorReach::deal(int commit, float energy) const {
         const int slot = paramSlotOf(target);
         if (slot < 0 || !modtargets::reaches(target, style_)) continue;
         const int control = t.ofSlot[static_cast<size_t>(slot)];
-        if (keptSlots_[static_cast<size_t>(slot)] || left_[static_cast<size_t>(slot)]) continue;
-        if (control >= 0 && !customize::reaches(t.controls[static_cast<size_t>(control)].key, style_)) continue;
+        if (left_[static_cast<size_t>(slot)]) continue;
+        if (control >= 0 && !randomizer::reaches(t.controls[static_cast<size_t>(control)].key, style_)) continue;
         usable[static_cast<size_t>(n++)] = target;
     }
     shuffle(usable, n, rng);
@@ -252,14 +328,10 @@ DirectorReach::Deal DirectorReach::deal(int commit, float energy) const {
         const float share = rng.between(0.6f, 1.0f);
         if (next >= n) continue;
         w.enabled = true;
-        w.source = ModSource::Lfo;
         w.target = usable[static_cast<size_t>(next++)];
         w.wave = wave;
         w.rateSeconds = seconds;
         w.depth = depth * share;
-        w.polarity = ModPolarity::Bipolar;
-        w.curve = ModCurve::Linear;
-        w.beats = 0.0f;
     }
     for (ReactRoute& r : d.followers) {
         const ReactSource source = kFollowSources[rng.below(kFollowSourceCount)];
@@ -279,7 +351,7 @@ DirectorReach::Deal DirectorReach::deal(int commit, float energy) const {
     return d;
 }
 
-void DirectorReach::stepModulation(const GeodeSoundFrame& sound, float dt, const Inputs& in) {
+void DirectorReach::stepModulation(const GeodeSoundFrame& sound, float dt, bool reducedMotion) {
     if (!dealt_ && !pending_ && cross_ >= 1.0f) {
         anyModulation_ = false;
         return;
@@ -302,18 +374,16 @@ void DirectorReach::stepModulation(const GeodeSoundFrame& sound, float dt, const
     }
     cross_ = std::min(1.0f, cross_ + dt / kCrossSeconds);
     const float k = smooth(cross_);
-    const float scale = weight_ * (in.reducedMotion ? safety::kReducedMotionScale : 1.0f);
-    const bool userList = hand::owns(in.handMask);
+    const float scale = weight_ * (reducedMotion ? safety::kReducedMotionScale : 1.0f);
     const float ease = std::clamp(dt / kLetGoSeconds, 0.0f, 1.0f);
-    // A modulator eases out when its control is kept or the user moved it, and a follower while the user's own
-    // route list plays (the hand mask). The engines run unscaled and the result is mixed (applyModulation):
-    // a follower's own smoothing would lag a fade of its amount and snap when the route switched off.
+    // A modulator eases out when its control moved under it. The engines run unscaled and the result is mixed
+    // (applyModulation): a follower's own smoothing would lag a fade of its amount and snap when the route
+    // switched off.
     const auto silenced = [&](const Deal& d, int i) {
         const bool wave = i < kWaves;
         const LfoTarget target = wave ? d.waves[static_cast<size_t>(i)].target : d.followers[static_cast<size_t>(i - kWaves)].target;
         const int slot = paramSlotOf(target);
-        if (slot >= 0 && (keptSlots_[static_cast<size_t>(slot)] || left_[static_cast<size_t>(slot)])) return true;
-        return !wave && userList;
+        return slot >= 0 && left_[static_cast<size_t>(slot)];
     };
     for (int i = 0; i < kWaves + kFollowers; ++i) {
         const auto m = static_cast<size_t>(i);
@@ -323,8 +393,8 @@ void DirectorReach::stepModulation(const GeodeSoundFrame& sound, float dt, const
         mixIn_[m] = k * scale * gainIn_[m];
         mixOut_[m] = (1.0f - k) * scale * gainOut_[m];
     }
-    waveOutValues_ = wavesOut_.tick(dt, sound);
-    waveInValues_ = wavesIn_.tick(dt, sound);
+    waveOutValues_ = wavesOut_.tick(dt);
+    waveInValues_ = wavesIn_.tick(dt);
     followOut_.tick(sound, dt);
     followIn_.tick(sound, dt);
     anyModulation_ = true;
@@ -340,25 +410,7 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
     const bool modulateOn = in.reach == director::Reach::Modulate;
     const Table& t = table();
 
-    if (in.kept != kept_) {
-        kept_ = in.kept;
-        // Every control of the map, not only the rolled ones: a modulator turns Roll, which no roll deals.
-        keptSlots_ = kept_ ? customize::slotsOf(*kept_) : Slots{};
-        for (int s = 0; s < kFields; ++s) {
-            if (keptSlots_[static_cast<size_t>(s)]) letGo(s);
-        }
-    }
-    {
-        // On the wall clock like the way home of a shuffled slider, and at once on the first frame: an export starts held.
-        const float by = (in.wallDt >= 0.0f ? in.wallDt : dt) / kLetGoSeconds;
-        const float ease = primed_ ? std::clamp(std::isfinite(by) ? by : 0.0f, 0.0f, 1.0f) : 1.0f;
-        anyHeld_ = false;
-        for (size_t i = 0; i < held_.size(); ++i) {
-            held_[i] = keptSlots_[i] ? std::min(1.0f, held_[i] + ease) : std::max(0.0f, held_[i] - ease);
-            anyHeld_ = anyHeld_ || held_[i] > 0.0f;
-        }
-    }
-    // A control the user moved is theirs until the next moment. A new style is not an edit: Auto's own
+    // A control that moved under the reach is left alone until the next moment. A new style is not an edit: Auto's own
     // style change arrives a few frames after the moment that asked for it.
     if (primed_ && !newStyle) {
         for (int s = 0; s < kFields; ++s) {
@@ -381,7 +433,7 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
     primed_ = true;
     weight_ = std::isfinite(in.weight) ? std::clamp(in.weight, 0.0f, 1.0f) : 0.0f;
 
-    // A new play starts from the user's own look, as an export of it does.
+    // A new play starts from the look itself, as an export of it does.
     if (newPlay || !shuffleOn) {
         if (hasMoment_ || anyShuffle_) letGoAll();
         left_.reset();
@@ -394,7 +446,7 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
     }
     const bool driving = weight_ > 0.0f && dt > 0.0f;
     if (in.committed && driving) {
-        if (shuffleOn && shuffleMoment(in.reason, in.handMask)) {
+        if (shuffleOn && shuffleMoment(in.reason)) {
             left_.reset();
             hasMoment_ = true;
             momentCommit_ = in.commit;
@@ -416,7 +468,7 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
         }
     }
 
-    // The way home keeps wall time, like the glide to a slider the user moved: it must arrive in silence too.
+    // The way home keeps wall time, like the glide between settings: it must arrive in silence too.
     const float wall = in.wallDt >= 0.0f ? in.wallDt : dt;
     bool any = false;
     for (int s = 0; s < kFields; ++s) {
@@ -429,7 +481,7 @@ void DirectorReach::step(const SceneParams& requested, const GeodeSoundFrame& so
         any = any || offset_[i] != 0.0f || overridden_[i];
     }
     anyShuffle_ = any;
-    if (dt > 0.0f) stepModulation(sound, dt, in);
+    if (dt > 0.0f) stepModulation(sound, dt, in.reducedMotion);
 }
 
 SceneParams DirectorReach::applyShuffle(const SceneParams& p) const {
@@ -445,42 +497,11 @@ SceneParams DirectorReach::applyShuffle(const SceneParams& p) const {
             const ParamSpec& spec = schema[i];
             const float base = p.getSlot(s);
             const float moved = base + weight_ * offset_[i];
-            // Held to the control's range, and never pulled back from a value the user set beyond it.
+            // Held to the control's range, and never pulled back from a look's value beyond it.
             o.setSlot(s, spec.kind == ParamKind::Circular ? moved
                                                           : std::clamp(moved, std::min(spec.min, base), std::max(spec.max, base)));
         }
     }
-    return o;
-}
-
-SceneParams DirectorReach::holdKept(const SceneParams& turned, const SceneParams& asked) const {
-    if (!anyHeld_) return turned;
-    SceneParams o = turned;
-    for (int s = 0; s < kFields; ++s) {
-        const float k = held_[static_cast<size_t>(s)];
-        if (k <= 0.0f) continue;
-        const float home = asked.getSlot(s);
-        const float at = turned.getSlot(s);
-        if (at == home) continue;
-        // Landed is the user's value itself, bit for bit.
-        o.setSlot(s, k >= 1.0f ? home : at + smooth(k) * (home - at));
-    }
-    return o;
-}
-
-CameraRig::Moves DirectorReach::holdKept(const CameraRig::Moves& moves) const {
-    const float k = smooth(held_[static_cast<size_t>(ParamSlot::motionAmount)]);
-    if (k <= 0.0f) return moves;
-    const CameraRig::Moves plain;
-    CameraRig::Moves o = moves;
-    const auto home = [k](float& at, float to) { at += k * (to - at); };
-    home(o.orbit, plain.orbit);
-    home(o.lean, plain.lean);
-    home(o.dolly, plain.dolly);
-    home(o.breath, plain.breath);
-    home(o.shake, plain.shake);
-    home(o.reframe, plain.reframe);
-    home(o.cut, plain.cut);
     return o;
 }
 

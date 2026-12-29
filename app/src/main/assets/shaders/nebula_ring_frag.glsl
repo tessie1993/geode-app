@@ -49,7 +49,7 @@ out vec4 fragColor;
 //   4 BUILD    Inner rings      one closed gate .. a gyroscope of turning rings
 //   5 SPACE    Gate size        small and far .. towering overhead
 //
-// Speed is in uTime and uSoundTimeSped. Complexity (uMorph) folds gate and blossom once
+// Speed is in uTime and uSoundTimeSped. Morph folds gate and blossom once
 // more. Chaos (uWarp, uTurbulence) bends the ring and roughens the sea. Energy scales the
 // reactions. Fractal folds gate and blossom finer still. Spawn, Life and the layers grow
 // more gates.

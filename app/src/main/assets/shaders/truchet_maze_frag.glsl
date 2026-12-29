@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Cliffs     a drawing on the ground .. towers
 //   SPACE    Altitude   down in the street .. high over the plan
 //
-// Complexity (Morph) grows the finest terrace, Warp and Turbulence bend the streets, Fractal adds a size, Spawn raises
+// Morph grows the finest terrace, Warp and Turbulence bend the streets, Fractal adds a size, Spawn raises
 // a second tower on every terrace, Front layer widens the streets, Back layer brings the sky's plan nearer.
 //
 // Written from scratch; no code was taken from any published shader.

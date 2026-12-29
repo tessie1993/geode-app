@@ -13,8 +13,8 @@
 //
 // begin(): the renderer pinned for an export (full tier, cut transitions, fixed fluid quality), its fixed step of
 // 1/fps from the first frame on (#377), the surface, the scene (false: it cannot draw it),
-// and the engine settings pinned for the render's length (#350), whose hand mask the reactions merge under.
-// The shell then applies its look, which needs that mask; preRoll() is the rest of the prepare: the engine hears
+// and the engine settings pinned for the render's length (#350).
+// The shell then applies its look; preRoll() is the rest of the prepare: the engine hears
 // the track before frame 0 (output/PreRoll, #999 F1), the pre-roll ends, and the range's own decode opens.
 // frame(n): the audio up to the exact end of frame n (FrameClock::samplesThrough, #999 F6), then a draw at the
 // frame's exact time, floor(n * 1e9 / fps) ns, which steps the engine by 1/fps.
@@ -31,10 +31,8 @@ public:
     // The new GL surface and its size.
     virtual void surface(int width, int height) = 0;
     virtual bool setScene(const std::string& sceneId) = 0;
-    // Where in the song frame 0 sits, so the modulators read as they did there live.
-    virtual void songStartsAt(double /*seconds*/) {}
-    // Pins the engine settings for durationMs; the hand mask the pin holds.
-    virtual uint32_t pinEngineSettings(bool entitled, int64_t durationMs) = 0;
+    // Pins the engine settings for durationMs.
+    virtual void pinEngineSettings(bool entitled, int64_t durationMs) = 0;
     // output::endPreRoll on the renderer's engine; false when it heard nothing.
     virtual bool endPreRoll(int64_t rangeStartMs) = 0;
     virtual void render(double timeSeconds, uint32_t targetFbo) = 0;
@@ -56,8 +54,8 @@ class ExportFrames {
 public:
     ExportFrames(int fps, int64_t rangeStartMs, TrackOpener open);
 
-    // The prepare order up to the look. The pinned hand mask, or -1 when the renderer cannot draw the scene.
-    int64_t begin(const ExportStart& start, ExportTarget& target);
+    // The prepare order up to the look. False when the renderer cannot draw the scene.
+    bool begin(const ExportStart& start, ExportTarget& target);
     // The pre-roll and the range's decode. False when the track cannot be opened or the engine heard nothing
     // (the render fails rather than export a picture the silence rule froze).
     bool preRoll(ExportTarget& target);

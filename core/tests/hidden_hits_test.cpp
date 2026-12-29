@@ -1,5 +1,5 @@
-// No hidden hit reactions (owner, 2026-11-12): what moves on a hit is the user's reaction matrix
-// (core/viz/modulation/Reactions) and the controls the user sets, never a scene, a pass or a simulation reacting to
+// No hidden hit reactions (owner, 2026-11-12): what moves on a hit is the reaction matrix
+// (core/viz/modulation/Reactions) and the look's params, never a scene, a pass or a simulation reacting to
 // the hit on its own. resolver_test holds the params to it ("with no route and the Motion dials at 0 no
 // param hears the sound"); a scene, though, takes the raw sound frame and draws on the GL thread, where
 // no host test can watch it. This reads the sources instead, the nearest a host test gets.
@@ -15,8 +15,8 @@
 // 1. Nothing in core/ reads the retired beatResponse field (SceneParams::retired). It only ever scaled
 //    the hidden hit reactions: the simulations' beat pulses, glitches, drum
 //    forces and droplets, all removed with it.
-// 2. Under core/viz, a hit is read only where the user decides it moves something: kAllowed, each with
-//    the control that says so.
+// 2. Under core/viz, a hit is read only where a route or a param says it moves something: kAllowed, each
+//    with what says so.
 // 3. kGaps are the scenes that still read the drums on their own: counted kicks, kick toggles and
 //    randoms, drum envelopes blended into a level. They are known, listed in the change that retired
 //    beatResponse, and wait for the owner's decision. The list may only shrink: a file that no longer
@@ -47,17 +47,13 @@ void check(bool ok, const std::string& what) {
     }
 }
 
-// Where a hit may be read, under core/viz, and why the user is the one who moves it.
+// Where a hit may be read, under core/viz, and what says it moves something.
 const std::map<std::string, const char*> kAllowed = {
     {"styles/shared/LiveSignal.hpp", "defines live::hit and live::Edge"},
-    {"modulation/Reactions.cpp", "the reaction matrix itself: the user's routes and the style DNA under the hand mask"},
-    {"modulation/Lfo.cpp", "an LFO the user set on the Transient source (the transient envelope)"},
-    {"modulation/Adsr.cpp", "an envelope the user set, triggered on the onset"},
-    {"modulation/ModMatrix.cpp", "an envelope the user routed, triggered on the sound event the user picked"},
-    {"CameraRig.cpp", "the camera's music moves (Shake), the user's dials"},
-    {"styles/fluid/FluidEmitters.cpp", "Customize > Hit splats and Radius on hit, the user's (0 is off)"},
-    {"styles/fluid/FluidEmitters.hpp", "Customize > Hit splats: its hit edge"},
-    {"styles/fluid/FluidScene.cpp", "uBeat for the user's own injection shader (Customize's editor)"},
+    {"modulation/Reactions.cpp", "the reaction matrix itself"},
+    {"CameraRig.cpp", "the camera's music moves (Shake), a param"},
+    {"styles/fluid/FluidEmitters.cpp", "Hit splats and Radius on hit, params (0 is off)"},
+    {"styles/fluid/FluidEmitters.hpp", "Hit splats: its hit edge"},
 };
 
 // Scenes that still read the drums on their own. May only shrink.
@@ -160,7 +156,7 @@ int main(int argc, char** argv) {
             continue;
         }
         check(false, where("viz/" + inViz, hits) +
-                         " reads the hit on its own: route it through the reaction matrix, or put it behind a control the user sets");
+                         " reads the hit on its own: route it through the reaction matrix, or put it behind a param");
     }
     check(scanned > 100, "the scan found core/'s sources (" + std::to_string(scanned) + " files)");
     for (const auto& [file, why] : kGaps) {

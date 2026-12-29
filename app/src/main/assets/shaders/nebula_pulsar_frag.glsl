@@ -51,7 +51,7 @@ out vec4 fragColor;
 //   4 BUILD    Star shape       bud .. horned .. blossom .. coral (the bulb's power)
 //   5 SPACE    Star size        a far small star on a wide sea .. a giant overhead
 //
-// Speed is in uTime (drift, winding, the sky's pulses). Complexity (uMorph) folds the
+// Speed is in uTime (drift, winding, the sky's pulses). Morph folds the
 // star once more and adds strands. Chaos (uWarp, uTurbulence) shears the field and
 // loosens its folds. Energy scales the reactions. Fractal raises its power and
 // folds it finer. Spawn, Life and the layers grow more stars.

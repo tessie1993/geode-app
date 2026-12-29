@@ -46,7 +46,7 @@ out vec4 fragColor;
 //   BUILD    Ribbon Width  threads .. broad sails that nearly close
 //   SPACE    Turn-over     far and whole .. close, and turned through infinity
 //
-// Complexity (Morph) splits the ribbons, Warp and Turbulence set them adrift, Fractal strengthens the plaits, Front layer
+// Morph splits the ribbons, Warp and Turbulence set them adrift, Fractal strengthens the plaits, Front layer
 // lets them come nearer the eye, Back layer opens the sky's shells, Life hangs small worlds in it.
 //
 // Written from the mathematics; no code was taken from any published shader.

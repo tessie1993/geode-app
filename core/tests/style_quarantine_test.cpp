@@ -390,17 +390,6 @@ void cleanReleaseIsNoStrike() {
     check(!fs::exists(dir + "/strikes.txt"), "a clean end is never a strike");
 }
 
-void aStyleLeftAloneIsNotGuarded() {
-    const std::string dir = freshDir("leave");
-    Run run(1401);
-    run.open(dir);
-    run.q->arm("silk_web");
-    run.q->leave("silk_web");
-    check(!fs::exists(dir + "/building-silk_web"), "leave() (a shader override now draws it) disarms");
-    run.q->frame("", 0.0);
-    check(!fs::exists(dir + "/building-silk_web"), "and the next frame does not arm it again");
-}
-
 void eachDriverHasItsOwnList() {
     const std::string root = freshDir("drivers");
     const std::string a = StyleQuarantine::dirFor(root, {"Qualcomm", "Adreno (TM) 740", "OpenGL ES 3.2 V@0676.0"}, "1.4.2+142");
@@ -446,7 +435,7 @@ void forgiveKeepsQuarantinedStyles() {
     prep.fail("flame_veil", "flame_veil was turned off", ScenePrep::Lasting::Yes);
     prep.fail("opal_drop", "opal_drop did not load (compile)");
     prep.forgive();
-    check(prep.failed("flame_veil") && prep.quarantined("flame_veil"), "forgive() (a new context, an edited shader) keeps a quarantined style off");
+    check(prep.failed("flame_veil") && prep.quarantined("flame_veil"), "forgive() (a new context) keeps a quarantined style off");
     check(prep.report("flame_veil") == "flame_veil was turned off", "and its report");
     check(!prep.failed("opal_drop"), "an ordinary failure is still forgiven");
 
@@ -455,21 +444,6 @@ void forgiveKeepsQuarantinedStyles() {
               "flame_veil did not load (driver crash)\nit crashed this phone's graphics driver twice, so it is off until the driver or "
               "the app is updated",
           "the stage says why the style is off and what brings it back");
-}
-
-void anOverrideMayTryAQuarantinedStyle() {
-    ScenePrep prep;
-    prep.fail("flame_veil", "flame_veil was turned off", ScenePrep::Lasting::Yes);
-    prep.setOverridden({"flame_veil"});
-    check(!prep.failed("flame_veil") && !prep.quarantined("flame_veil"), "a Studio override of a quarantined style may build");
-    check(prep.report("flame_veil").empty(), "and the stage does not call it off");
-    prep.fail("flame_veil", "flame_veil did not load (compile)");
-    check(prep.failed("flame_veil") && prep.report("flame_veil") == "flame_veil did not load (compile)",
-          "an override that does not build fails as any build does");
-    prep.forgive();
-    prep.setOverridden({});
-    check(prep.quarantined("flame_veil") && prep.report("flame_veil") == "flame_veil was turned off",
-          "without the override it is off again");
 }
 
 // Renderer::resolveActiveScene's choice, frame by frame: the id it stages and hands readyScene. The candidates are
@@ -491,8 +465,6 @@ void aQuarantinedStyleGetsAStandInEveryFrame() {
     check(prep.stageFor(requested, "", candidates) == "pool", "a stand-in that failed to build falls through to the next");
     prep.fail("pool", "did not load");
     check(prep.stageFor(requested, "", candidates) == requested, "with none left the request stays, as any failed style");
-    prep.setOverridden({"neon_chrome_sea"});
-    check(prep.stageFor(requested, "", candidates) == requested, "an overridden style is not stood in for");
 }
 
 void theFallbackIsNeverTheRequest() {
@@ -554,11 +526,9 @@ int main() {
     malformedStrikesAreSkipped();
     twoRenderersShareOneSentinel();
     cleanReleaseIsNoStrike();
-    aStyleLeftAloneIsNotGuarded();
     eachDriverHasItsOwnList();
     theProcessIsOne();
     forgiveKeepsQuarantinedStyles();
-    anOverrideMayTryAQuarantinedStyle();
     aQuarantinedStyleGetsAStandInEveryFrame();
     theFallbackIsNeverTheRequest();
     aLateQuarantineLeavesTheStyleOnScreen();

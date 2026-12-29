@@ -9,11 +9,11 @@ package dev.geode.ui
  *
  * Three moves, and only these, change the route:
  * - [open] goes forward. A key that is already on the route is not added twice: the route is cut
- *   back to it, so back never loops (Styles → Customize → Presets → Customize, then back, goes to
- *   Styles, not to Presets and Customize again) and the route can never grow past the number of
+ *   back to it, so back never loops (Render → My videos → Render, then back, leaves Studio
+ *   and does not go through both again) and the route can never grow past the number of
  *   keys there are. A Navigation 3 back stack also needs each key once, since entries are told
  *   apart by key.
- * - [step] goes sideways: it swaps what is on top for its neighbour (Advanced's ‹ › arrows), so
+ * - [step] goes sideways: it swaps what is on top for its neighbour (‹ › arrows), so
  *   paging through ten groups costs one back, not ten.
  * - [pop] goes back one, and never past the root, which stays put: the caller leaves the section
  *   once [canPop] is false.

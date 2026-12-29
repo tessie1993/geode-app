@@ -68,7 +68,7 @@ vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y *
 vec2 cinv(vec2 a) { return vec2(a.x, -a.y) / max(dot(a, a), 1.0e-8); }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
-/** The dyes, once round: rose, orchid, violet, ultramarine, sea, jade, gold, coral; the user's palette in them. */
+/** The dyes, once round: rose, orchid, violet, ultramarine, sea, jade, gold, coral; the look's palette in them. */
 vec3 gInk[8];
 
 void dye() {

@@ -153,7 +153,7 @@ vec3 loomStrand(vec3 p, vec3 a, vec3 b, float radius, float hue) {
     return vec3(length(off) - radius, 2.0 * loomAngle(c) / LOOM_TAU + 1.5 * h, hue);
 }
 
-/** The user's palette at t, from the five reads of loomSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of loomSetup(): there and back, so no seam. */
 vec3 loomCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gLoomPal0, gLoomPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

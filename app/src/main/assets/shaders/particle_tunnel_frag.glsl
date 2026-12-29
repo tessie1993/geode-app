@@ -44,7 +44,7 @@ out vec4 fragColor;
 //   4 BUILD    Islands       unbroken rings .. fat islands within islands
 //   5 SPACE    Distance      planes close behind each other .. far apart
 //
-// Complexity (Morph) draws the points out along their curves, Warp and Turbulence bend the planes, Fractal splits more
+// Morph draws the points out along their curves, Warp and Turbulence bend the planes, Fractal splits more
 // rings, Spawn makes larger points, Front layer lights the nearest planes, Back layer spreads the planes.
 //
 // Written from scratch from the textbook pendulum picture; no code was taken from any published shader.

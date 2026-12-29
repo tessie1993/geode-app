@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   4 BUILD    Growth        a nearly flat stair .. a rim far too long for its place
 //   5 SPACE    Storeys       turns packed close .. far apart
 //
-// Complexity (Morph) buckles more, Warp and Turbulence lean the waves over, Fractal adds a generation, Spawn widens the
+// Morph buckles more, Warp and Turbulence lean the waves over, Fractal adds a generation, Spawn widens the
 // flowers, Front layer thickens the sheet, Back layer sets the shaft farther off.
 //
 // Written from scratch after papers on the buckling of growing sheets; no code was taken from any published shader.

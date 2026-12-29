@@ -19,7 +19,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * The Play Store screenshot set: eight captures of the real app, a real style reacting to music
+ * The Play Store screenshot set: seven captures of the real app, a real style reacting to music
  * that is really playing, taken by the system compositor. Not a check and not a mock-up: a tool
  * that needs a device, like the thumbnail renderer and the UI tour it is built on.
  *
@@ -64,11 +64,6 @@ class StoreShotsTest {
     @Test
     @StoreShot(index = 3, name = "visual-glass-orb", styleId = GLASS_ORB)
     fun visualGlassOrb() = visualAlone()
-
-    /** Customize: the categories a look is shaped with. */
-    @Test
-    @StoreShot(index = 4, name = "customize", styleId = ARBOR)
-    fun customize() = visualsPage(CUSTOMIZE)
 
     @Test
     @StoreShot(index = 5, name = "visual-terrain", styleId = TERRAIN)
@@ -137,7 +132,6 @@ class StoreShotsTest {
 
     private companion object {
         const val STYLES = "Styles"
-        const val CUSTOMIZE = "Customize"
         const val PRESETS = "Presets"
         const val STUDIO = "Studio"
         const val RENDER = "Render"
@@ -145,7 +139,6 @@ class StoreShotsTest {
         // Family openers, the free style of each family (core/viz/Catalogue, pro/FreeTier).
         const val TERRAIN = "terra_ridge"
         const val GLASS_ORB = "glass_orb"
-        const val ARBOR = "arbor_grove"
         const val CHRYSANTHEMUM = "chrys_bloom"
 
         const val PAGE_SETTLE_MS = 2_000L

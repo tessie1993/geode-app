@@ -54,18 +54,7 @@ object FreeTier {
      */
     const val FALLBACK_STYLE_ID: String = FIRST_STYLE_ID
 
-    /**
-     * Whether a Customize group is free: some control in it is. The owner's rule is the quick knobs and the most
-     * basic control of colour, music and motion (Palette, Audio drive, Speed); core/viz/CustomizeMap's freeControls
-     * names them and the panel hands them in as [free]. Everything else is Pro, still drawn, and a Pro control can be
-     * tried: it moves while held and springs back, then the paywall offers to keep it (ui/ProLock).
-     */
-    fun customizeSectionFree(
-        controls: List<String>,
-        free: Set<String>,
-    ): Boolean = controls.any { it in free }
-
-    /** Pro features given away in full. Empty: the free tier is the styles above plus a few controls. */
+    /** Pro features given away in full. Empty: the free tier is the styles above. */
     val freeFeatures: Set<ProFeature> = emptySet()
 
     /** The largest short side (px) a free export may have: 1080p. */

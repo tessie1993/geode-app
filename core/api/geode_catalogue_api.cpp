@@ -5,6 +5,7 @@
 #include "api/geode_api.h"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/catalogue/CataloguePresets.hpp"
+#include "viz/styles/catalogue/StyleNames.hpp"
 
 namespace {
 
@@ -26,15 +27,6 @@ const char* geode_catalogue_style_ids(int trait) {
         return catalogue::idsText(static_cast<catalogue::Trait>(trait)).c_str();
     } catch (...) {
         return "";
-    }
-}
-
-int geode_catalogue_style_has(int trait, const char* style_id) {
-    if (trait < 0 || trait >= catalogue::kTraitCount || !style_id) return 0;
-    try {
-        return catalogue::has(static_cast<catalogue::Trait>(trait), style_id) ? 1 : 0;
-    } catch (...) {
-        return 0;
     }
 }
 
@@ -73,14 +65,6 @@ const char* geode_catalogue_preset_style(const char* style_id) {
     }
 }
 
-const char* geode_catalogue_scope_of(const char* param_key) {
-    try {
-        return catalogue::name(catalogue::scopeOf(param_key ? param_key : ""));
-    } catch (...) {
-        return catalogue::name(catalogue::Scope::Universal);
-    }
-}
-
 int geode_catalogue_reaches(const char* scope_name, const char* style_id) {
     try {
         const auto scope = catalogue::scopeNamed(scope_name ? scope_name : "");
@@ -91,28 +75,29 @@ int geode_catalogue_reaches(const char* scope_name, const char* style_id) {
     }
 }
 
-int geode_catalogue_has_override(const char* style_id, const char* param_key) {
-    try {
-        return catalogue::overrideOf(style_id ? style_id : "", param_key ? param_key : "").has_value() ? 1 : 0;
-    } catch (...) {
-        return 0;
-    }
-}
-
-float geode_catalogue_override(const char* style_id, const char* param_key) {
-    try {
-        const auto held = catalogue::overrideOf(style_id ? style_id : "", param_key ? param_key : "");
-        return held.value_or(std::numeric_limits<float>::quiet_NaN());
-    } catch (...) {
-        return std::numeric_limits<float>::quiet_NaN();
-    }
-}
-
 float geode_catalogue_value(const char* name) {
     try {
         return catalogue::valueOf(name ? name : "").value_or(std::numeric_limits<float>::quiet_NaN());
     } catch (...) {
         return std::numeric_limits<float>::quiet_NaN();
+    }
+}
+
+const char* geode_style_label(const char* style_id) {
+    thread_local std::string label;
+    try {
+        return hold(label, catalogue::styleLabel(style_id ? style_id : ""));
+    } catch (...) {
+        return "";
+    }
+}
+
+const char* geode_style_family_label(const char* family) {
+    thread_local std::string label;
+    try {
+        return hold(label, catalogue::familyLabel(family ? family : ""));
+    } catch (...) {
+        return "";
     }
 }
 

@@ -99,7 +99,7 @@ float opalHash(vec2 c) {
     return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-/** The user's palette at t, from the five reads of opalSetup(): there and back, so no seam. */
+/** The look's palette at t, from the five reads of opalSetup(): there and back, so no seam. */
 vec3 opalCol(float t) {
     float x = 4.0 * abs(2.0 * fract(0.5 * t) - 1.0);
     vec3 c = mix(gOpalPal0, gOpalPal1, smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0)));

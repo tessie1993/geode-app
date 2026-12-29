@@ -71,7 +71,7 @@ struct SolvePlan {
     int smooth = 0;        // pre- and post-smoothing passes on every non-coarsest level
     int coarseIterations = 0;
     int extraPasses = 0;   // fine-grid smoothing passes after the last cycle, with what is left
-    float cost = 0.0f;     // in full-grid passes, the unit the user's "Solver iterations" counts
+    float cost = 0.0f;     // in full-grid passes, the unit "Solver iterations" counts
     int draws = 0;         // passes issued, of any size
 };
 
@@ -80,7 +80,7 @@ std::vector<std::pair<int, int>> multigridLevels(int w, int h);
 
 /**
  * How to spend `budget` full-grid passes on the pressure solve. "Solver iterations" used to be the
- * Jacobi count; it is now the budget, so the slider keeps both of its meanings - more is more
+ * Jacobi count; it is now the budget, so the param keeps both of its meanings - more is more
  * accurate and more is slower, in proportion - while a V-cycle spends the same budget where Jacobi
  * cannot reach: one Jacobi pass moves information one cell, so the large-scale divergence a 288-line
  * grid holds was never touched by 28 of them, and that residue is the soft, compressible sloshing
@@ -107,7 +107,7 @@ struct Drives {
 
 Drives drives(const GeodeSoundFrame& f);
 
-/** The curl the sim runs this frame: the user's times the style's (at most 50), raised by the mids and the kick. */
+/** The curl the sim runs this frame: the look's times the style's (at most 50), raised by the mids and the kick. */
 float curlStrength(float userCurl, float styleCurl, float curlAudio, float mid, float kick);
 
 // ---- Time step -----------------------------------------------------------------------------------

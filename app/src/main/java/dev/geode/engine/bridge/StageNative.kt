@@ -6,9 +6,6 @@ object StageNative {
         GeodeNative.ensureLoaded()
     }
 
-    /** Mirrors GEODE_FRAME_LIQUID_CHANGED: Liquid mode changed; read it with [stageLiquidMode]. */
-    const val FRAME_LIQUID_CHANGED: Int = 0x4
-
     /** Mirrors GEODE_FRAME_ERROR_CHANGED: the error text changed; read it with [VizNative.vizLastError]. */
     const val FRAME_ERROR_CHANGED: Int = 0x8
 
@@ -105,21 +102,13 @@ object StageNative {
         ring: Long,
     )
 
-    /**
-     * The user's look. Native passes on only the parts that differ from the look set last. [lfos], [adsrs] and
-     * [reactions] are the saved texts; [reactions] null means the style's own routes.
-     */
+    /** The user's look. Native passes on only the parts that differ from the look set last. */
     external fun stageSetLook(
         stage: Long,
         sceneId: String,
         params: FloatArray,
-        lfos: String,
-        adsrs: String,
         tuning: FloatArray?,
-        reactions: String?,
         reducedMotion: Boolean,
-        transitionId: String,
-        transitionMs: Long,
     )
 
     /** The picture under the style (ARGB ints, [width] x [height]); null clears it. */
@@ -164,35 +153,11 @@ object StageNative {
         strength: Float,
     )
 
-    external fun stageSetFluidInjection(
-        stage: Long,
-        force: String?,
-        dye: String?,
-    )
-
     /** After [FRAME_DIRECTOR_MOMENT]: the moments since the last call. */
     external fun stageTakeDirectorMoments(stage: Long): Int
 
-    /** The Liquid mode of the last frame that said [FRAME_LIQUID_CHANGED]. */
-    external fun stageLiquidMode(stage: Long): Int
-
     /** The renderer's error text as of the last [FRAME_ERROR_CHANGED]; "" when it is clean. */
     external fun stageError(stage: Long): String?
-
-    external fun stageGyroPush(
-        stage: Long,
-        x: Float,
-        y: Float,
-        z: Float,
-        w: Float,
-        displayRotation: Int,
-    )
-
-    /** Whether the tilt sensor should run now ([wanted] is the user's setting); asked after every view, pause or setting change. */
-    external fun stageGyroListens(
-        stage: Long,
-        wanted: Boolean,
-    ): Boolean
 
     external fun stageSetUiBlurRegion(
         stage: Long,
@@ -216,21 +181,6 @@ object StageNative {
 
     /** The scene ids the renderer has, newline-joined. */
     external fun stageSceneIds(stage: Long): String
-
-    /** The Song events page's picker plays a response (its `ResponderNative.RESP_FIELDS` fields) once on the stage's renderer. */
-    external fun stageResponsePreview(
-        stage: Long,
-        values: FloatArray,
-    )
-
-    /** The stage renderer's rows' event lights, then its cost budget (`ResponderNative.RESP_STATUS_*`); empty when it is gone. */
-    external fun stageResponderStatus(stage: Long): FloatArray
-
-    /** Builds a transition's program on the stage thread, once it has a context. */
-    external fun stageWarmTransition(
-        stage: Long,
-        id: String,
-    )
 
     /**
      * Opens Record's tee into [session]'s encoder on the stage thread. [tile] (a direct buffer of premultiplied
@@ -267,11 +217,6 @@ object StageNative {
     external fun stageStillRead(
         stage: Long,
         out: java.nio.ByteBuffer,
-    ): Boolean
-
-    external fun stageTapAlong(
-        stage: Long,
-        uptimeNs: Long,
     ): Boolean
 
     const val STAGE_KIND_VIEW = 0

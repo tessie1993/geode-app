@@ -198,7 +198,7 @@ void main() {
         float t = tone + (0.10 * smoothstep(0.02, 0.22, x) + (0.35 + 0.20 * open_) * smoothstep(0.28, 0.46, x) - 0.13 * smoothstep(0.64, 0.80, x) - (0.32 + 0.20 * open_) * smoothstep(0.86, 1.0, x));
         vec3 c = 0.5 + 0.5 * cos(NB_TAU * (vec3(0.0, 0.32, 0.64) + t));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
-        gInk[i] = mix(c, pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.2);
     }
 
     gBurst = smoothstep(0.0, 1.0, open_);

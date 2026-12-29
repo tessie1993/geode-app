@@ -142,13 +142,8 @@ object CastNative {
         handle: Long,
         sceneId: String,
         params: FloatArray,
-        lfos: String,
-        adsrs: String,
         tuning: FloatArray?,
-        reactions: String?,
         reducedMotion: Boolean,
-        transitionId: String,
-        transitionMs: Long,
     )
 
     /** Asks the thread to end and waits up to [timeoutMs] for it to close the encoders; true once it has. */

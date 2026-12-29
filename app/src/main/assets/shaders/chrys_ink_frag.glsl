@@ -38,7 +38,7 @@ out vec4 fragColor;
 //
 //   PULSE Pressure, TEXTURE Bristles, FLOW Swirl, TONE Ink and paper, BUILD Loops, SPACE Pages
 //
-// Speed runs the clocks. Complexity (Morph) grows the loops, Warp bends the page, Turbulence shakes the hand, Intensity
+// Speed runs the clocks. Morph grows the loops, Warp bends the page, Turbulence shakes the hand, Intensity
 // the light. Spawn adds beads of ink, Fractal finer plaits, Front layer the near flower, Back layer the engraving,
 // Detail (steps) how finely the strokes are followed.
 //
@@ -70,7 +70,7 @@ void nkMix() {
         float h = gHue + 0.10 * sin(NK_TAU * 2.0 * t) + 0.40 * smoothstep(0.40, 0.50, t) * smoothstep(1.0, 0.92, t) - 0.22 * smoothstep(0.72, 0.80, t) * smoothstep(1.0, 0.92, t);
         vec3 c = 0.5 + 0.5 * cos(NK_TAU * (vec3(0.0, 0.34, 0.67) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.85);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

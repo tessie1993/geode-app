@@ -133,6 +133,13 @@ public:
         tonalness_ = 0.0f;
     }
 
+    // Another song on the same stream. A tone still in its slot plays on or fades as it would, but loudness is measured
+    // against the loudest of those from here on, so a quieter song is not held against the last one's.
+    void newSong() {
+        loudest_ = 0.0f;
+        for (const Track& t : tracks_) loudest_ = std::max(loudest_, t.amp);
+    }
+
     // A silent hop fades every tone out (none is born) and holds the loudness reference.
     void step(const float* mag, bool silent, Out& out) {
         const float dt = spec_.dt;
@@ -156,7 +163,8 @@ public:
             births(dt);
             share = trackedShare(mag);
         }
-        tonalness_ += (share - tonalness_) * toneStep_;
+        // A broken spectrum (an Inf, a NaN) has no share, and one taken in would never leave the smoothing.
+        if (std::isfinite(share)) tonalness_ += (share - tonalness_) * toneStep_;
         write(silent, out);
     }
 
@@ -269,7 +277,7 @@ private:
             p.bin = k;
             p.amp = m / lobe(off);
             p.hz = (static_cast<float>(k) + off) * binHz_;
-            if (p.hz < kLowHz || p.hz > kHighHz) continue;
+            if (!(p.hz >= kLowHz && p.hz <= kHighHz)) continue;
             const float wrong = rise >= kSureRise ? 0.0f : rise < kLikelyRise ? 1.0f : misfit(mag, k, off, p.amp, close ? way : 0);
             p.likely = rise >= kLikelyRise && wrong <= kLikelyMisfit;
             p.tone = p.amp >= 2.0f * least && rise >= kBirthRise && wrong <= kBirthMisfit;
@@ -478,7 +486,8 @@ private:
         if (leaving <= refused && faintest && amp > kEvict * faintest->amp) faintest->leaving = true;
     }
 
-    // The power in the five bins at every sounding track's peak, each bin once, over the band's.
+    // The power in the five bins at every sounding track's peak, each bin once, over the band's. NaN when the band's
+    // is not finite.
     float trackedShare(const float* mag) {
         float all = 0.0f;
         for (int k = from_ - 2; k <= to_ + 2; k++) all += mag[k] * mag[k];
@@ -494,7 +503,7 @@ private:
             for (int k = std::max(next, at[i] - 2); k <= at[i] + 2; k++) on += mag[k] * mag[k];
             next = at[i] + 3;
         }
-        return all > 1e-12f ? clamp01(on / all) : 0.0f;
+        return all <= 1e-12f ? 0.0f : clamp01(on / all);
     }
 
     void write(bool silent, Out& out) {

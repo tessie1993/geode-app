@@ -20,7 +20,7 @@
 //
 //   output    width               what
 //   loudness  5 (Loudness)        the frame's fields of the same names
-//   eased     1                   the drive before its clamp, which Drums and Attacks read one hop later
+//   eased     1                   the drive before its clamp, which DrumHits and Attacks read one hop later
 namespace geode::sound::ops {
 
 class Drive final : public Operator {

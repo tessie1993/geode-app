@@ -72,7 +72,7 @@ public:
             if (s.belowSeconds >= kSilenceHold) {
                 s.silent = true;
                 s.silentSeconds = s.belowSeconds;
-                out[kSilence] = 1.0f;  // Drums starts its counts over on the next hop
+                out[kSilence] = 1.0f;  // DrumHits starts its counts over on the next hop
             }
         } else {
             s.silentSeconds += dt;

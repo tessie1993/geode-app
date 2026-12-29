@@ -5,13 +5,14 @@
 // Synthetic drums through the real FFT, windowed and scaled as the sound engine does it: each drum fires its own
 // lane, once and soon, alone and under loud held music; a kick's click is no snare; held, wobbling and slowly
 // growing sound fires nothing; harder hits read higher; and the volume, the sample rate and the hop change none of
-// it. The hits are unevenly spaced, so nothing here could be found by expecting a beat.
+// it. A broken hop leaves no trace, and a small FFT still hears its kicks. The hits are unevenly spaced, so nothing here could be found by expecting a beat.
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -73,20 +74,20 @@ double noiseAt(double t, uint32_t seed) {
 
 // The samples through a Hann window and the FFT at the engine's scale, hop by hop, into `op`. A hop whose whole
 // window is digital silence is a silent one.
-Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop = 512) {
-    geode::sound::Fft fft(kSize);
-    std::vector<float> window(kSize);
-    std::vector<float> ring(kSize, 0.0f);
-    std::vector<float> windowed(kSize);
-    std::vector<float> mag(kSize / 2 + 1);
-    for (int i = 0; i < kSize; i++) {
-        window[static_cast<size_t>(i)] = static_cast<float>(0.5 - 0.5 * std::cos(kTau * i / kSize));
+Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop = 512, int size = kSize) {
+    geode::sound::Fft fft(size);
+    std::vector<float> window(static_cast<size_t>(size));
+    std::vector<float> ring(window.size(), 0.0f);
+    std::vector<float> windowed(window.size());
+    std::vector<float> mag(window.size() / 2 + 1);
+    for (int i = 0; i < size; i++) {
+        window[static_cast<size_t>(i)] = static_cast<float>(0.5 - 0.5 * std::cos(kTau * i / size));
     }
     Run run;
     int64_t at = 0;
     while (static_cast<double>(at) < seconds * rate) {
         std::move(ring.begin() + hop, ring.end(), ring.begin());
-        for (int i = 0; i < hop; i++) ring[static_cast<size_t>(kSize - hop + i)] = static_cast<float>(signal(static_cast<double>(at + i) / rate));
+        for (int i = 0; i < hop; i++) ring[static_cast<size_t>(size - hop + i)] = static_cast<float>(signal(static_cast<double>(at + i) / rate));
         at += hop;
         bool silent = true;
         for (size_t i = 0; i < windowed.size(); i++) {
@@ -94,7 +95,7 @@ Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop
             silent = silent && ring[i] == 0.0f;
         }
         fft.magnitudes(windowed.data(), mag.data());
-        for (float& m : mag) m *= 4.0f / kSize;
+        for (float& m : mag) m *= 4.0f / static_cast<float>(size);
         DrumOnsets::Out out;
         op.step(mag.data(), silent, out);
         for (size_t l = 0; l < 3; l++) {
@@ -109,10 +110,10 @@ Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop
     return run;
 }
 
-Run play(const Signal& signal, double seconds, int rate, int hop = 512) {
+Run play(const Signal& signal, double seconds, int rate, int hop = 512, int size = kSize) {
     DrumOnsets op;
-    op.configure({static_cast<float>(rate), kSize, static_cast<float>(hop) / static_cast<float>(rate)});
-    return play(op, signal, seconds, rate, hop);
+    op.configure({static_cast<float>(rate), size, static_cast<float>(hop) / static_cast<float>(rate)});
+    return play(op, signal, seconds, rate, hop, size);
 }
 
 double tone(double hz, double t) { return std::sin(kTau * hz * t); }
@@ -349,6 +350,74 @@ void testHopAndRate() {
     CHECK(low.finite && low.hits[2].empty() && low.maxFlux[2] == 0.0f, "no band, no hats");
 }
 
+// Every FFT the engine may be set to hears the kicks, also where no bin lies inside the kick's band.
+void testSmallFfts() {
+    for (int size : {1024, 512, 256}) {
+        const Run run = play(kit, kEnd, 48000, 256, size);
+        CHECK(run.finite && run.inRange, "%d samples: every output in its range", size);
+        for (double at : kKicks) {
+            const bool heard = std::any_of(run.hits[0].begin(), run.hits[0].end(), [&](const Hit& h) { return h.t >= at && h.t <= at + 0.05; });
+            CHECK(heard, "%d samples: no kick at %.2f s", size, at);
+        }
+    }
+}
+
+// A hop no audio can make is as quiet as silence, and the hops after it read exactly as if it had never come.
+void testABrokenHopLeavesNoTrace() {
+    const SpectrumSpec spec{48000.0f, kSize, 512.0f / 48000.0f};
+    const auto bins = static_cast<size_t>(spec.bins());
+    for (const float bad : {std::nanf(""), std::numeric_limits<float>::infinity(), 1e30f, 40.0f}) {
+        DrumOnsets hurt;
+        DrumOnsets whole;
+        hurt.configure(spec);
+        whole.configure(spec);
+        std::vector<float> mag(bins);
+        int hits = 0;
+        for (int h = 0; h < 300; h++) {
+            // Low noise with a burst in every band now and then.
+            const float loud = h % 37 < 4 ? 0.02f : 0.001f;
+            for (size_t k = 0; k < bins; k++) mag[k] = loud * static_cast<float>(1.0 + 0.5 * noiseAt(h + static_cast<double>(k) / 48000.0, 13));
+            DrumOnsets::Out a;
+            DrumOnsets::Out b;
+            if (h % 37 == 20) {
+                std::vector<float> broken = mag;
+                broken[3] = broken[100] = bad;
+                hurt.step(broken.data(), false, a);
+                CHECK(a.flux == decltype(a.flux){} && a.hit == decltype(a.hit){}, "a hop of %g is quiet", static_cast<double>(bad));
+            }
+            hurt.step(mag.data(), false, a);
+            whole.step(mag.data(), false, b);
+            CHECK(a.flux == b.flux && a.hit == b.hit, "after a hop of %g, hop %d differs: %.3f, not %.3f", static_cast<double>(bad), h,
+                  static_cast<double>(a.flux[0]), static_cast<double>(b.flux[0]));
+            hits += a.hit[DrumOnsets::kHat] > 0.0f;
+        }
+        CHECK(hits >= 5, "%d bursts heard", hits);
+    }
+}
+
+// A song 24 dB under the last one, after a pause: its kicks are heard from the first on when it is said to be new.
+void testAQuieterNewSong() {
+    DrumOnsets op;
+    op.configure({48000.0f, kSize, 512.0f / 48000.0f});
+    play(op, [](double t) { return chord(t) + kit(t); }, 4.0, 48000);
+    play(op, [](double) { return 0.0; }, 2.0, 48000);
+    op.newSong();
+    const Run run = play(op, [](double t) { return 0.063 * kit(t + 1.0); }, kEnd - 1.0, 48000);
+    for (double at : kKicks) {
+        const bool heard = std::any_of(run.hits[0].begin(), run.hits[0].end(), [&](const Hit& h) { return h.t >= at - 1.0 && h.t <= at - 1.0 + 0.06; });
+        CHECK(heard, "the quieter song's kick at %.2f s", at);
+    }
+}
+
+void testBeforeConfigure() {
+    DrumOnsets op;
+    const std::vector<float> mag(kSize / 2 + 1, 0.1f);
+    DrumOnsets::Out out;
+    out.flux[0] = out.hit[0] = 9.0f;
+    op.step(mag.data(), false, out);
+    CHECK(out.flux[0] == 0.0f && out.hit[0] == 0.0f && out.secondsSince[0] == DrumOnsets::kLongAgo, "at rest before configure()");
+}
+
 }  // namespace
 
 int main() {
@@ -361,6 +430,10 @@ int main() {
     testSilence();
     testResetIsFresh();
     testHopAndRate();
+    testSmallFfts();
+    testABrokenHopLeavesNoTrace();
+    testAQuieterNewSong();
+    testBeforeConfigure();
     if (failures == 0) std::printf("drum_onsets_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

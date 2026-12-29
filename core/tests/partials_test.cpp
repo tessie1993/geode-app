@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -425,6 +426,82 @@ void testVolumeAndReset(int rate) {
     CHECK(differ == 0 && a.count == 3, "%d: %d hops differ after reset(), %d tones", rate, differ, a.count);
 }
 
+// A spectrum made by hand: a flat floor, and at bin 60 a peak `rise` times over it with a steady tone's shape.
+std::vector<float> peakOver(float floor, float rise) {
+    std::vector<float> mag(kSize / 2 + 1, floor);
+    mag[60] = rise * floor;
+    mag[59] = mag[61] = 0.5f * rise * floor;
+    return mag;
+}
+
+// A tone that sinks until only a bump of the floor is left where it was: the bump carries it for a moment and no
+// longer. Without the limit on doubt, noise would keep a dead tone sounding for ever.
+void testABumpDoesNotKeepATone(int rate) {
+    Partials op;
+    op.configure({static_cast<float>(rate), kSize, static_cast<float>(kHop) / static_cast<float>(rate)});
+    Partials::Out out;
+    const std::vector<float> tone = peakOver(1e-3f, 100.0f);
+    const std::vector<float> bump = peakOver(1e-3f, 3.0f);
+    for (int h = 0; h < 40; h++) op.step(tone.data(), false, out);
+    CHECK(out.count == 1, "%d: %d tones, not one", rate, out.count);
+    const auto play = [&](double seconds) {
+        for (int h = 0; h < static_cast<int>(seconds * rate / kHop); h++) op.step(bump.data(), false, out);
+    };
+    play(0.15);
+    CHECK(out.count == 1, "%d: the bump does not carry the tone at all", rate);
+    play(Partials::kDoubtSeconds + Partials::kHoldSeconds);
+    CHECK(std::none_of(out.active.begin(), out.active.end(), [](bool a) { return a; }), "%d: a bump of the floor still sounds", rate);
+}
+
+// Infinite or huge magnitudes pass, and the next good spectra read as they did.
+void testABrokenSpectrumPasses(int rate) {
+    for (const float bad : {std::numeric_limits<float>::infinity(), 1e30f, std::nanf("")}) {
+        Partials op;
+        op.configure({static_cast<float>(rate), kSize, static_cast<float>(kHop) / static_cast<float>(rate)});
+        Partials::Out out;
+        const std::vector<float> tone = peakOver(1e-4f, 1000.0f);
+        for (int h = 0; h < 40; h++) op.step(tone.data(), false, out);
+        std::vector<float> broken = tone;
+        broken[61] = broken[200] = bad;
+        for (int h = 0; h < 3; h++) {
+            op.step(broken.data(), false, out);
+            CHECK(std::isfinite(out.tonalness), "%d: %g reaches the tonalness", rate, static_cast<double>(bad));
+        }
+        for (int h = 0; h < 60; h++) op.step(tone.data(), false, out);
+        CHECK(out.count == 1 && out.tonalness > 0.98f, "%d: after %g, %d tones, tonalness %.2f", rate, static_cast<double>(bad), out.count,
+              static_cast<double>(out.tonalness));
+    }
+}
+
+// 46 dB under the last song's, a tone is no tone until the last song is forgotten, which newSong() does; one that
+// is still in its slot stays there.
+void testNewSong() {
+    for (const bool told : {false, true}) {
+        Partials op;
+        op.configure({48000.0f, kSize, static_cast<float>(kHop) / 48000.0f});
+        Partials::Out out;
+        const std::vector<float> loud = peakOver(1e-5f, 40000.0f);
+        const std::vector<float> soft = peakOver(1e-6f, 2000.0f);
+        for (int h = 0; h < 40; h++) op.step(loud.data(), false, out);
+        if (told) op.newSong();
+        op.step(loud.data(), false, out);
+        CHECK(out.count == 1 && !std::count(out.birth.begin(), out.birth.end(), true) && *std::max_element(out.level.begin(), out.level.end()) > 0.99f,
+              "a tone held into the new song goes on");
+        for (int h = 0; h < 40; h++) op.step(loud.data(), true, out);
+        if (told) op.newSong();
+        for (int h = 0; h < 10; h++) op.step(soft.data(), false, out);
+        CHECK(out.count == (told ? 1 : 0), "%s: %d tones", told ? "a new song" : "the same song", out.count);
+    }
+}
+
+void testBeforeConfigure() {
+    Partials op;
+    Partials::Out out;
+    const std::vector<float> tone = peakOver(1e-4f, 1000.0f);
+    for (int h = 0; h < 10; h++) op.step(tone.data(), h == 5, out);
+    CHECK(out.count == 0 && out.tonalness == 0.0f && !out.active[0], "at rest before configure()");
+}
+
 }  // namespace
 
 int main() {
@@ -439,7 +516,11 @@ int main() {
         testLoudNewcomerFindsRoom(rate);
         testSilence(rate);
         testVolumeAndReset(rate);
+        testABumpDoesNotKeepATone(rate);
+        testABrokenSpectrumPasses(rate);
     }
+    testNewSong();
+    testBeforeConfigure();
     if (failures == 0) std::printf("partials_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

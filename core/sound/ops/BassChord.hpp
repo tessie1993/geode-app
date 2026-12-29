@@ -81,6 +81,10 @@ public:
     }
 
     void step(const float* mag, bool silent, Out& out) {
+        if (peaks_.empty()) {  // not configured yet
+            out = {};
+            return;
+        }
         out.changed = 0.0f;
         peakCount_ = 0;
         if (!silent) findPeaks(mag);
@@ -193,7 +197,9 @@ private:
         top_ = 0.0f;
         lowTop_ = 0.0f;
         for (int k = 1; k <= last_; k++) top_ = std::max(top_, mag[k]);
-        if (!(top_ >= kSilentPeak) || !std::isfinite(top_)) return;
+        // Louder than any audio is a broken spectrum: its powers overflow, and a NaN taken into the chroma or the
+        // tuning would never leave.
+        if (!(top_ >= kSilentPeak && top_ < 1e10f)) return;
         const float* old = pastCount_ == lag_ ? &past_[at(pastHead_ * lowBins_)] : nullptr;
         for (int k = 2; k <= last_; k++) {
             const float m = mag[k];

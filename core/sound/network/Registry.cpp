@@ -15,6 +15,14 @@
 #include "sound/ops/SpectrumRow.hpp"
 #include "sound/ops/Stereo.hpp"
 #include "sound/ops/Tone.hpp"
+#include "sound/ops/BandPan.hpp"
+#include "sound/ops/BassChordOp.hpp"
+#include "sound/ops/ContrastOp.hpp"
+#include "sound/ops/DrumHits.hpp"
+#include "sound/ops/DrumOnsetsOp.hpp"
+#include "sound/ops/PartialsOp.hpp"
+#include "sound/ops/SharpBass.hpp"
+#include "sound/ops/Split.hpp"
 
 namespace geode::sound::net {
 
@@ -40,6 +48,14 @@ constexpr const OperatorType* kOperators[] = {
     &ops::kClocksType,
     &ops::kSongType,
     &ops::kDriveType,
+    &ops::kSharpBassType,
+    &ops::kSplitType,
+    &ops::kBandPanType,
+    &ops::kDrumOnsetsType,
+    &ops::kDrumHitsType,
+    &ops::kContrastType,
+    &ops::kPartialsType,
+    &ops::kBassChordType,
 };
 
 }  // namespace

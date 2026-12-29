@@ -188,7 +188,7 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
     // The filter bank: low/middle/high on the same edges as bass/mid/treble, then the drum bands.
     static constexpr std::array<std::array<float, 2>, kSlices> kSliceHz = {{
         {0, 250}, {250, 4000}, {4000, 0}, {40, 120}, {150, 300}, {2500, 6000}, {7000, 16000}, {0, 0}}};
-    // Punch is read for the drum bands (drums()) and the whole mix (melody()'s level jump) only.
+    // Punch is read for the drum bands (ops::DrumHits, ops::Drums) and the whole mix (ops::Melody's level jump) only.
     static constexpr std::array<bool, kSlices> kSlicePunch = {false, false, false, true, true, true, true, true};
     for (int i = 0; i < kSlices; i++) bank_[i].set(kSliceHz[i][0], kSliceHz[i][1], sampleRateHz_, kSlicePunch[i]);
     musical_ = ops::bins({static_cast<float>(sampleRateHz_), n_, 0.0f}, 100, 10000);
@@ -766,7 +766,7 @@ void SoundEngine::freshSong() {
 
 void SoundEngine::trackBoundary() {
     freshSong();
-    network_.song().newSong();
+    network_.newSong();
     // The hop restarts with the rhythm, so the new track's first hop is a whole one.
     hopFill_ = 0;
     // A boundary during silence must not re-warm a second time when the sound comes.

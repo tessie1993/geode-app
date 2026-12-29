@@ -8,9 +8,11 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <random>
+#include <tuple>
 #include <vector>
 
 #include "sound/Fft.hpp"
@@ -190,6 +192,38 @@ void testTuning() {
     }
 }
 
+// The chord is read in the music's own tuning. F minor nearly a quarter tone sharp drifts on over the middle between
+// two keys: it stays F minor, where measured against A440 it would turn into F sharp.
+void testAChordDriftsPastTheQuarterTone() {
+    BassChord op = made(48000);
+    int changes = 0;
+    const Out out = play(
+        op,
+        [](double t) {
+            const double off = t < 1.5 ? 0.42 : 0.58;
+            return chord({60 + off, 65 + off, 68 + off}, t);
+        },
+        3.0, 48000, [&](const Out& o, double t) { changes += t > 1.0 && o.changed > 0.0f; });
+    CHECK(out.chordRoot == 5.0f && out.chordQuality == static_cast<float>(BassChord::kMinor) && changes == 0,
+          "F minor drifting sharp: root %.0f quality %.0f, %d changes", d(out.chordRoot), d(out.chordQuality), changes);
+}
+
+// C, E and G with a quieter A over them are C major or A minor seventh as much as each other. The bass says which.
+// Its note is below what the chord is read from, so it can only tell through the bonus.
+void testTheBassSettlesATie() {
+    const auto four = [](double t) {
+        double v = 0.0;
+        for (const double midi : {72.0, 76.0, 79.0}) v += 0.1 * note(midi, t, 1, 1);
+        return v + 0.035 * note(81.0, t, 1, 1);
+    };
+    for (const auto& [bass, root, quality] : {std::tuple{33.0, 9.0f, BassChord::kMinor}, std::tuple{24.0, 0.0f, BassChord::kMajor}}) {
+        BassChord op = made(48000);
+        const Out out = play(op, [&, low = bass](double t) { return four(t) + 0.2 * note(low, t, 1, 1); }, 1.5, 48000);
+        CHECK(out.chordRoot == root && out.chordQuality == static_cast<float>(quality), "over bass %.0f: root %.0f quality %.0f", bass, d(out.chordRoot),
+              d(out.chordQuality));
+    }
+}
+
 void testChangesAndHolds() {
     // A minor to F major at 1 s; F stops at 2 s; the same F again at 2.5 s.
     BassChord op = made(48000);
@@ -240,6 +274,33 @@ void testNoiseAndSilenceAreNoMusic() {
     CHECK(std::isfinite(broken.bassMidi) && std::isfinite(broken.chroma[0]) && broken.chordRoot == -1.0f, "a NaN spectrum");
 }
 
+// Huge magnitudes, whose powers overflow, leave no mark either: the chord after them is named as ever.
+void testABrokenSpectrumPasses() {
+    for (const float bad : {1e30f, 3e38f, std::numeric_limits<float>::infinity()}) {
+        BassChord op = made(48000);
+        const Signal music = [](double t) { return chord({41, 60, 65, 68}, t); };
+        play(op, music, 0.5, 48000);
+        std::vector<float> mag(kSize / 2 + 1, 1e-4f);
+        mag[40] = mag[80] = mag[107] = bad;
+        Out out;
+        for (int h = 0; h < 5; h++) op.step(mag.data(), false, out);
+        const Out after = play(op, music, 0.8, 48000);
+        bool finite = std::isfinite(after.tuning) && std::isfinite(after.bassMidi);
+        for (const float c : after.chroma) finite = finite && std::isfinite(c);
+        CHECK(finite && after.chordRoot == 5.0f && after.chordConfidence > 0.5f, "after %g: root %.0f, sure %.2f", d(bad), d(after.chordRoot),
+              d(after.chordConfidence));
+    }
+}
+
+void testBeforeConfigure() {
+    BassChord op;
+    const std::vector<float> mag(kSize / 2 + 1, 0.1f);
+    Out out;
+    out.changed = out.bassConfidence = 9.0f;
+    op.step(mag.data(), false, out);
+    CHECK(out.changed == 0.0f && out.bassConfidence == 0.0f && out.chordRoot == -1.0f, "at rest before configure()");
+}
+
 std::vector<float> trace(BassChord& op, const Signal& signal) {
     std::vector<float> all;
     play(op, signal, 0.6, 44100, [&](const Out& o, double) {
@@ -273,8 +334,12 @@ int main() {
     testChords();
     testOneNoteIsNoChord();
     testTuning();
+    testAChordDriftsPastTheQuarterTone();
+    testTheBassSettlesATie();
     testChangesAndHolds();
     testNoiseAndSilenceAreNoMusic();
+    testABrokenSpectrumPasses();
+    testBeforeConfigure();
     testVolumeAndReset();
     if (failures == 0) std::printf("bass_chord_test: ok\n");
     return failures == 0 ? 0 : 1;

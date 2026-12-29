@@ -140,7 +140,7 @@ sound_detail_test | stub-mt | core/tests/sound_detail_test.cpp core/viz/nodes/Gr
     core/viz/nodes/NodeRunner.cpp core/viz/nodes/NodeTypes.cpp core/util/Json.cpp core/sound/interp/FrameBlend.cpp \
     core/sound/hop/AnalysisThread.cpp core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
-# The eight knobs of every style (core/viz/knobs, sound_nodes/knobs): all 333 styles named and explained, every graph loads and reaches its styles, rest
+# The eight knobs of every style (core/viz/knobs, sound_nodes/knobs): all 334 styles named and explained, every graph loads and reaches its styles, rest
 # changes no look by a bit, both ends move something the flash limits let through, no hit turns the view; the saved form and hostile text.
 style_knob_table_test | stub | core/tests/style_knob_table_test.cpp core/viz/knobs/*.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/sound/*.cpp core/sound/network/*.cpp \
     core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \

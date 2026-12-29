@@ -99,9 +99,9 @@ const Words* wordsOf(std::string_view graph, std::string_view id) {
 
 }  // namespace
 
-const std::array<std::string_view, 11>& graphNames() {
-    static constexpr std::array<std::string_view, 11> kGraphs = {
-        kSixKnobs, kSixKnobsLight, "life", "silk", "acid", "mycelium", "cymatics", "fluid", "curl_flow", catalogue::kPool, catalogue::kMorphWorld};
+const std::array<std::string_view, 12>& graphNames() {
+    static constexpr std::array<std::string_view, 12> kGraphs = {
+        kSixKnobs, kSixKnobsLight, "life", "silk", "acid", "mycelium", "cymatics", "fluid", "curl_flow", "marble_burst", catalogue::kPool, catalogue::kMorphWorld};
     return kGraphs;
 }
 
@@ -116,6 +116,7 @@ std::string_view graphName(const std::string& styleId) {
         case catalogue::Kind::Fluid: return "fluid";
         case catalogue::Kind::CurlFlow: return "curl_flow";
         case catalogue::Kind::Cymatics: return "cymatics";
+        case catalogue::Kind::Burst: return "marble_burst";
         case catalogue::Kind::Shader: break;
     }
     if (id == catalogue::kPool) return catalogue::kPool;

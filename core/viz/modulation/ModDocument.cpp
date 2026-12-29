@@ -9,6 +9,7 @@
 #include "util/Json.hpp"
 #include "util/NumberText.hpp"
 #include "viz/params/ConfigMath.hpp"
+#include "viz/params/ParamsJson.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionText.hpp"
@@ -102,7 +103,7 @@ int ordinalOf(float value, int count) {
 
 // The parsed text's slots: empty unless the text is a JSON array.
 std::vector<Value> slotsOf(std::string_view text) {
-    const std::optional<Value> doc = json::parse(std::string(text));
+    const std::optional<Value> doc = json::parse(std::string(text), kLookLimits);
     if (!doc || doc->kind() != Value::Kind::Array) return {};
     return doc->array();
 }

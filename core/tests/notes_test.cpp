@@ -36,6 +36,50 @@ void testMelody(int rate) {
     CHECK(got.off < 0.25f, "%d: %.2f semitones off", rate, static_cast<double>(got.off));
 }
 
+// A melody over a bass line and drums, twice, `off` semitones beside the piano's keys, after `before` seconds of slides
+// and noise that belong to no key. How the second time is heard, when the tuning is known.
+Score tuned(float off, double before) {
+    static constexpr float kLine[] = {60, 64, 67, 72, 71, 67, 62, 65, 69, 57};
+    constexpr double kLength = 0.45;
+    const double line = std::size(kLine) * (kLength + 0.03);
+    Sound s(48000, before + 2.0 * line + 1.0);
+    for (double at = 0.2; at + 1.2 < before; at += 1.2) {
+        s.note(at, 1.1, 55.0f, 0.2f, 0.3f, 62.4f, 0.7);
+        s.noise(at, 0.4, 0.05f);
+    }
+    std::vector<Played> played;
+    for (int round = 0; round < 2; round++) {
+        double at = before + 0.3 + round * line;
+        for (const float pitch : kLine) {
+            for (const float p : {pitch + off, pitch + off - 24.0f}) {
+                s.note(at, kLength, p, p > 50.0f ? 0.2f : 0.3f);
+                if (round == 1) played.push_back({at, p});
+            }
+            s.noise(at + 0.2, 0.05, 0.2f);
+            at += kLength + 0.03;
+        }
+    }
+    std::vector<Told> told = hear(s);
+    std::erase_if(told, [&](const Told& t) { return t.at < before + 0.3 + line; });
+    return compare(played, told);
+}
+
+// Music tuned beside the piano's keys (A = 432 Hz is 0.32 under them) is heard as well as music on them, and slides and
+// noise do not lead the tuning away.
+void testTuning() {
+    const Score on = tuned(0.0f, 0.0);
+    CHECK(on.found >= 19, "%d of 20 notes", on.found);
+    const auto same = [&](const char* what, const Score& got) {
+        CHECK(got.found >= on.found - 1, "%s: %d notes, %d on the keys", what, got.found, on.found);
+        CHECK(got.extra <= on.extra + 3, "%s: %d notes nobody played, %d on the keys", what, got.extra, on.extra);
+        CHECK(got.off < 0.25f, "%s: told %.2f semitones beside it", what, static_cast<double>(got.off));
+    };
+    same("0.32 under", tuned(-0.32f, 0.0));
+    same("0.2 over", tuned(0.2f, 0.0));
+    same("half a key over", tuned(0.5f, 0.0));
+    same("after slides", tuned(0.0f, 6.0));
+}
+
 // Three notes at once over a louder bass note, their overtones on each other's: each is told, and next to nothing else.
 void testChord(int rate) {
     Sound s(rate, 3.0);
@@ -119,6 +163,7 @@ int main() {
         testMelody(rate);
         testChord(rate);
     }
+    testTuning();
     testStruckAgain();
     testNoNotes();
     testVolume();

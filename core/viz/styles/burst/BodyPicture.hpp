@@ -11,11 +11,13 @@
 namespace geode::viz::burst {
 
 // The solid part of a 3D scene, drawn into a colour and a depth picture of its own, then laid over a pool of the
-// palette's light with its edges smoothed (burst_composite_frag.glsl). Marble Burst's bust and Crystal Tumble's pieces.
+// palette's light with its edges smoothed (burst_composite_frag.glsl). Marble Burst's bust; Crystal Tumble's pieces,
+// which has a background of its own (lib_body_edge.glsl smooths the edges for both).
 class BodyPicture {
 public:
     explicit BodyPicture(const ProgramLoader& loader) : loader_(loader) {}
 
+    // The program of composite(). A scene that lays the picture over something of its own needs neither.
     bool create(std::string* error);
     // The whole screen at most `shortSide` texels across its short side; the same size again keeps the pictures.
     // False when the driver refuses them.
@@ -27,6 +29,7 @@ public:
     void composite(const PaletteTerms& palette, float aspect);
 
     bool ready() const { return static_cast<bool>(fbo_); }
+    GLuint colour() const { return colour_.get(); }
     GLuint depth() const { return depth_.get(); }
     int width() const { return width_; }
     int height() const { return height_; }

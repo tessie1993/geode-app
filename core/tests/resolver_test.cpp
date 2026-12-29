@@ -166,6 +166,33 @@ void testOrder() {
     check(onlyItsTarget, "and on its target alone: the look under it stands");
 }
 
+// A style with links of its own plays them and none of the routes its id is dealt; one whose links only rest keeps the routes.
+void testLinksInPlaceOfRoutes() {
+    const EngineSettings s;
+    std::array<ReactRoute, ReactionEngine::kRoutes> routes{};
+    routes[0] = route(ReactSource::Level, LfoTarget::Zoom, 0.6f);
+    std::string why;
+    const auto playing = geode::viz::nodes::StyleLinks::load(
+        R"({"format":"geode-sound-nodes","version":1,"nodes":[{"id":"n","type":"constant","value":0},{"id":"o","type":"out","in":"n","target":"warp"}]})", {}, &why);
+    check(playing != nullptr, "the links load: " + why);
+    if (playing == nullptr) return;
+    const auto resting = geode::viz::nodes::StyleLinks::resting({});
+    const auto zooms = [&](const geode::viz::nodes::StyleLinks* links) {
+        auto r = std::make_unique<Resolver>();
+        r->setReactionRoutes(routes);
+        const SceneParams requested;
+        float most = 0.0f;
+        for (int i = 0; i < 300; ++i) {
+            StyleContext st = style(kStyle, i == 0);
+            st.links = links;
+            most = std::max(most, std::fabs(r->step(requested, frame(static_cast<float>(i) * kDt), kDt, s, st).params.zoom - requested.zoom));
+        }
+        return most;
+    };
+    check(zooms(nullptr) > 0.01f && zooms(resting.get()) > 0.01f, "a style without links plays the routes it is dealt");
+    check(zooms(playing.get()) == 0.0f, "one with links plays those and not the routes");
+}
+
 // The owner's two rules, held on the whole chain with Auto on.
 //
 // "No colour narrowing": every colour param the scene is drawn with is the one asked for, through a
@@ -1244,6 +1271,7 @@ void testABadStepIsAStoppedStep() {
 int main() {
     testEveryColourControlReachesTheResolvedParams();
     testOrder();
+    testLinksInPlaceOfRoutes();
     testNoColourNarrowingNoFixedReactions();
     testReducedMotionOnce();
     testPinnedAgainstGlobals();

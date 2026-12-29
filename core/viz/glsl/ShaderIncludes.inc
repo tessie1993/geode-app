@@ -8,6 +8,10 @@
 // fails on the phone and in both checks as an unknown include.
 
 "lib_palette",
+// A body's own picture with its edges smoothed (core/viz/styles/burst/BodyPicture).
+"lib_body_edge",
+// Crystal Tumble's colour field (core/viz/styles/solids); after lib_palette.
+"lib_dream",
 "lib_scene_uniforms",
 "lib_scene_grade",
 "lib_sdf3",

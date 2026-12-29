@@ -4,12 +4,11 @@
 #include <memory>
 #include <vector>
 
-#include "viz/styles/burst/SurfaceMesh.hpp"
-
 namespace geode::viz::solids {
 
-using burst::kBands;
-using burst::Levels;
+constexpr int kColumns = 61;   // five rings of a honeycomb
+// How high each column stands, 0..1: the first is the middle one, then ring after ring, each one round from the same side.
+using Heights = std::array<float, kColumns>;
 
 // What a piece is cut like. kMix deals the first six.
 enum class Form { Crystal, Cube, Gem, Splinter, Plate, Chunk, Ball };
@@ -23,8 +22,8 @@ struct Corner {
     float rim;
 };
 
-// One thing to draw, as the instanced shaders take it (solid_vert.glsl). `tone` is a band, 0..kBands - 1, or between
-// two; the caller turns it into a colour.
+// One thing to draw, as the instanced shaders take it (solid_vert.glsl). `tone` is a place along the columns,
+// 0 the middle one to 1 the last; the caller turns it into a colour.
 struct Placed {
     std::array<float, 3> pos{};
     float size = 0.0f;
@@ -35,17 +34,16 @@ struct Placed {
     int form = 0;
 };
 
-// Solid pieces in a dish of hexagonal columns, moved by Jolt Physics. Every column belongs to a band of the spectrum
-// and stands as high as that band is loud, so a band that swells throws what lies on it; the pieces collide, tumble,
-// roll back down the dish or fall over its edge, and drop in again from above while there is sound. In silence the
-// columns sink, everything comes to rest and sleeps.
+// Solid pieces in a dish of hexagonal columns, moved by Jolt Physics. Every column stands as high as it is told, so
+// one that swells throws what lies on it; the pieces collide, tumble, roll back down the dish or fall over its edge, and
+// drop in again from above while there is sound. They can be made light or heavy and be drawn to a side. With all columns
+// down everything comes to rest and sleeps.
 //
-// Reads levels only. No GL, no clock, no thread and no random numbers of its own: the same steps give the same pieces.
+// Reads heights only. No GL, no clock, no thread and no random numbers of its own: the same steps give the same pieces.
 // Lengths are the picture's (the dish is about 1 across from middle to edge); Jolt works in metres inside.
 class SolidWorld {
 public:
     static constexpr int kMostPieces = 560;
-    static constexpr int kColumns = 61;           // five rings of a honeycomb
     static constexpr double kTick = 1.0 / 60.0;
 
     struct Motion {
@@ -54,6 +52,10 @@ public:
         float air = 0.5f;     // 0..1, how much the air holds a piece back
         float stir = 0.0f;    // a swirl of wind on what flies
         int form = kMix;      // one Form for all, or kMix
+        float rise = 0.0f;    // -1..1: at 1 the pieces just rise, at -1 they weigh more than twice as much
+        float afloat = 0.0f;  // 0..1, how much of the weight is gone, and the speed with it
+        float leanX = 0.0f;   // which way they are drawn, -1..1 along both axes of the dish
+        float leanZ = 0.0f;
     };
 
     explicit SolidWorld(int count);
@@ -64,7 +66,7 @@ public:
     // How many pieces there are; ones too many shrink away, new ones fall in.
     void setCount(int count);
     // Whole ticks, the rest of dt kept for the next call and for place(), which carries the pieces over it.
-    void step(float dt, const Levels& levels, const Motion& motion);
+    void step(float dt, const Heights& heights, const Motion& motion);
 
     // Everything as it stands now, between the last two ticks: pieces in the order of their form.
     const std::vector<Placed>& pieces();

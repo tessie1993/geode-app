@@ -120,6 +120,11 @@ typedef struct __GLsync* GLsync;
 #define GL_TEXTURE_COMPARE_MODE 0x884C
 #define GL_TEXTURE_COMPARE_FUNC 0x884D
 #define GL_COMPARE_REF_TO_TEXTURE 0x884E
+/* and the light its pieces leave behind. */
+#ifndef GL_RGB10_A2
+#define GL_RGB10_A2 0x8059
+#endif
+#define GL_UNSIGNED_INT_2_10_10_10_REV 0x8368
 
 /* The fluid solver, its particles and the physics layers (core/tests/live_builds_test.cpp). */
 #define GL_POINTS 0x0000

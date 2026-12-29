@@ -6,6 +6,7 @@
 
 #include "sound/OnsetFlux.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -125,5 +126,10 @@ private:
     RelativeLevel flux_;
     RelativeLevel hfc_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kFluxType{
+    "flux", Flux::kInputs, Flux::kInputs, "mag|flow", "flux|hfc", {}, net::make<Flux>, nullptr, nullptr,
+    "flux;hfc"};
 
 }  // namespace geode::sound::ops

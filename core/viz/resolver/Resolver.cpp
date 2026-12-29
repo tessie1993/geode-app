@@ -40,6 +40,7 @@ void Resolver::reset() {
     songPlace_ = {};
     directorReach_.reset();
     soundGraph_.restart();
+    styleKnobs_.restart();
 }
 
 void Resolver::newPlay() {
@@ -91,16 +92,21 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         stepped_ = true;
     }
 
-    // The graph's knobs, on the glide's step and not the sound's: into the look and into what was asked, so the director
-    // finds a turned knob where it would find a moved slider. Never into displayed_, which the next frame fades from.
+    // The style's knobs, then the graph's, on the glide's step and not the sound's: into the look and into what was asked, so
+    // the director finds a turned knob where it would find a moved slider. Never into displayed_, which the next frame fades
+    // from.
+    styleKnobs_.aim(style.knobs, styleId);
+    styleKnobs_.settle(glide);
     const SceneParams* look = &displayed_;
     const SceneParams* lookAsked = &requested;
     std::optional<SceneParams> steadyLook;
     std::optional<SceneParams> steadyAsked;
-    if (soundGraph_.steady()) {
+    if (styleKnobs_.playing() || soundGraph_.steady()) {
         soundGraph_.settle(glide);
-        soundGraph_.applySteady(steadyLook.emplace(displayed_));
-        soundGraph_.applySteady(steadyAsked.emplace(requested));
+        for (SceneParams* to : {&steadyLook.emplace(displayed_), &steadyAsked.emplace(requested)}) {
+            styleKnobs_.applySteady(*to);
+            soundGraph_.applySteady(*to);
+        }
         look = &*steadyLook;
         lookAsked = &*steadyAsked;
     }
@@ -136,8 +142,10 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     reactions_.tick(sound, dt, &director_.emotion());
     SceneParams p = director_.applyAxes(director_.apply(directorReach_.applyShuffle(*look)));
     p = directorReach_.applyModulation(p);
+    styleKnobs_.keep(p, *look);
     // The reaction matrix: per-style routes from the sound frame to many targets, ahead of the safety clamp.
     reactions_.apply(p);
+    if (styleKnobs_.playing()) styleKnobs_.apply(p);
     // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
     if (soundGraph_.loaded()) soundGraph_.apply(p);
     // No stage follows it with routes of its own: the director plays none (owner's rule).

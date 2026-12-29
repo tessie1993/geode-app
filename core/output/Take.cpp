@@ -170,8 +170,13 @@ std::string encode(const Take& take) {
     // Only what changed: a long pinch is a few hundred events of one field.
     for (const Event& e : take.events) {
         put(body, static_cast<uint64_t>(e.ms), 8);
-        put(body, e.changed, 4);
-        for (const std::string& value : e.values) put(body, value);
+        // No knob turned is left out of the first look: the file is then the one it was before them, for a build that knows none.
+        const bool bare = &e == &take.events.front() && e.value(kKnobs).empty();
+        const uint32_t held = bare ? e.changed & ~(1u << kKnobs) : e.changed;
+        put(body, held, 4);
+        for (int f = 0; f < kFields; ++f) {
+            if ((held >> f) & 1u) put(body, e.value(static_cast<Field>(f)));
+        }
     }
     std::string file(kMagic, sizeof kMagic);
     put(file, kVersion, 4);
@@ -199,12 +204,12 @@ std::shared_ptr<const Take> decode(const std::string& bytes) {
         e.changed = static_cast<uint32_t>(in.number(4));
         if (e.ms < last || (e.changed >> kFields) != 0) return nullptr;
         const uint32_t held = e.changed;
-        e.changed &= kKnown;
+        // The first event is the whole look, a field from after the take was kept too: that one is empty.
+        e.changed = take->events.empty() ? kKnown : e.changed & kKnown;
         e.values.reserve(static_cast<size_t>(std::popcount(e.changed)));
         for (int f = 0; f < kFields; ++f) {
-            if (((held >> f) & 1u) == 0) continue;
-            std::string text = in.text();
-            if ((kKnown >> f) & 1u) e.values.push_back(std::move(text));
+            std::string text = ((held >> f) & 1u) != 0 ? in.text() : "";
+            if ((e.changed >> f) & 1u) e.values.push_back(std::move(text));
         }
         last = e.ms;
         // Only something retired changed: no other look.

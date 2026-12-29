@@ -7,6 +7,7 @@
 
 #include "sound/OutputPolicy.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -144,5 +145,10 @@ private:
     int64_t near_ = 0;
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kDrumsType{
+    "drums", Drums::kInputs, Drums::kInputs, "slices|punch|punchAge|flow|tuning|drive|silence", "hits|envelopes|counted", {}, net::make<Drums>, nullptr, nullptr,
+    "kick|snare|hat;kickEnv|snareEnv|hatEnv;kick2|kick4|kick8|kick16|snare2|snare4"};
 
 }  // namespace geode::sound::ops

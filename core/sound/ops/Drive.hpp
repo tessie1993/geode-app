@@ -3,6 +3,7 @@
 
 #include "sound/OutputPolicy.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
@@ -85,5 +86,10 @@ private:
     };
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kDriveType{
+    "drive", Drive::kInputs, Drive::kInputs, "meter|hits|onset|beatConf|flow", "loudness|eased", {}, net::make<Drive>, nullptr, nullptr,
+    "loudnessM|loudnessS|busy|drive|intensity;eased"};
 
 }  // namespace geode::sound::ops

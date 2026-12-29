@@ -4,7 +4,7 @@ The analysis network turns sound into numbers: levels, bands, beats. It is a cha
 
 It gives out named channels, and it can fill the fields of `GeodeSoundFrame` that `SoundEngine` fills today. Style graphs ([sound-nodes.md](sound-nodes.md)) are the other half: they read those values and move the picture.
 
-The runner is in `core/sound/network`. The file reader is in `core/soundfile`. Nothing in the app uses it yet: see [Switching over](#switching-over).
+The runner is in `core/sound/network`. The file reader is in `core/soundfile`. The whole sound analysis is written as a network, [default-network.json](../core/sound/network/default-network.json), and gives the same values as `SoundEngine` does, bit for bit. `SoundEngine` does not use it yet: see [The default network](#the-default-network).
 
 ## The file
 
@@ -34,13 +34,38 @@ The runner is in `core/sound/network`. The file reader is in `core/soundfile`. N
 ```
 
 - `nodes`: `id`, `type`, `in` and the settings, as in a style graph. Nodes may be in any order. `pos` is allowed and ignored.
-- `in`: `node` is that node's first output, `node.output` a named one. Give a list for more than one input.
-- `publish`: the channels the network gives out. `from` is written like an input.
-- `frame`: which published channel fills which field of `core/sound/SoundFrame.h`. An array such as `chroma` is filled whole, and its width must match. `waveform` and `fadeGain` cannot be filled: the first is drawn for each picture, the second is told by the player.
+- `in`: `node` is that node's first output, `node.output` a named one. Give a list for more than one input. `[...]` after it takes some of the channels, and `{"before": ...}` takes the values of the hop before: see below.
+- `publish`: the channels the network gives out. `from` is written like an input, but not from the hop before.
+- `frame`: which published channel fills which field of `core/sound/SoundFrame.h`. `from` is a published name, with `[...]` for a part of it. `"field"` names one field. `"fields"` is a list of them, which take the channels in order. An array such as `chroma` takes 12. The widths must match. `waveform` and `fadeGain` cannot be filled: the first is drawn for each picture, the second is told by the player.
 
 `publish` and `frame` are lists, so that two entries with one name are caught.
 
 A wire carries a set of channels: 1 for a level, 12 for a chroma, 1025 for a spectrum. The width is fixed when the network is configured. Where inputs go together, 1 spreads to all, equal widths pair by position, and any other mix is an error.
+
+### Some of the channels
+
+`notes[3]` is one channel, counted from 0. `notes[0..11]` is twelve: both ends are included. An output whose channels have names takes those too: `events[onset]`, `energy[energyShort..energyLong]`. A wrong name is refused with the list of the right ones. A window of audio cannot be cut this way, because its length depends on what the other operators ask for.
+
+### The hop before
+
+Links may not run in a loop, but for one kind: `{"before": "drive.eased"}` is what `drive.eased` was on the hop before. It is 0 on the first hop and on the first after a reset. It is the same value wherever the two nodes stand in the file, and a node may read itself.
+
+```json
+{
+  "format": "geode-analysis-network",
+  "version": 1,
+  "nodes": [
+    {"id": "sound", "type": "audio"},
+    {"id": "loud", "type": "level", "in": "sound", "scale": "linear"},
+    {"id": "loudBefore", "type": "level", "in": {"before": "sound"}, "scale": "linear"}
+  ],
+  "publish": [{"name": "now", "from": "loud"}, {"name": "before", "from": "loudBefore"}]
+}
+```
+
+In a true loop the reader is made before its source, so the reader has to know the width first. Outputs with channel names have a known width. For any other, say which channels: `{"before": "mix.sum[0..11]"}`. The error message says so.
+
+### Leaving out
 
 A node that no published channel depends on is checked, except for its widths, and then left out. It costs nothing.
 
@@ -54,12 +79,17 @@ There are two steps. `load()` finds everything that does not need the sample rat
 
 | Type | Inputs | Outputs (first is the default) | Settings |
 |---|---|---|---|
+| `engine` | 0 | What `SoundEngine` has worked out before any operator: `flow`, `tuning`, `slices`, `punch`, `punchAge`, `power`, `attack`, `meter`, `rms`, `left`, `right`, `mag`, `tilted`, `longMag`. `core/sound/ops/Ports.hpp` says what each is | One `engine` per file |
 | `audio` | 0 | `mono`, `left`, `right`, `side`: the newest window. `monoHop`, `leftHop`, `rightHop`, `sideHop`: this hop's new samples only | One `audio` per file |
 | `spectrum` | audio window | `magnitude`: `size` / 2 + 1 values. A full-scale sine reads 1 | `size` (2048, a power of two from 256 to 32768) |
 | `bands` | magnitude | `level`: one value per band, equally spaced in pitch. A sine inside a band reads its amplitude | `low` (27.5 Hz) and `high` (14080 Hz): the centres of the first and last band. `perOctave` (12) |
 | `level` | audio window | `rms`, `peak` | `window` (2048 samples). `scale`: `db`, `unit` (0 at the floor, 1 at full scale), `linear`. `floor` (-60 dB) |
 
+`levels`, `spectrumRow`, `tone`, `flux`, `energy`, `stereo`, `drums`, `attacks`, `events`, `melody`, `clocks`, `song` and `drive` are the operators of the default network. The comment at the top of each header in `core/sound/ops` lists its inputs and outputs, the `OperatorType` at its end their names. They have no settings: what a user can tune arrives as `engine.tuning`.
+
 Things to know:
+
+- `engine` copies nothing. Its wires are the caller's own buffers, wired once by `configure()`. An output that the caller does not hand over is an error only when something reads it.
 
 - `mono` is (left + right) / 2, `side` is (left - right) / 2.
 - All audio windows have the same length, the longest that any operator asks for. The newest sample is last. Before there is enough sound, the start of the window is silence.
@@ -109,6 +139,7 @@ Then add `&kSmooth,` to the table in `core/sound/network/Registry.cpp`, and incl
 - `inputs`, `outputs`: names, separated by `|`.
 - The settings arrive in `configure()` in the table's order. A choice arrives as its place in the list, a flag as 0 or 1. They are already checked.
 - `window` (optional): for an operator that reads audio. It returns how many samples to ask for. Read only the last ones, `in[0].last(n)`: the window can be longer when another operator asks for more.
+- `channels` (optional): what the channels of each output are called, `"kick|snare|hat;;peak"`, one list for each output. They can then be picked by name, and the width is known before the operator is made. The runner checks that there are as many as names.
 - `wrong` (optional): what two settings get wrong together, such as "high must be above low".
 
 Rules:
@@ -134,6 +165,10 @@ use(network.channel(notes));
 
 `published()` is all the channels in one block, so they can be copied to another thread at once.
 
+A file with an `engine` node also needs the buffers: `network.configure(format, error, {{"mag", mag}, {"rms", rms}})`, as a list of `Given`. They must stay in place, as wide as they are, for as long as the network runs, and hold finite values: the network does not clean memory that is not its own.
+
+`network.operatorAt<ops::Song>("song")` is a node's operator, for what no channel says, such as the beat clock. It is null when the node is of another type.
+
 ## Limits
 
 | Limit | Value | Why |
@@ -143,32 +178,50 @@ use(network.channel(notes));
 | Inputs of one node | 16 | |
 | Published channels | 192 names, 2048 values | Every frame field, and half as many again. The values hold the frame and a 2048-point spectrum. A reader keeps about 2.5 s of them, under 2 MB |
 | One wire | 32768 | The longest audio window, 0.7 s |
-| All wires | 262144 values, 1 MB | It also limits the work: a file cannot ask for a hundred of the largest transforms |
+| All wires | 262144 values, 1 MB | The longest windows of all four audio signals, and seven transforms of them |
+| All inputs together | 524288 values | It limits the work: a hundred levels of the longest window would fit the line above, and take longer than a hop |
 | Sample rate, hop | 8 to 192 kHz, 1 to 16384 samples | What the engine can be asked for |
 
 All wires are in one block, made by `configure()`. The operators keep their own state beside it.
 
-## Switching over
+## The default network
 
-`SoundEngine` stays in charge while its fields move to the network one by one. `FrameFiller` copies the fields that the file's `frame` list names into a frame that `SoundEngine` made. It changes no other value. So one line in the file moves a field, and removing the line moves it back.
+`core/sound/network/default-network.json` describes what `ops::DefaultNetwork` (`core/sound/ops`) wires by hand: 13 operators on the engine's buffers, everything they give published, and every frame field that `DefaultNetwork::read` fills. `net::DefaultAnalysis` runs it, with `DefaultNetwork`'s own calls: `step`, `reset`, `read`, `song()`, `spectrumPeak()` and `silent()`.
 
-For each field:
+`default_analysis_test` runs both beside each other on the buffers of a real `SoundEngine`. Music, silence, stalls, seeks, track boundaries, tuning changes and the automatic gain, at 44.1, 48 and 96 kHz: all values are the same bits.
 
-1. Write the operators and add them to the default network. Publish the channel.
-2. In a host test, run the engine and the network on the same samples, and compare with `frameDifferences()` in `core/tests/FrameDifference.hpp`. It gives the largest and the RMS difference of each field. `testBesideEngine` in `analysis_network_test.cpp` shows how.
-3. Decide what difference is acceptable, and add the line to `frame`.
-4. When nothing in `SoundEngine` uses the old code any more, delete it.
+**Where it lives.** A bare `SoundEngine` in a test, and one in an export, need the network with no app to hand them a file. `core/sound` has no JSON reader, because `tools/sound-module-gate.sh` keeps the module on its own. So the network is compiled in:
 
-`rms`, `level` and `loudness` have been through step 2: they equal the engine's bit for bit at 44.1 and 48 kHz.
+- `default-network.json` is what a person edits. It is not packed into the app, since nothing there reads it.
+- `DefaultNetwork.inc` is the same as a `Document` in C++, made from the `.json`. There is no file to find, no text to read and no way for it to fail in the app.
+- `defaultProgram()` compiles it once for the whole process. All engines share the result.
 
-What the hook in `SoundEngine` has to get right:
+After an edit of the `.json`, or of the `Document` struct:
 
-- **The same samples.** The network must hear what the engine's detectors hear: after the halving of high rates, the DC filter, the automatic gain and the trim. That is what `feed()` writes to the ring. With raw samples, `rms` was off by up to 0.013 in the same test.
-- **The right moment.** Step the network and fill the frame in `analyse()`, after `absolute()` and before `emotion_.step()`. The feeling, the held triggers and the kept hop are all made from that frame.
-- **What other stages read.** A stage inside the engine that reads its own state, and not the frame, still hears the old value. Move such stages in order, the ones that are read first.
+```
+bash tools/host-tests.sh --only default_analysis_test      # builds it; it fails, and says that the two differ
+./default_analysis_test --write core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc
+bash tools/host-tests.sh --only default_analysis_test      # builds the new one
+```
+
+The test compares the two on every run, so CI refuses one without the other.
+
+**Switching `SoundEngine`.** The type of its member `network_` changes from `ops::DefaultNetwork` to `net::DefaultAnalysis`, and its header includes `sound/network/DefaultAnalysis.hpp`. Every host test that is built from `core/sound/*.cpp` then needs `core/sound/network/*.cpp` too (`core/tests/host-tests.txt`). `ops::Sources`, in `DefaultNetwork.hpp`, has to move before that file can go.
+
+**A new input for the operators.** A field that `ops::Sources` gains is an output of `engine` as well: its name in `Engine.cpp`, and its line in `DefaultAnalysis.cpp`. The test does not build until that is done.
+
+## Changing an analysis
+
+`FrameFiller` copies the fields that a file's `frame` list names into a frame that `SoundEngine` made. It changes no other value. So a changed operator can be tried on one field at a time:
+
+1. In a host test, run the engine and the network on the same samples, and compare with `frameDifferences()` in `core/tests/FrameDifference.hpp`. It gives the largest and the RMS difference of each field. `testBesideEngine` in `analysis_network_test.cpp` shows how.
+2. Decide what difference is acceptable.
+
+What such a test has to get right:
+
+- **The same samples.** A network with an `audio` node must hear what the engine's detectors hear: after the halving of high rates, the DC filter, the automatic gain and the trim. That is what `feed()` writes to the ring. With raw samples, `rms` was off by up to 0.013 in the same test. A network on `engine` has this by itself.
 - **The beat phases.** `beatPhase`, `barPhase` and `phrasePhase` are worked out again for each picture from the engine's beat clock (`Rhythm::Clock`). A channel that fills them is overwritten. They can move only together with that clock.
-- **Starting over.** `reset()` with the engine's `reset()`. A new sample rate needs `configure()`. After a gap in the audio the engine reads a whole window of silence at once, while the network fills up with silence hop by hop.
-- **Who loads it.** `core/sound` has no JSON reader, because `tools/sound-module-gate.sh` keeps the module on its own. The app loads the file and hands over a `Program`. Before the old code can be deleted, a bare `SoundEngine` in a test needs a default network too: either the tests load the file, or the default is a `Document` written in C++.
+- **Starting over.** `reset()` with the engine's `reset()`. A new sample rate needs `configure()`.
 
 ## Adding to the default network
 
@@ -198,4 +251,4 @@ To build: the `extends` key in the reader, the `channel` operator, a second `Net
 
 ## Tests
 
-`bash tools/host-tests.sh --only analysis_network_test`. It also prints what a hop costs. `analysis_network_asan` is the same test under the address and undefined behaviour checks.
+`bash tools/host-tests.sh --only analysis_network_test` tests the runner and the file. `--only default_analysis_test` tests the default network. Both print what a hop costs. `analysis_network_asan` and `default_analysis_asan` are the same tests under the address and undefined behaviour checks.

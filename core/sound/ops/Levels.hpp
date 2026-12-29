@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -145,5 +146,11 @@ private:
     std::array<BinRange, GEODE_SOUND_EQ_BANDS> eqBins_{};
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kLevelsType{
+    "levels", Levels::kInputs, Levels::kInputs, "tilted|mag|slices|flow|tuning|rms", "levels|shaped|eq|eqSum|rawVol", {}, net::make<Levels>, nullptr, nullptr,
+    "bass|mid|treble|vol|bassAtt|midAtt|trebleAtt|volAtt|sub|subAtt|midHigh|midHighAtt;"
+    "low|middle|high|bassPresence|midPresence|treblePresence|bassTime|midTime|trebleTime|curvedTime|loudness|level;;;rawVol"};
 
 }  // namespace geode::sound::ops

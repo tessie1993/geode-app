@@ -158,6 +158,14 @@ void geode_loop_job_set_motion(geode_loop_job* h, int reduced_motion) {
     if (h) h->setup.reducedMotion = reduced_motion != 0;
 }
 
+void geode_loop_job_set_style_knobs(geode_loop_job* h, const char* saved) {
+    if (!h) return;
+    try {
+        h->setup.styleKnobs = saved ? saved : "";
+    } catch (...) {
+    }
+}
+
 void geode_loop_job_set_underlay(geode_loop_job* h, const uint32_t* pixels, int count, int width, int height, int blend,
                                  float amount) {
     if (!h) return;

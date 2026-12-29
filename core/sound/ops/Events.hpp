@@ -4,6 +4,7 @@
 
 #include "sound/OutputPolicy.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -119,5 +120,10 @@ private:
     };
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kEventsType{
+    "events", Events::kInputs, Events::kInputs, "rawVol|flux|rms|energy|flow|tuning", "events|silent", {}, net::make<Events>, nullptr, nullptr,
+    "hardCut|onset|onsetEnv|silence|returned|surge|presence;silent"};
 
 }  // namespace geode::sound::ops

@@ -35,12 +35,13 @@ inline std::string lookDefaultsText() {
            tableNumber(kPresetMorphSecMax) + '\n';
 }
 
-// No tuning is the engine's defaults.
+// No tuning is the engine's defaults; no knobs is every style's at rest.
 struct LookSnapshot {
     std::string sceneId = kFirstSceneId;
     std::vector<float> params;
     std::vector<float> tuning;
     bool reducedMotion = false;
+    std::string knobs;  // of every style (viz/knobs/SavedKnobs)
 };
 
 enum LookPart : uint32_t {
@@ -48,7 +49,8 @@ enum LookPart : uint32_t {
     kLookParams = 1u << 1,
     kLookTuning = 1u << 2,
     kLookReducedMotion = 1u << 3,
-    kLookAll = (1u << 4) - 1,
+    kLookKnobs = 1u << 4,
+    kLookAll = (1u << 5) - 1,
 };
 
 // Which parts of a look differ from the one before, by value, so only those reach the renderer: a scene asked for
@@ -64,6 +66,7 @@ public:
             if (next.params != look_.params) changed |= kLookParams;
             if (next.tuning != look_.tuning) changed |= kLookTuning;
             if (next.reducedMotion != look_.reducedMotion) changed |= kLookReducedMotion;
+            if (next.knobs != look_.knobs) changed |= kLookKnobs;
         }
         any_ = true;
         look_ = std::move(next);

@@ -171,6 +171,7 @@ private:
             look.tuning = setup_.soundTuning.empty() ? nullptr : setup_.soundTuning.data();
             look.tuning_count = static_cast<int>(setup_.soundTuning.size());
             look.reduced_motion = setup_.reducedMotion ? 1 : 0;
+            look.knobs = setup_.styleKnobs.c_str();
             geode_viz_set_look(viz_, &look);
         }
         geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,

@@ -41,6 +41,7 @@ using knobs::SavedKnobs;
 
 constexpr size_t kDialName = 14;  // letters that fit under a small dial
 constexpr size_t kLongestName = 16;
+constexpr size_t kMostWords = 3;
 
 int failures = 0;
 
@@ -77,6 +78,46 @@ Graphs loadGraphs(const std::string& root) {
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return s;
+}
+
+std::vector<std::string> wordsOf(const std::string& name) {
+    std::vector<std::string> words;
+    std::istringstream in(lower(name));
+    for (std::string word; in >> word;) words.push_back(word);
+    return words;
+}
+
+// What a name says once the case, the order of its words, a plural and the drum that drives it are left out: "Beat opening"
+// and "Openings" are one name to a person who looks for a knob.
+std::set<std::string> gistOf(const std::string& name) {
+    static const std::set<std::string> kDrums = {"beat", "kick", "bass", "snare", "note"};
+    std::set<std::string> gist;
+    const std::vector<std::string> words = wordsOf(name);
+    for (size_t i = 0; i < words.size(); ++i) {
+        if (i == 0 && words.size() > 1 && kDrums.contains(words[i])) continue;
+        std::string word = words[i];
+        if (word.size() > 1 && word.back() == 's') word.pop_back();
+        gist.insert(word);
+    }
+    return gist;
+}
+
+// Letters, single spaces and a hyphen inside a word, a capital first and nowhere else.
+bool plainlyWritten(const std::string& name) {
+    if (name.empty() || name.back() == ' ' || name.back() == '-' || std::isupper(static_cast<unsigned char>(name.front())) == 0) return false;
+    for (size_t i = 1; i < name.size(); ++i) {
+        const bool letter = name[i] >= 'a' && name[i] <= 'z';
+        const bool joint = (name[i] == ' ' || name[i] == '-') && name[i - 1] != ' ' && name[i - 1] != '-';
+        if (!letter && !joint) return false;
+    }
+    return true;
+}
+
+// Words that do not say what a knob does when they stand alone.
+bool vague(const std::string& name) {
+    static const std::set<std::string> kVague = {"amount",   "build", "depth", "detail", "distance", "effect", "flow",  "form",    "height", "hits",
+                                                 "movement", "music", "pulse", "shape",  "size",     "space",  "style", "texture", "tone",   "width"};
+    return kVague.contains(lower(name));
 }
 
 // What a hit on a loud passage sounds like to a graph.
@@ -164,24 +205,25 @@ void everyStyleHasItsEight(const Graphs& graphs) {
         check(eight.has_value(), id + " has its eight knobs");
         if (!eight) continue;
         ++styles;
-        std::set<std::string> ids, names, meanings;
+        std::set<std::string> ids;
+        std::set<std::set<std::string>> gists;
         for (int place = 0; place < knobs::kPerStyle; ++place) {
             const Knob& k = (*eight)[static_cast<size_t>(place)];
             const std::string what = id + ", knob " + std::to_string(place + 1) + " (" + k.name + ")";
             ids.insert(k.id);
-            names.insert(lower(k.name));
-            meanings.insert(lower(k.plain));
-            check(!k.name.empty() && !k.plain.empty() && !k.caption.empty(), what + " has a name, a meaning and a caption");
-            check(k.name.size() <= kLongestName, what + ": its name fits a dial");
-            check(k.plain.size() <= kDialName, what + ": its meaning fits a dial: " + k.plain);
-            check((k.name + k.plain + k.caption).find('\n') == std::string::npos, what + " is one line each");
+            gists.insert(gistOf(k.name));
+            check(!k.name.empty() && !k.caption.empty(), what + " has a name and a caption");
+            check(k.name.size() <= kLongestName && wordsOf(k.name).size() <= kMostWords, what + ": its name fits a dial");
+            check(plainlyWritten(k.name), what + ": its name is plain words, a capital first");
+            check(!vague(k.name), what + ": its name says what it does");
+            check(k.caption.find('\n') == std::string::npos, what + " is one line each");
             check(k.min <= k.rest && k.rest < k.max, what + " rests in its range and turns up");
             check((k.about == About::Sound) == (place < 2), what + ": the first two are about the sound, the rest about the look");
             if (k.name.size() > kDialName) longNames[k.name] = id;
         }
-        check(ids.size() == knobs::kPerStyle && names.size() == knobs::kPerStyle, id + ": no id and no name twice");
-        check(meanings.size() == knobs::kPerStyle, id + ": no meaning twice, so the plain words alone tell the eight apart");
-        check(eight->front().id == "music" && eight->back().id == "speed", id + " begins with Music and ends with Speed");
+        check(ids.size() == knobs::kPerStyle, id + ": no id twice");
+        check(gists.size() == knobs::kPerStyle, id + ": no name twice or nearly so, so the names tell the eight apart");
+        check(eight->front().id == "music" && eight->back().id == "speed", id + " begins with the music and ends with the speed");
         const bool foreign = std::any_of(graphs.begin(), graphs.end(), [&](const auto& g) { return g.first != name && g.second->knobs.size() != 8; });
         check(!foreign, "every graph has eight knobs");
     }

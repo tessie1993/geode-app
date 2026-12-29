@@ -138,8 +138,8 @@ Java_dev_geode_engine_bridge_StageNative_stageSetSound(JNIEnv*, jobject, jlong s
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_StageNative_stageSetLook(JNIEnv* env, jobject, jlong stage, jstring sceneId, jfloatArray params,
-                                                      jfloatArray tuning, jboolean reducedMotion) {
-    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion);
+                                                      jfloatArray tuning, jboolean reducedMotion, jstring knobs) {
+    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion, knobs);
     if (look.ok()) geode_stage_set_look(stageOf(stage), look.get());
 }
 

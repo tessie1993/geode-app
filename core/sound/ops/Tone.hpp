@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -119,5 +120,10 @@ private:
     BinRange musical_;  // 100 Hz–10 kHz
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kToneType{
+    "tone", Tone::kInputs, Tone::kInputs, "mag|flow", "tone", {}, net::make<Tone>, nullptr, nullptr,
+    "centroid|rolloff|peakFreq|peakMag|flatness|densityFast|densitySlow"};
 
 }  // namespace geode::sound::ops

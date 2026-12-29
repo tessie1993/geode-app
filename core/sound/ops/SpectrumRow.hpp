@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -66,5 +67,10 @@ private:
     std::array<BinRange, GEODE_SOUND_SPECTRUM_POINTS> spectrumBins_{};
     float spectrumPeak_ = kPeakFloor;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kSpectrumRowType{
+    "spectrumRow", SpectrumRow::kInputs, SpectrumRow::kInputs, "tilted|flow", "row|peak", {}, net::make<SpectrumRow>, nullptr, nullptr,
+    ";peak"};
 
 }  // namespace geode::sound::ops

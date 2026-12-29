@@ -1,6 +1,20 @@
 #include "sound/network/Registry.hpp"
 
 #include "sound/network/Builtins.hpp"
+#include "sound/network/Engine.hpp"
+#include "sound/ops/Attacks.hpp"
+#include "sound/ops/Clocks.hpp"
+#include "sound/ops/Drive.hpp"
+#include "sound/ops/Drums.hpp"
+#include "sound/ops/Energy.hpp"
+#include "sound/ops/Events.hpp"
+#include "sound/ops/Flux.hpp"
+#include "sound/ops/Levels.hpp"
+#include "sound/ops/Melody.hpp"
+#include "sound/ops/Song.hpp"
+#include "sound/ops/SpectrumRow.hpp"
+#include "sound/ops/Stereo.hpp"
+#include "sound/ops/Tone.hpp"
 
 namespace geode::sound::net {
 
@@ -12,6 +26,20 @@ constexpr const OperatorType* kOperators[] = {
     &kSpectrum,
     &kBands,
     &kLevel,
+    &kEngine,
+    &ops::kLevelsType,
+    &ops::kSpectrumRowType,
+    &ops::kToneType,
+    &ops::kFluxType,
+    &ops::kEnergyType,
+    &ops::kStereoType,
+    &ops::kDrumsType,
+    &ops::kAttacksType,
+    &ops::kEventsType,
+    &ops::kMelodyType,
+    &ops::kClocksType,
+    &ops::kSongType,
+    &ops::kDriveType,
 };
 
 }  // namespace
@@ -46,6 +74,22 @@ int wordCount(std::string_view words) {
     int count = 1;
     for (const char c : words) count += c == '|' ? 1 : 0;
     return count;
+}
+
+std::string_view wordsFrom(std::string_view words, int first, int count) {
+    const std::string_view from = wordAt(words, first);
+    const std::string_view last = wordAt(words, first + count - 1);
+    return {from.data(), static_cast<size_t>(last.data() + last.size() - from.data())};
+}
+
+std::string_view channelNames(const OperatorType& type, int output) {
+    std::string_view lists = type.channels;
+    for (; output > 0; --output) {
+        const size_t end = lists.find(';');
+        if (end == std::string_view::npos) return {};
+        lists.remove_prefix(end + 1);
+    }
+    return lists.substr(0, lists.find(';'));
 }
 
 }  // namespace geode::sound::net

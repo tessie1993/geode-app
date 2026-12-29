@@ -23,6 +23,8 @@ add_library(geode_sound STATIC
     sound/interp/PlayoutClock.cpp
     sound/interp/Waveform.cpp
     sound/network/Builtins.cpp
+    sound/network/DefaultAnalysis.cpp
+    sound/network/Engine.cpp
     sound/network/Network.cpp
     sound/network/Plan.cpp
     sound/network/Registry.cpp
@@ -62,6 +64,7 @@ add_library(geode_core STATIC
     viz/params/ParamsJson.cpp
     viz/params/ParamsPalette.cpp
     api/geode_looks_api.cpp
+    api/geode_style_knobs_api.cpp
     viz/looks/LookFiles.cpp
     viz/looks/TemplateFile.cpp
     api/geode_colour_api.cpp
@@ -147,7 +150,9 @@ add_library(geode_core STATIC
     api/geode_export_dsp_api.cpp
     viz/resolver/EngineSettings.cpp
     viz/resolver/Resolver.cpp
+    viz/resolver/StyleKnobPlayer.cpp
     soundfile/NetworkFile.cpp
+    viz/knobs/KnobGraphs.cpp
     viz/knobs/SavedKnobs.cpp
     viz/knobs/StyleKnobs.cpp
     viz/nodes/GraphPlayer.cpp

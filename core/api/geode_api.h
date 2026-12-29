@@ -24,6 +24,9 @@ GEODE_API const char* geode_viz_param_name(int index);   /* NULL past the end */
 /* Every scene parameter in geode_viz_param_name order; ints and flags travel as floats. */
 GEODE_API void        geode_viz_set_params(geode_viz*, const float* values, int count);
 GEODE_API void        geode_viz_set_reduced_motion(geode_viz*, int on);
+/* The saved knobs of every style (core/viz/knobs/SavedKnobs; NULL or "": all at rest): each style is drawn with its own.
+ * A look carries them too (geode_viz_set_look); this is for a renderer that is handed its parts one by one. Any thread. */
+GEODE_API void        geode_viz_set_style_knobs(geode_viz*, const char* saved);
 GEODE_API void        geode_viz_begin_param_morph(geode_viz*, float seconds);
 GEODE_API void        geode_viz_set_touch(geode_viz*, const float* xy_ndc, int points);   /* 0 points = all lifted */
 /* Settings › Gestures & controls › Touch › Smear (core/viz/input/TouchSmear): on, the fingers touch play holds bend the
@@ -91,7 +94,7 @@ GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
    of. An export, which never calls geode_viz_frame, sets its scene with geode_viz_set_scene. */
 GEODE_API void        geode_viz_request_scene(geode_viz*, const char* scene_id);
 /* The user's look as the shell hands it, whole (core/viz/looks/LookSnapshot); tuning is the saved sound tuning, none
-   for the engine's defaults. */
+   for the engine's defaults; knobs is the saved knobs of every style (geode_style_knobs_turn), NULL or "" while all rest. */
 typedef struct geode_viz_look {
     const char*  scene_id;
     const float* params;
@@ -99,6 +102,7 @@ typedef struct geode_viz_look {
     const float* tuning;
     int          tuning_count;
     int          reduced_motion;
+    const char*  knobs;
 } geode_viz_look;
 /* Any thread. Only the parts that differ from the look set last on this renderer reach it (all of them on a new
    renderer), so a scene set again restarts nothing. The scene is a request, as above. */

@@ -14,7 +14,8 @@
 // A knob is a knob node of a sound graph (viz/nodes, docs/sound-nodes.md), and eleven graphs serve every style: their files
 // are app/src/main/assets/sound_nodes/knobs/<graphName>.json. The graph is the one place that says what a knob moves, how
 // far it goes, where it rests and, for the styles that share their names, what it is called. The words here are the rest:
-// a world's own names (StyleKnobNames.inc) and what each knob means in plain words (StyleKnobWords.inc).
+// the names of a style's own knobs (StyleKnobNames.inc) and a line on what each knob does (StyleKnobWords.inc). A knob has
+// one name, and it says what turning it does.
 //
 // What a turned knob does to a look that holds a value of its own. At rest nothing: every graph adds exactly 0 or multiplies
 // by exactly 1. Off rest it moves the look's value, never replaces it, inside the param's range. So where a look stands at
@@ -32,8 +33,7 @@ enum class About { Sound, Look };
 
 struct Knob {
     std::string id;       // the knob node's: what a turn and a saved value name it by, never its place
-    std::string name;     // the style's own ("Enamel"), or the graph's
-    std::string plain;    // what it means in plain words ("Colour"); no two of a style's eight are the same
+    std::string name;     // what turning it does ("Kick spikes"); no two of a style's eight are alike
     std::string caption;  // one line: what a turn does
     About about = About::Look;
     float min = 0.0f;

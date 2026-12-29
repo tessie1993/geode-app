@@ -26,6 +26,7 @@ public:
         tuning_.assign(look.tuning, look.tuning + (look.tuning ? std::max(look.tuning_count, 0) : 0));
         hasTuning_ = look.tuning != nullptr;
         reducedMotion_ = look.reduced_motion;
+        knobs_ = copy(look.knobs);
         ++version_;
     }
 
@@ -42,6 +43,7 @@ public:
         look.tuning = hasTuning_ ? tuning_.data() : nullptr;
         look.tuning_count = static_cast<int>(tuning_.size());
         look.reduced_motion = reducedMotion_;
+        look.knobs = knobs_ ? knobs_->c_str() : nullptr;
         apply(static_cast<const geode_viz_look&>(look));
         seen = version_;
         return true;
@@ -55,7 +57,7 @@ private:
 
     mutable std::mutex mutex_;
     uint64_t version_ = 0;
-    std::optional<std::string> scene_;
+    std::optional<std::string> scene_, knobs_;
     std::vector<float> params_, tuning_;
     bool hasParams_ = false;
     bool hasTuning_ = false;

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "sound/network/Builtins.hpp"
+#include "sound/network/Engine.hpp"
 #include "sound/network/Plan.hpp"
 
 namespace geode::sound::net {
@@ -27,8 +28,9 @@ public:
 
     // Makes the operators ready for this rate and hop and settles every width; again when either changes. False, `error`
     // filled in, when an operator cannot run on its inputs, a frame field is of another width or a limit is passed: the
-    // network then stands still, and gives out nothing, until a configure() that works.
-    bool configure(const Format& format, Error& error);
+    // network then stands still, and gives out nothing, until a configure() that works. `given` is what the file's engine
+    // node reads, wired here once: an output the file reads and `given` lacks is an error.
+    bool configure(const Format& format, Error& error, std::span<const Given> given = {});
     bool ready() const { return ready_; }
     // The next hop. Before configure() it does nothing.
     void step(const Hop& hop, const Samples& samples);
@@ -55,6 +57,17 @@ public:
     uint64_t badValues() const { return badValues_; }
     std::string_view badNode() const { return badOp_ < 0 ? std::string_view() : std::string_view(program_->ops[static_cast<size_t>(badOp_)].id); }
 
+    // The operator of a node, to ask it what no channel says (the song's beat clock). Null when no node that runs has this
+    // id, or it is no T. It stays the same one for as long as the network lives. A type is known by its make<T>.
+    template <class T>
+    T* operatorAt(std::string_view node) {
+        for (size_t i = 0; i < running_.size(); ++i) {
+            const Program::Op& op = program_->ops[i];
+            if (op.id == node) return op.type->make == &net::make<T> ? static_cast<T*>(running_[i].op.get()) : nullptr;
+        }
+        return nullptr;
+    }
+
     // The floats of the memory block.
     size_t memoryFloats() const { return memory_.size(); }
 
@@ -68,17 +81,27 @@ private:
         size_t outputs = 0;
     };
 
+    // A wire's values of the hop before, kept for a reader that runs after their source.
+    struct Held {
+        std::span<const float> from;
+        std::span<float> to;
+    };
+
     bool settle(Error& error);
+    // Where a wire's values lie.
+    std::span<const float> valuesOf(const Program::Wire& wire) const;
 
     std::shared_ptr<const Program> program_;
     std::vector<Running> running_;  // as the program's ops
     Audio* audio_ = nullptr;        // among them, null when nothing reads the audio
+    Engine* engine_ = nullptr;      // the same for what the engine hands over
     Format format_;
     bool ready_ = false;
-    std::vector<float> memory_;  // the wires, then what is published
+    std::vector<float> memory_;  // the wires, what is held for the next hop, then what is published
     std::span<float> published_;
     std::vector<std::span<const float>> ins_;
     std::vector<std::span<float>> outs_;
+    std::vector<Held> held_;
     std::vector<std::span<const float>> publishFrom_;  // each channel's wire
     std::vector<Channel> channels_;
     uint64_t steps_ = 0;

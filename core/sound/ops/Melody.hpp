@@ -4,6 +4,7 @@
 
 #include "sound/OutputPolicy.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
@@ -244,5 +245,11 @@ private:
     int kMax_ = 0;
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kMelodyType{
+    "melody", Melody::kInputs, Melody::kInputs, "longMag|rms|punch|hits|flow|tuning", "melody", {}, net::make<Melody>, nullptr, nullptr,
+    "pitch|pitchConfidence|pitchClass|pitchHeight|noteChange|interval|"
+    "glide|legato|reattack|vibrato|evenness|runDensity"};
 
 }  // namespace geode::sound::ops

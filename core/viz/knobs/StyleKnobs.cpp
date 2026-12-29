@@ -32,23 +32,11 @@ struct Words {
     std::string_view graph;
     std::string_view id;
     About about;
-    std::string_view plain;
     std::string_view caption;
 };
 constexpr Words kWords[] = {
-#define X(graph, id, about, plain, caption) {graph, id, About::about, plain, caption},
+#define X(graph, id, about, caption) {graph, id, About::about, caption},
     GEODE_KNOB_WORDS(X)
-#undef X
-};
-
-struct PlainMeaning {
-    std::string_view style;
-    int k;
-    std::string_view plain;
-};
-constexpr PlainMeaning kPlainMeanings[] = {
-#define X(style, k, plain) {style, k, plain},
-    GEODE_KNOB_PLAIN_MEANINGS(X)
 #undef X
 };
 
@@ -116,7 +104,7 @@ std::optional<Knobs> knobsOf(const std::string& styleId, const nodes::Program& g
         const Words* words = wordsOf(name, node.id);
         if (words == nullptr) return std::nullopt;
         Knob& knob = out[static_cast<size_t>(place)];
-        knob = {node.id, node.label, std::string(words->plain), std::string(words->caption), words->about, node.min, node.max, node.fallback};
+        knob = {node.id, node.label, std::string(words->caption), words->about, node.min, node.max, node.fallback};
         // The six between Music and Speed are uKnob[0..5] on these two graphs.
         const int k = place - 1;
         if (!own || k < 0 || k >= catalogue::kStyleKnobs) continue;
@@ -124,7 +112,6 @@ std::optional<Knobs> knobsOf(const std::string& styleId, const nodes::Program& g
             knob.name = named->name;
             knob.caption = named->caption;
         }
-        if (const PlainMeaning* meaning = rowOf(kPlainMeanings, style, k)) knob.plain = meaning->plain;
         if (rowOf(kOneWay, style, k) != nullptr) knob.min = knob.rest;
     }
     return out;

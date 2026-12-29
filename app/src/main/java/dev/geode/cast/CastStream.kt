@@ -199,7 +199,8 @@ internal class CastStream(
         synchronized(renderLock) {
             if (render == 0L) return
             look.params.frameInto(paramFrame)
-            CastNative.castRenderSetLook(render, look.sceneId, paramFrame, look.soundTuning?.toFloatArray(), look.reducedMotion)
+            val tuning = look.soundTuning?.toFloatArray()
+            CastNative.castRenderSetLook(render, look.sceneId, paramFrame, tuning, look.reducedMotion, look.styleKnobs)
         }
     }
 

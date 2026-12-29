@@ -1,6 +1,7 @@
 #pragma once
 #include "sound/OutputPolicy.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -55,5 +56,10 @@ private:
     };
     State state_;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kAttacksType{
+    "attacks", Attacks::kInputs, Attacks::kInputs, "report|flow|drive", "attack", {}, net::make<Attacks>, nullptr, nullptr,
+    "transient|transientSharpness|transientEnv"};
 
 }  // namespace geode::sound::ops

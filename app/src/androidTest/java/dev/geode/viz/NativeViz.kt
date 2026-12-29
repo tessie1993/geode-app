@@ -102,6 +102,7 @@ class NativeViz(
             paramFrame,
             l.soundTuning?.toFloatArray(),
             l.reducedMotion,
+            l.styleKnobs,
         )
         // The picture is megabytes, so it crosses only as a new object, as the stores make one for a change.
         val u = l.underlay

@@ -1,5 +1,6 @@
 #include "soundfile/NetworkFile.hpp"
 
+#include <algorithm>
 #include <string_view>
 #include <utility>
 
@@ -27,17 +28,19 @@ struct Reader {
         return false;
     }
 
-    bool links(const json::Value& v, std::vector<std::string>& out) {
-        if (v.kind() == Kind::String) {
-            out.push_back(v.string());
-            return true;
-        }
-        if (v.kind() != Kind::Array) return fail("in must be a node's id or a list of ids");
-        for (const json::Value& link : v.array()) {
-            if (link.kind() != Kind::String) return fail("in must name nodes by their ids");
-            out.push_back(link.string());
-        }
+    // "x", or {"before": "x"} for its value on the hop before.
+    bool link(const json::Value& v, std::vector<Document::Input>& out) {
+        const json::Value* before = v.kind() == Kind::Object && v.keys().size() == 1 ? v.get("before") : nullptr;
+        const json::Value& name = before != nullptr ? *before : v;
+        if (name.kind() != Kind::String) return fail(R"(in must name nodes by their ids, each "id" or {"before": "id"})");
+        out.push_back({name.string(), before != nullptr});
         return true;
+    }
+
+    bool links(const json::Value& v, std::vector<Document::Input>& out) {
+        if (v.kind() == Kind::String || v.kind() == Kind::Object) return link(v, out);
+        if (v.kind() != Kind::Array) return fail("in must be a node's id or a list of ids");
+        return std::all_of(v.array().begin(), v.array().end(), [&](const json::Value& one) { return link(one, out); });
     }
 
     bool readNode(const json::Value& v, Document::Node& out) {
@@ -70,19 +73,43 @@ struct Reader {
         return true;
     }
 
-    // `what`: a list of objects that hold exactly the two names `a` and `b`. Lists, since an object would drop the first of
-    // two entries for one name without a word.
-    template <class T>
-    bool pairs(const json::Value& root, const char* what, const char* a, const char* b, std::vector<T>& out) {
-        const json::Value* list = root.get(what);
+    // Both are lists, since an object would drop the first of two entries for one name without a word.
+    bool publish(const json::Value& root, std::vector<Document::Publish>& out) {
+        const json::Value* list = root.get("publish");
         if (list == nullptr) return true;
-        const std::string wanted = std::string(what) + " must be a list of {" + quote(a) + ": name, " + quote(b) + ": name}";
+        const char* wanted = R"(publish must be a list of {"name": name, "from": node})";
         if (list->kind() != Kind::Array) return fail(wanted);
         for (const json::Value& entry : list->array()) {
-            const json::Value* first = entry.get(a);
-            const json::Value* second = entry.get(b);
-            if (entry.keys().size() != 2 || first == nullptr || second == nullptr || first->kind() != Kind::String || second->kind() != Kind::String) return fail(wanted);
-            out.push_back({first->string(), second->string()});
+            const json::Value* name = entry.get("name");
+            const json::Value* from = entry.get("from");
+            if (entry.keys().size() != 2 || name == nullptr || from == nullptr || name->kind() != Kind::String || from->kind() != Kind::String) return fail(wanted);
+            out.push_back({name->string(), from->string()});
+        }
+        return true;
+    }
+
+    bool frame(const json::Value& root, std::vector<Document::Fill>& out) {
+        const json::Value* list = root.get("frame");
+        if (list == nullptr) return true;
+        const char* wanted = R"(frame must be a list of {"field": name, "from": channel} or {"fields": [names], "from": channel})";
+        if (list->kind() != Kind::Array) return fail(wanted);
+        for (const json::Value& entry : list->array()) {
+            const json::Value* field = entry.get("field");
+            const json::Value* fields = entry.get("fields");
+            const json::Value* from = entry.get("from");
+            if (entry.keys().size() != 2 || from == nullptr || from->kind() != Kind::String) return fail(wanted);
+            Document::Fill fill{{}, from->string()};
+            if (field != nullptr && field->kind() == Kind::String) {
+                fill.fields.push_back(field->string());
+            } else if (fields != nullptr && fields->kind() == Kind::Array) {
+                for (const json::Value& name : fields->array()) {
+                    if (name.kind() != Kind::String) return fail(wanted);
+                    fill.fields.push_back(name.string());
+                }
+            } else {
+                return fail(wanted);
+            }
+            out.push_back(std::move(fill));
         }
         return true;
     }
@@ -126,8 +153,7 @@ std::optional<Document> parse(const std::string& text, Error& error) {
         document.nodes.push_back(std::move(node));
     }
     reader.node.clear();
-    if (!reader.pairs(*root, "publish", "name", "from", document.publish)) return std::nullopt;
-    if (!reader.pairs(*root, "frame", "field", "from", document.frame)) return std::nullopt;
+    if (!reader.publish(*root, document.publish) || !reader.frame(*root, document.frame)) return std::nullopt;
     return document;
 }
 

@@ -165,6 +165,7 @@ void geode_video_export_set_look(geode_video_export* h, const geode_viz_look* lo
         assign(s.params, look->params, look->param_count);
         assign(s.soundTuning, look->tuning, look->tuning_count);
         s.reducedMotion = look->reduced_motion != 0;
+        s.styleKnobs = look->knobs ? look->knobs : "";
         s.lookSet = true;
     } catch (...) {
     }

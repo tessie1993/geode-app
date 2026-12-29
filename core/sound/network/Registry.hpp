@@ -62,6 +62,10 @@ struct OperatorType {
     int (*window)(const Format& format, std::span<const float> settings) = nullptr;
     // What the settings get wrong between them ("high must be above low"), null when nothing.
     const char* (*wrong)(std::span<const float> settings) = nullptr;
+    // What the channels of each output are called, so a wire can take one by its name: "kick|snare|hat;;peak", one list for
+    // each output in order, the last empty ones left out. An empty list: picked by place alone. One that has names is always
+    // that many channels wide.
+    const char* channels = "";
 };
 
 template <class T>
@@ -80,5 +84,9 @@ const OperatorType* findOperator(Registry registry, std::string_view name);
 int placeOf(std::string_view words, std::string_view word);
 std::string_view wordAt(std::string_view words, int place);
 int wordCount(std::string_view words);
+// `count` words of the list from the one at `first`, as a list. They must be there.
+std::string_view wordsFrom(std::string_view words, int first, int count);
+// The names of an output's channels, "a|b|c", "" when it has none.
+std::string_view channelNames(const OperatorType& type, int output);
 
 }  // namespace geode::sound::net

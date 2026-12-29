@@ -8,6 +8,7 @@
 #include "sound/Harmony.hpp"
 #include "sound/Rhythm.hpp"
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
@@ -161,5 +162,14 @@ private:
     Form form_;
     std::array<RelativeLevel, 3> bandFlux_;  // low, mid, high
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kSongType{
+    "song", Song::kInputs, Song::kInputs, "power|slices|longMag|eqSum|tone|rms|onset|hits|hitTime|flow",
+    "beat|key|chroma|chromaFast|chromaSlow|form|bandFlux", {}, net::make<Song>, nullptr, nullptr,
+    "bpm|beatPhase|beatConf|beat|beatCount|downbeat|barPhase|barCount|phrase|phraseIndex|phrasePhase;"
+    "keyHue|keyRoot|keyMajor|keyClarity|chordHue|tension|harmonicChange|scale|scaleRoot|scaleBrightness|scaleTension|scaleFit;;;;"
+    "novelty|sectionChange|sectionId|sectionState|sectionBars|buildUp|drop;"
+    "fluxLow|fluxMid|fluxHigh"};
 
 }  // namespace geode::sound::ops

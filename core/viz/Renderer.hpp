@@ -17,6 +17,7 @@
 
 #include "api/geode_api.h"
 #include "viz/resolver/Resolver.hpp"
+#include "viz/knobs/KnobGraphs.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/SoundEngine.hpp"
 #include "sound/hop/SharedAnalysis.hpp"
@@ -90,6 +91,11 @@ public:
     // The params of a look on `sceneId`, a style asked for but not set yet: live, they are drawn from the frame that
     // sets it (WaitingParams). An export sets its scene itself, so there they count at once.
     void setParams(const SceneParams& params, const std::string& sceneId);
+    // The person's knobs of every style, as SavedKnobs' text (viz/knobs); "" while they all rest. Each style is drawn with its
+    // own, however it came up, so they wait for none. Reads the graphs at the first text that turns one. Any thread.
+    void setStyleKnobs(std::string_view saved);
+    // The two at once: no frame draws one without the other.
+    void setParams(const SceneParams& params, const std::string* sceneId, std::string_view savedKnobs);
     void setReducedMotion(bool on) { reducedMotion_.store(on, std::memory_order_relaxed); }
     // Settings › Performance, live surfaces only: an offscreen (export) renderer never calls this,
     // so it keeps full quality. marchScale is a 0..1 multiplier; postFx = false drops the optional passes
@@ -291,6 +297,9 @@ private:
     // the frame's step dt times musicRate_, and requests its change, if any. Still, it holds (#999 F3).
     void applyStyleSchedule(float dt);
     void resizeTargets();
+    // The turned knobs of a saved text, null for none.
+    std::shared_ptr<const knobs::TurnedKnobs> turnedKnobs(std::string_view saved) const;
+    void setParamsLocked(const SceneParams& params, const std::string* sceneId);
     Scene* resolveActiveScene();
     void hearRequest(const std::string& requestedId);
     // This frame's engine settings (viz/resolver/EngineSettings): the process globals, or an export's pinned copy.
@@ -399,6 +408,10 @@ private:
     // The scene params resolver (viz/resolver/Resolver): the per-frame chain from the requested params to the
     // drawn ones, director to safety clamp, and the stages' state. GL thread only; it is handed copies.
     signal::Resolver resolver_;
+    // The person's knobs, latched with the params; and those of Liquid mode's next style, drawn beside the one on screen.
+    std::shared_ptr<const knobs::TurnedKnobs> styleKnobs_;  // guarded by stateLock_
+    std::shared_ptr<const knobs::TurnedKnobs> frameKnobs_;
+    signal::StyleKnobPlayer bornKnobs_;
     // This frame's engine settings, latched once in beginFrame; the sound engine's tuning, the resolver,
     // the camera and the liquid all read this one copy.
     signal::EngineSettings frameSettings_{};
@@ -445,7 +458,7 @@ private:
     bool soundGraphDirty_ = false;
     bool soundKnobsDirty_ = false;
     bool soundGraphRestart_ = false;
-    // Whether a graph was set, so a frame without one takes no lock for it; and the look its hops are heard through.
+    // Whether a graph was set; and the look its hops, and the turned style knobs', are heard through.
     std::atomic<bool> soundGraphOn_{false};
     SceneParams soundGraphLook_;
     // On the analysis settings every engine here runs (SharedAnalysis's thread takes AnalysisSettings{}).

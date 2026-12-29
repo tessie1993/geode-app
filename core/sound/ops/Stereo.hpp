@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -64,5 +65,10 @@ private:
     float width_ = 0.0f;
     float pan_ = 0.0f;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kStereoType{
+    "stereo", Stereo::kInputs, Stereo::kInputs, "left|right|flow", "stereo", {}, net::make<Stereo>, nullptr, nullptr,
+    "stereoWidth|stereoPan"};
 
 }  // namespace geode::sound::ops

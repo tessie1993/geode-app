@@ -56,19 +56,43 @@ Renderer::~Renderer() = default;
 
 void Renderer::setParams(const SceneParams& params) {
     std::lock_guard<std::mutex> lock(stateLock_);
-    waitingParams_.set(params, requestedParams_);
+    setParamsLocked(params, nullptr);
 }
 
 void Renderer::setParams(const SceneParams& params, const std::string& sceneId) {
-    const std::string& id = catalogue::resolveId(sceneId);
-    const bool waits = !offscreen_.load(std::memory_order_relaxed) && registry_.knows(id);
     std::lock_guard<std::mutex> lock(stateLock_);
-    if (waits && id != requestedSceneId_) {
+    setParamsLocked(params, &sceneId);
+}
+
+void Renderer::setParams(const SceneParams& params, const std::string* sceneId, std::string_view savedKnobs) {
+    std::shared_ptr<const knobs::TurnedKnobs> turned = turnedKnobs(savedKnobs);
+    std::lock_guard<std::mutex> lock(stateLock_);
+    setParamsLocked(params, sceneId);
+    styleKnobs_ = std::move(turned);
+}
+
+void Renderer::setParamsLocked(const SceneParams& params, const std::string* sceneId) {
+    if (sceneId == nullptr) {
+        waitingParams_.set(params, requestedParams_);
+        return;
+    }
+    const std::string& id = catalogue::resolveId(*sceneId);
+    if (!offscreen_.load(std::memory_order_relaxed) && registry_.knows(id) && id != requestedSceneId_) {
         waitingParams_.wait(id, params);
     } else {
         waitingParams_.clear();
         requestedParams_ = params;
     }
+}
+
+void Renderer::setStyleKnobs(std::string_view saved) {
+    std::shared_ptr<const knobs::TurnedKnobs> turned = turnedKnobs(saved);
+    std::lock_guard<std::mutex> lock(stateLock_);
+    styleKnobs_ = std::move(turned);
+}
+
+std::shared_ptr<const knobs::TurnedKnobs> Renderer::turnedKnobs(std::string_view saved) const {
+    return knobs::TurnedKnobs::from(saved, [this](const std::string& path) { return assets_.readAsset(path); });
 }
 
 void Renderer::setFadeMs(int64_t ms) {

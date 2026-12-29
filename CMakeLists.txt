@@ -120,6 +120,7 @@ add_library(geode SHARED
     app/src/main/cpp/geode_export_audio_jni.cpp
     app/src/main/cpp/geode_song_map_jni.cpp
     app/src/main/cpp/geode_looks_jni.cpp
+    app/src/main/cpp/geode_style_knobs_jni.cpp
     app/src/main/cpp/geode_shell_jni.cpp)
 target_compile_options(geode PRIVATE ${GEODE_COMPILE_OPTIONS})
 # Retain GameActivity's JNI bridge from the static archive. The separate glue object defines its own

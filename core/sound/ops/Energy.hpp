@@ -1,5 +1,6 @@
 #pragma once
 #include "sound/Stages.hpp"
+#include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
 #include "sound/ops/Ports.hpp"
 
@@ -45,5 +46,10 @@ private:
     float energyShort_ = 0.0f;
     float energyLong_ = 0.0f;
 };
+
+// In a network file (docs/analysis-network.md).
+inline constexpr net::OperatorType kEnergyType{
+    "energy", Energy::kInputs, Energy::kInputs, "rms", "energy", {}, net::make<Energy>, nullptr, nullptr,
+    "energyTrend|energyShort|energyLong"};
 
 }  // namespace geode::sound::ops

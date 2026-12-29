@@ -1,6 +1,6 @@
 // Host test of the analysis network's runner (core/sound/network, core/soundfile/NetworkFile, docs/analysis-network.md):
 // the operator table holds together; wires, widths, order and what is left out; every refusal with the node it names;
-// audio, spectrum, bands and level against worked numbers at 44.1 and 48 kHz; a reset and a new format equal a fresh
+// wires from the hop before, wires that pick channels, what the engine hands over; audio, spectrum, bands and level against worked numbers at 44.1 and 48 kHz; a reset and a new format equal a fresh
 // start bit for bit; a value that is no number stops at its operator; a step, a reset and a fill allocate nothing; the
 // frame filler beside the real SoundEngine changes the fields it fills and no other; hostile text and documents. Prints
 // what a hop costs.
@@ -157,7 +157,32 @@ constexpr OperatorType kBroken{"broken", 0, 0, "", "values", {}, make<Broken>};
 int tooLong(const Format&, std::span<const float>) { return kMaxWindow + 1; }
 constexpr OperatorType kGreedy{"greedy", 1, 1, "audio", "values|sum", kGainSettings, make<Gain>, tooLong};
 
-constexpr const OperatorType* kToys[] = {&kAudio, &kSpectrum, &kBands, &kLevel, &kRamp, &kGain, &kJoin, &kBroken, &kGreedy};
+// Three channels with names, how many steps there have been and its double and triple; and one more than its input, which
+// it reads as it lies.
+class Count final : public Operator {
+public:
+    bool configure(const Format&, std::span<const float>, std::span<const int>, std::span<int> out) override {
+        out[0] = 3;
+        out[1] = 1;
+        steps_ = 0.0f;
+        return true;
+    }
+    void step(const Hop&, std::span<const std::span<const float>> in, std::span<const std::span<float>> out) override {
+        steps_ += 1.0f;
+        for (size_t i = 0; i < 3; ++i) out[0][i] = steps_ * static_cast<float>(i + 1);
+        out[1][0] = in.empty() ? 0.0f : 1.0f + in[0][0];
+    }
+    void reset() override { steps_ = 0.0f; }
+    float steps() const { return steps_; }
+
+private:
+    float steps_ = 0.0f;
+};
+constexpr OperatorType kCount{"count", 0, 1, "value", "times|more", {}, make<Count>, nullptr, nullptr, "once|twice|thrice"};
+// Says it has two channels and has three.
+constexpr OperatorType kLiar{"liar", 0, 1, "value", "times|more", {}, make<Count>, nullptr, nullptr, "once|twice"};
+
+constexpr const OperatorType* kToys[] = {&kAudio, &kSpectrum, &kBands, &kLevel, &kEngine, &kRamp, &kGain, &kJoin, &kBroken, &kCount, &kLiar, &kGreedy};
 
 // ---- helpers
 
@@ -167,13 +192,14 @@ std::string file(const std::string& nodes, const std::string& publish = "", cons
 std::string pub(const std::string& name, const std::string& from) { return R"({"name":")" + name + R"(","from":")" + from + "\"}"; }
 std::string fill(const std::string& field, const std::string& from) { return R"({"field":")" + field + R"(","from":")" + from + "\"}"; }
 
-std::unique_ptr<Network> running(const std::string& text, const Format& format = k48) {
+std::unique_ptr<Network> running(const std::string& text, const Format& format = k48, std::span<const Given> given = {}) {
     const Loaded loaded = load(text, kToys);
     check(loaded.program != nullptr, "loads: " + loaded.error.text() + "\n     " + text);
     if (!loaded.program) std::exit(1);
     auto network = std::make_unique<Network>(loaded.program);
     Error error;
-    check(network->configure(format, error), "configures: " + error.text() + "\n     " + text);
+    network->configure(format, error, given);
+    check(network->ready(), "configures: " + error.text() + "\n     " + text);
     if (!network->ready()) std::exit(1);
     return network;
 }
@@ -264,6 +290,15 @@ void testTable() {
         }
         check(type->wrong == nullptr || type->wrong(defaults) == nullptr, name + ": its defaults go together");
         check(type->make() != nullptr, name + " can be made");
+        const std::string_view lists = type->channels;
+        const auto ends = std::count(lists.begin(), lists.end(), ';');
+        check(ends < wordCount(type->outputs), name + ": no more lists of channel names than outputs");
+        for (int i = 0; i < wordCount(type->outputs); ++i) {
+            const std::string_view channels = channelNames(*type, i);
+            std::set<std::string_view> each;
+            for (int k = 0; k < wordCount(channels); ++k) each.insert(wordAt(channels, k));
+            check(each.size() == static_cast<size_t>(wordCount(channels)) && !each.contains(""), name + ": each channel has a name of its own");
+        }
     }
     check(findOperator(operators(), "nothing") == nullptr, "an unknown name finds nothing");
     check(placeOf("a|bc|d", "bc") == 1 && placeOf("a|bc|d", "b") == -1 && placeOf("", "") == -1 && wordAt("a|bc", 2).empty() && wordAt("a", -1).empty(), "words");
@@ -302,6 +337,116 @@ void testWires() {
     check(n->ready(), "an empty network is a network");
 }
 
+// ---- the hop before
+
+void testBefore() {
+    // Round a loop: each counts one more than the other did a hop ago.
+    const std::string loop = R"({"id":"p","type":"count","in":{"before":"q.more[0]"}},{"id":"q","type":"count","in":"p.more"})";
+    auto n = running(file(loop, pub("p", "p.more") + "," + pub("q", "q.more")));
+    const auto both = [&] { return std::vector{read(*n, "p")[0], read(*n, "q")[0]}; };
+    n->step({}, {});
+    check(both() == std::vector<float>({1, 2}), "the hop before the first is 0");
+    n->step({}, {});
+    n->step({}, {});
+    check(both() == std::vector<float>({5, 6}), "and then the value of the hop before");
+    n->reset();
+    n->step({}, {});
+    check(both() == std::vector<float>({1, 2}), "and 0 again after a reset");
+
+    // The same wherever the source stands in the file, before its reader, after it, or its reader itself.
+    const std::string source = R"({"id":"c","type":"count"})";
+    const std::string reader = R"({"id":"j","type":"join","in":["c",{"before":"c"},{"before":"c.times[twice]"}]})";
+    for (const std::string& nodes : {source + "," + reader, reader + "," + source}) {
+        n = running(file(nodes, pub("j", "j")));
+        n->step({}, {});
+        check(read(*n, "j") == std::vector<float>({1, 2, 3, 0, 0, 0, 0}), "beside this hop's, 0 at first");
+        n->step({}, {});
+        check(read(*n, "j") == std::vector<float>({2, 4, 6, 1, 2, 3, 2}), "beside this hop's");
+    }
+    n = running(file(R"({"id":"g","type":"gain","in":["one",{"before":"g.sum[0]"}]},{"id":"one","type":"ramp","value":1})", pub("g", "g.sum")));
+    for (int i = 0; i < 5; ++i) n->step({}, {});
+    check(read(*n, "g") == std::vector<float>({5}), "a node can read itself, a hop ago");
+
+    // What is read only from the hop before runs all the same, and a window asked for that way is as long.
+    n = running(file(kAudioNode + R"(,{"id":"s","type":"spectrum","in":{"before":"a"},"size":1024},{"id":"t","type":"spectrum","in":"a","size":1024})", pub("s", "s") + "," + pub("t", "t")));
+    const Song song = music(48000.0, 0.2, 12);
+    std::vector<float> last(513);
+    for (size_t h = 0; h < 10; ++h) {
+        n->step({}, samplesAt(song, h));
+        check(read(*n, "s") == last, "a spectrum of the window a hop ago is the spectrum of a hop ago");
+        last = read(*n, "t");
+    }
+}
+
+// ---- some of a wire's channels
+
+void testPicks() {
+    auto n = running(file(R"({"id":"r","type":"ramp","value":10,"count":6},{"id":"c","type":"count"},{"id":"j","type":"join","in":["r[2]","r.values[4..5]","c[twice]","c.times[once..twice]","c[2]"]})",
+                          pub("j", "j") + "," + pub("some", "r[1..3]") + "," + pub("named", "c[twice..thrice]"),
+                          fill("rms", "some[2]") + "," + fill("flux", "named[thrice]") + R"(,{"fields":["kick","snare"],"from":"named"},{"fields":["keyHue","level"],"from":"some[0..1]"})"));
+    const FrameFiller filler(*n);
+    GeodeSoundFrame frame{};
+    n->step({}, {});
+    filler.fill(frame);
+    check(read(*n, "j") == std::vector<float>({12, 14, 15, 2, 1, 2, 3}), "channels by place and by name");
+    check(read(*n, "some") == std::vector<float>({11, 12, 13}) && read(*n, "named") == std::vector<float>({2, 3}), "published by a part");
+    check(frame.rms == 13.0f && frame.flux == 3.0f && frame.kick == 2.0f && frame.snare == 3.0f && frame.keyHue == 11.0f && frame.level == 12.0f, "fields from a part, and side by side");
+    // An array and a number after it out of one channel.
+    n = running(file(R"({"id":"r","type":"ramp","count":25})", pub("r", "r"), R"({"fields":["chromaFast","chroma","hat"],"from":"r"})"));
+    n->step({}, {});
+    FrameFiller(*n).fill(frame);
+    check(frame.chromaFast[0] == 0.0f && frame.chromaFast[11] == 11.0f && frame.chroma[0] == 12.0f && frame.hat == 24.0f, "arrays take as many as they hold");
+}
+
+// ---- what the engine hands over
+
+void testEngine() {
+    std::vector<float> rms{0.25f};
+    std::vector<float> mag(129, 1.0f);
+    std::vector<float> flow{0, 1, 0, 1, 0};
+    const std::vector<Given> given{{"rms", rms}, {"mag", mag}, {"flow", flow}, {"nobody asks for this", mag}};
+    const std::string nodes = R"({"id":"e","type":"engine"},{"id":"j","type":"join","in":["e.rms","e.flow[allowed..warm]",{"before":"e.rms"}]},{"id":"b","type":"bands","in":"e.mag","low":2000,"high":4000})";
+    auto n = running(file(nodes, pub("j", "j") + "," + pub("b", "b") + "," + pub("flow", "e.flow")), k48, given);
+    n->step({}, {});
+    check(read(*n, "j") == std::vector<float>({0.25f, 1, 0, 0}) && read(*n, "flow") == flow && read(*n, "b")[6] > 0.0f, "what the caller hands over, by name");
+    rms[0] = 0.5f;
+    flow[1] = 0.0f;
+    n->step({}, {});
+    check(read(*n, "j") == std::vector<float>({0.5f, 0, 0, 0.25f}), "read where it lies, and as it was a hop ago");
+    check(n->memoryFloats() == 5 + 1 + 13 + 4 + 13 + 5, "with no copy of it: " + std::to_string(n->memoryFloats()));
+    n->reset();
+    check(read(*n, "flow") == std::vector<float>(5), "a reset clears what is given out");
+    n->step({}, {});
+    check(read(*n, "j") == std::vector<float>({0.5f, 0, 0, 0}), "and the hop before");
+
+    const auto refused = [&](const std::string& text, std::span<const Given> what, const std::string& says) {
+        const Loaded loaded = load(text, kToys);
+        check(loaded.program != nullptr, "loads: " + loaded.error.text());
+        if (!loaded.program) return;
+        Network network(loaded.program);
+        Error e;
+        const bool runs = network.configure(k48, e, what);
+        check(!runs && e.node == "e" && e.message.find(says) != std::string::npos, says + "\n     but it said: " + e.text());
+        network.step({}, {});
+    };
+    refused(file(nodes, pub("j", "j")), {}, "nothing hands over its output flow here");
+    refused(file(nodes, pub("t", "e.tilted")), given, "nothing hands over its output tilted here");
+    const std::vector<Given> narrow{{"flow", rms}};
+    refused(file(R"({"id":"e","type":"engine"})", pub("f", "e.flow")), narrow, "its output flow has a width of 1, and names for 5");
+}
+
+void testOperatorAt() {
+    auto n = running(file(R"({"id":"c","type":"count"},{"id":"d","type":"count"},{"id":"r","type":"ramp"})", pub("c", "c") + "," + pub("r", "r")));
+    Count* count = n->operatorAt<Count>("c");
+    check(count != nullptr, "a node's operator, by its type");
+    check(n->operatorAt<Join>("c") == nullptr && n->operatorAt<Count>("r") == nullptr, "and by no other");
+    check(n->operatorAt<Count>("d") == nullptr && n->operatorAt<Count>("x") == nullptr, "none for a node that does not run, or is not there");
+    if (count == nullptr) return;
+    n->step({}, {});
+    Error error;
+    check(count->steps() == 1.0f && n->configure(k44, error) && n->operatorAt<Count>("c") == count && count->steps() == 0.0f, "it stays the same one");
+}
+
 // ---- refusals
 
 void testErrors() {
@@ -332,6 +477,22 @@ void testErrors() {
     refusedText(file(R"({"id":"r","type":"rmap"})"), "r", "there is no operator \"rmap\"");
     refusedText(file(nodes + "," + nodes), "r", "another node has this id");
     refusedText(file(kAudioNode + R"(,{"id":"b","type":"audio"})"), "b", "there is an audio node already, \"a\"");
+    refusedText(file(R"({"id":"e","type":"engine"},{"id":"f","type":"engine"})"), "f", "there is an engine node already, \"e\"");
+    refusedText(file(R"({"id":"e","type":"engine"},{"id":"g","type":"gain","in":"e.sum"})"), "g", "engine gives only: flow, tuning, slices");
+    refusedText(file(R"({"id":"c","type":"count"},{"id":"g","type":"gain","in":"c[four]"})"), "g", "in names \"c[four]\", and its channels are only: once, twice, thrice");
+    refusedText(file(R"({"id":"c","type":"count"},{"id":"g","type":"gain","in":"c[3]"})"), "g", "its channels are only: once");
+    refusedText(file(R"({"id":"c","type":"count"},{"id":"g","type":"gain","in":"c[twice..once]"})"), "g", "that ends before it starts");
+    for (const char* wrong : {"r[", "r]", "r[]", "r[1", "r[1]]", "r[-1]", "r[a]", "r[1..]", "r[..]", "r[..2]", "r[1...2]", "r[99999999999]", "[1]", "r.[1]", "r[1].values", "r[0][0]"}) {
+        const Loaded loaded = load(file(nodes + R"(,{"id":"g","type":"gain","in":")" + wrong + "\"}", pub("g", "g")), kToys);
+        check(loaded.program == nullptr && loaded.error.node == "g", std::string("refused: ") + wrong + ": " + loaded.error.text());
+    }
+    refusedText(file(kAudioNode + R"(,{"id":"g","type":"gain","in":"a.left[3]"})"), "g", "a window of audio has no fixed places");
+    refusedText(file(nodes + R"(,{"id":"g","type":"gain","in":{"after":"r"}})"), "g", R"(each "id" or {"before": "id"})");
+    refusedText(file(nodes + R"(,{"id":"g","type":"gain","in":[{"before":"r","x":"r"}]})"), "g", R"(each "id" or {"before": "id"})");
+    refusedText(file(nodes + R"(,{"id":"g","type":"gain","in":{"before":3}})"), "g", R"(each "id" or {"before": "id"})");
+    refusedText(file(nodes + R"(,{"id":"g","type":"gain","in":{"before":"q"}})"), "g", "in names \"q\", and there is no such node");
+    refusedText(file(R"({"id":"g","type":"gain","in":{"before":"g"}})", pub("g", "g")), "g", R"(reads "g.product" a hop before, and its width depends on this node's own: say which channels, as in "g.product[0..11]")");
+    refusedText(file(R"({"id":"g","type":"gain","in":["h",{"before":"h"}]},{"id":"h","type":"gain","in":"g"})"), "g", "the links run in a loop: g -> h -> g. One of them must be {\"before\": ...}");
     refusedText(file(R"({"id":"r","type":"ramp","in":3})"), "r", "in must be a node's id");
     refusedText(file(R"({"id":"r","type":"ramp","in":[3]})"), "r", "in must name nodes");
     refusedText(file(R"({"id":"r","type":"ramp","in":"r"})"), "r", "ramp takes no input");
@@ -363,6 +524,12 @@ void testErrors() {
     refusedText(file(nodes, pub("a", "r"), fill("rms", "a") + "," + fill("rms", "a")), "", "frame field \"rms\" is filled twice");
     refusedText(file(nodes, pub("a", "r"), fill("waveform", "a")), "", "is drawn for each picture");
     refusedText(file(nodes, pub("a", "r"), fill("fadeGain", "a")), "", "is what the player says");
+    refusedText(file(nodes, pub("a", "r"), R"({"fields":["rms","kick","rms"],"from":"a"})"), "", "frame field \"rms\" is filled twice");
+    refusedText(file(nodes, pub("a", "r"), R"({"fields":[],"from":"a"})"), "", "names no field");
+    refusedText(file(nodes, pub("a", "r"), R"({"fields":["rms",3],"from":"a"})"), "", "frame must be a list");
+    refusedText(file(nodes, pub("a", "r"), R"({"fields":"rms","from":"a"})"), "", "frame must be a list");
+    refusedText(file(nodes, pub("a", "r"), fill("rms", "a[x]")), "", "its channels are picked by place, from 0");
+    refusedText(file(R"({"id":"c","type":"count"})", pub("a", "c[twice..thrice]"), fill("rms", "a[once]")), "", "its channels are only: twice, thrice");
     std::string many;
     for (int i = 0; i <= kMaxNodes; ++i) many += (i > 0 ? "," : "") + (R"({"id":"n)" + std::to_string(i)) + R"(","type":"ramp"})";
     refusedText(file(many), "", "129 nodes, over the limit of 128");
@@ -393,6 +560,18 @@ void testErrors() {
     const std::string picky = file(nodes + R"(,{"id":"g","type":"gain","in":"r","only48":true})", pub("g", "g"));
     refusedWidths(picky, k44, "g", "gain cannot run on r.values (width 3) at 44100 Hz");
     refusedWidths(file(nodes, pub("a", "r"), fill("rms", "a")), k48, "r", "frame field \"rms\" has a width of 1, and channel \"a\" one of 3");
+    refusedWidths(file(nodes, pub("a", "r"), R"({"fields":["rms","kick"],"from":"a"})"), k48, "r", "frame field \"rms\" and the 1 after it have a width of 2, and channel \"a\" one of 3");
+    refusedWidths(file(nodes, pub("a", "r"), fill("rms", "a[3]")), k48, "r", "channel \"a\" one of 3, of which channels 3 to 3 are picked");
+    refusedWidths(file(nodes, pub("a", "r[1..3]")), k48, "r", "gives out r.values[1..3], and that output has a width of 3");
+    refusedWidths(file(nodes + R"(,{"id":"g","type":"gain","in":"r[3]"})", pub("g", "g")), k48, "g", "reads r.values[3], and that output has a width of 3");
+    refusedWidths(file(nodes + R"(,{"id":"g","type":"gain","in":["r",{"before":"g[0..3]"}]})", pub("g", "g")), k48, "g", "gain cannot run on r.values (width 3), g.product[0..3] (width 4)");
+    refusedWidths(file(nodes + R"(,{"id":"g","type":"gain","in":["r[0]",{"before":"g[1]"}]})", pub("g", "g")), k48, "g", "reads g.product[1], and that output has a width of 1");
+    refusedWidths(file(R"({"id":"l","type":"liar"})", pub("l", "l")), k48, "l", "its output times has a width of 3, and names for 2");
+    std::string many16;
+    for (int i = 0; i < 17; ++i) many16 += R"(,{"id":"l)" + std::to_string(i) + R"(","type":"level","in":"a","window":32768})";
+    std::string sixteen;
+    for (int i = 0; i < 16; ++i) sixteen += (i > 0 ? ",\"l" : "\"l") + std::to_string(i + 1) + "\"";
+    refusedWidths(file(kAudioNode + many16 + R"(,{"id":"j","type":"join","in":[)" + sixteen + "]}", pub("j", "j") + "," + pub("l", "l0")), k48, "l16", "the nodes up to here read 557056 channels, over the limit of 524288");
     refusedWidths(file(nodes, pub("a", "r"), fill("chroma", "a")), k48, "r", "frame field \"chroma\" has a width of 12, and channel \"a\" one of 3");
     refusedWidths(file(R"({"id":"r","type":"ramp","count":0})", pub("a", "r")), k48, "r", "its output values has a width of 0");
     refusedWidths(file(R"({"id":"r","type":"ramp","count":40000})", pub("a", "r")), k48, "r", "a width of 40000, outside 1 to 32768");
@@ -686,9 +865,13 @@ void testTwoDocuments() {
 void testHostile() {
     std::mt19937 random(9);
     const auto below = [&](size_t n) { return static_cast<size_t>(random() % n); };
-    const std::string good = file(kWhole + R"(,{"id":"r","type":"ramp","count":12},{"id":"g","type":"gain","in":["r","l"]},{"id":"j","type":"join","in":["g","r","u.peak"]})",
-                                  kWholePublish + "," + pub("j", "j") + "," + pub("g", "g.sum"), fill("rms", "rms") + "," + fill("chroma", "g"));
+    const std::string good = file(kWhole + R"(,{"id":"r","type":"ramp","count":12},{"id":"g","type":"gain","in":["r","l"]},{"id":"j","type":"join","in":["g","r","u.peak"]},)"
+                                      R"({"id":"e","type":"engine"},{"id":"c","type":"count","in":{"before":"k[0]"}},{"id":"k","type":"join","in":["c.times[twice]","e.flow[warm]",{"before":"r"}]})",
+                                  kWholePublish + "," + pub("j", "j") + "," + pub("g", "g.sum") + "," + pub("k", "k"), fill("rms", "rms") + "," + fill("chroma", "g") + R"(,{"fields":["kick","hat"],"from":"k[0..1]"})");
     const Song song = music(48000.0, 0.05, 8);
+    const std::vector<float> flow(5, 0.5f);
+    const std::vector<float> mag(1025, 0.5f);
+    const std::vector<Given> given{{"flow", flow}, {"mag", mag}, {"rms", std::span(flow).first(1)}};
     int loadedCount = 0;
     int ranCount = 0;
     const auto run = [&](const std::shared_ptr<const Program>& program) {
@@ -696,7 +879,7 @@ void testHostile() {
         ++loadedCount;
         Network n(program);
         Error error;
-        if (!n.configure(random() % 2 == 0 ? k48 : k44, error)) {
+        if (!n.configure(random() % 2 == 0 ? k48 : k44, error, given)) {
             check(!error.message.empty(), "a refusal says why");
             return;
         }
@@ -735,11 +918,15 @@ void testHostile() {
         check(load(noise, kToys).program == nullptr, "noise is no network");
     }
     // Documents of known words put together at random, so that many get as far as running.
-    const char* outputs[] = {"", ".mono", ".sideHop", ".magnitude", ".rms", ".peak", ".sum", ".seconds", ".values", "."};
+    const char* outputs[] = {"", ".mono", ".sideHop", ".magnitude", ".rms", ".peak", ".sum", ".seconds", ".values", ".flow", ".times", "."};
+    const char* picks[] = {"[0]", "[0..1]", "[twice]", "[once..thrice]", "[40000]", "[2..1]", "[]"};
     for (int i = 0; i < 6000; ++i) {
         Document d;
         const size_t count = 1 + below(12);
-        const auto link = [&] { return "n" + std::to_string(below(count + (below(20) == 0 ? 1 : 0))) + (below(3) == 0 ? outputs[below(std::size(outputs))] : ""); };
+        const auto link = [&] {
+            return "n" + std::to_string(below(count + (below(20) == 0 ? 1 : 0))) + (below(3) == 0 ? outputs[below(std::size(outputs))] : "") +
+                   (below(10) == 0 ? picks[below(std::size(picks))] : "");
+        };
         for (size_t k = 0; k < count; ++k) {
             // Mostly one audio node, the first, and seldom the one that always asks for too much.
             size_t which = k == 0 ? 0 : 1 + below(std::size(kToys) - 1);
@@ -748,7 +935,7 @@ void testHostile() {
             Document::Node node{"n" + std::to_string(k), type.name, {}, {}};
             const size_t inputs = static_cast<size_t>(type.minInputs) + below(static_cast<size_t>(type.maxInputs - type.minInputs) + 1);
             // Mostly links to nodes before it, so that few run in a loop.
-            for (size_t j = 0; j < inputs; ++j) node.in.push_back(k > 0 && below(8) != 0 ? "n" + std::to_string(below(k)) : link());
+            for (size_t j = 0; j < inputs; ++j) node.in.push_back({k > 0 && below(8) != 0 ? "n" + std::to_string(below(k)) : link(), below(8) == 0});
             for (const SettingInfo& s : type.settings) {
                 if (below(2) == 0) continue;
                 if (s.kind == SettingKind::Choice) {
@@ -768,7 +955,7 @@ void testHostile() {
             d.nodes.push_back(std::move(node));
         }
         for (size_t k = below(4); k > 0; --k) d.publish.push_back({"c" + std::to_string(k), link()});
-        if (below(3) == 0) d.frame.push_back({below(2) == 0 ? "rms" : "chroma", "c1"});
+        if (below(3) == 0) d.frame.push_back({{below(2) == 0 ? "rms" : "chroma"}, below(3) == 0 ? "c1[0]" : "c1"});
         Error error;
         const auto program = compile(d, error, kToys);
         check((program == nullptr) == !error.message.empty(), "it compiles or says why");
@@ -778,24 +965,27 @@ void testHostile() {
     check(ranCount > 1000, "enough of them ran to mean something");
 }
 
-// The example of the page is a file that loads and runs.
+// The examples of the page are files that load and run.
 void testPage(const char* path) {
     std::ifstream in(path);
     std::stringstream all;
     all << in.rdbuf();
     const std::string page = all.str();
-    const size_t from = page.find("```json\n");
-    const size_t to = page.find("\n```", from);
-    check(from != std::string::npos && to != std::string::npos, "the page has an example");
-    if (from == std::string::npos || to == std::string::npos) return;
-    const Loaded loaded = load(page.substr(from + 8, to - from - 8));
-    check(loaded.program != nullptr, "the page's example loads: " + loaded.error.text());
-    if (!loaded.program) return;
-    for (const Format& format : {k44, k48}) {
-        Network n(loaded.program);
-        Error error;
-        check(n.configure(format, error), "the page's example runs: " + error.text());
+    int examples = 0;
+    for (size_t from = page.find("```json\n"); from != std::string::npos; from = page.find("```json\n", from + 8)) {
+        const size_t to = page.find("\n```", from);
+        if (to == std::string::npos) break;
+        ++examples;
+        const Loaded loaded = load(page.substr(from + 8, to - from - 8));
+        check(loaded.program != nullptr, "the page's example loads: " + loaded.error.text());
+        if (!loaded.program) continue;
+        for (const Format& format : {k44, k48}) {
+            Network n(loaded.program);
+            Error error;
+            check(n.configure(format, error), "the page's example runs: " + error.text());
+        }
     }
+    check(examples == 2, "the page has two examples");
 }
 
 // ---- cost
@@ -829,6 +1019,10 @@ void printCost() {
 int main(int argc, char** argv) {
     testTable();
     testWires();
+    testBefore();
+    testPicks();
+    testEngine();
+    testOperatorAt();
     testErrors();
     testAudio();
     testOperators(k44);

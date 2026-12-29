@@ -272,8 +272,8 @@ Java_dev_geode_engine_bridge_VizNative_vizRequestScene(JNIEnv* env, jobject, jlo
 
 JNIEXPORT void JNICALL
 Java_dev_geode_engine_bridge_VizNative_vizSetLook(JNIEnv* env, jobject, jlong handle, jstring sceneId, jfloatArray params,
-                                                    jfloatArray tuning, jboolean reducedMotion) {
-    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion);
+                                                    jfloatArray tuning, jboolean reducedMotion, jstring knobs) {
+    geode::jni::LookArgs look(env, sceneId, params, tuning, reducedMotion, knobs);
     if (look.ok()) geode_viz_set_look(vizOf(handle), look.get());
 }
 

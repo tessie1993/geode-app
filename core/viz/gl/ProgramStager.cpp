@@ -28,14 +28,6 @@ double nowSeconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-bool sameStages(const std::vector<ShaderStage>& a, const std::vector<ShaderStage>& b) {
-    if (a.size() != b.size()) return false;
-    for (size_t i = 0; i < a.size(); ++i) {
-        if (a[i].type != b[i].type || a[i].source != b[i].source) return false;
-    }
-    return true;
-}
-
 }  // namespace
 
 ProgramStager* ProgramStager::current() { return tCurrent; }
@@ -184,6 +176,7 @@ void ProgramStager::step(double nowS, double sliceS) {
     BuildBudget budget;
     budget.begin(nowS, sliceS);
     if (parallel_) collectFinished(budget);
+    collectHelped(budget);
     startQueued(budget);
     if (!building()) storeFinished(budget);
     prober::drainErrors();
@@ -215,6 +208,80 @@ void ProgramStager::collectFinished(BuildBudget& budget) {
     }
 }
 
+// The helper's finished compiles, taken as binaries inside the frame's slice. One that failed, whatever the reason, is
+// built here instead, which also gives the driver's own message.
+void ProgramStager::collectHelped(BuildBudget& budget) {
+    for (auto& entry : entries_) {
+        if (!entry.job || !entry.job->done() || entry.helperFailed) continue;
+        if (!entry.job->built()) {
+            entry.helperFailed = true;
+            ++progress_;
+            continue;
+        }
+        while (entry.queued > 0) {
+            if (!budget.allows(nowSeconds(), false)) return;
+            const GLuint program = helper_->adopt(entry.job->binary);
+            budget.spend(false);
+            ++progress_;
+            if (program == 0) {
+                entry.helperFailed = true;
+                helperRefused_ = true;
+                break;
+            }
+            entry.ready.push_back(program);
+            entry.queued--;
+            if (entry.cacheKey && !entry.stored) {
+                entry.stored = true;
+                helper_->keep(*entry.cacheKey, entry.job->binary);
+            }
+        }
+    }
+}
+
+// The entry goes: a compile that already runs is worth its binary, one still waiting is not.
+void ProgramStager::giveBack(Entry& entry) {
+    if (!entry.job) return;
+    if (entry.cacheKey && !entry.stored && !entry.helperFailed && !helperRefused_ && (entry.job->running() || entry.job->built())) {
+        ahead_.emplace_back(*entry.cacheKey, std::move(entry.job));
+    } else {
+        helper_->release(entry.job);
+    }
+    entry.job.reset();
+}
+
+void ProgramStager::sendAhead() {
+    if (canSendAhead()) {
+        for (const auto& entry : entries_) {
+            if (entry.queued == 0 || !entry.cacheKey || helper_->cached(*entry.cacheKey)) continue;
+            if (auto job = helper_->submit(entry.stages, false)) ahead_.emplace_back(*entry.cacheKey, std::move(job));
+        }
+    }
+    clear();
+}
+
+void ProgramStager::harvest() {
+    std::erase_if(ahead_, [this](const auto& sent) {
+        const auto& [key, job] = sent;
+        if (!job->done()) return false;
+        if (job->built()) helper_->keep(key, job->binary);
+        helper_->release(job);
+        return true;
+    });
+}
+
+void ProgramStager::dropAhead() {
+    std::erase_if(ahead_, [this](const auto& sent) {
+        if (sent.second->running() || sent.second->done()) return false;
+        helper_->release(sent.second);
+        return true;
+    });
+}
+
+void ProgramStager::forget() {
+    for (auto& entry : entries_) giveBack(entry);
+    entries_.clear();
+}
+
 void ProgramStager::startQueued(BuildBudget& budget) {
     for (auto& entry : entries_) {
         while (entry.queued > 0 && !entry.failed) {
@@ -228,6 +295,11 @@ void ProgramStager::startQueued(BuildBudget& budget) {
                     continue;
                 }
                 entry.missed = true;
+            }
+            if (helped(entry)) {
+                if (!entry.job) entry.job = helper_->submit(entry.stages, true);
+                if (entry.job) break;
+                entry.helperFailed = true;
             }
             const bool blocking = !parallel_;
             if (parallel_ && inFlightCount() >= kMaxInFlight) return;
@@ -261,6 +333,7 @@ void ProgramStager::clear() {
             for (const GLuint shader : job.shaders) glDeleteShader(shader);
             glDeleteProgram(job.program);
         }
+        giveBack(entry);
     }
     entries_.clear();
 }

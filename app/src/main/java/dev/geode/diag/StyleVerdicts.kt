@@ -82,7 +82,7 @@ internal class StyleVerdicts(
         private const val STAGE_FRAMES = 12
 
         /** The threads that draw styles (core/util/ThreadName.hpp, stage/android/StageThread). HWUI's are not among them. */
-        private val RENDER_THREADS = setOf("GeodeStage", "GeodeCast", "GeodeExport")
+        private val RENDER_THREADS = setOf("GeodeStage", "GeodeCast", "GeodeExport", "GeodeShaders")
 
         /** Worker threads a GPU driver starts in the app's process (Mali, Adreno's kgsl, PowerVR), by name. */
         private val DRIVER_THREAD = Regex("""^(?:mali-|kgsl|adreno|ImgGpu|pvr)""", RegexOption.IGNORE_CASE)

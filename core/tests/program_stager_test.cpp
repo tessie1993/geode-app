@@ -319,6 +319,125 @@ void aBuildStartedUncachedIsNotStored() {
     stager.clear();
 }
 
+// A helper whose jobs finish when the test says so.
+struct FakeHelper final : ProgramHelper {
+    std::shared_ptr<HelperJob> submit(const std::vector<ShaderStage>& stages, bool urgent) override {
+        if (off) return nullptr;
+        auto job = std::make_shared<HelperJob>(stages);
+        job->urgent = urgent;
+        jobs.push_back(job);
+        return job;
+    }
+    void release(const std::shared_ptr<HelperJob>&) override { ++released; }
+    GLuint adopt(const ProgramBinary&) override { return refuses ? 0 : glCreateProgram(); }
+    bool cached(const ProgramKey& key) override { return onDisk.count(key.hex) != 0; }
+    void keep(const ProgramKey& key, const ProgramBinary&) override { onDisk.insert(key.hex); }
+    void finish(HelperJob::State state = HelperJob::State::Built) {
+        for (const auto& job : jobs) job->state = state;
+    }
+
+    bool off = false;
+    bool refuses = false;
+    int released = 0;
+    std::vector<std::shared_ptr<HelperJob>> jobs;
+    std::set<std::string> onDisk;
+};
+
+void aHelperKeepsCompilesOffTheFrame() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    FakeHelper helper;
+    ProgramStager stager{&cache};
+    stager.onContext(false);
+    stager.setHelper(&helper);
+    bool deferred = false;
+    attempt(stager, 2, &deferred);
+    for (int i = 0; i < 5; ++i) stepFreely(stager);
+    check(helper.jobs.size() == 2 && helper.jobs[0]->urgent, "each program is asked of the helper once");
+    check(!stager.idle() && fake::gl.links == 0, "no frame links while the helper compiles");
+    const int before = stager.progress();
+    helper.finish();
+    stepFreely(stager);
+    check(stager.idle() && stager.progress() - before == 2, "the finished binaries become programs");
+    check(helper.onDisk.size() == 2 && fake::cache.stores == 0, "and are kept without reading them back");
+    const std::vector<GLuint> got = attempt(stager, 2, &deferred);
+    check(got.size() == 2 && !deferred && fake::gl.links == 0, "the scene takes them, nothing was linked here");
+    for (const GLuint program : got) glDeleteProgram(program);
+    stager.clear();
+    check(helper.released == 2 && fake::gl.programs.empty(), "every job and program is given back");
+}
+
+void withoutTheHelperTheFrameCompiles() {
+    for (const int how : {0, 1, 2}) {
+        fake::reset();
+        ProgramBinaryCache cache;
+        FakeHelper helper;
+        helper.off = how == 0;
+        helper.refuses = how == 1;
+        ProgramStager stager{&cache};
+        stager.onContext(false);
+        stager.setHelper(&helper);
+        bool deferred = false;
+        attempt(stager, 2, &deferred);
+        stepFreely(stager);
+        helper.finish(how == 2 ? HelperJob::State::Failed : HelperJob::State::Built);
+        for (int i = 0; i < 6; ++i) stepFreely(stager);
+        const std::vector<GLuint> got = attempt(stager, 2, &deferred);
+        check(got.size() == 2 && !deferred && fake::gl.links == 2, "off, refused or failed: built here, once each");
+        check(stager.canSendAhead() == (how != 1), "a driver that refuses its binaries is sent no more");
+        for (const GLuint program : got) glDeleteProgram(program);
+        stager.clear();
+        check(fake::gl.programs.empty(), "no program is left");
+    }
+}
+
+void anAbandonedCompileIsKeptOnceItRuns() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    FakeHelper helper;
+    ProgramStager stager{&cache};
+    stager.onContext(false);
+    stager.setHelper(&helper);
+    bool deferred = false;
+    attempt(stager, 2, &deferred);
+    stepFreely(stager);
+    helper.jobs[0]->state = HelperJob::State::Running;
+    stager.clear();
+    check(helper.released == 1 && stager.aheadPending() && stager.idle(), "the waiting one is let go, the running one is not");
+    helper.jobs[0]->state = HelperJob::State::Built;
+    stager.harvest();
+    check(helper.onDisk.size() == 1 && helper.released == 2 && !stager.aheadPending(), "its binary goes to disk");
+}
+
+void aStyleSentAheadTouchesNothingHere() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    FakeHelper helper;
+    ProgramStager stager{&cache};
+    // On a driver that compiles in parallel too.
+    stager.onContext(true);
+    stager.setHelper(&helper);
+    helper.onDisk.insert("vert|frag 0");
+    bool deferred = false;
+    attempt(stager, 3, &deferred);
+    stager.sendAhead();
+    check(helper.jobs.size() == 2 && !helper.jobs[0]->urgent, "only what is not on disk, behind what a frame waits for");
+    check(stager.idle() && stager.aheadPending() && fake::gl.links == 0 && fake::gl.programs.empty(), "the stager is empty again");
+    helper.jobs[0]->state = HelperJob::State::Built;
+    stager.dropAhead();
+    check(helper.released == 1, "a pause lets go of what has not started");
+    stager.harvest();
+    check(helper.onDisk.size() == 2 && helper.released == 2 && !stager.aheadPending(), "what was built is kept");
+    attempt(stager, 4, &deferred);
+    stager.sendAhead();
+    const int before = helper.released;
+    // A new context whose cache is off.
+    stager.onContext(false);
+    stager.setHelper(nullptr);
+    stager.harvest();
+    check(helper.released - before == static_cast<int>(helper.jobs.size()) - 2 && !stager.aheadPending(), "without a helper nothing stays sent");
+}
+
 }  // namespace
 
 int main() {
@@ -331,6 +450,10 @@ int main() {
     theSameSourcesAreOneProgram();
     aLaterCachedRequestTakesTheCache();
     aBuildStartedUncachedIsNotStored();
+    aHelperKeepsCompilesOffTheFrame();
+    withoutTheHelperTheFrameCompiles();
+    anAbandonedCompileIsKeptOnceItRuns();
+    aStyleSentAheadTouchesNothingHere();
     if (failures != 0) {
         std::printf("program_stager_test: %d failure(s)\n", failures);
         return 1;

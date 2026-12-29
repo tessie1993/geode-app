@@ -199,6 +199,8 @@ add_library(geode_core STATIC
     viz/gl/ProgramBinaryCache.cpp
     viz/gl/Program.cpp
     viz/gl/ProgramStager.cpp
+    viz/gl/CompileHelper.cpp
+    viz/gl/EglCompileBackend.cpp
     viz/gl/StagedPrograms.cpp
     viz/styles/catalogue/StyleSchedule.cpp
     viz/gl/Texture.cpp

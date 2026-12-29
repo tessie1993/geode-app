@@ -1,20 +1,18 @@
 #pragma once
 #include <GLES3/gl3.h>
 
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "viz/gl/ProgramBinaryCache.hpp"
+#include "viz/gl/ProgramHelper.hpp"
 
 namespace geode::viz {
 
 class BuildBudget;
-
-struct ShaderStage {
-    GLenum type;
-    std::string source;
-};
 
 // The GL half of staged scene builds (see ScenePrep.hpp for why and for the frame-level steps).
 //
@@ -25,7 +23,8 @@ struct ShaderStage {
 // it deletes like any other, and the attempt is marked deferred. Outside attempts, step() starts
 // queued work and collects finished work inside a BuildBudget: with
 // GL_KHR_parallel_shader_compile the driver compiles in the background and step() only polls
-// COMPLETION_STATUS_KHR; without it, one program compiles per frame. Programs keyed for the
+// COMPLETION_STATUS_KHR; without it a ProgramHelper compiles them on a thread of its own (setHelper) and step()
+// takes the binaries; without that either, one program compiles per frame. Programs keyed for the
 // ProgramBinaryCache still load from and store to it, so a warm cache makes staging nearly free.
 //
 // GL thread only, like the scenes. Outside an attempt nothing changes: builds compile inline.
@@ -35,7 +34,10 @@ public:
     // Deletes what it holds, as clear() does: a renderer destroyed while its context lives (the cast's
     // fallback, freed and made again during a cast) took its staged programs with it before. Without a
     // context the deletes are no-ops, as for the renderer's other owners.
-    ~ProgramStager() { clear(); }
+    ~ProgramStager() {
+        clear();
+        setHelper(nullptr);
+    }
     ProgramStager(const ProgramStager&) = delete;
     ProgramStager& operator=(const ProgramStager&) = delete;
 
@@ -59,6 +61,16 @@ public:
     // A current context: picks up GL_KHR_parallel_shader_compile. Anything held belonged to the
     // old context and is forgotten without GL calls.
     void onContext(bool parallelCompile);
+    // Who compiles for a driver with no parallel compile, and ahead of need (sendAhead) on any; null for nobody. After
+    // onContext(), and for as long as the stager lives or until the next one is set.
+    void setHelper(ProgramHelper* helper) {
+        if (helper != helper_) {
+            for (const auto& sent : ahead_) helper_->release(sent.second);
+            ahead_.clear();
+        }
+        helper_ = helper;
+        helperRefused_ = false;
+    }
     // Inside an Attempt. 0 with `error` set when the program failed to build, as program::build
     // reports it; `placeholder` (optional) says the result is a stand-in. `cached` false keeps the
     // program out of the binary cache (program::build with a null cache).
@@ -73,7 +85,16 @@ public:
     // GL thread with the context that made them: deletes everything held.
     void clear();
     // The context is gone: drops everything held without GL calls.
-    void forget() { entries_.clear(); }
+    void forget();
+    // Right after an Attempt: what it asked for is not built here but compiled by the helper, behind anything a frame
+    // waits for, into the binary cache. Programs already there are left out. The stager is empty again after it.
+    void sendAhead();
+    // Each live frame: stores the programs sent ahead, and those of an abandoned scene that were already compiling.
+    void harvest();
+    bool aheadPending() const { return !ahead_.empty(); }
+    // Drawing stops: what the helper has not started of them is let go.
+    void dropAhead();
+    bool canSendAhead() const { return helper_ != nullptr && !helperRefused_; }
     bool parallel() const { return parallel_; }
     // Moves each time a program finishes (built, failed or loaded from the cache): ScenePrep's stall clock.
     int progress() const { return progress_; }
@@ -95,12 +116,18 @@ private:
         bool missed = false;
         bool stored = false;
         GLuint unstored = 0;
+        // The helper's compile of it, held until the entry goes, so a second copy comes from the same binary.
+        std::shared_ptr<HelperJob> job;
+        bool helperFailed = false;
     };
 
     Entry& entryFor(const std::vector<ShaderStage>& stages, bool cached);
     Job kick(const Entry& entry) const;
     void finish(Entry& entry, Job job);
     void collectFinished(BuildBudget& budget);
+    void collectHelped(BuildBudget& budget);
+    bool helped(const Entry& entry) const { return !parallel_ && canSendAhead() && !entry.helperFailed; }
+    void giveBack(Entry& entry);
     void startQueued(BuildBudget& budget);
     void storeFinished(BuildBudget& budget);
     void storeOwed(Entry& entry);
@@ -112,6 +139,10 @@ private:
     bool deferred_ = false;
     int progress_ = 0;
     std::vector<Entry> entries_;
+    ProgramHelper* helper_ = nullptr;
+    // The driver did not take a binary the helper made: every program is compiled here from then on.
+    bool helperRefused_ = false;
+    std::vector<std::pair<ProgramKey, std::shared_ptr<HelperJob>>> ahead_;
 };
 
 }  // namespace geode::viz

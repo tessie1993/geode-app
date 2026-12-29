@@ -86,6 +86,9 @@ GEODE_API void        geode_style_quarantine_deaths(const int* pids, const int64
 GEODE_API int         geode_style_quarantine_suspects(const char* cache_dir, int* out, int capacity);
 /* The styles every user may keep (the app's FreeTier), one id a line: a proven one stands in for a quarantined style. */
 GEODE_API void        geode_style_quarantine_free_styles(const char* ids);
+/* The styles the user is likely to open next, nearest first, one id a line: a live surface has their shaders compiled
+ * ahead while it is calm. Process-wide, any thread; each call replaces the last. */
+GEODE_API void        geode_styles_ahead(const char* ids);
 /* The style a live surface draws (any thread, latched): each geode_viz_frame asks the renderer for the latest
    request until the renderer can draw it, and then not again. Also what the reaction matrix deals the DNA
    of. An export, which never calls geode_viz_frame, sets its scene with geode_viz_set_scene. */

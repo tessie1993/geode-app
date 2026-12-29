@@ -63,6 +63,14 @@ pre_basisu() {
   test "$(ls basisu_obj/*.o | wc -l)" -eq 33
 }
 
+pre_jolt() {
+  # Jolt Physics as geode_jolt in core/CMakeLists.txt builds it; kept for the next test that wants it.
+  mkdir -p jolt_obj
+  (cd third_party/JoltPhysics && find Jolt -name '*.cpp' | grep -vE '^Jolt/(Compute|Shaders|Renderer)/') \
+    | xargs -P "$(nproc)" -I{} sh -c 'o="jolt_obj/$(echo "$0" | tr / _).o"; [ -f "$o" ] || g++ -std=c++20 -O2 -DNDEBUG -w -pthread '"$JOLT_INC"' \
+        -c "third_party/JoltPhysics/$0" -o "$o"' {}
+}
+
 wanted() {  # is entry $1 selected?
   local i="$1" g
   if [ "${#only[@]}" -gt 0 ]; then

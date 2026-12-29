@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 
-#include "viz/gl/Framebuffer.hpp"
 #include "viz/gl/SceneTarget.hpp"
 #include "viz/styles/fluid/FluidChoreography.hpp"
 #include "viz/styles/fluid/FluidMath.hpp"
@@ -67,14 +66,10 @@ void BurstScene::init() {
     burst::BustModel::start([assets = loader_.assets] { return assets.readAsset("shaders/world_shapes.bin"); });
     std::string error;
     meshProgram_.reset(loader_.build("burst_mesh_vert.glsl", "burst_mesh_frag.glsl", &error));
-    if (meshProgram_.program() != 0) {
-        compositeProgram_.reset(loader_.build("burst_composite_vert.glsl", "burst_composite_frag.glsl", &error));
-    }
-    if (compositeProgram_.program() == 0 || !particles_.create(&error)) {
+    if (meshProgram_.program() == 0 || !body_.create(&error) || !particles_.create(&error)) {
         fail(error);
         return;
     }
-    emptyVao_.reset(gl_gen::vertexArray());
     meshVao_.reset(gl_gen::vertexArray());
     meshVbo_.reset(gl_gen::buffer());
     applyTier();
@@ -139,49 +134,8 @@ void BurstScene::resize(int width, int height) {
 // The bust's picture is drawn whole every time, so it can go too.
 void BurstScene::shedScratch() {
     particles_.shedScratch();
-    releaseBody();
+    body_.shed();
     stepped_ = false;
-}
-
-void BurstScene::releaseBody() {
-    bodyFbo_.reset();
-    bodyColour_.reset();
-    bodyDepth_.reset();
-    bodyWidth_ = 0;
-    bodyHeight_ = 0;
-}
-
-bool BurstScene::ensureBody() {
-    const float shortSide = static_cast<float>(std::min(width_, height_));
-    const float scale = std::min(static_cast<float>(tier().bodyShortSide) / shortSide, 1.0f);
-    const int w = std::max(static_cast<int>(std::lround(static_cast<float>(width_) * scale)), 1);
-    const int h = std::max(static_cast<int>(std::lround(static_cast<float>(height_) * scale)), 1);
-    if (bodyFbo_ && w == bodyWidth_ && h == bodyHeight_) return true;
-    releaseBody();
-    const auto texture = [&](GlTexture& tex, GLint internal, GLenum format, GLenum type, GLint filter) {
-        tex.reset(gl_gen::texture());
-        glBindTexture(GL_TEXTURE_2D, tex.get());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, format, type, nullptr);
-    };
-    glActiveTexture(GL_TEXTURE0);
-    texture(bodyColour_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    texture(bodyDepth_, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    bodyFbo_.reset(gl_gen::framebuffer());
-    glBindFramebuffer(GL_FRAMEBUFFER, bodyFbo_.get());
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bodyColour_.get(), 0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, bodyDepth_.get(), 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        releaseBody();
-        return false;
-    }
-    bodyWidth_ = w;
-    bodyHeight_ = h;
-    return true;
 }
 
 void BurstScene::update(const GeodeSoundFrame& sound, float dt) {
@@ -192,53 +146,25 @@ void BurstScene::update(const GeodeSoundFrame& sound, float dt) {
     pending_ = true;
 }
 
-// lib_camera's camAround() on the CPU: the eye behind the rig's forward way, looking at the middle, going round it
-// with the rig's travel. That turn swings to either side of the face instead of going right round: a whole one showed
-// the back of a head for half the song. The rig's own way still counts, so the Orbit camera path goes all round it.
+// The eye behind the rig's forward way, looking at the middle, going round it with the rig's travel. That turn swings
+// to either side of the face instead of going right round: a whole one showed the back of a head for half the song.
+// The rig's own way still counts, so the Orbit camera path goes all round it.
 // The distance fits the bust and its clouds into the frame's short side.
 burst::View BurstScene::view(float aspect) const {
     static const CameraPose kStill;
     const CameraPose& c = camera_ ? *camera_ : kStill;
-    const float a = kSwing * std::sin(c.travel * kTurnPerUnit);
-    const float ca = std::cos(a), sa = std::sin(a);
-    const auto turn = [&](const std::array<float, 3>& v) { return burst::Vec3{ca * v[0] + sa * v[2], v[1], -sa * v[0] + ca * v[2]}; };
-    const burst::Vec3 right = turn(c.right), up = turn(c.up), fwd = turn(c.fwd);
     // Fitted at the rig's own focal length, so Field of view still opens and closes the picture.
     const float fit = CameraRig::kBaseFocal * std::max(kHoldY, kHoldX / aspect) + kFront;
     const float radius = std::max(fit * (1.0f - 0.35f * c.dolly), 1.0f);
-
-    burst::View v;
-    v.aspect = aspect;
-    v.focal = c.focal;
-    for (size_t i = 0; i < 3; ++i) {
-        v.eye[i] = -fwd[i] * radius;
-        v.basis[i] = right[i];
-        v.basis[3 + i] = up[i];
-        v.basis[6 + i] = fwd[i];
-    }
-    constexpr float n = burst::View::kNear, f = burst::View::kFar;
-    v.clip[0] = c.focal / aspect;
-    v.clip[5] = c.focal;
-    v.clip[10] = (f + n) / (f - n);
-    v.clip[11] = 1.0f;
-    v.clip[14] = -2.0f * f * n / (f - n);
-    return v;
+    return burst::View::around(c, kSwing * std::sin(c.travel * kTurnPerUnit), 0.0f, radius, {}, aspect);
 }
 
 // The bust alone into its own picture and depth, from this frame's pose. Leaves its framebuffer bound.
 void BurstScene::drawBody() {
     eye_ = view(static_cast<float>(width_) / static_cast<float>(height_));
-    if (!ensureBody()) return;
+    if (!body_.ensure(width_, height_, tier().bodyShortSide)) return;
     const auto palette = burst::PaletteTerms::of(params_);
-    glBindFramebuffer(GL_FRAMEBUFFER, bodyFbo_.get());
-    glViewport(0, 0, bodyWidth_, bodyHeight_);
-    glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glDepthMask(GL_TRUE);
-    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    glClearDepthf(1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    body_.begin();
     glUseProgram(meshProgram_.program());
     eye_.upload(meshProgram_);
     // Its few colours are the same all over the bust, so they are worked out here: the key light's, then the bands'.
@@ -256,22 +182,7 @@ void BurstScene::drawBody() {
     glBindVertexArray(meshVao_.get());
     glDrawArrays(GL_TRIANGLES, 0, meshVertices_);
     glBindVertexArray(0);
-    glDisable(GL_DEPTH_TEST);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-}
-
-void BurstScene::composite(const burst::PaletteTerms& palette) {
-    glDisable(GL_BLEND);
-    glUseProgram(compositeProgram_.program());
-    palette.upload(compositeProgram_);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, bodyColour_.get());
-    compositeProgram_.set1i(Uniform::uTex, 0);
-    compositeProgram_.set2f(Uniform::uTexel, 1.0f / static_cast<float>(bodyWidth_), 1.0f / static_cast<float>(bodyHeight_));
-    compositeProgram_.set1f(Uniform::uAspect, eye_.aspect);
-    glBindVertexArray(emptyVao_.get());
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindVertexArray(0);
+    burst::BodyPicture::end();
 }
 
 void BurstScene::simulate() {
@@ -320,7 +231,7 @@ void BurstScene::redrawHeld() {
 // The bust's picture and the dots into the target bound.
 void BurstScene::present(int width, int height) {
     const auto palette = burst::PaletteTerms::of(params_);
-    if (bodyFbo_) composite(palette);
+    body_.composite(palette, eye_.aspect);
 
     burst::SurfaceParticles::Look look;
     // Fewer dots are drawn larger and brighter, so a tier changes how fine the clouds are, not how bright.
@@ -329,17 +240,15 @@ void BurstScene::present(int width, int height) {
     look.maxRadiusPx = 0.03f * static_cast<float>(std::min(width, height));
     look.shape = static_cast<float>(params_.particleShape);
     look.glow = particle_look::glow(params_.bloom);
-    particles_.draw(eye_, palette, look, {bodyDepth_.get()}, width, height);
+    particles_.draw(eye_, palette, look, {body_.depth()}, width, height);
 }
 
 void BurstScene::release() {
     particles_.release();
-    releaseBody();
+    body_.release();
     meshProgram_.release();
-    compositeProgram_.release();
     meshVbo_.reset();
     meshVao_.reset();
-    emptyVao_.reset();
     meshVertices_ = 0;
     meshUploaded_ = false;
     modelIn_ = false;

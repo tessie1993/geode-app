@@ -14,6 +14,8 @@
 "lib_touch",
 "lib_psrdnoise2",
 "lib_particle_common",
+"lib_swirl",
+"lib_swirl_grid",
 "lib_particle_shade",
 "lib_scene_motion",
 "lib_dmt",

@@ -1,0 +1,56 @@
+{
+  "format": "geode-swirl-setup",
+  "name": "Chord Swirl",
+  "source": {
+    "radius": 0.24,
+    "wander": 0.3,
+    "patches": 1.7,
+    "emptyBelow": -0.05,
+    "fullAbove": 0.45,
+    "seeds": 64,
+    "share": 0.9,
+    "speed": 0.6,
+    "speedVaries": 0.5,
+    "bend": 0.8,
+    "bendDetail": 3
+  },
+  "field": {
+    "cells": 24,
+    "radius": 0.52,
+    "bumps": 0.5,
+    "bumpDetail": 1.5,
+    "change": 0.14,
+    "padding": 0.65,
+    "nearby": 0.45,
+    "speed": 1.6,
+    "even": 0.06
+  },
+  "motion": {
+    "life": 7,
+    "lifeVaries": 0.5,
+    "drag": 0.5,
+    "pull": 7,
+    "pullAfter": 0.2,
+    "pullFull": 1.1,
+    "growTime": 0.35,
+    "shrinkFrom": 0.55
+  },
+  "look": {
+    "pieces": 144,
+    "size": 0.0105,
+    "sizeVaries": 0.72,
+    "slab": 0.42,
+    "bar": 2,
+    "bevel": 0.3,
+    "smear": 1.1,
+    "colourSpeed": 2.4,
+    "slowColour": 0.0,
+    "fastColour": 0.9,
+    "slowLight": 1.0,
+    "fastLight": 2.3,
+    "fastGlow": 0.7,
+    "inside": 0.35,
+    "holdWidth": 0.95,
+    "holdHeight": 1.12
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Chord Swirl",
+  "nodes": [
+    {"id": "heard", "type": "band", "low": 40, "high": 12000, "detect": "rms", "level": "absolute", "pos": [0, 0]},
+    {"id": "peaks", "type": "envelope", "in": "heard", "detect": "peak", "method": "window", "width": 0.05, "pos": [200, 0]},
+    {"id": "bed", "type": "filter", "in": "peaks", "shape": "gaussian", "width": 0.8, "pos": [400, -100]},
+    {"id": "swell", "type": "math", "in": ["peaks", "bed"], "op": "subtract", "pos": [600, -100]},
+    {"id": "own", "type": "range", "in": "swell", "memory": 12, "least": 0.06, "from": "zero", "pos": [700, -100]},
+    {"id": "chord", "type": "trigger", "in": "own", "threshold": 0.5, "releaseThreshold": 0.15, "retriggerDelay": 0.36, "peakLength": 0.36, "decay": 0, "release": 0, "pos": [800, -100]},
+    {"id": "number", "type": "count", "in": "chord", "threshold": 0.5, "wrap": 64, "pos": [1000, -200]},
+    {"id": "after", "type": "delay", "in": "chord", "time": 0.025, "pos": [1000, -100]},
+    {"id": "slow", "type": "filter", "in": "peaks", "shape": "gaussian", "width": 1, "pos": [400, 100]},
+    {"id": "song", "type": "range", "in": "slow", "memory": 300, "least": 0.25, "pos": [600, 100]},
+    {"id": "wide", "type": "remap", "in": "song", "fromLow": 0.6, "fromHigh": 1, "toLow": 1, "toHigh": 2.25, "pos": [800, 100]},
+    {"id": "held", "type": "limit", "in": "wide", "mode": "clamp", "min": 1, "max": 2.25, "pos": [1000, 100]},
+    {"id": "over", "type": "math", "in": "held", "postAdd": -1, "pos": [1200, 100]},
+    {"id": "seed", "type": "out", "in": "number", "target": "seed", "amount": 0.015625, "pos": [1400, -200]},
+    {"id": "emit", "type": "out", "in": "after", "target": "emit", "amount": 1, "pos": [1400, -100]},
+    {"id": "flow", "type": "out", "in": "over", "target": "flow", "amount": 1, "pos": [1400, 100]}
+  ]
+}

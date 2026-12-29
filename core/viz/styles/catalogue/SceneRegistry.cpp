@@ -12,6 +12,7 @@
 #include "viz/styles/silk/SilkScene.hpp"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
 #include "viz/styles/solids/TumbleScene.hpp"
+#include "viz/styles/swirl/SwirlScene.hpp"
 
 namespace geode::viz {
 
@@ -22,7 +23,8 @@ bool SceneRegistry::isShaderStyle(const std::string& id) { return catalogue::isS
 
 float SceneRegistry::spinRate(const std::string& id) { return catalogue::spinRate(id); }
 
-bool SceneRegistry::knows(const std::string& id) const { return catalogue::knows(id); }
+// Chord Swirl is a trial: it plays by its id and stands in no list, until the owner says whether it becomes a style.
+bool SceneRegistry::knows(const std::string& id) const { return catalogue::knows(id) || id == swirl::kStyleId; }
 
 std::vector<std::string> SceneRegistry::availableIds() const { return catalogue::allIds(); }
 
@@ -59,6 +61,7 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
     if (const auto* style = styles::acid(id)) return std::make_unique<AcidScene>(*style, loader_, host_);
     if (const auto* style = styles::myco(id)) return std::make_unique<MycoScene>(*style, loader_, host_);
     if (const auto* style = styles::fluid(id)) return std::make_unique<FluidScene>(*style, loader_, host_);
+    if (id == swirl::kStyleId) return std::make_unique<SwirlScene>(loader_, host_);
     switch (catalogue::kindOf(id)) {
         case catalogue::Kind::CurlFlow: return std::make_unique<CurlFlowScene>(loader_, host_);
         case catalogue::Kind::Burst: return std::make_unique<BurstScene>(loader_, host_);

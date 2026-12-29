@@ -23,6 +23,7 @@
 #include "viz/nodes/ParamTargets.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/catalogue/StyleProperties.hpp"
+#include "viz/styles/swirl/SwirlProperties.hpp"
 
 namespace {
 
@@ -319,7 +320,8 @@ void testFiles(const std::string& assets) {
         for (const auto& file : std::filesystem::directory_iterator(assets + "sound_nodes/styles")) linked.insert(file.path().stem().string());
     }
     for (const std::string& id : linked) {
-        check(catalogue::knows(id) && catalogue::resolveId(id) == id, id + ".json is a style's");
+        // Chord Swirl is a trial, played by its id and in no list.
+        check(id == swirl::kStyleId || (catalogue::knows(id) && catalogue::resolveId(id) == id), id + ".json is a style's");
         std::string why;
         const std::vector<Property> has = propertiesOf(id, read, &why);
         check(why.empty(), id + ": " + why);

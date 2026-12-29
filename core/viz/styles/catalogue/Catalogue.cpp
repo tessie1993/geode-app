@@ -8,6 +8,7 @@
 #include "viz/input/TouchField.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/cymatics/CymaticsMath.hpp"
+#include "viz/styles/swirl/SwirlProperties.hpp"
 #include "viz/styles/catalogue/StyleBandReads.inc"
 #include "viz/styles/catalogue/StyleKnobReads.inc"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
@@ -505,7 +506,7 @@ Kind kindOf(const std::string& id) {
     if (isShaderStyle(id)) return Kind::Shader;
     if (styles::fluid(id)) return Kind::Fluid;
     if (id == kCurlFlow) return Kind::CurlFlow;
-    if (id == kMarbleBurst) return Kind::Burst;
+    if (id == kMarbleBurst || id == swirl::kStyleId) return Kind::Burst;  // the second is a trial, in no list
     if (id == kCrystalTumble) return Kind::Solids;
     if (styles::cymatics(id)) return Kind::Cymatics;
     if (styles::life(id)) return Kind::Life;

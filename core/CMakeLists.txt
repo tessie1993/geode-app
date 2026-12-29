@@ -299,6 +299,9 @@ add_library(geode_core STATIC
     viz/styles/burst/SurfaceParticles.cpp
     viz/styles/solids/SolidWorld.cpp
     viz/styles/solids/TumbleScene.cpp
+    viz/styles/swirl/SwirlParticles.cpp
+    viz/styles/swirl/SwirlScene.cpp
+    viz/styles/swirl/SwirlSetup.cpp
     util/Json.cpp
 )
 target_include_directories(geode_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -269,7 +269,10 @@ void TumbleScene::hearColumns() {
     heights_ = {};
     if (!links_ || links_->properties().size() != solids::kMoved) return;
     const auto now = links_->values(static_cast<size_t>(solids::Moved::Columns));
-    std::copy_n(now.begin(), std::min(now.size(), heights_.size()), heights_.begin());
+    // Audio drive makes the spectrum work harder here, as in every style.
+    const float drive = safeAudioDrive(params_.audioDrive);
+    std::transform(now.begin(), now.begin() + static_cast<std::ptrdiff_t>(std::min(now.size(), heights_.size())), heights_.begin(),
+                   [drive](float height) { return std::clamp(height * drive, 0.0f, 1.0f); });
 }
 
 // A row every 1/60 s of the music, whatever the frame rate is.

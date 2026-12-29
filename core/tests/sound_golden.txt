@@ -1547,7 +1547,7 @@
 7.000 sectionId 0
 7.000 sectionState 0
 7.000 sectionBars 2
-7.000 buildUp 0.244882688
+7.000 buildUp 0
 7.000 drop 0
 7.000 fadeGain 1
 7.000 loudnessM 0.694964707
@@ -1907,7 +1907,7 @@
 9.000 sectionId 0
 9.000 sectionState 0
 9.000 sectionBars 2
-9.000 buildUp 0.0943147764
+9.000 buildUp 0.0054484643
 9.000 drop 0
 9.000 fadeGain 1
 9.000 loudnessM 0

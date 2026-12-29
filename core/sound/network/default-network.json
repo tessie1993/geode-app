@@ -15,7 +15,8 @@
     {"id": "events", "type": "events", "in": ["levels.rawVol", "flux.flux", "engine.rms", "energy.energy[energyShort..energyLong]", "engine.flow", "engine.tuning"]},
     {"id": "melody", "type": "melody", "in": ["engine.longMag", "engine.rms", "engine.punch", "drums.hits", "engine.flow", "engine.tuning"]},
     {"id": "clocks", "type": "clocks", "in": ["drums.hits", "melody.melody[noteChange]", "engine.tuning"]},
-    {"id": "song", "type": "song", "in": ["engine.power", "engine.slices", "engine.longMag", "levels.eqSum", "tone.tone", "engine.rms", "events.events[onset]", "drums.hits", "clocks.clocks[hitTime]", "engine.flow"]},
+    {"id": "passage", "type": "passage", "in": ["engine.longMag", "engine.flow"]},
+    {"id": "song", "type": "song", "in": ["engine.power", "engine.slices", "engine.longMag", "levels.eqSum", "tone.tone", "engine.rms", "clocks.clocks[hitTime]", "passage.passage", "engine.flow"]},
     {"id": "drive", "type": "drive", "in": ["engine.meter", "drums.hits", "events.events[onset]", "song.beat[beatConf]", "engine.flow"]}
   ],
   "publish": [
@@ -46,6 +47,8 @@
     {"name": "chromaSlow", "from": "song.chromaSlow"},
     {"name": "form", "from": "song.form"},
     {"name": "bandFlux", "from": "song.bandFlux"},
+    {"name": "passage", "from": "passage.passage"},
+    {"name": "parts", "from": "passage.parts"},
     {"name": "loudness", "from": "drive.loudness"},
     {"name": "easedDrive", "from": "drive.eased"}
   ],

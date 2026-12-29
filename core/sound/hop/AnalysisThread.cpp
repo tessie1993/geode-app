@@ -415,6 +415,7 @@ void AnalysisThread::publish(const SoundEngine::Hop& hop) {
     h.clock.locked = hop.clock.locked;
     h.halvings = engine_->halvings();
     h.autoGainDb = hop.autoGainDb;
+    h.seconds = engine_->hopSeconds();
     h.frame = hop.frame;
     h.frame.fadeGain = playerApplied_ ? clampFade(fadeApplied_) : 1.0f;
     h.emotion = hop.emotion;

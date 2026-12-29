@@ -47,6 +47,7 @@ public:
         Rhythm::Clock clock;   // the oscillator the phases move on from
         int halvings = 0;      // a position difference >> halvings is analysis samples
         float autoGainDb = 0.0f;  // the automatic input gain the hop ended on (SoundEngine::Hop), dB
+        float seconds = 0.0f;     // how long the hop is (SoundEngine::hopSeconds)
         GeodeSoundFrame frame{};  // the hop's own: phases at its sample, its own triggers, no waveform
         Emotion::State emotion{};
     };

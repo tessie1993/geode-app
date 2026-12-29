@@ -14,6 +14,7 @@
 #include "viz/params/Params.hpp"
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/Responder.hpp"
+#include "viz/nodes/GraphPlayer.hpp"
 
 namespace geode::signal {
 
@@ -27,6 +28,7 @@ namespace geode::signal {
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
 //   → the modulation matrix (the user's LFOs and envelopes, viz/modulation/ModMatrix)
 //   → reaction routes (the user's or the style's DNA; the director plays no route)
+//   → the sound graph, when one is loaded (viz/nodes)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
 //
@@ -102,6 +104,8 @@ public:
     }
     // An event the picture made (Moment::Collide) came: the responder's row for it hears it on the next step.
     void hearMoment(viz::Moment moment, float strength) { responder_.hear(moment, strength); }
+    // The sound graph (viz/nodes): nothing until set(). Its hops come from the caller, before the step that shows them.
+    viz::nodes::GraphPlayer& soundGraph() { return soundGraph_; }
     // The song starts over (a new play: track change, seek, an export's start): the responses' counters, cooldowns,
     // envelopes and seeded chance start again, so the same song from here gives the same fires.
     void restartPlay() { responder_.reset(); }
@@ -140,6 +144,7 @@ private:
     viz::ReactionEngine reactions_;
     std::array<viz::ReactRoute, viz::ReactionEngine::kRoutes> handRoutes_{};
     viz::responder::Bank responder_;
+    viz::nodes::GraphPlayer soundGraph_;
     // The moments as they come, for the Event Responder.
     viz::MomentWatch momentWatch_;
     viz::Director director_;

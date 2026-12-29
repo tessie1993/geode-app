@@ -212,6 +212,8 @@ public:
     // Where in the song an offscreen render's time 0 is, in seconds. Live renderers hear it from the player.
     void setSongOrigin(double seconds) { songOrigin_.store(seconds, std::memory_order_relaxed); }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
+    // The sound graph (viz/nodes/ParamTargets, loadForParams), from the next frame's sound on; null takes it away. Any thread.
+    void setSoundGraph(std::shared_ptr<const nodes::Program> graph);
     // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
     void setResponses(const responder::Config& config);
     // Plays one response once on the next frame, as its event would (the picker's preview). Any thread.
@@ -490,6 +492,14 @@ private:
     bool sectionChangeOwed_ = false;  // a boundary: the next frame fires sectionChange, as the engine's step did
     sound::interp::FrameReader soundReader_;
     sound::interp::Hits soundHits_;
+    // setSoundGraph's latest, and a break in the sound the graph starts over at; the resolver's graph takes both on the
+    // GL thread before the frame's hops.
+    std::shared_ptr<const nodes::Program> soundGraphNext_;
+    bool soundGraphDirty_ = false;
+    bool soundGraphRestart_ = false;
+    // Whether a graph was set, so a frame without one takes no lock for it; and the look its hops are heard through.
+    std::atomic<bool> soundGraphOn_{false};
+    SceneParams soundGraphLook_;
     // On the analysis settings every engine here runs (SharedAnalysis's thread takes AnalysisSettings{}).
     sound::interp::Waveform soundWave_;
     GeodeSoundTuning soundTuning_ = sound::SoundEngine::defaultTuning();

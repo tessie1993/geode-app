@@ -1,0 +1,12 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Kick punch",
+  "nodes": [
+    {"id": "kick", "type": "source", "source": "kick", "pos": [0, 0]},
+    {"id": "strength", "type": "hold", "in": ["kick", "kick"], "pos": [200, -80]},
+    {"id": "hit", "type": "trigger", "in": "kick", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.02, "decay": 0.22, "pos": [200, 80]},
+    {"id": "punch", "type": "math", "in": ["strength", "hit"], "op": "multiply", "pos": [400, 0]},
+    {"id": "zoom", "type": "out", "in": "punch", "target": "zoom", "amount": 0.18, "pos": [600, 0]}
+  ]
+}

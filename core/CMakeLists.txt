@@ -153,6 +153,11 @@ add_library(geode_core STATIC
     api/geode_export_dsp_api.cpp
     viz/resolver/EngineSettings.cpp
     viz/resolver/Resolver.cpp
+    viz/nodes/GraphPlayer.cpp
+    viz/nodes/NodeGraph.cpp
+    viz/nodes/NodeRunner.cpp
+    viz/nodes/NodeTypes.cpp
+    viz/nodes/ParamTargets.cpp
     api/geode_export_pass_api.cpp
     api/geode_export_api.cpp
     api/geode_export_run_api.cpp

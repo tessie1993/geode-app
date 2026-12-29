@@ -6,7 +6,7 @@ A sound graph is a small file that says how the music moves the picture. Nodes a
 kick -> trigger -> multiply -> out (zoom)
 ```
 
-It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Four examples are in `app/src/main/assets/sound_nodes`. No style uses a graph yet, and there is no editor yet.
+It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Four examples are in `app/src/main/assets/sound_nodes`. The eight knobs of every style are such graphs too (`sound_nodes/knobs`, joined by `core/viz/knobs`). There is no editor yet.
 
 ## The file
 

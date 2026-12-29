@@ -3,11 +3,6 @@
   "version": 1,
   "name": "Six knobs of the style",
   "nodes": [
-    {"id": "music", "type": "knob", "label": "Music strength", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
-    {"id": "music_reactAmount_times", "type": "curve", "in": "music", "points": [[0, 0], [0.5, 1], [1, 2]], "pos": [300, 0]},
-    {"id": "music_reactAmount", "type": "out", "in": "music_reactAmount_times", "target": "reactAmount", "mode": "multiply", "level": "steady", "pos": [600, 0]},
-    {"id": "music_audioDrive_times", "type": "curve", "in": "music", "points": [[0, 0.2], [0.5, 1], [1, 2.5]], "pos": [300, 100]},
-    {"id": "music_audioDrive", "type": "out", "in": "music_audioDrive_times", "target": "audioDrive", "mode": "multiply", "level": "steady", "pos": [600, 100]},
     {"id": "hits", "type": "knob", "label": "Hits", "min": 0, "max": 1, "default": 0.5, "pos": [0, 200]},
     {"id": "hits_knobPulse_by", "type": "curve", "in": "hits", "points": [[0, -1], [0.5, 0], [1, 1]], "pos": [300, 200]},
     {"id": "hits_knobPulse", "type": "out", "in": "hits_knobPulse_by", "target": "knobPulse", "level": "steady", "pos": [600, 200]},
@@ -25,9 +20,6 @@
     {"id": "amount_knobBuild", "type": "out", "in": "amount_knobBuild_by", "target": "knobBuild", "level": "steady", "pos": [600, 600]},
     {"id": "distance", "type": "knob", "label": "Distance", "min": 0, "max": 1, "default": 0.5, "pos": [0, 700]},
     {"id": "distance_knobSpace_by", "type": "curve", "in": "distance", "points": [[0, -1], [0.5, 0], [1, 1]], "pos": [300, 700]},
-    {"id": "distance_knobSpace", "type": "out", "in": "distance_knobSpace_by", "target": "knobSpace", "level": "steady", "pos": [600, 700]},
-    {"id": "speed", "type": "knob", "label": "Speed", "min": 0, "max": 1, "default": 0.5, "pos": [0, 800]},
-    {"id": "speed_speed_times", "type": "curve", "in": "speed", "points": [[0, 0.25], [0.5, 1], [1, 2.5]], "pos": [300, 800]},
-    {"id": "speed_speed", "type": "out", "in": "speed_speed_times", "target": "speed", "mode": "multiply", "level": "steady", "pos": [600, 800]}
+    {"id": "distance_knobSpace", "type": "out", "in": "distance_knobSpace_by", "target": "knobSpace", "level": "steady", "pos": [600, 700]}
   ]
 }

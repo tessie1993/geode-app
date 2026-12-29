@@ -82,7 +82,7 @@ internal class LooksNav(
 
 /**
  * Looks: the live visual and everything that changes it. The visual shows over a tray of options (beside them where the
- * window is wide), so every change is seen as it is made. The pages lie side by side, Styles first, then Presets
+ * window is wide), so every change is seen as it is made. The pages lie side by side, Styles first, then Presets and Knobs
  * ([SidewaysPages]); the visual's settings open over them. [VisualsNavState] keeps the way back.
  *
  * [fullScreen] is the same visual alone, with [FullScreenControls] over it that fade with [chrome]. It is part of
@@ -148,13 +148,14 @@ private fun LooksContent(
     // A PiP window shows the visual alone.
     val optionsShown = !fullScreen && !pip
     val visualsViewModel: VisualsViewModel = geodeViewModel()
+    val context = LocalContext.current
+    val styleKnobs = context.geodeContainer.styleKnobs
     // "Next / previous style" steps what the open tab lists (native core/viz/StageStep, owner 2026-11-12).
-    val stepStyle: (Int) -> Unit = { step -> stepStage(viewModel, gate, pages.top, optionsShown, step) }
+    val stepStyle: (Int) -> Unit = { step -> stepStage(viewModel, gate, pages.top, optionsShown, styleKnobs, step) }
     val styleStepTarget by remember(visualizerView, optionsShown) {
-        derivedStateOf { stageStepTarget(vizState.value, gate, pages.top, optionsShown) }
+        derivedStateOf { stageStepTarget(vizState.value, gate, pages.top, optionsShown, styleKnobs) }
     }
     val styleStepLabels = stageStepLabels(styleStepTarget)
-    val context = LocalContext.current
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val shaderError by remember { derivedStateOf { vizState.value.shaderError } }
     StageBuildNote(shaderError, pip)
@@ -189,6 +190,10 @@ private fun LooksContent(
             onQuickSettings = {
                 nav.onShowOptions()
                 pages.openTab(VisualsPage.SETTINGS)
+            },
+            onOpenKnobs = {
+                nav.onShowOptions()
+                pages.openTab(VisualsPage.KNOBS)
             },
             onToggleFullScreen = fullScreenNow,
             onRecord = { if (!record.recording) studioViewModel.startRecording() },
@@ -279,6 +284,7 @@ private fun LooksContent(
                             SidewaysPages(VisualsTabs.size, pages.selectedTab, { pages.swipeTo(VisualsTabs[it]) }, Modifier.fillMaxSize()) {
                                 when (VisualsTabs[it]) {
                                     VisualsPage.PRESETS -> PresetsTab(viewModel)
+                                    VisualsPage.KNOBS -> KnobsTab()
                                     else -> StylesTab(viewModel, families, nav.style)
                                 }
                             }
@@ -419,7 +425,7 @@ internal fun LooksHeader(
     }
 }
 
-/** The last change of the look (a style, a preset, a pinch) taken back, from any page of Looks. */
+/** The last change of the look (a style, a preset, a pinch, a knob) taken back, from any page of Looks. */
 @Composable
 internal fun UndoLookButton() {
     val visualsViewModel: VisualsViewModel = geodeViewModel()

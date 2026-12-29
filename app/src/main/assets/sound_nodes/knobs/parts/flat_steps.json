@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Flat colours",
+  "nodes": [
+    {"id": "flat_steps", "type": "knob", "label": "Flat colours", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "flat_steps_posterize", "type": "out", "in": "flat_steps", "target": "posterize", "amount": 1, "level": "steady", "pos": [600, 0]}
+  ]
+}

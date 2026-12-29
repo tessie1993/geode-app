@@ -317,7 +317,7 @@ private fun Modifier.faderKeys(
         }
     }
 
-private fun Modifier.sliderSemantics(
+internal fun Modifier.sliderSemantics(
     name: String,
     valueText: String,
     fraction: Float,
@@ -359,12 +359,12 @@ private const val THUMB_LINE = 0.58f
 /** The widest a band's level gets, so the row's letters keep one size while a fader moves. */
 private val WIDEST_VALUE = listOf("+00.0")
 private const val LABEL_SHARE = 0.92f
-private const val KEY_STEP = 0.05f
+internal const val KEY_STEP = 0.05f
 
 private val KNOB_DIAL = 120.dp
 private val KNOB_ARC = 6.dp
 private val KNOB_EDGE = 6.dp
-private val KNOB_TRAVEL = 220.dp
-private const val KNOB_START = 135f
-private const val KNOB_SWEEP = 270f
+internal val KNOB_TRAVEL = 220.dp
+internal const val KNOB_START = 135f
+internal const val KNOB_SWEEP = 270f
 private const val KNOB_FACE = 0.76f

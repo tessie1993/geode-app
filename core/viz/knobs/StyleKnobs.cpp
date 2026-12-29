@@ -1,8 +1,10 @@
 #include "viz/knobs/StyleKnobs.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 #include "viz/knobs/StyleKnobNames.inc"
+#include "viz/knobs/StyleKnobParts.inc"
 #include "viz/knobs/StyleKnobWords.inc"
 #include "viz/styles/catalogue/Catalogue.hpp"
 
@@ -12,6 +14,10 @@ namespace {
 
 constexpr std::string_view kSixKnobs = "six_knobs";
 constexpr std::string_view kSixKnobsLight = "six_knobs_light";
+
+// Where the two parts stand among the eight, from 0.
+constexpr int kSoundPlace = 1;
+constexpr int kLookPlace = kPerStyle - 1;
 
 // The shader styles that spend uKnob[0] on light and not on a hit.
 constexpr std::array<std::string_view, 4> kLightStyles = {"aurora", "aurora_ocean", "spectrum_terrain", "ringed_planet"};
@@ -25,6 +31,23 @@ struct Name {
 constexpr Name kNames[] = {
 #define X(style, k, name, caption) {style, k, name, caption},
     GEODE_STYLE_KNOB_NAMES(X)
+#undef X
+};
+
+struct Added {
+    std::string_view style;
+    std::string_view sound, soundName, soundCaption;
+    std::string_view look, lookName, lookCaption;
+};
+constexpr Added kAdded[] = {
+#define X(style, sound, soundName, soundCaption, look, lookName, lookCaption) {style, sound, soundName, soundCaption, look, lookName, lookCaption},
+    GEODE_STYLE_KNOB_PARTS(X)
+#undef X
+};
+
+constexpr std::string_view kPartNames[] = {
+#define X(name) name,
+    GEODE_KNOB_PARTS(X)
 #undef X
 };
 
@@ -54,6 +77,13 @@ template <class Row, size_t N>
 const Row* rowOf(const Row (&rows)[N], std::string_view style, int k) {
     const Row* const end = rows + N;
     const Row* const at = std::find_if(rows, end, [&](const Row& r) { return r.k == k && r.style == style; });
+    return at == end ? nullptr : at;
+}
+
+const Added* addedTo(const std::string& styleId) {
+    const std::string& style = catalogue::resolveId(styleId);
+    const Added* const end = std::end(kAdded);
+    const Added* const at = std::find_if(std::begin(kAdded), end, [&](const Added& a) { return a.style == style; });
     return at == end ? nullptr : at;
 }
 
@@ -93,21 +123,53 @@ std::string_view graphName(const std::string& styleId) {
     return std::find(kLightStyles.begin(), kLightStyles.end(), id) == kLightStyles.end() ? kSixKnobs : kSixKnobsLight;
 }
 
+Parts partsOf(const std::string& styleId) {
+    const Added* added = addedTo(styleId);
+    return added == nullptr ? Parts{} : Parts{added->sound, added->look};
+}
+
+std::span<const std::string_view> partNames() { return kPartNames; }
+
+nodes::Document joined(const nodes::Document& family, const nodes::Document& sound, const nodes::Document& look) {
+    nodes::Document out;
+    out.name = family.name;
+    int knobs = 0;
+    for (const nodes::Document::Node& node : family.nodes) {
+        // The family's first knob stays first; the style's other sound knob goes in ahead of the second.
+        if (node.type == nodes::NodeType::Knob && ++knobs == kSoundPlace + 1) out.nodes.insert(out.nodes.end(), sound.nodes.begin(), sound.nodes.end());
+        out.nodes.push_back(node);
+    }
+    out.nodes.insert(out.nodes.end(), look.nodes.begin(), look.nodes.end());
+    return out;
+}
+
 std::optional<Knobs> knobsOf(const std::string& styleId, const nodes::Program& graph) {
     const std::string_view name = graphName(styleId);
-    if (name.empty() || graph.knobs.size() != static_cast<size_t>(kPerStyle)) return std::nullopt;
+    const Added* added = addedTo(styleId);
+    if (name.empty() || added == nullptr || graph.knobs.size() != static_cast<size_t>(kPerStyle)) return std::nullopt;
     const std::string& style = catalogue::resolveId(styleId);
     const bool own = name == kSixKnobs || name == kSixKnobsLight;
     Knobs out;
     for (int place = 0; place < kPerStyle; ++place) {
         const nodes::Program::Knob& node = graph.knobs[static_cast<size_t>(place)];
+        Knob& knob = out[static_cast<size_t>(place)];
+        knob = {node.id, node.label, "", About::Look, node.min, node.max, node.fallback};
+        if (place == kSoundPlace || place == kLookPlace) {
+            const bool sound = place == kSoundPlace;
+            // A part's one knob has its name for an id.
+            if (node.id != (sound ? added->sound : added->look)) return std::nullopt;
+            knob.name = sound ? added->soundName : added->lookName;
+            knob.caption = sound ? added->soundCaption : added->lookCaption;
+            knob.about = sound ? About::Sound : About::Look;
+            continue;
+        }
         const Words* words = wordsOf(name, node.id);
         if (words == nullptr) return std::nullopt;
-        Knob& knob = out[static_cast<size_t>(place)];
-        knob = {node.id, node.label, std::string(words->caption), words->about, node.min, node.max, node.fallback};
-        // The six between Music and Speed are uKnob[0..5] on these two graphs.
-        const int k = place - 1;
-        if (!own || k < 0 || k >= catalogue::kStyleKnobs) continue;
+        knob.caption = words->caption;
+        knob.about = words->about;
+        if (!own) continue;
+        // The family's six are uKnob[0..5] on these two graphs.
+        const int k = place < kSoundPlace ? place : place - 1;
         if (const Name* named = rowOf(kNames, style, k)) {
             knob.name = named->name;
             knob.caption = named->caption;

@@ -1,0 +1,10 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Cold to warm",
+  "nodes": [
+    {"id": "warm_cold", "type": "knob", "label": "Cold to warm", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
+    {"id": "warm_cold_temperature_by", "type": "curve", "in": "warm_cold", "points": [[0, -1], [0.5, 0], [1, 1]], "pos": [300, 0]},
+    {"id": "warm_cold_temperature", "type": "out", "in": "warm_cold_temperature_by", "target": "temperature", "level": "steady", "pos": [600, 0]}
+  ]
+}

@@ -39,6 +39,7 @@ internal fun liveLook(
         soundTuning = soundTuning,
         reducedMotion = reducedMotion,
         underlay = underlay,
+        styleKnobs = viz.styleKnobs,
     )
 
 /**

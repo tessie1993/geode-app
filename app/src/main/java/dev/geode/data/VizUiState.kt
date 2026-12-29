@@ -12,6 +12,8 @@ data class VizUiState(
     val shaderError: String? = null,
     val presets: List<Preset> = emptyList(),
     val params: SceneParams = SceneParams.DEFAULT,
+    /** Where the knobs of every style were left ([LookKnobs]); "" while all rest. */
+    val styleKnobs: String = "",
     val vizPlaylist: List<VizPlaylistEntry> = emptyList(),
     val vizPlaylistEnabled: Boolean = false,
     val vizPlaylistIntervalSec: Int = NativeLookDefaults.playlistTimerSec,
@@ -22,7 +24,8 @@ data class VizUiState(
 ) {
     /**
      * This state with style [id] up as it is built: every change of style is this one step. What a preset or a pinch
-     * set belongs to the look it was set on, so it does not follow to the next style.
+     * set belongs to the look it was set on, so it does not follow to the next style. The knobs do stay: each style has its
+     * own, and comes up with them where they were left.
      */
     fun onStyle(id: String): VizUiState =
         copy(
@@ -39,8 +42,9 @@ data class VizUiState(
             params = other.params,
             attack = other.attack,
             decay = other.decay,
+            styleKnobs = other.styleKnobs,
         )
 
     /** Whether the picture is the one [other] draws. */
-    fun showsLookOf(other: VizUiState): Boolean = sceneId == other.sceneId && params == other.params
+    fun showsLookOf(other: VizUiState): Boolean = sceneId == other.sceneId && params == other.params && styleKnobs == other.styleKnobs
 }

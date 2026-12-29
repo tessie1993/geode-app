@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass smoke",
+  "nodes": [
+    {"id": "bass_smoke", "type": "knob", "label": "Bass smoke", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "bass_smoke_heard", "type": "source", "source": "low", "pos": [0, 0]},
+    {"id": "bass_smoke_range", "type": "remap", "in": "bass_smoke_heard", "fromLow": 0.3, "fromHigh": 0.9, "clamp": true, "pos": [200, 0]},
+    {"id": "bass_smoke_eased", "type": "lag", "in": "bass_smoke_range", "rise": 0.1, "fall": 0.8, "pos": [400, 0]},
+    {"id": "bass_smoke_turned", "type": "math", "in": ["bass_smoke_eased", "bass_smoke"], "op": "multiply", "pos": [600, 100]},
+    {"id": "bass_smoke_simFluid", "type": "out", "in": "bass_smoke_turned", "target": "simFluid", "amount": 0.9, "pos": [800, 100]}
+  ]
+}

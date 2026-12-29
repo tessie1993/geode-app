@@ -42,18 +42,18 @@ internal class VizStateStore(
     var committed: VizUiState? = null
 
     // What the last write put on disk: an unchanged look is not written again.
-    private var written: String? = null
+    private var written: Pair<String, String>? = null
 
     private val coalescer =
         WriteCoalescer(scope, PERSIST_QUIET_MS, PERSIST_MAX_WAIT_MS, Dispatchers.IO) { write() }
 
     private fun restore(store: AutoVisualsPrefsStore): VizUiState {
-        val base = store.applyTo(VizUiState(presets = looks.bundled))
+        val base = store.applyTo(VizUiState(presets = looks.bundled, styleKnobs = LookStore.savedKnobs(prefs)))
         val look = LookStore.saved(prefs, looks::read) ?: return base
         return base.copy(sceneId = look.sceneId, attack = look.attack, decay = look.decay, params = look.params)
     }
 
-    /** A look change: written once the changes pause, and at least every [PERSIST_MAX_WAIT_MS] through a long pinch. */
+    /** A look change: written once the changes pause, and at least every [PERSIST_MAX_WAIT_MS] through a long pinch or turn. */
     fun persist() = coalescer.request()
 
     fun flushIfDirty() = coalescer.flush()
@@ -62,9 +62,14 @@ internal class VizStateStore(
     private fun write() {
         val s = committed ?: state.value
         val json = looks.write(Preset("__live__", s.sceneId, s.attack, s.decay, s.params))
-        if (json == written) return
-        written = json
-        prefs.edit().putString(LookStore.KEY_LOOK, json).commit()
+        val look = json to s.styleKnobs
+        if (look == written) return
+        written = look
+        prefs
+            .edit()
+            .putString(LookStore.KEY_LOOK, json)
+            .putString(LookStore.KEY_KNOBS, s.styleKnobs)
+            .commit()
     }
 
     private companion object {

@@ -191,11 +191,16 @@ internal class CastStream(
         }
     }
 
-    /** The saved look when the app saves one, then the stage's style and params on top while [CastMirror] has them. */
+    /** The saved look when the app saves one, then the stage's style, params and knobs on top while [CastMirror] has them. */
     private fun pushLook() {
         val saved = savedLook ?: LookSnapshot()
         val mirrored = CastMirror.look
-        val look = if (mirrored == null) saved else saved.copy(sceneId = mirrored.sceneId, params = mirrored.params)
+        val look =
+            if (mirrored == null) {
+                saved
+            } else {
+                saved.copy(sceneId = mirrored.sceneId, params = mirrored.params, styleKnobs = mirrored.styleKnobs)
+            }
         synchronized(renderLock) {
             if (render == 0L) return
             look.params.frameInto(paramFrame)

@@ -17,6 +17,7 @@ class LookHistoryTest {
     private val look = SceneParams.DEFAULT.with("speed", 2f)
     private val recorded = mutableListOf<String>()
     private var left = 0
+    private var kept = "plasma"
     private val history =
         LookHistory(
             recordLook = { _, style, nowMs, discrete ->
@@ -30,7 +31,7 @@ class LookHistoryTest {
                 } else {
                     left = 0
                     look.frameInto(into)
-                    "plasma"
+                    kept
                 }
             },
             state = { left },
@@ -51,7 +52,18 @@ class LookHistoryTest {
         val back = history.undo()
         assertEquals("plasma", back?.style)
         assertEquals(look, back?.params)
+        assertEquals("the knobs were at rest", "", back?.knobs)
         assertFalse(history.canUndo.value)
         assertNull(history.undo())
+    }
+
+    @Test
+    fun `the knobs go with the style and come back with it`() {
+        val knobs = "styleknobs|2\nplasma|speed=0.8\n"
+        history.record(look, "plasma", knobs, discrete = false)
+        kept = recorded.single().substringBefore('@')
+        val back = history.undo()
+        assertEquals("plasma", back?.style)
+        assertEquals(knobs, back?.knobs)
     }
 }

@@ -1,5 +1,6 @@
 // What the knobs of a style are called: X(style id, k, name, one-line caption). k is the knob of lib_scene_uniforms'
-// uKnob[0..5] (Pulse, Texture, Flow, Tone, Build, Space), and k + 1 its place among the style's eight (StyleKnobs.hpp).
+// uKnob[0..5] (Pulse, Texture, Flow, Tone, Build, Space): place 1 and places 3 to 7 of the style's eight (StyleKnobs.hpp). The
+// other two are named in StyleKnobParts.inc.
 // Every style of the graphs six_knobs and six_knobs_light is here; a style of another graph has its graph's names. A style of
 // six_knobs_light has no k 0: its shader spends that one on light, so its graph moves it with k 4.
 //

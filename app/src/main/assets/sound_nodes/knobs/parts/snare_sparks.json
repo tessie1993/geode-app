@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Snare sparks",
+  "nodes": [
+    {"id": "snare_sparks", "type": "knob", "label": "Snare sparks", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "snare_sparks_heard", "type": "source", "source": "snare", "pos": [0, 0]},
+    {"id": "snare_sparks_strength", "type": "hold", "in": ["snare_sparks_heard", "snare_sparks_heard"], "pos": [200, -50]},
+    {"id": "snare_sparks_shape", "type": "trigger", "in": "snare_sparks_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.8, "pos": [200, 50]},
+    {"id": "snare_sparks_turned", "type": "math", "in": ["snare_sparks_strength", "snare_sparks_shape", "snare_sparks"], "op": "multiply", "pos": [400, 100]},
+    {"id": "snare_sparks_simParticles", "type": "out", "in": "snare_sparks_turned", "target": "simParticles", "amount": 0.95, "pos": [600, 100]}
+  ]
+}

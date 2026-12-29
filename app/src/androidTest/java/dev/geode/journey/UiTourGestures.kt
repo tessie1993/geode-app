@@ -212,6 +212,7 @@ private fun judge(
             GestureAction.RANDOMIZE_ALL -> after.sceneId != before.sceneId
             GestureAction.TOUCH_PLAY -> null
             GestureAction.PLAY_PAUSE -> null
+            GestureAction.OPEN_KNOBS -> null
         }
     return when {
         ok == null -> "not visible to the test (see screenshots)"

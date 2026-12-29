@@ -3,11 +3,6 @@
   "version": 1,
   "name": "Silk",
   "nodes": [
-    {"id": "music", "type": "knob", "label": "Music strength", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
-    {"id": "music_reactAmount_times", "type": "curve", "in": "music", "points": [[0, 0], [0.5, 1], [1, 2]], "pos": [300, 0]},
-    {"id": "music_reactAmount", "type": "out", "in": "music_reactAmount_times", "target": "reactAmount", "mode": "multiply", "level": "steady", "pos": [600, 0]},
-    {"id": "music_audioDrive_times", "type": "curve", "in": "music", "points": [[0, 0.2], [0.5, 1], [1, 2.5]], "pos": [300, 100]},
-    {"id": "music_audioDrive", "type": "out", "in": "music_audioDrive_times", "target": "audioDrive", "mode": "multiply", "level": "steady", "pos": [600, 100]},
     {"id": "hits", "type": "knob", "label": "Kick pulse", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
     {"id": "kick", "type": "source", "source": "kick", "pos": [0, -100]},
     {"id": "strength", "type": "hold", "in": ["kick", "kick"], "pos": [200, -150]},
@@ -28,9 +23,6 @@
     {"id": "spread_hueRange", "type": "out", "in": "spread_hueRange_by", "target": "hueRange", "level": "steady", "pos": [600, 800]},
     {"id": "distance", "type": "knob", "label": "Zoom in", "min": 0, "max": 1, "default": 0.5, "pos": [0, 900]},
     {"id": "distance_zoom_times", "type": "curve", "in": "distance", "points": [[0, 0.6], [0.5, 1], [1, 2]], "pos": [300, 900]},
-    {"id": "distance_zoom", "type": "out", "in": "distance_zoom_times", "target": "zoom", "mode": "multiply", "level": "steady", "pos": [600, 900]},
-    {"id": "speed", "type": "knob", "label": "Speed", "min": 0, "max": 1, "default": 0.5, "pos": [0, 1000]},
-    {"id": "speed_speed_times", "type": "curve", "in": "speed", "points": [[0, 0.25], [0.5, 1], [1, 2.5]], "pos": [300, 1000]},
-    {"id": "speed_speed", "type": "out", "in": "speed_speed_times", "target": "speed", "mode": "multiply", "level": "steady", "pos": [600, 1000]}
+    {"id": "distance_zoom", "type": "out", "in": "distance_zoom_times", "target": "zoom", "mode": "multiply", "level": "steady", "pos": [600, 900]}
   ]
 }

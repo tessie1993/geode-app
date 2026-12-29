@@ -61,7 +61,7 @@
     <string name="help_topic_library">Library and folders</string>
     <string name="help_topic_library_body">BeatRealms reads the audio Android already indexes. If you keep music somewhere it does not look — an SD card, or Downloads — add that folder in Settings › Library.</string>
     <string name="help_topic_visuals">Styles and presets</string>
-    <string name="help_topic_visuals_body">A style draws the picture and moves with the music in its own way. A preset is a style with a look saved on it: tap one and you get all of it. Save as preset keeps the look on screen as your own.</string>
+    <string name="help_topic_visuals_body">A style draws the picture and moves with the music in its own way. A preset is a style with a look saved on it: tap one and you get all of it. Knobs has eight dials for the style on screen: turn them to make it yours. Save as preset keeps the look on screen as your own.</string>
     <string name="help_topic_touch">Touch on the visualizer</string>
     <string name="help_topic_touch_body">Every style reads where your finger is and means something by it — a vanishing point, a spawn point, a place the geometry reaches toward. Drag with two fingers to play with the visual; Settings › Gestures &amp; controls sets what each gesture does.</string>
     <string name="help_topic_safety">Flashing and motion</string>
@@ -880,6 +880,7 @@
     <string name="visuals_gesture_randomize">Random look</string>
     <string name="visuals_gesture_touch_play">Stir the visual</string>
     <string name="visuals_gesture_play_pause">Play or pause</string>
+    <string name="visuals_gesture_open_knobs">Open the knobs</string>
     <!-- Shake to screenshot (ui/EasterEggs.kt): the visual alone, saved to Pictures. -->
     <string name="visuals_screenshot_saved">Screenshot saved to Pictures</string>
     <string name="visuals_screenshot_failed">Screenshot not saved. Free some space, then try again.</string>
@@ -1014,6 +1015,7 @@
     <string name="settings_gesture_action_randomize">Random look</string>
     <string name="settings_gesture_action_touch_play">Touch the visual</string>
     <string name="settings_gesture_action_play_pause">Play or pause</string>
+    <string name="settings_gesture_action_open_knobs">Open the knobs</string>
     <string name="behavior_motion_system">Reduced motion</string>
     <string name="behavior_motion_system_on">On: Android\'s Remove animations is on, so the visual, the interface and exports move gently. Tap to change it in Android\'s settings.</string>
     <string name="behavior_motion_system_off">Follows Android\'s Remove animations (Accessibility). Tap to change it there.</string>

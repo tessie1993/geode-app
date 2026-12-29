@@ -3,11 +3,6 @@
   "version": 1,
   "name": "Curl Flow",
   "nodes": [
-    {"id": "music", "type": "knob", "label": "Music strength", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
-    {"id": "music_reactAmount_times", "type": "curve", "in": "music", "points": [[0, 0], [0.5, 1], [1, 2]], "pos": [300, 0]},
-    {"id": "music_reactAmount", "type": "out", "in": "music_reactAmount_times", "target": "reactAmount", "mode": "multiply", "level": "steady", "pos": [600, 0]},
-    {"id": "music_audioDrive_times", "type": "curve", "in": "music", "points": [[0, 0.2], [0.5, 1], [1, 2.5]], "pos": [300, 100]},
-    {"id": "music_audioDrive", "type": "out", "in": "music_audioDrive_times", "target": "audioDrive", "mode": "multiply", "level": "steady", "pos": [600, 100]},
     {"id": "hits", "type": "knob", "label": "Kick pulse", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
     {"id": "kick", "type": "source", "source": "kick", "pos": [0, -100]},
     {"id": "strength", "type": "hold", "in": ["kick", "kick"], "pos": [200, -150]},
@@ -26,9 +21,6 @@
     {"id": "glow", "type": "knob", "label": "Glow", "min": 0, "max": 1, "default": 0, "pos": [0, 700]},
     {"id": "glow_bloom", "type": "out", "in": "glow", "target": "bloom", "amount": 0.6, "level": "steady", "pos": [600, 700]},
     {"id": "wildness", "type": "knob", "label": "Wild motion", "min": 0, "max": 1, "default": 0, "pos": [0, 800]},
-    {"id": "wildness_turbulence", "type": "out", "in": "wildness", "target": "turbulence", "amount": 1.5, "level": "steady", "pos": [600, 800]},
-    {"id": "speed", "type": "knob", "label": "Speed", "min": 0, "max": 1, "default": 0.5, "pos": [0, 900]},
-    {"id": "speed_speed_times", "type": "curve", "in": "speed", "points": [[0, 0.25], [0.5, 1], [1, 2.5]], "pos": [300, 900]},
-    {"id": "speed_speed", "type": "out", "in": "speed_speed_times", "target": "speed", "mode": "multiply", "level": "steady", "pos": [600, 900]}
+    {"id": "wildness_turbulence", "type": "out", "in": "wildness", "target": "turbulence", "amount": 1.5, "level": "steady", "pos": [600, 800]}
   ]
 }

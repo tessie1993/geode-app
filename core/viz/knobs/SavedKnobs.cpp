@@ -114,6 +114,13 @@ float SavedKnobs::valueOf(const std::string& styleId, const Knob& knob) const {
 
 void SavedKnobs::reset(const std::string& styleId) { styles_.erase(catalogue::resolveId(styleId)); }
 
+std::vector<std::string> SavedKnobs::styles() const {
+    std::vector<std::string> out;
+    out.reserve(styles_.size());
+    for (const auto& [style, values] : styles_) out.push_back(style);
+    return out;
+}
+
 void SavedKnobs::turn(const std::string& styleId, nodes::Setup& setup) const {
     if (const Values* values = of(styleId)) {
         for (const auto& [id, value] : *values) setup.turn(id, value);

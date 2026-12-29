@@ -3,13 +3,14 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "viz/knobs/StyleKnobs.hpp"
 
 // Where a person left the knobs of each style, and its text:
 //
 //   styleknobs|2
-//   kifs|detail=0.8|speed=0.25
+//   kifs|detail=0.8|distance=0.25
 //   pool|tilt=1
 //
 // Only knobs off rest are held, so a style nobody touched has no line and follows any later change to it. Each is named by
@@ -43,6 +44,8 @@ public:
     // Turns the knobs of the style's graph to where they were left. The rest of the setup stays as it is.
     void turn(const std::string& styleId, nodes::Setup& setup) const;
 
+    // The styles with a knob off rest.
+    std::vector<std::string> styles() const;
     bool empty() const { return styles_.empty(); }
     bool operator==(const SavedKnobs&) const = default;
 

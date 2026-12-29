@@ -1,0 +1,10 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Flight speed",
+  "nodes": [
+    {"id": "flight_speed", "type": "knob", "label": "Flight speed", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
+    {"id": "flight_speed_camFly_times", "type": "curve", "in": "flight_speed", "points": [[0, 0], [0.5, 1], [1, 4.5]], "pos": [300, 0]},
+    {"id": "flight_speed_camFly", "type": "out", "in": "flight_speed_camFly_times", "target": "camFly", "mode": "multiply", "level": "steady", "pos": [600, 0]}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Loud colours",
+  "nodes": [
+    {"id": "loud_colours", "type": "knob", "label": "Loud colours", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "loud_colours_heard", "type": "source", "source": "level", "pos": [0, 0]},
+    {"id": "loud_colours_range", "type": "remap", "in": "loud_colours_heard", "fromLow": 0.45, "fromHigh": 0.85, "clamp": true, "pos": [200, 0]},
+    {"id": "loud_colours_eased", "type": "lag", "in": "loud_colours_range", "rise": 0.15, "fall": 0.6, "pos": [400, 0]},
+    {"id": "loud_colours_turned", "type": "math", "in": ["loud_colours_eased", "loud_colours"], "op": "multiply", "pos": [600, 100]},
+    {"id": "loud_colours_saturation", "type": "out", "in": "loud_colours_turned", "target": "saturation", "amount": 0.5, "pos": [800, 100]},
+    {"id": "loud_colours_hueRange", "type": "out", "in": "loud_colours_turned", "target": "hueRange", "amount": 0.5, "pos": [800, 200]}
+  ]
+}

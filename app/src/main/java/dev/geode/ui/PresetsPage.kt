@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 import dev.geode.data.BuiltInPresets
 import dev.geode.engine.bridge.LooksNative
+import dev.geode.geodeContainer
 import dev.geode.model.PresetEntry
 import dev.geode.model.PresetFilter
 import dev.geode.model.PresetFiltering
@@ -114,12 +115,13 @@ internal fun PresetsTab(viewModel: PlayerViewModel) {
     // Two native calls per preset: once per list or style.
     val builtIn = remember(presets) { presets.map { BuiltInPresets.isBuiltIn(it.name) } }
     val forStyle = remember(presets, sceneId) { presets.map { LooksNative.presetMatchesScene(it.sceneId, sceneId) } }
+    val knobs = context.geodeContainer.styleKnobs
     // Derived: a pinch moves the params many times a second, and the page follows only when
     // that changes which presets match the stage.
     val onStage by remember(presets) {
         derivedStateOf {
             val stage = vizState.value
-            presets.filter { it.sceneId == stage.sceneId && it.params == stage.params }.mapTo(HashSet()) { it.name }
+            presets.filter { knobs.shows(stage, it) }.mapTo(HashSet()) { it.name }
         }
     }
     val entries =

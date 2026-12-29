@@ -162,12 +162,13 @@ float farthest(const SceneParams& a, const SceneParams& b) {
 void nothingIsReadForNothing() {
     check(knobsFrom("") == nullptr && knobsFrom("styleknobs|2") == nullptr && knobsFrom("hello") == nullptr, "no turned knob is no knobs");
     check(opened == 0, "and reads no file");
-    check(knobsFrom("styleknobs|2\nkifs|speed=1") != nullptr && opened == 11, "a turned one reads the eleven");
-    knobsFrom("styleknobs|2\npool|speed=1");
-    check(opened == 11, "once a process");
+    const int files = static_cast<int>(knobs::graphNames().size() + knobs::partNames().size());
+    check(knobsFrom("styleknobs|2\nkifs|detail=1") != nullptr && opened == files, "a turned one reads every file");
+    knobsFrom("styleknobs|2\npool|colour=0.3");
+    check(opened == files, "once a process");
     const KnobGraphs none([](const std::string&) { return std::nullopt; });
     check(!none.whole() && none.of("kifs") == nullptr && !none.knobsOf("kifs"), "without the files a style has no knobs");
-    const TurnedKnobs bare(knobs::SavedKnobs::parse("styleknobs|2\nkifs|speed=1"), std::make_shared<const KnobGraphs>(none));
+    const TurnedKnobs bare(knobs::SavedKnobs::parse("styleknobs|2\nkifs|detail=1"), none);
     check(!bare.of("kifs"), "and nothing turns");
 }
 
@@ -223,28 +224,28 @@ void eachStyleKeepsItsOwn() {
     // A style drawn beside the one on screen: the look without the other's knobs, then its own.
     SceneParams beside = screen.draw("kifs", both);
     screen.resolver.liftStyleKnobs(beside);
-    check(beside.speed == screen.look.speed && beside.audioDrive == screen.look.audioDrive, "and none of its knobs reach a style beside it");
+    check(beside.chromaAb == screen.look.chromaAb && beside.knobTexture == screen.look.knobTexture, "and none of its knobs reach a style beside it");
 }
 
 void aTurnIsEased() {
     Screen screen, plain;
-    const Turned fast = knobsFrom("styleknobs|2\nkifs|speed=1");
+    const Turned fast = knobsFrom("styleknobs|2\nkaleido|moving_speed=1");
     const float built = screen.look.speed;
-    for (int i = 0; i < 10; ++i) screen.draw("kifs", nullptr);
-    float last = screen.draw("kifs", fast).speed;
-    check(last > built && last < built + 0.5f * (2.5f * built - built), "a turn begins from rest");
+    for (int i = 0; i < 10; ++i) screen.draw("kaleido", nullptr);
+    float last = screen.draw("kaleido", fast).speed;
+    check(last > built && last < built + 0.5f * (2.8f * built - built), "a turn begins from rest");
     for (int i = 0; i < 60; ++i) {
-        const float now = screen.draw("kifs", fast).speed;
+        const float now = screen.draw("kaleido", fast).speed;
         check(now >= last, "it goes one way");
         last = now;
     }
-    check(std::fabs(last - 2.5f * built) < 1e-3f, "and gets there");
-    screen.draw("kifs", nullptr);
+    check(std::fabs(last - 2.8f * built) < 1e-3f, "and gets there");
+    screen.draw("kaleido", nullptr);
     check(screen.resolver.styleKnobs().playing(), "back at rest it eases out");
-    for (int i = 0; i < 90; ++i) screen.draw("kifs", nullptr);
+    for (int i = 0; i < 90; ++i) screen.draw("kaleido", nullptr);
     check(!screen.resolver.styleKnobs().playing(), "then the graph is gone");
-    for (int i = plain.frame; i < screen.frame; ++i) plain.draw("kifs", nullptr);
-    check(same(screen.draw("kifs", nullptr), plain.draw("kifs", nullptr)), "and the picture is the untouched one");
+    for (int i = plain.frame; i < screen.frame; ++i) plain.draw("kaleido", nullptr);
+    check(same(screen.draw("kaleido", nullptr), plain.draw("kaleido", nullptr)), "and the picture is the untouched one");
 }
 
 void theDirectorLeavesItAlone() {
@@ -286,11 +287,11 @@ void theDirectorLeavesItAlone() {
     // A knob turned under it: no jump out of its hands.
     Screen screen;
     screen.settings = directed();
-    const Turned slow = knobsFrom("styleknobs|2\nkifs|speed=0.45");
+    const Turned slow = knobsFrom("styleknobs|2\nkaleido|moving_speed=0.45");
     float last = 0.0f;
-    for (int i = 0; i < 60 * 20; ++i) last = screen.draw("kifs", nullptr).speed;
+    for (int i = 0; i < 60 * 20; ++i) last = screen.draw("kaleido", nullptr).speed;
     for (int i = 0; i < 60; ++i) {
-        const float now = screen.draw("kifs", slow).speed;
+        const float now = screen.draw("kaleido", slow).speed;
         check(std::fabs(now - last) < 0.2f, "the control is taken from it over a moment, not in a frame");
         last = now;
     }
@@ -330,19 +331,19 @@ void theHitsPlay() {
 void theTextTurnsThem() {
     const std::string rows = geode_style_knobs(&manager, "kifs");
     check(std::count(rows.begin(), rows.end(), '\n') == 8 && std::count(rows.begin(), rows.end(), '\t') == 8 * 6, "eight lines of seven");
-    check(rows.starts_with("music\t"), "music first");
+    check(rows.starts_with("hits\t") && rows.find("\nkick_bulge\t") != std::string::npos, "its hits first, then its second sound knob");
     check(std::string(geode_style_knobs(&manager, "no_such_style")).empty() && std::string(geode_style_knobs(&manager, nullptr)).empty(),
           "an unknown style has none");
-    const std::string one = geode_style_knobs_turn(&manager, "", "kifs", "speed", 0.75f);
-    check(one == "styleknobs|2\nkifs|speed=0.75", "one knob turned: " + one);
-    const std::string two = geode_style_knobs_turn(&manager, one.c_str(), "pool", "speed", 9.0f);
-    check(two == "styleknobs|2\nkifs|speed=0.75\npool|speed=1", "held to its range: " + two);
+    const std::string one = geode_style_knobs_turn(&manager, "", "kifs", "detail", 0.75f);
+    check(one == "styleknobs|2\nkifs|detail=0.75", "one knob turned: " + one);
+    const std::string two = geode_style_knobs_turn(&manager, one.c_str(), "pool", "chop", 9.0f);
+    check(two == "styleknobs|2\nkifs|detail=0.75\npool|chop=1", "held to its range: " + two);
     check(geode_style_knobs_turn(&manager, two.c_str(), "kifs", "nothing", 1.0f) == two, "an unknown knob changes nothing");
-    check(geode_style_knobs_turn(&manager, two.c_str(), "kifs", "speed", std::nanf("")) == two, "nor does no number");
-    check(std::string(geode_style_knobs_turn(&manager, one.c_str(), "kifs", "speed", 0.5f)).empty(), "at rest it is forgotten");
+    check(geode_style_knobs_turn(&manager, two.c_str(), "kifs", "detail", std::nanf("")) == two, "nor does no number");
+    check(std::string(geode_style_knobs_turn(&manager, one.c_str(), "kifs", "detail", 0.5f)).empty(), "at rest it is forgotten");
     check(geode_style_knobs_reset(two.c_str(), "pool") == one, "a reset leaves the other styles");
     std::array<float, 8> values{};
-    check(geode_style_knobs_values(&manager, two.c_str(), "kifs", values.data(), 8) == 8 && values[7] == 0.75f && values[0] == 0.5f,
+    check(geode_style_knobs_values(&manager, two.c_str(), "kifs", values.data(), 8) == 8 && values[2] == 0.75f && values[0] == 0.5f,
           "where each stands, in order");
     check(geode_style_knobs_values(&manager, two.c_str(), "kifs", values.data(), 7) == 0, "never past the room given");
     check(geode_style_knobs_values(&manager, nullptr, "no_such_style", values.data(), 8) == 0, "none for an unknown style");

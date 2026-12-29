@@ -23,10 +23,13 @@ internal enum class VisualsPage(
 ) {
     STYLES(R.string.visuals_tab_styles),
     PRESETS(R.string.visuals_tab_presets),
+
+    /** The eight knobs of the style on screen. */
+    KNOBS(R.string.visuals_tab_knobs),
     SETTINGS(R.string.visuals_qs_title),
 }
 
-internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.PRESETS)
+internal val VisualsTabs = listOf(VisualsPage.STYLES, VisualsPage.PRESETS, VisualsPage.KNOBS)
 
 /**
  * One step of the route through Looks: a page. Each has exactly one key, so the route

@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Melody colours",
+  "nodes": [
+    {"id": "melody_colours", "type": "knob", "label": "Melody colours", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "melody_colours_heard", "type": "source", "source": "pitchHeight", "pos": [0, 0]},
+    {"id": "melody_colours_range", "type": "remap", "in": "melody_colours_heard", "fromLow": 0.2, "fromHigh": 0.8, "toLow": -1, "toHigh": 1, "clamp": true, "pos": [200, 0]},
+    {"id": "melody_colours_eased", "type": "lag", "in": "melody_colours_range", "rise": 0.15, "fall": 0.15, "pos": [400, 0]},
+    {"id": "melody_colours_turned", "type": "math", "in": ["melody_colours_eased", "melody_colours"], "op": "multiply", "pos": [600, 100]},
+    {"id": "melody_colours_colorShift", "type": "out", "in": "melody_colours_turned", "target": "colorShift", "amount": 0.5, "pos": [800, 100]}
+  ]
+}

@@ -164,6 +164,12 @@ enum class GestureAction {
     /** The pool's wakes and stirring the liquid. */
     TOUCH_PLAY,
     PLAY_PAUSE,
+
+    /**
+     * The eight knobs of the style on screen (Looks › Knobs). Only the app's own: native's gesture map does not list it, so
+     * Settings offers it by itself and only to the swipe down, which used to open them ([dev.geode.ui.gestureChoices]).
+     */
+    OPEN_KNOBS,
 }
 
 data class BehaviourPrefs(

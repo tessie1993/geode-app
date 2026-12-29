@@ -1,0 +1,10 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Pale to vivid",
+  "nodes": [
+    {"id": "pale_vivid", "type": "knob", "label": "Pale to vivid", "min": 0, "max": 1, "default": 0.5, "pos": [0, 0]},
+    {"id": "pale_vivid_saturation_times", "type": "curve", "in": "pale_vivid", "points": [[0, 0.1], [0.5, 1], [1, 1.5]], "pos": [300, 0]},
+    {"id": "pale_vivid_saturation", "type": "out", "in": "pale_vivid_saturation_times", "target": "saturation", "mode": "multiply", "level": "steady", "pos": [600, 0]}
+  ]
+}

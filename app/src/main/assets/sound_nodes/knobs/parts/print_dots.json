@@ -1,0 +1,9 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Print dots",
+  "nodes": [
+    {"id": "print_dots", "type": "knob", "label": "Print dots", "min": 0, "max": 1, "default": 0, "pos": [0, 0]},
+    {"id": "print_dots_halftone", "type": "out", "in": "print_dots", "target": "halftone", "amount": 0.9, "level": "steady", "pos": [600, 0]}
+  ]
+}

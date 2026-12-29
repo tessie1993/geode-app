@@ -1,5 +1,6 @@
 package dev.geode.ui
 
+import dev.geode.data.LookKnobs
 import dev.geode.data.Preset
 import dev.geode.data.VizStateStore
 import dev.geode.data.VizUiState
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.update
 internal class VisualSettingsController(
     private val vizStateStore: VizStateStore,
     private val host: Host,
+    private val knobs: LookKnobs,
     private val history: LookHistory = LookHistory.process,
 ) {
     interface Host {
@@ -23,15 +25,28 @@ internal class VisualSettingsController(
     private val _morphFade = MutableSharedFlow<Float>(extraBufferCapacity = 4)
     val morphFade: SharedFlow<Float> = _morphFade
 
-    /** Chooses style [sceneId], as it is built. For the style that is up, that is the way back from a changed look. */
-    fun selectScene(sceneId: String) = putUp { it.onStyle(sceneId) }
+    /**
+     * Chooses style [sceneId], as it is built, its knobs where they were left. For the style that is up, that is the way back
+     * from a changed look, its knobs included. [keepsKnobs]: nobody asked for that style by hand (Auto, a playlist), so even
+     * then its knobs stay.
+     */
+    fun selectScene(
+        sceneId: String,
+        keepsKnobs: Boolean = false,
+    ) {
+        val again = !keepsKnobs && chosenLook.sceneId == sceneId
+        putUp {
+            val up = it.onStyle(sceneId)
+            if (again) up.copy(styleKnobs = knobs.reset(up.styleKnobs, sceneId)) else up
+        }
+    }
 
     /** Puts another look up as the user's choice, which ends a preview. Undo goes back to the look they had. */
     private fun putUp(look: (VizUiState) -> VizUiState) {
         val left = chosenLook
         vizStateStore.committed = null
         state.update(look)
-        if (!state.value.showsLookOf(left)) history.record(left.params, left.sceneId, discrete = true)
+        if (!state.value.showsLookOf(left)) history.record(left.params, left.sceneId, left.styleKnobs, discrete = true)
         vizStateStore.persist()
     }
 
@@ -80,9 +95,37 @@ internal class VisualSettingsController(
                 .with("rotation", TouchNative.touchRotation(p["rotation"], degrees))
         if (next == p) return
         // A pinch on a preview goes with the preview.
-        if (vizStateStore.committed == null) history.record(p, state.value.sceneId, discrete = false)
+        if (vizStateStore.committed == null) history.record(p, state.value.sceneId, state.value.styleKnobs, discrete = false)
         state.update { it.copy(params = next) }
         vizStateStore.persist()
+    }
+
+    /**
+     * Turns one knob of [styleId] to [value]. Nothing once another style is up: Auto can change it under a finger, and the
+     * turn was meant for the one that left.
+     */
+    fun turnKnob(
+        styleId: String,
+        knobId: String,
+        value: Float,
+    ) {
+        if (state.value.sceneId == styleId) putKnobs(knobs.turn(state.value.styleKnobs, styleId, knobId, value), discrete = false)
+    }
+
+    /** Puts the eight knobs of the style on screen back at rest. False when they were. */
+    fun resetKnobs(): Boolean = putKnobs(knobs.reset(state.value.styleKnobs, state.value.sceneId), discrete = true)
+
+    private fun putKnobs(
+        text: String,
+        discrete: Boolean,
+    ): Boolean {
+        val was = state.value
+        if (text == was.styleKnobs) return false
+        // On a preview it goes with the preview, as a pinch does.
+        if (vizStateStore.committed == null) history.record(was.params, was.sceneId, was.styleKnobs, discrete)
+        state.update { it.copy(styleKnobs = text) }
+        vizStateStore.persist()
+        return true
     }
 
     /**
@@ -92,7 +135,7 @@ internal class VisualSettingsController(
     fun undoLook(mayKeep: (String) -> Boolean) {
         if (vizStateStore.committed != null) return leavePreview { false }
         val back = generateSequence(history::undo).firstOrNull { mayKeep(it.style) } ?: return
-        state.update { it.onStyle(back.style).copy(params = back.params) }
+        state.update { it.onStyle(back.style).copy(params = back.params, styleKnobs = back.knobs) }
         vizStateStore.persist()
     }
 
@@ -103,12 +146,29 @@ internal class VisualSettingsController(
         state.update { it.copy(shaderError = error) }
     }
 
-    /** Puts [preset]'s look up whole: its style, its params, and its attack and decay. */
-    fun applyPreset(preset: Preset) {
+    /**
+     * Puts [preset]'s look up whole: its style, its params, its attack and decay, and its knobs, which rest where the preset
+     * has none. [keepsKnobs]: nobody picked it by hand (Auto, a playlist, the dice), so a preset without knobs of its own
+     * leaves those of the style as they are.
+     */
+    fun applyPreset(
+        preset: Preset,
+        keepsKnobs: Boolean = false,
+    ) {
         // Right before the look: the engine starts the glide on the next frame, whether or not the look is there.
         emitPresetMorph()
         putUp {
-            it.onStyle(preset.sceneId).copy(params = preset.params, attack = preset.attack, decay = preset.decay)
+            it.onStyle(preset.sceneId).copy(
+                params = preset.params,
+                attack = preset.attack,
+                decay = preset.decay,
+                styleKnobs =
+                    if (keepsKnobs && preset.knobs.isEmpty()) {
+                        it.styleKnobs
+                    } else {
+                        knobs.put(it.styleKnobs, preset.sceneId, preset.knobs)
+                    },
+            )
         }
     }
 

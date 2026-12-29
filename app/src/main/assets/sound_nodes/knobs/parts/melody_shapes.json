@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Melody shapes",
+  "nodes": [
+    {"id": "melody_shapes", "type": "knob", "label": "Melody shapes", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "melody_shapes_heard", "type": "source", "source": "pitchHeight", "pos": [0, 0]},
+    {"id": "melody_shapes_range", "type": "remap", "in": "melody_shapes_heard", "fromLow": 0.2, "fromHigh": 0.8, "clamp": true, "pos": [200, 0]},
+    {"id": "melody_shapes_eased", "type": "lag", "in": "melody_shapes_range", "rise": 0.25, "fall": 0.25, "pos": [400, 0]},
+    {"id": "melody_shapes_turned", "type": "math", "in": ["melody_shapes_eased", "melody_shapes"], "op": "multiply", "pos": [600, 100]},
+    {"id": "melody_shapes_morph", "type": "out", "in": "melody_shapes_turned", "target": "morph", "amount": 0.7, "pos": [800, 100]}
+  ]
+}

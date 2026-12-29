@@ -316,15 +316,19 @@ private fun bestEffortStart(
 
 /**
  * The actions a gesture can take, as native lists them (`core/viz/GestureMap`): which suit which
- * gesture, with its current action always kept, so a choice made elsewhere is never hidden.
+ * gesture, with its current action always kept, so a choice made elsewhere is never hidden. The swipe down can also
+ * open the knobs ([GestureAction.OPEN_KNOBS]), which native does not list.
  */
-private fun gestureChoices(
+internal fun gestureChoices(
     gesture: CanvasGesture,
     current: GestureAction,
 ): List<GestureAction> {
+    val known = if (current == GestureAction.OPEN_KNOBS) GestureAction.OFF else current
     val out = IntArray(TouchNative.GESTURE_MAX_CHOICES)
-    val count = TouchNative.gestureChoices(gesture.ordinal, current.ordinal, out).coerceAtMost(out.size)
-    return List(count) { GestureAction.entries[out[it]] }
+    val count = TouchNative.gestureChoices(gesture.ordinal, known.ordinal, out).coerceAtMost(out.size)
+    val listed = List(count) { GestureAction.entries[out[it]] }
+    if (gesture != CanvasGesture.SWIPE_DOWN) return listed
+    return listed.filter { it != GestureAction.OFF } + GestureAction.OPEN_KNOBS + listed.filter { it == GestureAction.OFF }
 }
 
 @StringRes
@@ -356,6 +360,7 @@ private fun gestureActionLabel(action: GestureAction): Int =
         GestureAction.RANDOMIZE_ALL -> R.string.settings_gesture_action_randomize
         GestureAction.TOUCH_PLAY -> R.string.settings_gesture_action_touch_play
         GestureAction.PLAY_PAUSE -> R.string.settings_gesture_action_play_pause
+        GestureAction.OPEN_KNOBS -> R.string.settings_gesture_action_open_knobs
     }
 
 @StringRes

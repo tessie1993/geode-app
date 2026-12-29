@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.annotation.WorkerThread
 import dev.geode.data.BuiltInPresets
+import dev.geode.data.LookKnobs
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.Preset
 import dev.geode.data.PresetFolders
@@ -30,6 +31,7 @@ internal fun readImported(json: String): Preset? = runCatching { PresetStore.fro
 internal class PresetLibraryController(
     private val application: Application,
     private val presets: PresetRepository,
+    private val knobs: LookKnobs,
     private val mediaStore: MediaStoreSource,
     private val scope: CoroutineScope,
     private val storeScope: CoroutineScope,
@@ -90,7 +92,7 @@ internal class PresetLibraryController(
         val name = LooksNative.presetCleanName(name, application.getString(dev.geode.R.string.preset_untitled))
         val s = host.vizState.value
         storeScope.launch {
-            presets.save(Preset(name, s.sceneId, s.attack, s.decay, s.params), folder)
+            presets.save(Preset(name, s.sceneId, s.attack, s.decay, s.params, knobs.turned(s.styleKnobs, s.sceneId)), folder)
             mirrorPresetToChosenFolder(name)
             relistPresets()
         }

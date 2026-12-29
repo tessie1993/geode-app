@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Bass wide view",
+  "nodes": [
+    {"id": "bass_wide", "type": "knob", "label": "Bass wide view", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "bass_wide_heard", "type": "source", "source": "low", "pos": [0, 0]},
+    {"id": "bass_wide_range", "type": "remap", "in": "bass_wide_heard", "fromLow": 0.35, "fromHigh": 0.95, "clamp": true, "pos": [200, 0]},
+    {"id": "bass_wide_eased", "type": "lag", "in": "bass_wide_range", "rise": 0.08, "fall": 0.4, "pos": [400, 0]},
+    {"id": "bass_wide_turned", "type": "math", "in": ["bass_wide_eased", "bass_wide"], "op": "multiply", "pos": [600, 100]},
+    {"id": "bass_wide_camFov", "type": "out", "in": "bass_wide_turned", "target": "camFov", "amount": 0.5, "pos": [800, 100]}
+  ]
+}

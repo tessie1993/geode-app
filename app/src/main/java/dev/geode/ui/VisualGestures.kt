@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.toOffset
 import dev.geode.R
 import dev.geode.data.CanvasGesture
 import dev.geode.data.GestureAction
+import dev.geode.data.LookKnobs
 import dev.geode.data.Preset
 import dev.geode.data.VizUiState
 import dev.geode.engine.bridge.CatalogueNative
@@ -78,6 +79,7 @@ internal class HoldRingState {
 internal class VisualActions(
     val showControls: () -> Unit,
     val quickSettings: () -> Unit,
+    val openKnobs: () -> Unit,
     val toggleFullScreen: () -> Unit,
     val stepStyle: (Int) -> Unit,
     val stepPreset: (Int) -> Unit,
@@ -105,6 +107,7 @@ internal class VisualActions(
             // A discrete gesture given touch play stirs the visual once, the way TalkBack's action does.
             GestureAction.TOUCH_PLAY -> touchPulse()
             GestureAction.PLAY_PAUSE -> playPause()
+            GestureAction.OPEN_KNOBS -> openKnobs()
         }
     }
 }
@@ -535,6 +538,7 @@ internal fun rememberVisualA11yActions(
             GestureAction.RANDOMIZE_ALL to stringResource(R.string.visuals_gesture_randomize),
             GestureAction.TOUCH_PLAY to stringResource(R.string.visuals_gesture_touch_play),
             GestureAction.PLAY_PAUSE to stringResource(R.string.visuals_gesture_play_pause),
+            GestureAction.OPEN_KNOBS to stringResource(R.string.visuals_gesture_open_knobs),
         )
     val steps =
         mapOf(
@@ -570,11 +574,12 @@ internal fun rememberVisualA11yActions(
 internal fun stepPreset(
     viewModel: PlayerViewModel,
     gate: FeatureGate,
+    knobs: LookKnobs,
     step: Int,
 ) {
     val viz = viewModel.vizState.value
     val open = openLooks(viz, gate)
-    val next = SoundNative.stageStepIndex(BooleanArray(open.size) { true }, lookOnStage(viz, open), step)
+    val next = SoundNative.stageStepIndex(BooleanArray(open.size) { true }, lookOnStage(viz, open, knobs), step)
     if (next >= 0) viewModel.applyPreset(open[next])
 }
 
@@ -584,11 +589,12 @@ internal fun openLooks(
     gate: FeatureGate,
 ): List<Preset> = viz.presets.filter { gate.allowsStyle(it.sceneId) }
 
-/** Which of [looks] the stage shows (its style and params as saved), or -1. */
+/** Which of [looks] the stage shows as it was saved ([LookKnobs.shows]), or -1. */
 internal fun lookOnStage(
     viz: VizUiState,
     looks: List<Preset>,
-): Int = looks.indexOfFirst { it.sceneId == viz.sceneId && it.params == viz.params }
+    knobs: LookKnobs,
+): Int = looks.indexOfFirst { knobs.shows(viz, it) }
 
 private const val RING_RADIUS_DP = 44f
 private const val RING_STROKE_DP = 5f

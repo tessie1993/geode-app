@@ -1,11 +1,9 @@
 // What the knobs of the graphs in app/src/main/assets/sound_nodes/knobs do. Their names are the labels in the graphs, or the
-// style's in StyleKnobNames.inc.
+// style's in StyleKnobNames.inc. The two knobs of the parts are not here: StyleKnobParts.inc has them.
 //
 // X(graph, knob id, Sound or Look, one-line caption). A row with no graph is for every graph that has no row
 // of its own for that knob. A caption left empty is the style's own (StyleKnobNames.inc).
 #define GEODE_KNOB_WORDS(X) \
-    X("", "music", Sound, "How strongly the whole picture follows the song.") \
-    X("", "speed", Look, "How fast everything moves.") \
     X("", "colour", Look, "Turns every colour to another one.") \
     X("", "distance", Look, "From far off to close up.") \
     X("", "spread", Look, "From one colour to the whole palette.") \

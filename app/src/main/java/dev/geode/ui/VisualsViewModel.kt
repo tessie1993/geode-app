@@ -24,7 +24,9 @@ import dev.geode.di.PlayerSessionProvider
 import dev.geode.model.ImportLimits
 import dev.geode.model.PresetLink
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -134,6 +136,19 @@ class VisualsViewModel
 
         fun undoLook() = session.undoLook()
 
+        /** The knobs of the style on screen; null until they are first read. */
+        val styleDials: StateFlow<StyleDials?> =
+            session.styleDials.stateIn(viewModelScope, SharingStarted.WhileSubscribed(DIALS_KEPT_MS), null)
+
+        /** Turns one knob of [styleId] to [value]; nothing when that style has left the screen. */
+        fun turnKnob(
+            styleId: String,
+            knobId: String,
+            value: Float,
+        ) = session.turnKnob(styleId, knobId, value)
+
+        fun resetKnobs() = session.resetKnobs()
+
         fun applyPreset(preset: Preset) = session.applyPreset(preset)
 
         fun savePreset(
@@ -217,6 +232,11 @@ class VisualsViewModel
         fun templateShareLink(template: VideoTemplate): String? = session.templateLibrary.shareLink(template)
 
         suspend fun templateShareFile(template: VideoTemplate): java.io.File? = session.templateLibrary.stageForShare(template)
+
+        private companion object {
+            /** The dials stay read through a turn of the phone and a look at another page. */
+            const val DIALS_KEPT_MS = 5_000L
+        }
 
         /** The template link last offered for confirmation, and whether that offer said it replaces a saved template. */
         @Volatile private var offeredTemplate: Pair<String, Boolean>? = null

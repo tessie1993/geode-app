@@ -7,8 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Looks' Undo as every writer of the look reaches it: a style, a preset and a pinch on the visual. Native holds the entries,
- * process-wide (core/viz/panel/ParamHistory); this records into it and mirrors whether there is one to take back.
+ * Looks' Undo as every writer of the look reaches it: a style, a preset, a pinch on the visual and a turned knob. Native
+ * holds the entries, process-wide (core/viz/panel/ParamHistory); this records into it and mirrors whether there is one to
+ * take back.
+ *
+ * Native keeps an entry's style as the text it was given and hands it back as it was, so the knobs of the look go with it,
+ * on the lines under the style's id.
  */
 internal class LookHistory(
     private val recordLook: (before: FloatArray, style: String, nowMs: Long, discrete: Boolean) -> Int,
@@ -22,20 +26,23 @@ internal class LookHistory(
     fun record(
         before: SceneParams,
         style: String,
+        knobs: String = "",
         discrete: Boolean,
-    ) = show(recordLook(before.frame(), style, now(), discrete))
+    ) = show(recordLook(before.frame(), if (knobs.isEmpty()) style else "$style\n$knobs", now(), discrete))
 
     /** The look before the last change, or null when there is none. */
     fun undo(): Look? {
         val params = FloatArray(SceneParams.FIELDS)
-        val style = takeBack(params)
+        val kept = takeBack(params)
         show(state())
-        return style?.let { Look(it, SceneParams.read(params)) }
+        return kept?.let { Look(it.substringBefore('\n'), SceneParams.read(params), it.substringAfter('\n', "")) }
     }
 
     class Look(
         val style: String,
         val params: SceneParams,
+        /** The knobs of every style, as they were ([dev.geode.data.VizUiState.styleKnobs]). */
+        val knobs: String,
     )
 
     private fun show(bits: Int) {

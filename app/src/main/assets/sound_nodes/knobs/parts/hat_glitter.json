@@ -1,0 +1,14 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Hi-hat glitter",
+  "nodes": [
+    {"id": "hat_glitter", "type": "knob", "label": "Hi-hat glitter", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "hat_glitter_heard", "type": "source", "source": "hat", "pos": [0, 0]},
+    {"id": "hat_glitter_strength", "type": "hold", "in": ["hat_glitter_heard", "hat_glitter_heard"], "pos": [200, -50]},
+    {"id": "hat_glitter_shape", "type": "trigger", "in": "hat_glitter_heard", "retriggerDelay": 0.06, "attack": 0.02, "peakLength": 0.03, "decay": 0.14, "pos": [200, 50]},
+    {"id": "hat_glitter_turned", "type": "math", "in": ["hat_glitter_strength", "hat_glitter_shape", "hat_glitter"], "op": "multiply", "pos": [400, 100]},
+    {"id": "hat_glitter_grain", "type": "out", "in": "hat_glitter_turned", "target": "grain", "amount": 0.95, "pos": [600, 100]},
+    {"id": "hat_glitter_sharpen", "type": "out", "in": "hat_glitter_turned", "target": "sharpen", "amount": 0.5, "pos": [600, 200]}
+  ]
+}

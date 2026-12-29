@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Kick bulge",
+  "nodes": [
+    {"id": "kick_bulge", "type": "knob", "label": "Kick bulge", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "kick_bulge_heard", "type": "source", "source": "kick", "pos": [0, 0]},
+    {"id": "kick_bulge_strength", "type": "hold", "in": ["kick_bulge_heard", "kick_bulge_heard"], "pos": [200, -50]},
+    {"id": "kick_bulge_shape", "type": "trigger", "in": "kick_bulge_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.3, "pos": [200, 50]},
+    {"id": "kick_bulge_turned", "type": "math", "in": ["kick_bulge_strength", "kick_bulge_shape", "kick_bulge"], "op": "multiply", "pos": [400, 100]},
+    {"id": "kick_bulge_fisheye", "type": "out", "in": "kick_bulge_turned", "target": "fisheye", "amount": 0.55, "pos": [600, 100]}
+  ]
+}

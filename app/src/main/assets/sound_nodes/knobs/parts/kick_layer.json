@@ -1,0 +1,13 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Kick front layer",
+  "nodes": [
+    {"id": "kick_layer", "type": "knob", "label": "Kick front layer", "min": 0, "max": 1, "default": 0, "pos": [0, 200]},
+    {"id": "kick_layer_heard", "type": "source", "source": "kick", "pos": [0, 0]},
+    {"id": "kick_layer_strength", "type": "hold", "in": ["kick_layer_heard", "kick_layer_heard"], "pos": [200, -50]},
+    {"id": "kick_layer_shape", "type": "trigger", "in": "kick_layer_heard", "retriggerDelay": 0.12, "attack": 0.02, "peakLength": 0.03, "decay": 0.4, "pos": [200, 50]},
+    {"id": "kick_layer_turned", "type": "math", "in": ["kick_layer_strength", "kick_layer_shape", "kick_layer"], "op": "multiply", "pos": [400, 100]},
+    {"id": "kick_layer_frontLayer", "type": "out", "in": "kick_layer_turned", "target": "frontLayer", "amount": 0.8, "pos": [600, 100]}
+  ]
+}

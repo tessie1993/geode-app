@@ -30,6 +30,16 @@ class VisualsNavStateTest {
     }
 
     @Test
+    fun theKnobsAreTheThirdPageAndBackFromThemIsStyles() {
+        assertEquals(listOf(VisualsPage.STYLES, VisualsPage.PRESETS, VisualsPage.KNOBS), VisualsTabs)
+        pages.openTab(VisualsPage.KNOBS)
+        assertEquals(2, pages.selectedTab)
+        assertEquals("saved by its name", VisualsKey.Page(VisualsPage.KNOBS), VisualsKey.fromId("KNOBS"))
+        assertTrue(pages.pop())
+        assertEquals(VisualsPage.STYLES, pages.top)
+    }
+
+    @Test
     fun theSettingsGoBackToThePageTheyWereOpenedFrom() {
         pages.swipeTo(VisualsPage.PRESETS)
         pages.openTab(VisualsPage.SETTINGS)

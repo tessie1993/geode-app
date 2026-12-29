@@ -321,8 +321,6 @@ private fun LooksFullScreen(
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val nudge = LocalTourNudge.current
-    // No button here steps the style, so the swipe that does is mentioned.
-    LaunchedEffect(Unit) { nudge(GestureTip.SWIPE_STYLES) }
     val driven = external.driven
     val controls = driven?.controls
     val outline = rememberSongOutline(player.trackUri.takeUnless { external.active })
@@ -354,7 +352,10 @@ private fun LooksFullScreen(
                     if (!record.recording) nudge(GestureTip.HOLD_TO_RECORD)
                     onRecord()
                 },
-                onRandomLook = onRandomLook,
+                onRandomLook = {
+                    nudge(GestureTip.SWIPE_STYLES)
+                    onRandomLook()
+                },
                 onLeave = {
                     nudge(GestureTip.DOUBLE_TAP_SHEET)
                     onLeave()

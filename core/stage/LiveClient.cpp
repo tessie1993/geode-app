@@ -13,7 +13,10 @@ void LiveClient::surfaceCreated() {
 }
 
 void LiveClient::surfaceChanged(int width, int height) {
-    if (viz_) viz_->surfaceChanged(width, height);
+    if (!viz_) return;
+    // The context is back on a surface: the mark of a recording that ended without one goes now.
+    if (!record_) viz_->dropMark();
+    viz_->surfaceChanged(width, height);
 }
 
 void LiveClient::framePresent(int64_t presentNs) {
@@ -93,11 +96,13 @@ void LiveClient::trimSpares() {
 
 // Every GL name is gone and the next context hands the same numbers to other objects: a tee and its mark left open
 // would draw with, and at their stop delete, names that are then the renderer's. The recording ends as failed and
-// the tee closes here, with no context current, so nothing of the new context is touched.
+// the tee closes here, with no context current, so nothing of the new context is touched. A mark still held from a
+// recording already over is the same danger, so it is forgotten with no recording open too.
 void LiveClient::contextLost() {
-    if (!viz_ || !record_) return;
-    viz_->recordFailed(*record_);
-    closeRecord();
+    if (!viz_) return;
+    if (record_) viz_->recordFailed(*record_);
+    closeRecord(false);
+    viz_->dropMark();
 }
 
 void LiveClient::service(bool ready) { runJobs(ready); }
@@ -119,11 +124,11 @@ void LiveClient::release(bool glCurrent) {
     // waits on a stage that is gone.
     for (Job& job : left) {
         if (job.kind != JobKind::RecordStart) continue;
-        closeRecord();
+        closeRecord(glCurrent);
         viz_->recordFailed(job.ask);
         record_ = std::move(job.ask);
     }
-    closeRecord();
+    closeRecord(glCurrent);
     if (glCurrent) viz_->releaseScenes();
     std::unique_lock<std::shared_mutex> exclusive(vizLock_);  // waits for calls in flight on other threads
     viz_.reset();
@@ -156,9 +161,11 @@ bool LiveClient::recordStart(RecordAsk ask) { return queue(Job{JobKind::RecordSt
 
 bool LiveClient::recordStop() { return queue(Job{JobKind::RecordStop, {}, {}}); }
 
-void LiveClient::closeRecord() {
+void LiveClient::closeRecord(bool glCurrent) {
     if (!record_) return;
     viz_->recordStop(*record_);
+    // With no context current the mark's GL objects could not be deleted, only leaked: it is held until one is.
+    if (glCurrent) viz_->dropMark();
     record_.reset();
     recordsOpen_.fetch_sub(1);
 }
@@ -182,13 +189,13 @@ void LiveClient::runJobs(bool ready) {
                 }
                 break;
             case JobKind::RecordStart:
-                closeRecord();
+                closeRecord(ready);
                 // With nothing to copy from, the recording ends as failed rather than waiting for a surface.
                 if (!ready || !viz_->recordStart(job.ask)) viz_->recordFailed(job.ask);
                 record_ = std::move(job.ask);
                 break;
             case JobKind::RecordStop:
-                closeRecord();
+                closeRecord(ready);
                 break;
         }
     }

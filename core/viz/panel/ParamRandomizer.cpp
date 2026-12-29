@@ -86,12 +86,6 @@ const std::vector<Roll>& rolls() {
         {T::Shape, "Ripple", [](SceneParams& p, Rng& r) { p.ripple = maybe(r, 0.4f, ParamSlot::ripple); }},
         {T::Shape, "Morph", [](SceneParams& p, Rng& r) { p.morph = maybe(r, 0.5f, ParamSlot::morph); }},
         {T::Shape, "Twist", [](SceneParams& p, Rng& r) { p.twist = maybe(r, 0.4f, ParamSlot::twist); }},
-        // On three times in ten, at a count from kSymmetryFolds; else off (1): the old switch's odds and draws.
-        {T::Shape, "Kaleidoscope",
-         [](SceneParams& p, Rng& r) {
-             const auto& folds = SceneParams::kSymmetryFolds;
-             p.kaleidoFolds = r.chance(0.3f) ? static_cast<float>(folds[static_cast<size_t>(r.below(static_cast<int>(folds.size())))]) : 1.0f;
-         }},
         {T::Shape, "Tile", [](SceneParams& p, Rng& r) { p.tile = r.chance(0.25f) ? drawn(r, ParamSlot::tile) : 1.0f; }},
         {T::Shape, "Mirror", [](SceneParams& p, Rng& r) { p.mirror = r.chance(0.15f); }},
         {T::Shape, "Particle shape", [](SceneParams& p, Rng& r) { p.particleShape = counted(r, ParamSlot::particleShape); }},
@@ -327,9 +321,10 @@ const std::vector<std::pair<const char*, const char*>>& neverRolled() {
         {"noteTension", "retired"},
         {"noteChords", "retired"},
         {"noteDrums", "retired"},
-        // The Kaleidoscope switch and its count, retired for kaleidoFolds (rolled under Kaleidoscope).
+        // Kaleidoscope, retired: its first switch and count, and the one amount that replaced them.
         {"symmetry", "retired"},
         {"kaleidoscope", "retired"},
+        {"kaleidoFolds", "retired"},
         // Palette 2 and Palette blend, retired: a look draws one palette.
         {"palette2", "retired"},
         {"paletteMix", "retired"},

@@ -184,7 +184,7 @@ param|181|paletteAmount5|FLOAT|0.5|0|1|FADE|RETIRED
 param|182|paletteAmount6|FLOAT|0.5|0|1|FADE|RETIRED
 param|183|paletteAmount7|FLOAT|0.5|0|1|FADE|RETIRED
 param|184|paletteShift|CIRCULAR|0|0|1|FADE|LIVE
-param|185|kaleidoFolds|FLOAT|1|1|16|FADE|LIVE
+param|185|kaleidoFolds|FLOAT|1|1|16|FADE|RETIRED
 param|186|layerMix|FLOAT|0|-1|1|FADE|RETIRED
 param|187|simFluid|FLOAT|0|0|1|FADE|LIVE
 param|188|simParticles|FLOAT|0|0|1|FADE|LIVE

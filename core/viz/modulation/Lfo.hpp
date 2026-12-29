@@ -29,8 +29,7 @@ enum class LfoTarget {
     Macro, PaletteAmount1, PaletteAmount3, PaletteAmount4, PaletteAmount5, PaletteAmount6, PaletteAmount7, PaletteAmount8,
     // Appended: where along the palette's ramp the colours sit.
     PaletteShift,
-    // Appended: the kaleidoscope's folds (1 off .. 16), the one amount that replaced its switch and count.
-    KaleidoFolds,
+    Retired68 /* was KaleidoFolds */,
     LayerMix /* Retired: writes nothing */,
     // Appended: the physics layers (viz/physics): the fluid's mix, the particles' mix, the force that stirs them
     // and where the fluid sits (the simFluid, simParticles, simForce and simLayerOrder params).

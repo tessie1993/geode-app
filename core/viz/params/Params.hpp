@@ -63,9 +63,10 @@ inline constexpr ParamSlot kRetiredParams[] = {ParamSlot::pulse,
                                                ParamSlot::noteTension,
                                                ParamSlot::noteChords,
                                                ParamSlot::noteDrums,
-                                               // The Kaleidoscope switch and its count: kaleidoFolds replaced both.
+                                               // Kaleidoscope: its first switch and count, and the one amount that replaced them.
                                                ParamSlot::symmetry,
                                                ParamSlot::kaleidoscope,
+                                               ParamSlot::kaleidoFolds,
                                                // Palette 2 and Palette blend: a look draws one palette.
                                                ParamSlot::palette2,
                                                ParamSlot::paletteMix,
@@ -156,34 +157,6 @@ struct SceneParams {
     static constexpr float kUnsetOverride = -1.0f;
     static constexpr int kNoPaletteLut = -1;
     static constexpr int kNoStop = -1;
-    // The fold count a style designed around a count of its own reads (uSymmetry) while the kaleidoscope is off,
-    // and the retired symmetry row's default.
-    static constexpr int kDefaultSymmetryFolds = 6;
-    // The kaleidoscope's folds, fewest first: what a roll deals.
-    static constexpr std::array<int, 10> kSymmetryFolds = {2, 3, 4, 5, 6, 7, 8, 9, 12, 16};
-    // kaleidoFolds as the shaders fold it: the nearest whole count, a half up, held to 1..16 (NaN is 1, off).
-    // Rounded here, not in the shaders, so every style and the composite step together: a slow wave or a glide
-    // goes from one whole count to the next and never draws a fractional wedge, whose last wedge would seam.
-    static constexpr int kaleidoFoldCount(float folds) {
-        if (!(folds >= 1.0f)) return 1;
-        return folds >= 16.0f ? 16 : static_cast<int>(folds + 0.5f);
-    }
-    // What the shaders read for kaleidoFolds (ShaderScene's uKaleido/uSymmetry, the composite's kaleido flag and
-    // segment): on from 2 whole folds, at that count. Off, the count is kDefaultSymmetryFolds, which the
-    // styles that build on a count of their own (Chrysanthemum's mirrors and glass) read as it always was.
-    struct KaleidoUniforms {
-        float on;
-        float folds;
-    };
-    static constexpr KaleidoUniforms kaleidoUniforms(float folds) {
-        const int n = kaleidoFoldCount(folds);
-        return n >= 2 ? KaleidoUniforms{1.0f, static_cast<float>(n)} : KaleidoUniforms{0.0f, static_cast<float>(kDefaultSymmetryFolds)};
-    }
-    // kaleidoFolds for a look saved with the retired switch and count: off is 1; on, its count held to 2..16.
-    static constexpr float kaleidoFoldsOf(bool on, int symmetry) {
-        if (!on) return 1.0f;
-        return static_cast<float>(symmetry < 2 ? 2 : (symmetry > 16 ? 16 : symmetry));
-    }
 
 #define GEODE_PARAM(kind, name, def, lo, hi, fade) GEODE_PARAM_TYPE_##kind name = def;
 #include "viz/params/ParamTable.inc"

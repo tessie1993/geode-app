@@ -22,7 +22,7 @@ inline constexpr int kCameraFold = 1 << 1;  // the mirror fold after the camera 
 inline constexpr int kRotate = 1 << 2;      // rotation and sway
 inline constexpr int kZoom = 1 << 3;
 inline constexpr int kMirror = 1 << 4;
-inline constexpr int kKaleido = 1 << 5;
+// Bit 5 is free (it was Kaleidoscope's): composite_frag.glsl mirrors these bits, so the others keep theirs.
 inline constexpr int kTwist = 1 << 6;
 inline constexpr int kTwistBend = 1 << 7;   // the twist's angle grows with distance^(1 + bend), bend not 0
 inline constexpr int kWarp = 1 << 8;
@@ -84,7 +84,7 @@ inline constexpr float kDriftPeriod = 10.0f;
 struct Look {
     // SceneParams' post fields
     float chroma = 0.0f, vignette = 0.0f, scanlines = 0.0f, grain = 0.0f, fisheye = 0.0f;
-    float warp = 0.0f, ripple = 0.0f, kaleidoFolds = 0.0f, kaleidoOn = 0.0f, tile = 1.0f;
+    float warp = 0.0f, ripple = 0.0f, tile = 1.0f;
     float twist = 0.0f, twistBend = 0.0f;
     float bloom = 0.0f, posterize = 0.0f, sway = 0.0f, temperature = 0.0f;
     bool solarize = false, mirror = false, invert = false;
@@ -121,7 +121,7 @@ struct FrameTerms {
     // camFlat: cos, sin of yaw; cos, sin of pitch; and the roll's cos, sin with 1 / max(zoom, 0.05)
     std::array<float, 4> camTiltCS{1.0f, 0.0f, 1.0f, 0.0f};
     std::array<float, 4> camRoll{1.0f, 0.0f, 1.0f, 0.0f};
-    // kaleido segment, twist * 2, warp * 0.5, ripple * 0.15
+    // unused, twist * 2, warp * 0.5, ripple * 0.15
     std::array<float, 4> geo{0.0f, 0.0f, 0.0f, 0.0f};
     // drift offset x, y (drift * time * 0.1), unused, 1 + twist bend
     std::array<float, 4> geo2{0.0f, 0.0f, 0.0f, 1.0f};
@@ -166,7 +166,6 @@ inline TextureTerms textureTerms(const Look& l, const grade::Gate& g, bool camer
     }
     if (g.grade && std::fabs(l.zoom - 1.0f) > 0.0001f) f |= kZoom;
     if (g.mirrorInvert && l.mirror) f |= kMirror;
-    if (g.geo && l.kaleidoOn > 0.5f && l.kaleidoFolds >= 2.0f) f |= kKaleido;
     if (g.geo && std::fabs(l.twist) > 0.001f) f |= kTwist | (l.twistBend != 0.0f ? kTwistBend : 0);
     if (g.geo && l.warp > 0.001f) f |= kWarp;
     if (g.geo && l.ripple > 0.001f) f |= kRipple;
@@ -226,7 +225,7 @@ inline FrameTerms frameTerms(const Look& l) {
     t.frameFlags = f;
     t.camTiltCS = {std::cos(l.camTilt[0]), std::sin(l.camTilt[0]), std::cos(l.camTilt[1]), std::sin(l.camTilt[1])};
     t.camRoll = {std::cos(l.camFlat[3]), std::sin(l.camFlat[3]), 1.0f / std::max(l.camFlat[2], 0.05f), 0.0f};
-    t.geo = {l.kaleidoFolds >= 2.0f ? 6.2831853f / l.kaleidoFolds : 0.0f, l.twist * 2.0f, l.warp * 0.5f, l.ripple * 0.15f};
+    t.geo = {0.0f, l.twist * 2.0f, l.warp * 0.5f, l.ripple * 0.15f};
     t.geo2 = {l.driftX / kDriftPeriod, l.driftY / kDriftPeriod, 0.0f, 1.0f + l.twistBend};
     t.shade = {mix(24.0f, 3.0f, l.posterize), 1.0f / std::max(l.gamma, grade::kMinGamma), l.temperature * 0.12f,
                1.0f / std::max(l.zoom, grade::kMinZoom)};

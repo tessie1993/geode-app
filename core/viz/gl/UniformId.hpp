@@ -42,7 +42,6 @@ namespace geode::viz {
     X(uHueRange) \
     X(uIntensity) \
     X(uInvert) \
-    X(uKaleido) \
     X(uKnob) \
     X(uLife) \
     X(uMirrorX) \
@@ -102,7 +101,6 @@ namespace geode::viz {
     X(uSteps) \
     X(uStyle) \
     X(uSway) \
-    X(uSymmetry) \
     X(uTemperature) \
     X(uTexA) \
     X(uTexB) \

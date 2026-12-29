@@ -194,7 +194,7 @@ const SHADER_VALUES = {
   uZoom: 1, uRotation: 0, uColorShift: 0, uHueRange: 1, uSat: 1, uBright: 1,
   uInvert: 0, uIntensity: 1, uMirrorX: 0, uTurbulence: 0, uPalBase: 0, uPalRange: 1,
   uContrast: 1, uGamma: 1, uDuotone: 0, uBloom: 0, uWarp: 0,
-  uRipple: 0, uSymmetry: 6, uKaleido: 0, uMorph: 0, uPosterize: 0, uSway: 0,
+  uRipple: 0, uMorph: 0, uPosterize: 0, uSway: 0,
   uDriftX: 0, uDriftY: 0, uTile: 1, uTwist: 0, uTwistCentre: [0, 0], uTwistBend: 0, uTemperature: 0, uSolarize: 0,
   // Grow and layers (lib_scene_uniforms) at their defaults, where every family library draws as before.
   uSpawn: 0, uFractal: 0, uFrontLayer: 0, uBackLayer: 0, uFormula: 0,
@@ -248,13 +248,11 @@ function sceneFrameTerms(values, width, height) {
   const time = v('uTime');
   const angle = v('uRotation') + v('uSway') * 0.35 * Math.sin(time * 0.7);
   const c = Math.cos(angle), s = Math.sin(angle);
-  const symmetry = v('uSymmetry', 6);
-  const kaleido = v('uKaleido') > 0.5 && symmetry >= 2;
   return {
     uSceneView: [
       width / height,
       v('uPixelate') > 0.001 ? mix(1, 12, v('uPixelate')) * 24 : 0,
-      kaleido ? 6.2831853 / symmetry : 0,
+      0,
       v('uMorph') > 0.001 ? v('uMorph') * (0.6 + 0.15 * Math.sin(time * 0.31)) : 0,
     ],
     uSceneRotation: [c, -s, s, c],
@@ -385,7 +383,7 @@ function liquidJobs(args, registry) {
   const rng = mulberry(args.seed);
   const uni = (lo, hi) => lo + (hi - lo) * rng();
   let course = 0, tx = 0, ty = 0, tTwist = 0, tSurge = 1, vx = 0, vy = 0, twist = 0, surge = 1;
-  let roll = { uColorShift: 0.0, uZoom: 1.0, uTwist: 0.0, uSymmetry: 6 };
+  let roll = { uColorShift: 0.0, uZoom: 1.0, uTwist: 0.0 };
   let dip = -1, gain = 1, nextSwap = 4.0;
   const dt = 1 / 30;
   const frames = [];
@@ -410,7 +408,7 @@ function liquidJobs(args, registry) {
       const halfFade = 0.225, before = dip;
       dip += dt;
       if (before < halfFade && dip >= halfFade) {
-        roll = { uColorShift: uni(0, 1), uZoom: uni(0.7, 1.8), uTwist: uni(-0.6, 0.6), uSymmetry: Math.round(uni(3, 10)) };
+        roll = { uColorShift: uni(0, 1), uZoom: uni(0.7, 1.8), uTwist: uni(-0.6, 0.6) };
       }
       gain = Math.min(1, Math.abs(dip - halfFade) / halfFade);
       if (dip >= 0.45) { dip = -1; gain = 1; }

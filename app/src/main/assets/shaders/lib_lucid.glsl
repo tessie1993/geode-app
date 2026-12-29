@@ -344,22 +344,11 @@ float lucidFbm(vec2 p, int kind, int octaves) {
 // the drift ping-pong, rotation, sway, zoom with its phase, twist,
 // tile, ripple - is kept verbatim so those params still mean one thing.
 
-/**
- * view() for the Lucid family. `fold` false skips the look's kaleidoscope,
- * for styles that do their own fold and read uKaleido/uSymmetry themselves
- * (folding the plane twice would square the segment count).
- */
-vec2 lucidView(bool fold) {
+/** view() for the Lucid family. */
+vec2 lucidView() {
     vec2 uv = vUv * 2.0 - 1.0;
     uv.x *= uResolution.x / uResolution.y;
     if (uMirrorX > 0.5) uv.x = abs(uv.x);
-    if (fold && uKaleido > 0.5 && uSymmetry >= 2.0) {
-        float ang = (abs(uv.y) + abs(uv.x) > 0.0 ? atan(uv.y, uv.x) : 0.0);
-        float rad = length(uv);
-        float seg = 6.2831853 / uSymmetry;
-        ang = abs(mod(ang, seg) - seg * 0.5);
-        uv = vec2(cos(ang), sin(ang)) * rad;
-    }
     float a = uRotation + uSway * 0.35 * sin(uTime * 0.7);
     uv = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
     // Drift after the spin, so the rotation pivots on the screen centre.

@@ -6,8 +6,8 @@
 
 // The bundled looks (#648): the catalogue's presets section. Per-style content, so it lives beside the
 // style catalogue (core/viz/styles/catalogue/Catalogue) rather than in the shell. Two kinds of row:
-//   - twelve generic looks (Chill … Deep), which every loose shader style offers (not the style
-//     families: each of their styles is already its own tuned look, and twelve generic looks apiece
+//   - eleven generic looks (Chill … Deep), which every loose shader style offers (not the style
+//     families: each of their styles is already its own tuned look, and eleven generic looks apiece
 //     would bury the presets people made), named "<style id> · <look>";
 //   - hand-tuned variants, each on one style ("orb_lattice · Deep Sea", "fluid_ink · Sumi", …).
 // A look's params are SceneParams{} with the look's values set by name (#346's table), so a value is

@@ -75,7 +75,7 @@ Forbidden:
 
 | Area | Current per-fragment work | Target owner |
 |---|---|---|
-| `lib_field3d.glsl::fieldSetup()` | Surface/form/flow/chaos, octaves, sound swell, relief, folds, stride, LOD, tone/glow | `FieldFrameTerms` |
+| `lib_field3d.glsl::fieldSetup()` | Surface/form/flow/chaos, octaves, sound swell, relief, stride, LOD, tone/glow | `FieldFrameTerms` |
 | `lib_glass.glsl` and Glass style mains | Setup, ear/listen/look/light, fixed palette colors, IOR/spread/bounces/cut/rotation | `GlassFrameTerms` |
 | `silk_show.glsl` | Fixed palette colors, melody trig, relief tilt/light/look, fold constants, sparkle | `SilkPresentTerms` |
 | `life_step_frag.glsl` | Resolution/aspect/Gray-Scott scales, ring weights, growth denominators, angle-invariant normalization | `LifeStepTerms` |
@@ -91,7 +91,7 @@ Descriptors are plain C++ structs with explicit layouts and equality operators. 
 
 Initial descriptors:
 
-- `SceneViewTerms`: aspect, pixelate scale, kaleidoscope segment, morph fade, rotation matrix, drift phase, twist exponent, warp amplitude.
+- `SceneViewTerms`: aspect, two unused slots, morph fade, rotation matrix, drift phase, twist exponent, warp amplitude.
 - `SceneGradeTerms`: posterize levels, inverse gamma, temperature shift, brightness product.
 - `UiBlurMaskTerms`: rect center, half-size, clamped corner radius.
 - `LifeStepTerms`: texel, aspect, kernel scales/weights, growth denominators, normalization.

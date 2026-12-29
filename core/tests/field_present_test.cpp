@@ -108,7 +108,7 @@ void theFieldReadsTheStateTheLongWay() {
     check(wrapped[0] >= 0.0f && wrapped[0] < 1.0f, "and wraps");
 }
 
-// Owner (2026-11-12): Kaleidoscope, Twist, Tile, Warp and Ripple bend a 3D-presented simulation's shape,
+// Owner (2026-11-12): Twist, Tile, Warp and Ripple bend a 3D-presented simulation's shape,
 // so the composite must not bend its finished picture again, nor grade it twice; shader styles unchanged.
 void theCompositeLeavesARigScenesPictureAlone() {
     const auto none = std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.0f};

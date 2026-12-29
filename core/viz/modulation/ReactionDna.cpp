@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 
@@ -64,7 +65,7 @@ std::uint32_t mix(std::uint32_t h) {
 int groupOf(Personality p) {
     switch (p) {
         case Personality::Pulse: case Personality::Lens: return 0;
-        case Personality::Chroma: case Personality::Flash: return 1;
+        case Personality::Chroma: return 1;
         case Personality::Twist: case Personality::Warp: case Personality::Ripple: case Personality::Morph: return 2;
         case Personality::Swing: return 3;
         case Personality::Split: return 4;
@@ -151,10 +152,6 @@ void addBeat(Builder& b, Draw& d, Personality p, ReactSource s) {
         case Personality::Chroma:
             b.add(s, LfoTarget::ColorShift, jump, d.range(0.25f, 0.45f), 0.08f, 0.35f);
             break;
-        case Personality::Flash:
-            b.add(s, LfoTarget::Bloom, ReactMode::Follow, d.range(0.45f, 0.75f), 0.08f, 0.4f);
-            b.add(s, LfoTarget::Brightness, ReactMode::Follow, d.range(0.15f, 0.3f), 0.08f, 0.45f);
-            break;
         case Personality::Twist:
             b.add(s, LfoTarget::Twist, jump, d.range(0.3f, 0.6f), 0.04f, 0.4f);
             break;
@@ -180,14 +177,24 @@ void addBeat(Builder& b, Draw& d, Personality p, ReactSource s) {
     }
 }
 
+// The personalities as they are dealt. The empty place was a personality that lit the whole picture up on the beat,
+// which the owner took out. A draw is an index into what is left of this list, so closing the gap would deal every
+// style a new personality: the place stays, still in Chroma's group, and a style that draws it draws again.
+constexpr std::array<std::optional<Personality>, 10> kDealt = {
+    Personality::Pulse,  Personality::Chroma, std::nullopt,       Personality::Twist, Personality::Warp,
+    Personality::Ripple, Personality::Split,  Personality::Swing, Personality::Lens,  Personality::Morph};
+
 Personality pickPersonality(Draw& d, const StyleTraits& t, int avoidGroup) {
-    std::array<Personality, kPersonalityCount> pool{};
+    std::array<std::optional<Personality>, kDealt.size()> pool{};
     int n = 0;
-    for (int i = 0; i < kPersonalityCount; ++i) {
-        const auto p = static_cast<Personality>(i);
-        if (allowed(p, t) && groupOf(p) != avoidGroup) pool[static_cast<size_t>(n++)] = p;
+    for (const std::optional<Personality> p : kDealt) {
+        if (allowed(p.value_or(Personality::Chroma), t) && groupOf(p.value_or(Personality::Chroma)) != avoidGroup) {
+            pool[static_cast<size_t>(n++)] = p;
+        }
     }
-    return pool[static_cast<size_t>(d.below(n))];
+    for (;;) {
+        if (const std::optional<Personality> p = pool[static_cast<size_t>(d.below(n))]) return *p;
+    }
 }
 
 // One of `pool`, drawn: no layer of the DNA has a fixed source, so two styles with the same
@@ -249,11 +256,12 @@ StyleDna buildStyleDna(std::string_view styleId, int seed, const StyleTraits& tr
     addBeat(b, d, b.dna.second, pick(d, std::array{ReactSource::Snare, ReactSource::Snare2, ReactSource::Hat, ReactSource::SnareEnv}));
 
     // The big moment (a hard cut, or the level surging back): always a surge forward, plus one
-    // look the pulse does not already use.
+    // look the pulse does not already use. Never the glow, which lit the whole picture up in a fifth of a second (the
+    // owner took the flash out): its place, the first, is a second one for the field of view, so a style that drew
+    // another look here keeps it.
     const ReactSource big = pick(d, std::array{ReactSource::HardCut, ReactSource::HardCut, ReactSource::Surge});
     b.add(big, LfoTarget::CamFly, ReactMode::Follow, d.range(0.8f, 1.4f), 0.25f, 2.2f);
-    switch (b.freeTarget(d, std::array{LfoTarget::Bloom, LfoTarget::Twist, LfoTarget::CamFov, LfoTarget::ColorShift}, traits)) {
-        case LfoTarget::Bloom: b.add(big, LfoTarget::Bloom, ReactMode::Follow, d.range(0.5f, 0.8f), 0.2f, 2.0f); break;
+    switch (b.freeTarget(d, std::array{LfoTarget::CamFov, LfoTarget::Twist, LfoTarget::CamFov, LfoTarget::ColorShift}, traits)) {
         case LfoTarget::Twist: b.add(big, LfoTarget::Twist, ReactMode::Follow, b.twistSign(big) * d.range(0.4f, 0.7f), 0.2f, 2.0f, ModCurve::Smooth); break;
         case LfoTarget::CamFov: b.add(big, LfoTarget::CamFov, ReactMode::Follow, d.range(0.2f, 0.4f), 0.15f, 1.8f); break;
         case LfoTarget::ColorShift: b.add(big, LfoTarget::ColorShift, ReactMode::Step, d.range(0.4f, 0.6f), 0.3f, 0.3f); break;

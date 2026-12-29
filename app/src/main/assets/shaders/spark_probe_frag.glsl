@@ -1,6 +1,7 @@
 #version 300 es
 // A small copy of a style's picture for the processor (core/viz/sparks/SparkPlaces reads it): the lower half its colours, the
-// upper half how far away each cell is, on a log scale in two bytes, and which way the surface there leans.
+// upper half how far away each cell is, on a log scale in two bytes, and which way the surface there leans. A style without
+// distances is a relief: its bright parts stand out toward the eye.
 precision highp float;
 precision highp sampler2D;
 //#include lib_depth
@@ -8,9 +9,16 @@ uniform sampler2D uPicture;
 uniform sampler2D uDepth;
 uniform ivec2 uCells;
 uniform vec2 uSparkLens;
+uniform float uFlat;      // how far away a style without distances is, 0 for one that has them
 out vec4 fragColor;
 
-float at(vec2 p) { return depthDistance(textureLod(uDepth, p, 0.0).r); }
+float at(vec2 p) {
+    if (uFlat > 0.0) {
+        vec3 c = textureLod(uPicture, p, 0.0).rgb;
+        return uFlat * (1.0 - 0.12 * max(c.r, max(c.g, c.b)));
+    }
+    return depthDistance(textureLod(uDepth, p, 0.0).r);
+}
 vec3 place(vec2 p, float z) { return vec3((2.0 * p - 1.0) / uSparkLens * z, -z); }
 
 void main() {

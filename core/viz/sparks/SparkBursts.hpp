@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -8,30 +9,57 @@
 
 namespace geode::viz::sparks {
 
+// How one is drawn (spark_frag.glsl). An effect file says it by the way it turns its sprites: along its way a streak of
+// light, freely in space a splinter, to the eye a mote, to the eye and about it a bubble.
+enum class Shape { Streak, Splinter, Mote, Bubble };
+
 // One corner of a spark as spark_vert.glsl takes it. Places in units (SparkPlaces.hpp).
 struct Corner {
     float pos[3];
     float across;     // -1..1 over the spark and along it
     float along;
-    float splinter;   // 0 a streak of light, 1 a splinter of the surface
+    float shape;      // Shape
     uint8_t colour[4];
 };
 
-// The bursts in the air, moved by Effekseer from one effect file (assets/effects). No GL: Effekseer's core only moves
-// the particles, corners() is what there is to draw. Its headers stay out of this one.
+// One puff: a few sparks of one effect, thrown together.
+struct Puff {
+    size_t stream = 0;     // which effect, and whose Air it is in
+    Place place;
+    Vec3 way{};            // set out along this
+    float speed = 1.0f;    // of the effect's own, each without touching the others
+    float life = 1.0f;
+    float size = 1.0f;
+    float white = 0.25f;   // how far the place's own colour goes to white
+    uint32_t seed = 0;     // the same seed throws the same puff
+    float ago = 0.0f;      // seconds before the end of the next step() that it was born
+};
+
+// What goes on around all sparks of one stream.
+struct Air {
+    float light = 1.0f;    // up to 2
+    float flow = 1.0f;     // how fast their time runs
+    float lift = 0.0f;     // units a second up, and to the right
+    float wind = 0.0f;
+    float end = 0.0f;      // the share of them that ends early, a second
+};
+
+// The sparks in the air, moved by Effekseer from the streams' effect files (assets/effects). No GL: Effekseer's core only
+// moves the particles, corners() is what there is to draw. Its headers stay out of this one.
 class SparkBursts {
 public:
-    // The bytes of an .efk file. ready() is false when Effekseer cannot read them.
-    explicit SparkBursts(const std::string& effect);
+    static constexpr int kMostSparks = 1200;
+
+    // The bytes of each stream's .efk file. ready() is false when Effekseer can read none of them.
+    explicit SparkBursts(const std::vector<std::string>& effects);
     ~SparkBursts();
     SparkBursts(const SparkBursts&) = delete;
     SparkBursts& operator=(const SparkBursts&) = delete;
 
     bool ready() const;
-    // A burst off `place`, `size` times the effect's own; the same seed throws the same burst.
-    void play(const Place& place, float size, uint32_t seed);
-    // Moves all by dt seconds and gathers the corners anew.
-    void step(float dt);
+    void play(const Puff& puff);
+    // Moves all by dt seconds, `airs` by stream, and gathers the corners anew.
+    void step(float dt, std::span<const Air> airs);
     void clear();
     // Two triangles, six corners a spark.
     const std::vector<Corner>& corners() const;

@@ -118,6 +118,10 @@ std::unique_ptr<StyleLinks> StyleLinks::load(const std::string& text, std::vecto
     for (const Program::Out& out : loaded.program->outs) {
         if (out.steady && out.target.property < 0) return refuse("an out on a control of the look hears no sound: the look itself says where it stands");
     }
+    links->movesStyle_ = std::ranges::any_of(loaded.program->outs, [&](const Program::Out& out) {
+        const int property = out.target.property;
+        return property < 0 || links->properties_[static_cast<size_t>(property)].name.find('.') == std::string::npos;
+    });
     links->player_.set(loaded.program);
     return links;
 }

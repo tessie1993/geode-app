@@ -630,7 +630,7 @@ void Renderer::dropScene(const std::string& id) {
         if (it->first != id) continue;
         Scene* s = it->second.get();
         if (s == activeScene_ || s == outgoingScene_) return;
-        s->release();
+        s->close();
         scenes_.erase(it);
         residency_.remove(id);
         return;
@@ -674,13 +674,13 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
     for (const std::string& victim : residency_.evict(pinned, budget)) {
         for (auto it = scenes_.begin(); it != scenes_.end(); ++it) {
             if (it->first != victim) continue;
-            it->second->release();
+            it->second->close();
             scenes_.erase(it);
             break;
         }
     }
     if (shed.sceneScratch) {
-        for (auto& entry : scenes_) entry.second->shedScratch();
+        for (auto& entry : scenes_) entry.second->rest();
     }
 }
 
@@ -693,7 +693,7 @@ void Renderer::restSpares(float wallDt) {
         return s != nullptr && (s == activeScene_ || s == outgoingScene_);
     };
     for (const std::string& id : residency_.rested(drawn, wallDt)) {
-        if (Scene* s = builtScene(id)) s->shedScratch();
+        if (Scene* s = builtScene(id)) s->rest();
     }
 }
 
@@ -812,14 +812,14 @@ Scene* Renderer::attemptScene(const std::string& id) {
     {
         ProgramStager::Attempt attempt(stager_);
         scene = buildScene(id);
-        if (scene) scene->prepare();
+        if (scene) scene->build();
         deferred = attempt.deferred();
     }
     holdingErrors_ = false;
     std::vector<std::string> errors;
     errors.swap(heldErrors_);
     if (deferred) {
-        if (scene) scene->release();
+        if (scene) scene->close();
         // Placeholders are unlinked programs; whatever the setup asked of them raised GL errors.
         prober::drainErrors();
         return nullptr;
@@ -833,7 +833,7 @@ Scene* Renderer::sceneFor(const std::string& id) {
     holdingErrors_ = true;
     heldErrors_.clear();
     auto built = buildScene(id);
-    if (built) built->prepare();
+    if (built) built->build();
     holdingErrors_ = false;
     std::vector<std::string> errors;
     errors.swap(heldErrors_);
@@ -863,7 +863,7 @@ void Renderer::failBuild(const std::string& id, const std::string& report) {
 // released and remembered as failed, so the frame keeps the scene it had instead of drawing nothing.
 Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene) {
     if (!scene || scene->buildFailed()) {
-        if (scene) scene->release();
+        if (scene) scene->close();
         prep_.fail(id);
         return nullptr;
     }
@@ -874,7 +874,7 @@ Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene)
 }
 
 std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
-    auto scene = registry_.create(id, quadVert_);
+    auto scene = registry_.create(id, quadVert_, links_.of(id));
     if (!scene) return nullptr;
     // Copied under the lock, so no scene call below happens while stateLock_ is held.
     SceneParams initialParams;
@@ -882,13 +882,12 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
         std::lock_guard<std::mutex> lock(stateLock_);
         initialParams = requestedParams_;
     }
-    scene->setLinks(links_.of(id));
     scene->setTouchField(&touchField_);
     scene->setCamera(&camera_.pose());
     // Before init, so it builds at the settings the first frame draws with (a fluid's quality tier) and that frame has
     // nothing left to build again (Scene::prepare); after it, for the scenes it makes inside (FieldPresent).
     scene->setParams(initialParams);
-    scene->init();
+    scene->start();
     scene->setParams(initialParams);
     // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.
     const ProgramStager* const staging = ProgramStager::current();
@@ -901,7 +900,7 @@ void Renderer::releaseScenes() {
     quarantine_.release();
     stager_.clear();
     prep_.done();
-    for (auto& entry : scenes_) entry.second->release();
+    for (auto& entry : scenes_) entry.second->close();
     scenes_.clear();
     residency_.clear();
     activeScene_ = nullptr;

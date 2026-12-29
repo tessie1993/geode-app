@@ -16,18 +16,20 @@ namespace {
 
 constexpr const char* kTag = "SparkLayer";
 constexpr float kProbeEvery = 1.0f / 15.0f;   // seconds between two looks at the picture
-constexpr float kLoudEase = 0.18f;
 constexpr double kAway = 0.5;                 // seconds without a frame after which the style was off the screen
-// What a lane's bursts are: the low ones large, the high ones small.
-constexpr std::array<float, sparks::kLanes> kLaneSize = {2.50f, 2.00f, 1.50f};
+constexpr float kFlat = 2.0f;                 // how far away a style without distances is taken to be; the sparks' unit follows it
+constexpr float kFull = 0.7f;                 // of the most sparks: from here on fewer come than asked for, until none do
 
 double nowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 }  // namespace
 
-SparkLayer::SparkLayer(const ProgramLoader& loader, SceneHost host, const std::string& effect)
-    : loader_(loader), host_(std::move(host)), bursts_(effect) {
-    if (!bursts_.ready()) GEODE_LOGW(kTag, "the spark effect cannot be read, drawing without");
+SparkLayer::SparkLayer(const ProgramLoader& loader, SceneHost host, std::vector<sparks::Stream> streams, const std::vector<std::string>& effects,
+                       std::shared_ptr<const nodes::StyleLinks> links, bool deep)
+    : loader_(loader), host_(std::move(host)), links_(std::move(links)), deep_(deep), bursts_(effects) {
+    for (const sparks::Stream& s : streams) sources_.push_back({sparks::JobReader(s, *links_), {}});
+    airs_.resize(sources_.size());
+    if (!bursts_.ready()) GEODE_LOGW(kTag, "no particle effect can be read, drawing without");
 }
 
 void SparkLayer::init() {
@@ -59,7 +61,7 @@ void SparkLayer::prepare() {
     if (probeProgram_.program() == 0) GEODE_LOGW(kTag, "no sparks on this GPU: %s", error.c_str());
 }
 
-void SparkLayer::update(const GeodeSoundFrame& sound, float drive, float dt, float clock) {
+void SparkLayer::update(float dt, float clock) {
     const bool wanted = !host_.extraEffects || host_.extraEffects();
     if (!wanted) {
         restart();
@@ -72,27 +74,40 @@ void SparkLayer::update(const GeodeSoundFrame& sound, float drive, float dt, flo
         lastUpdate_ = now;
     }
     due_ = true;
-    const burst::Levels& levels = levels_.update(sound, safeAudioDrive(drive), dt);
     if (!(clock > 0.0f)) return;
     sinceProbe_ += dt;
-    float top = 0.0f;
-    for (const float l : levels) top += l;
-    top /= static_cast<float>(levels.size());
-    loud_ += (std::min(2.0f * top, 1.0f) - loud_) * (1.0f - std::exp(-std::max(dt, 0.0f) / kLoudEase));
-    cues_.step(levels, dt, [this](const sparks::Cue& cue) { playCue(cue); });
-    // Loud music throws them on, a quiet bar lets them hang.
-    bursts_.step(clock * (0.75f + 0.65f * loud_));
+    throwPuffs(clock);
+    bursts_.step(clock, airs_);
     cornersStale_ = true;
 }
 
-void SparkLayer::playCue(const sparks::Cue& cue) {
-    const auto lane = static_cast<size_t>(cue.lane);
-    const uint32_t seed = (cue.count * 64u + static_cast<uint32_t>(cue.lane) * 16u + static_cast<uint32_t>(cue.step)) * 2654435761u;
-    const sparks::Place* at = places_.pick(seed, cue.step > 0 ? &openedAt_[lane] : nullptr);
-    if (!at) return;
-    if (cue.step == 0) openedAt_[lane] = *at;
-    const float later = 1.0f - 0.18f * static_cast<float>(cue.step);
-    bursts_.play(*at, kLaneSize[lane] * later * (0.75f + 0.5f * cue.strength), seed);
+void SparkLayer::throwPuffs(float clock) {
+    using sparks::Job;
+    const float filled = static_cast<float>(alive()) / static_cast<float>(sparks::SparkBursts::kMostSparks);
+    const float room = std::clamp((1.0f - filled) / (1.0f - kFull), 0.0f, 1.0f);
+    for (size_t i = 0; i < sources_.size(); ++i) {
+        const sparks::Jobs now = sources_[i].jobs.read(*links_);
+        const auto job = [&now](Job j) { return sparks::at(now, j); };
+        airs_[i] = {job(Job::Light), job(Job::Flow), job(Job::Lift), job(Job::Wind), job(Job::End)};
+        sources_[i].emitter.step(job(Job::Rate) * room, clock, [&](uint32_t number, float ago) {
+            const uint32_t seed = (number * static_cast<uint32_t>(sparks::kMostStreams) + static_cast<uint32_t>(i)) * 2654435761u;
+            const sparks::Place* place = places_.pick(seed, {job(Job::Across), job(Job::Up), job(Job::Near), job(Job::Spread)});
+            if (place == nullptr) return;
+            sparks::Puff puff;
+            puff.stream = i;
+            puff.place = *place;
+            // Off the surface, and as far as it leans, that way instead.
+            const float side = job(Job::Side), lean = job(Job::Lean), off = 1.0f - std::max(std::abs(side), std::abs(lean));
+            puff.way = {place->normal[0] * off + side, place->normal[1] * off + lean, place->normal[2] * off};
+            puff.speed = job(Job::Speed);
+            puff.life = job(Job::Life);
+            puff.size = job(Job::Size);
+            puff.white = job(Job::White);
+            puff.seed = seed;
+            puff.ago = ago;
+            bursts_.play(puff);
+        });
+    }
 }
 
 bool SparkLayer::ensureDepth(int width, int height) {
@@ -112,7 +127,7 @@ bool SparkLayer::ensureDepth(int width, int height) {
     return true;
 }
 
-bool SparkLayer::begin(int width, int height) {
+bool SparkLayer::begin() {
     if (host_.extraEffects && !host_.extraEffects()) {
         // Not used for a while: its memory goes back.
         depth_.reset();
@@ -121,9 +136,17 @@ bool SparkLayer::begin(int width, int height) {
     if (!due_) return false;
     due_ = false;
     prepare();
-    if (probeProgram_.program() == 0 || SceneTarget::fbo() == 0 || width <= 0 || height <= 0) return false;
+    GLint fbo = 0;
+    std::array<GLint, 4> port{};
+    SceneTarget::read(fbo, port.data());
+    if (probeProgram_.program() == 0 || fbo == 0 || port[2] <= 0 || port[3] <= 0) return false;
     collect();
-    ensureDepth(width, height);
+    if (!deep_) {
+        width_ = port[2];
+        height_ = port[3];
+        return true;
+    }
+    ensureDepth(port[2], port[3]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth_.get(), 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
@@ -139,6 +162,19 @@ bool SparkLayer::begin(int width, int height) {
 }
 
 void SparkLayer::end() {
+    if (!deep_) {
+        // A simulation's draw may have had targets of its own on the way.
+        GLint fbo = 0;
+        std::array<GLint, 4> port{};
+        SceneTarget::read(fbo, port.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(fbo));
+        glViewport(port[0], port[1], port[2], port[3]);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        if (sinceProbe_ >= kProbeEvery && fence_ == nullptr) look();
+        drawSparks();
+        return;
+    }
     glDepthMask(GL_FALSE);
     // Before the sparks are in the picture, or they would take each other for a bright place to come off.
     if (sinceProbe_ >= kProbeEvery && fence_ == nullptr) look();
@@ -226,8 +262,10 @@ void SparkLayer::probe() {
     const sparks::Frame frame = sparks::Frame::of(width_, height_);
     glViewport(0, 0, size.columns, 2 * size.rows);
     glUseProgram(probeProgram_.program());
-    glBindTexture(GL_TEXTURE_2D, depth_.get());
-    glUniform1i(probeProgram_.loc("uDepth"), 0);
+    // Without a depth picture the unit still has to hold a texture that can be read: the colours again.
+    if (deep_) glBindTexture(GL_TEXTURE_2D, depth_.get());
+    glUniform1i(probeProgram_.loc("uDepth"), deep_ ? 0 : 1);
+    glUniform1f(probeProgram_.loc("uFlat"), deep_ ? 0.0f : kFlat);
     glUniform1i(probeProgram_.loc("uPicture"), 1);
     glUniform2i(probeProgram_.loc("uCells"), size.columns, size.rows);
     glUniform2f(probeProgram_.loc("uSparkLens"), sparks::kLens / frame.halfWidth, sparks::kLens / frame.halfHeight);
@@ -278,9 +316,7 @@ void SparkLayer::restart() {
     if (alive() > 0) bursts_.clear();
     cornersStale_ = true;
     places_.reset();
-    cues_.reset();
-    levels_.reset();
-    loud_ = 0.0f;
+    for (Source& source : sources_) source.emitter.reset();
     sinceProbe_ = 1.0f;
     due_ = false;
 }

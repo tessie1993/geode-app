@@ -514,13 +514,13 @@ float Renderer::drawOutgoing(const SceneParams& p, float dt) {
             const SceneParams& op = outgoingParams_ ? *outgoingParams_ : p;
             outgoingScene_->setParams(op);
             deliverPcm(*outgoingScene_);
-            updateScene(*outgoingScene_, trimmedSound(op), dt);
+            updateScene(*outgoingScene_, op, dt);
             outgoingScene_->simulate();
             glBindFramebuffer(GL_FRAMEBUFFER, fboB_.fbo());
             glViewport(0, 0, renderWidth_, renderHeight_);
             glClear(GL_COLOR_BUFFER_BIT);
             const SceneTarget target(fboB_.fbo(), renderWidth_, renderHeight_);
-            outgoingScene_->draw(static_cast<float>(timeSeconds_));
+            outgoingScene_->paint(static_cast<float>(timeSeconds_));
             quarantine_.drew(outgoingScene_->id());
         }
     }
@@ -533,10 +533,7 @@ bool Renderer::holds(const Scene& scene, const Scene* held) const {
     return frameStill_ && held == &scene && scene.family() != SceneFamily::Shader;
 }
 
-void Renderer::updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt) {
-    scene.setClockStep(sceneStep_);
-    scene.update(sound, dt);
-}
+void Renderer::updateScene(Scene& scene, const SceneParams& p, float dt) { scene.step(trimmedSound(p), p.speed, sceneStep_, dt); }
 
 void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     if (!sceneJustSwitched_ && holds(scene, heldScene_)) {
@@ -546,14 +543,15 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
         glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
         glViewport(0, 0, renderWidth_, renderHeight_);
         glClear(GL_COLOR_BUFFER_BIT);
-        scene.redrawHeld();
+        const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
+        scene.repaintHeld();
         return;
     }
     heldScene_ = &scene;
     heldPose_ = camera_.pose();
     scene.setParams(p);
     deliverPcm(scene);
-    updateScene(scene, trimmedSound(p), dt);
+    updateScene(scene, p, dt);
     scene.simulate();
     glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
     glViewport(0, 0, renderWidth_, renderHeight_);
@@ -565,7 +563,7 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     }
     // After the trail pass: its echo trades fboA_'s framebuffer for its own.
     const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
-    scene.draw(static_cast<float>(timeSeconds_));
+    scene.paint(static_cast<float>(timeSeconds_));
     quarantine_.drew(scene.id());
 }
 
@@ -947,7 +945,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
         scene.setParams(bornParams_);
         {
             const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
-            scene.draw(static_cast<float>(timeSeconds_));
+            scene.paint(static_cast<float>(timeSeconds_));
         }
         scene.setParams(p);
         return bornFbo_.tex();
@@ -980,9 +978,9 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     bornKnobs_.applySteady(own);
     next->setParams(own);
     deliverPcm(*next);
-    updateScene(*next, trimmedSound(own), dt);
+    updateScene(*next, own, dt);
     const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
-    next->draw(static_cast<float>(timeSeconds_));
+    next->paint(static_cast<float>(timeSeconds_));
     quarantine_.drew(next->id());
     return bornFbo_.tex();
 }

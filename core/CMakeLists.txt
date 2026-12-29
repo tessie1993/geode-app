@@ -295,6 +295,7 @@ add_library(geode_core STATIC
     viz/sparks/SparkBursts.cpp
     viz/sparks/SparkLayer.cpp
     viz/sparks/SparkPlaces.cpp
+    viz/sparks/SparkStreams.cpp
     viz/styles/burst/BodyPicture.cpp
     viz/styles/burst/BurstScene.cpp
     viz/styles/burst/BustModel.cpp

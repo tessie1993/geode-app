@@ -1,7 +1,10 @@
 // Host-side checks for ProgramBinaryCache (core/viz/gl/ProgramBinaryCache.hpp) over a faked GL and a real directory:
 // a stored binary comes back byte for byte in a later run, from the probation folder and from the kept one, and an
-// entry that is cut short, padded, mislabelled or in a format the driver no longer lists is refused and deleted.
+// entry that is cut short, padded, mislabelled or in a format the driver no longer lists is refused and deleted. A full
+// cache drops its oldest entries, whichever folder they are in, on one reading of each.
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -12,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "viz/gl/GlProber.hpp"
@@ -33,9 +38,16 @@ struct Context {
 };
 Context gl;
 
+std::atomic<int> agedReads{0};  // times an "aged-" entry's metadata was read, on the cache's writer thread
+
 }  // namespace fake
 
 extern "C" {
+// Stands in front of libc's for the filesystem library, to count its reads.
+int stat(const char* path, struct stat* info) noexcept {
+    if (std::string(path).find("/aged-") != std::string::npos) ++fake::agedReads;
+    return ::fstatat(AT_FDCWD, path, info, 0);
+}
 int __android_log_print(int, const char*, const char*, ...) { return 0; }
 GLuint glCreateProgram(void) {
     const GLuint name = fake::gl.next++;
@@ -202,6 +214,33 @@ void aFolderUnderAKeyIsNotAnEntry(const std::string& dir) {
     check(loadOne(dir, "folder") == 0 && fake::gl.binaryLoads == before, "a directory named as a key loads nothing");
 }
 
+// Red against: a sort that reads the times from disk as it compares. Another renderer's writer stamps, moves and deletes
+// entries meanwhile, and std::sort over answers that change runs past its end. The race itself has no fixed outcome, so
+// what is pinned is its cause: each entry is read a set number of times, however many comparisons the sort makes.
+void aFullCacheDropsItsOldestOnOneReading(const std::string& parent) {
+    constexpr int kEntries = 512;  // the cache's cap
+    const std::string dir = parent + "/full";
+    const ProgramKey first = storeOne(dir, "first", pattern(64));
+    const fs::path ns = fs::path(entryPath(dir, "new", first)).parent_path().parent_path();
+    const auto now = fs::file_time_type::clock::now();
+    // Ages scattered over the names and both folders, so neither the listing's order nor a folder's is the age's.
+    const auto entry = [&ns](int age) { return ns / (age % 2 != 0 ? "new" : "kept") / ("aged-" + std::to_string((age * 197) % kEntries)); };
+    for (int age = 1; age <= kEntries; ++age) {
+        std::ofstream(entry(age)) << "x";
+        fs::last_write_time(entry(age), now - std::chrono::hours(age));
+    }
+    fake::agedReads = 0;
+    const ProgramKey last = storeOne(dir, "last", pattern(64));  // two over the cap
+    const int reads = fake::agedReads;
+    check(!fs::exists(entry(kEntries)) && !fs::exists(entry(kEntries - 1)), "a full cache drops its two oldest, one from each folder");
+    int left = 0;
+    for (int age = 1; age <= kEntries; ++age) left += fs::exists(entry(age)) ? 1 : 0;
+    check(left == kEntries - 2, "and nothing younger");
+    check(!entryPath(dir, "new", first).empty() && !entryPath(dir, "new", last).empty(), "nor the entries just stored");
+    check(reads >= kEntries, "the test sees the sweep's reads");
+    check(reads <= 4 * kEntries, "a sweep reads each entry's size and time once, not at every comparison");
+}
+
 }  // namespace
 
 int main() {
@@ -212,6 +251,7 @@ int main() {
     aMissLoadsNothing(dir);
     aDamagedEntryIsRefusedAndDeleted(dir);
     aFolderUnderAKeyIsNotAnEntry(dir);
+    aFullCacheDropsItsOldestOnOneReading(dir);
     fs::remove_all(dir);
     if (failures != 0) {
         std::printf("program_binary_cache_test: %d failure(s)\n", failures);

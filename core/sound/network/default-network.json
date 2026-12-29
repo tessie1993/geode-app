@@ -10,7 +10,7 @@
     {"id": "flux", "type": "flux", "in": ["engine.mag", "engine.flow"]},
     {"id": "energy", "type": "energy", "in": "engine.rms"},
     {"id": "stereo", "type": "stereo", "in": ["engine.left", "engine.right", "engine.flow"]},
-    {"id": "drums", "type": "drums", "in": ["engine.slices", "engine.punch", "engine.punchAge", "engine.flow", "engine.tuning", {"before": "drive.eased"}, {"before": "events.events[silence]"}]},
+    {"id": "drums", "type": "drumHits", "in": ["engine.mag", "engine.punch", "engine.flow", "engine.tuning", {"before": "drive.eased"}, {"before": "events.events[silence]"}]},
     {"id": "attacks", "type": "attacks", "in": ["engine.attack", "engine.flow", {"before": "drive.eased"}]},
     {"id": "events", "type": "events", "in": ["levels.rawVol", "flux.flux", "engine.rms", "energy.energy[energyShort..energyLong]", "engine.flow", "engine.tuning"]},
     {"id": "melody", "type": "melody", "in": ["engine.longMag", "engine.rms", "engine.punch", "drums.hits", "engine.flow", "engine.tuning"]},

@@ -5,7 +5,6 @@
 #include "sound/Stages.hpp"
 #include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
 
 // Absolute loudness and the drive. The meter's readings join the frame, and the texture (onset and hit density, the
@@ -13,7 +12,7 @@
 //
 //   input     width               what
 //   meter     3 (Meter)           LufsMeter's momentary(), shortTerm() and trend(), each 0..1
-//   hits      Drums::kHitWidth    this hop's kick and snare (0 none); the hat is not read
+//   hits      drums::kWidth       this hop's kick and snare (0 none); the hat is not read
 //   onset     1                   this hop's onset (0 none)
 //   beatConf  1                   the beat tracker's confidence on this hop
 //   flow      flow::kWidth        the hop's state (Ports.hpp); only kSilent is read
@@ -31,7 +30,7 @@ public:
     enum Loudness { kLoudnessM, kLoudnessS, kBusy, kDrive, kIntensity, kLoudnessWidth };
 
     bool configure(const Format&, std::span<const float>, std::span<const int> in, std::span<int> out) override {
-        if (out.size() != kOutputs || !widthsAre(in, {kMeterWidth, Drums::kHitWidth, 1, 1, flow::kWidth})) return false;
+        if (out.size() != kOutputs || !widthsAre(in, {kMeterWidth, drums::kWidth, 1, 1, flow::kWidth})) return false;
         out[kLoudness] = kLoudnessWidth;
         out[kEased] = 1;
         reset();
@@ -48,7 +47,7 @@ public:
         out[kLoudnessM] = in[kMeter][kMomentary];
         out[kLoudnessS] = in[kMeter][kShortTerm];
         const float decay = std::exp(-dt / kRateTau);
-        const float hits = (in[kHits][Drums::kKick] > 0.0f ? 1.0f : 0.0f) + (in[kHits][Drums::kSnare] > 0.0f ? 1.0f : 0.0f);
+        const float hits = (in[kHits][drums::kKick] > 0.0f ? 1.0f : 0.0f) + (in[kHits][drums::kSnare] > 0.0f ? 1.0f : 0.0f);
         // An onset counts by how clear it is (its strength is flux over twice the threshold: half is a bare pass, 1 a clear hit),
         // so the flutter of beating partials in a pad does not read as a busy passage.
         const float clear = clamp01((in[kOnset][0] - 0.5f) * 2.0f);

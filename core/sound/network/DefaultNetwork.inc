@@ -8,7 +8,7 @@
     {"flux", "flux", {{"engine.mag", false}, {"engine.flow", false}}, {}},
     {"energy", "energy", {{"engine.rms", false}}, {}},
     {"stereo", "stereo", {{"engine.left", false}, {"engine.right", false}, {"engine.flow", false}}, {}},
-    {"drums", "drums", {{"engine.slices", false}, {"engine.punch", false}, {"engine.punchAge", false}, {"engine.flow", false}, {"engine.tuning", false}, {"drive.eased", true}, {"events.events[silence]", true}}, {}},
+    {"drums", "drumHits", {{"engine.mag", false}, {"engine.punch", false}, {"engine.flow", false}, {"engine.tuning", false}, {"drive.eased", true}, {"events.events[silence]", true}}, {}},
     {"attacks", "attacks", {{"engine.attack", false}, {"engine.flow", false}, {"drive.eased", true}}, {}},
     {"events", "events", {{"levels.rawVol", false}, {"flux.flux", false}, {"engine.rms", false}, {"energy.energy[energyShort..energyLong]", false}, {"engine.flow", false}, {"engine.tuning", false}}, {}},
     {"melody", "melody", {{"engine.longMag", false}, {"engine.rms", false}, {"engine.punch", false}, {"drums.hits", false}, {"engine.flow", false}, {"engine.tuning", false}}, {}},

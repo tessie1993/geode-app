@@ -79,7 +79,7 @@ void bass(Samples& x, int rate, double level) {
     }
 }
 
-// `boundary`: when the player names a new song, seconds; `stall`: when nothing is written for 0.35 s.
+// `boundary`: when the player names a new song, seconds; `stall`: when nothing is written for 1.25 s.
 std::vector<Hit> hits(const Samples& x, int rate, float GeodeSoundFrame::* field, float threshold = 0.6f, double boundary = -1.0,
                       double stall = -1.0) {
     SoundEngine engine(rate);
@@ -96,7 +96,7 @@ std::vector<Hit> hits(const Samples& x, int rate, float GeodeSoundFrame::* field
         if (passes(i, block, boundary)) engine.trackBoundary();
         if (passes(i, block, stall)) {
             GeodeSoundFrame frame;
-            for (int k = 0; k < 21; k++) engine.step(1.0f / 60.0f, frame);
+            for (int k = 0; k < 75; k++) engine.step(1.0f / 60.0f, frame);
             seen = engine.hopsRun();
         }
         engine.write(x.data() + i, static_cast<int>(block), 1);
@@ -197,18 +197,18 @@ void testQuietSongAfterLoud() {
     CHECK(got >= 3, "%d of 4 kicks of the quiet song", got);
 }
 
-// A held chord that stops arriving and comes back: no drum made either edge.
-void testStallIsNoDrum() {
-    Samples x = silence(48000, 6.0);
+// A held chord that stops arriving and comes back: no drum made either edge. At 8 kHz the window is six times as long.
+void testStallIsNoDrum(int rate) {
+    Samples x = silence(rate, 6.0);
     for (size_t i = 0; i < x.size(); i++) {
-        for (const double f : {110.0, 220.0, 277.2, 329.6, 440.0}) {
-            x[i] += static_cast<float>(0.08 * std::min(1.0, i / 24000.0) * std::sin(kTau * f * static_cast<double>(i) / 48000.0));
+        for (const double f : {110.0, 220.0, 277.2, 329.6, 440.0, 1000.0, 3000.0}) {
+            x[i] += static_cast<float>(0.08 * std::min(1.0, i / (0.5 * rate)) * std::sin(kTau * f * static_cast<double>(i) / rate));
         }
     }
     for (const auto field : {&GeodeSoundFrame::kick, &GeodeSoundFrame::snare, &GeodeSoundFrame::hat}) {
-        const std::vector<Hit> got = hits(x, 48000, field, 0.6f, -1.0, 4.0);
+        const std::vector<Hit> got = hits(x, rate, field, 0.6f, -1.0, 4.0);
         const auto late = std::count_if(got.begin(), got.end(), [](const Hit& h) { return h.at > 3.5; });
-        CHECK(late == 0, "%d hits after the stall", static_cast<int>(late));
+        CHECK(late == 0, "%d Hz: %d hits after the stall", rate, static_cast<int>(late));
     }
 }
 
@@ -221,7 +221,7 @@ int main() {
     testUserThreshold();
     testCountStartsOver();
     testQuietSongAfterLoud();
-    testStallIsNoDrum();
+    for (const int rate : {8000, 11025, 22050, 44100, 48000}) testStallIsNoDrum(rate);
     std::printf(failures == 0 ? "drum_hits_test: all passed\n" : "drum_hits_test: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -7,6 +7,8 @@ namespace geode::sound::net {
 
 namespace {
 
+static_assert(sizeof(ops::Sources) == Engine::kOutputs * sizeof(std::span<const float>), "wired() hands over every source");
+
 // Configures `network` on the engine's buffers, each under the name the file knows it by.
 const Network& wired(Network& network, const Format& format, const ops::Sources& s) {
     const std::array<Given, Engine::kOutputs> given{{
@@ -14,7 +16,6 @@ const Network& wired(Network& network, const Format& format, const ops::Sources&
         {"tuning", s.tuning},
         {"slices", s.slices},
         {"punch", s.punch},
-        {"punchAge", s.punchAge},
         {"power", s.power},
         {"attack", s.attack},
         {"meter", s.meter},
@@ -53,9 +54,10 @@ DefaultAnalysis::DefaultAnalysis(const Format& format, const ops::Sources& sourc
     : network_(defaultProgram()),
       filler_(wired(network_, format, sources)),
       song_(network_.operatorAt<ops::Song>("song")),
+      drums_(network_.operatorAt<ops::DrumHits>("drums")),
       spectrumPeak_(published("spectrumPeak")),
       silent_(published("silent")) {
-    assert(song_ != nullptr);
+    assert(song_ != nullptr && drums_ != nullptr);
 }
 
 std::span<const float> DefaultAnalysis::published(std::string_view name) const {

@@ -10,7 +10,6 @@
 #include "sound/Stages.hpp"
 #include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
 #include "sound/ops/Tone.hpp"
 
@@ -26,7 +25,7 @@
 //   tone      Tone::kWidth       centroid and flatness are read
 //   rms       1                  the window's RMS
 //   onset     1                  this hop's onset (0 none)
-//   hits      Drums::kHitWidth   this hop's snare and hat (0 none)
+//   hits      drums::kWidth      this hop's snare and hat (0 none)
 //   hitTime   1                  the hit clock, which the phases run on until a beat is found
 //   flow      flow::kWidth       the hop's state (Ports.hpp)
 //
@@ -56,7 +55,7 @@ public:
     bool configure(const Format& format, std::span<const float>, std::span<const int> in, std::span<int> out) override {
         if (out.size() != kOutputs || in.size() != kInputs || !spectrumFits(format, in[kLongMag])) return false;
         if (!widthsAre(in, {Rhythm::kBands, slice::kWidth, in[kLongMag], GEODE_SOUND_EQ_BANDS, Tone::kWidth, 1, 1,
-                            Drums::kHitWidth, 1, flow::kWidth})) {
+                            drums::kWidth, 1, flow::kWidth})) {
             return false;
         }
         rhythm_.configure(static_cast<int>(std::lround(format.rate)), format.hop);
@@ -126,8 +125,8 @@ public:
         const float all = in[kSlices][slice::kAll];
         const float low = in[kSlices][slice::kLow];
         now.bassShare = all > 1e-9f ? clamp01(low * low / (all * all)) : 0.0f;
-        now.events = (in[kOnset][0] > 0.0f ? 1.0f : 0.0f) + (in[kHits][Drums::kSnare] > 0.0f ? 1.0f : 0.0f) +
-                     (in[kHits][Drums::kHat] > 0.0f ? 1.0f : 0.0f);
+        now.events = (in[kOnset][0] > 0.0f ? 1.0f : 0.0f) + (in[kHits][drums::kSnare] > 0.0f ? 1.0f : 0.0f) +
+                     (in[kHits][drums::kHat] > 0.0f ? 1.0f : 0.0f);
         now.silent = silent;
         const Rhythm::Tick* ticks = nullptr;
         const int count = rhythm_.ticks(ticks);

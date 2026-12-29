@@ -1,16 +1,17 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <iterator>
 #include <span>
+#include <vector>
 
 #include "sound/SoundFrame.h"
 #include "sound/ops/Attacks.hpp"
 #include "sound/ops/Clocks.hpp"
 #include "sound/ops/Drive.hpp"
 #include "sound/ops/DrumHits.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Energy.hpp"
 #include "sound/ops/Events.hpp"
 #include "sound/ops/Flux.hpp"
@@ -21,30 +22,57 @@
 #include "sound/ops/SpectrumRow.hpp"
 #include "sound/ops/Stereo.hpp"
 #include "sound/ops/Tone.hpp"
-#include "sound/ops/Wired.hpp"
 
 namespace geode::sound::ops {
 
-// What the front end hands the network each hop. The spans are wired once: the engine writes the same buffers every
-// hop. Two spectra: the short one times events, the long one tells notes apart.
-struct Sources {
-    std::span<const float> flow;      // flow::kWidth
-    std::span<const float> tuning;    // kTuningWidth
-    std::span<const float> slices;    // slice::kWidth, and the next two
-    std::span<const float> punch;
-    std::span<const float> punchAge;  // for ops::Drums, which this network does not run
-    std::span<const float> power;     // Rhythm::kBands
-    std::span<const float> attack;    // Attacks::kReportWidth
-    std::span<const float> meter;     // Drive::kMeterWidth
-    std::span<const float> rms;       // 1
-    std::span<const float> left;      // n
-    std::span<const float> right;     // n
-    std::span<const float> mag;       // n / 2 + 1
-    std::span<const float> tilted;    // n / 2 + 1
-    std::span<const float> longMag;   // n + 1, not scaled
+// One operator with its wires on: where each input is read from, and the channels it writes, which hold until its next
+// step. So a wire from an operator that runs later in the hop carries the hop before's value.
+template <class Op>
+class Wired {
+public:
+    using Sources = std::array<std::span<const float>, Op::kInputs>;
+
+    // Makes the outputs, so another operator can be wired to them. The widths of the inputs say how wide they are, so
+    // an operator that feeds this one on the same hop is made first; one that feeds it a hop later may be wired after.
+    void make(const Format& format, const std::array<int, Op::kInputs>& widths) {
+        std::array<int, Op::kOutputs> made{};
+        [[maybe_unused]] const bool fits = op_.configure(format, {}, widths, made);
+        assert(fits);
+        size_t total = 0;
+        for (const int width : made) total += static_cast<size_t>(width);
+        channels_.assign(total, 0.0f);
+        size_t from = 0;
+        for (size_t o = 0; o < made.size(); o++) {
+            out_[o] = std::span<float>(channels_).subspan(from, static_cast<size_t>(made[o]));
+            from += static_cast<size_t>(made[o]);
+        }
+    }
+    void wire(const Sources& sources) { in_ = sources; }
+
+    void step(const Hop& hop) { op_.step(hop, in_, out_); }
+    void reset() {
+        op_.reset();
+        std::fill(channels_.begin(), channels_.end(), 0.0f);
+    }
+
+    std::span<float> out(typename Op::Output port) { return out_[port]; }
+    std::span<const float> out(typename Op::Output port) const { return out_[port]; }
+    // One channel of an output, as a wire of its own.
+    std::span<const float> out(typename Op::Output port, int channel, int width = 1) const {
+        return std::span<const float>(out_[port]).subspan(static_cast<size_t>(channel), static_cast<size_t>(width));
+    }
+    Op& op() { return op_; }
+    const Op& op() const { return op_; }
+
+private:
+    Op op_;
+    std::vector<float> channels_;
+    Sources in_{};
+    std::array<std::span<float>, Op::kOutputs> out_{};
 };
 
-// The network every GeodeSoundFrame comes from: which operator reads which, in the order they run.
+// The default analysis wired in C++, for default_analysis_test alone: what default-network.json says, said a second way, so a
+// wire that moves in one and not in the other shows. An operator that fills a frame field is wired in both.
 //
 //   tilted, mag ─► Levels ─► SpectrumRow, Tone, Flux, Energy, Stereo
 //   mag, punch ─► DrumHits ──┬► Melody ─► Clocks ─► Song ─► Drive ─┐
@@ -53,9 +81,9 @@ struct Sources {
 //      └──────────┴── the hop before: Drive's eased, Events' silence
 //
 // Wired by hand, one hop per step, nothing allocated after the constructor.
-class DefaultNetwork {
+class HandWired {
 public:
-    DefaultNetwork(const Format& format, const Sources& s) {
+    HandWired(const Format& format, const Sources& s) {
         const auto w = [](std::span<const float> wire) { return static_cast<int>(wire.size()); };
         constexpr int kTuned = kTuningWidth;
         levels_.make(format, {w(s.tilted), w(s.mag), slice::kWidth, flow::kWidth, kTuned, 1});
@@ -67,11 +95,11 @@ public:
         drums_.make(format, {w(s.mag), slice::kWidth, flow::kWidth, kTuned, 1, 1});
         attacks_.make(format, {Attacks::kReportWidth, flow::kWidth, 1});
         events_.make(format, {1, 1, 1, Events::kEnergyWidth, flow::kWidth, kTuned});
-        melody_.make(format, {w(s.longMag), 1, slice::kWidth, Drums::kHitWidth, flow::kWidth, kTuned});
-        clocks_.make(format, {Drums::kHitWidth, 1, kTuned});
+        melody_.make(format, {w(s.longMag), 1, slice::kWidth, drums::kWidth, flow::kWidth, kTuned});
+        clocks_.make(format, {drums::kWidth, 1, kTuned});
         song_.make(format, {Rhythm::kBands, slice::kWidth, w(s.longMag), GEODE_SOUND_EQ_BANDS, Tone::kWidth, 1, 1,
-                            Drums::kHitWidth, 1, flow::kWidth});
-        drive_.make(format, {Drive::kMeterWidth, Drums::kHitWidth, 1, 1, flow::kWidth});
+                            drums::kWidth, 1, flow::kWidth});
+        drive_.make(format, {Drive::kMeterWidth, drums::kWidth, 1, 1, flow::kWidth});
 
         const std::span<const float> hits = drums_.out(DrumHits::kHits);
         const std::span<const float> onset = events_.out(Events::kEvents, Events::kOnset);
@@ -94,8 +122,8 @@ public:
         drive_.wire({s.meter, hits, onset, song_.out(Song::kBeat, Song::kBeatConf), s.flow});
     }
     // The wires point into the operators.
-    DefaultNetwork(const DefaultNetwork&) = delete;
-    DefaultNetwork& operator=(const DefaultNetwork&) = delete;
+    HandWired(const HandWired&) = delete;
+    HandWired& operator=(const HandWired&) = delete;
 
     void step(const Hop& hop) {
         levels_.step(hop);

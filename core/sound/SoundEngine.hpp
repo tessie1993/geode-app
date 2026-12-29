@@ -15,7 +15,10 @@
 #include "sound/SoundFrame.h"
 #include "sound/Stages.hpp"
 #include "sound/Transient.hpp"
-#include "sound/ops/DefaultNetwork.hpp"
+#include "sound/network/DefaultAnalysis.hpp"
+#include "sound/ops/Attacks.hpp"
+#include "sound/ops/Drive.hpp"
+#include "sound/ops/Ports.hpp"
 
 namespace geode::sound {
 
@@ -31,7 +34,7 @@ namespace geode::sound {
 // through Lag and Trigger (low, middle, high and the drums).
 //
 // Up to the spectra and the bands the engine is a front end. What they mean is worked out by the operators
-// (core/sound/ops), one small class per question, wired together in ops/DefaultNetwork.
+// (core/sound/ops), one small class per question, wired together by network/default-network.json.
 //
 // The clock is the samples, not the frame: one analysis per fixed hop of samples. write() counts
 // samples, and every hop of them (AnalysisSettings: fftSize / overlap, 512 by default at every rate) it runs one
@@ -330,15 +333,14 @@ private:
     // What the network reads each hop (ops/Ports.hpp), beside the window and the spectra above.
     std::array<float, ops::flow::kWidth> flow_{};
     std::array<float, ops::kTuningWidth> tuningWire_{};
-    std::array<float, kSlices> slices_{};    // this hop's slice levels
-    std::array<float, kSlices> punch_{};     // and the highest punch each slice held
-    std::array<float, kSlices> punchAge_{};  // and how many samples ago
+    std::array<float, kSlices> slices_{};  // this hop's slice levels
+    std::array<float, kSlices> punch_{};   // and the highest punch each slice held
     std::array<float, Rhythm::kBands> power_{};
     std::array<float, ops::Attacks::kReportWidth> attack_{};
     std::array<float, ops::Drive::kMeterWidth> meterNow_{};
     float rms_ = 0.0f;
     // Everything worked out of them. Last, because it is wired to the buffers above.
-    ops::DefaultNetwork network_;
+    net::DefaultAnalysis network_;
 };
 
 }  // namespace geode::sound

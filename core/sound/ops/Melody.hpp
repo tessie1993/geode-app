@@ -6,7 +6,6 @@
 #include "sound/Stages.hpp"
 #include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
 
 // The melody: the pitch of the line that stands out, the note it holds, and how the line moves between notes.
@@ -17,7 +16,7 @@
 //                                 open, the hops the front end makes it on; on any other it may be stale
 //   rms      1                    the window's RMS, linear
 //   punch    slice::kWidth        each band's highest punch this hop; only the whole mix's (kAll) is read
-//   hits     Drums::kHitWidth     this hop's kick and snare; the hat is not read
+//   hits     drums::kWidth        this hop's kick and snare; the hat is not read
 //   flow     flow::kWidth         the hop's state (Ports.hpp); only kSilent is read
 //   tuning   kTuningWidth         pitchThreshold, noteHold and silenceDb are read
 //
@@ -48,7 +47,7 @@ public:
 
     bool configure(const Format& format, std::span<const float>, std::span<const int> in, std::span<int> out) override {
         if (in.size() != kInputs || out.size() != kOutputs) return false;
-        if (!widthsAre(in.subspan(kRms), {1, slice::kWidth, Drums::kHitWidth, flow::kWidth, kTuningWidth})) return false;
+        if (!widthsAre(in.subspan(kRms), {1, slice::kWidth, drums::kWidth, flow::kWidth, kTuningWidth})) return false;
         if (!spectrumFits(format, in[kLongMag])) return false;
         const int n = in[kLongMag] - 1;
         binHz_ = format.rate / static_cast<float>(2 * n);
@@ -77,7 +76,7 @@ public:
         const bool levelJump = rms > 2.0f * silenceOn && in[kPunch][slice::kAll] > 0.25f;
         s.sinceAttack += dt;
         s.sinceReattack += dt;
-        if (in[kHits][Drums::kKick] > 0.0f || in[kHits][Drums::kSnare] > 0.0f || levelJump) s.sinceAttack = 0.0f;
+        if (in[kHits][drums::kKick] > 0.0f || in[kHits][drums::kSnare] > 0.0f || levelJump) s.sinceAttack = 0.0f;
 
         float midi = 0.0f;
         float confidence = 0.0f;

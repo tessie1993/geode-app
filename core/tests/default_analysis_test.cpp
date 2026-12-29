@@ -1,5 +1,5 @@
 // Host test of the default analysis network (core/sound/network/DefaultAnalysis, default-network.json) beside the wiring by
-// hand it stands for (core/sound/ops/DefaultNetwork). Both read the buffers of one real SoundEngine, hop by hop, on made-up
+// hand it stands for (tests/HandWired). Both read the buffers of one real SoundEngine, hop by hop, on made-up
 // music with silence, stalls, seeks, track boundaries, tuning changes and the automatic gain, at 44.1, 48 and 96 kHz: every
 // frame field, every published value, the beat clock and the engine's own frame are the same bits, and a step, a read and a
 // reset allocate nothing. The same on random buffers at every window the engine can have. The document in C++ is the file's.
@@ -32,8 +32,8 @@
 #include "sound/OutputPolicy.hpp"
 #include "sound/SoundEngine.hpp"
 #include "sound/network/DefaultAnalysis.hpp"
-#include "sound/ops/DefaultNetwork.hpp"
 #include "soundfile/NetworkFile.hpp"
+#include "tests/HandWired.hpp"
 
 namespace {
 std::atomic<long> allocations{0};
@@ -53,7 +53,7 @@ namespace {
 using namespace geode::sound;
 using net::DefaultAnalysis;
 using net::Hop;
-using ops::DefaultNetwork;
+using ops::HandWired;
 
 int failures = 0;
 
@@ -78,7 +78,6 @@ OPEN(SoundEngine, flow_)
 OPEN(SoundEngine, tuningWire_)
 OPEN(SoundEngine, slices_)
 OPEN(SoundEngine, punch_)
-OPEN(SoundEngine, punchAge_)
 OPEN(SoundEngine, power_)
 OPEN(SoundEngine, attack_)
 OPEN(SoundEngine, meterNow_)
@@ -91,29 +90,29 @@ OPEN(SoundEngine, pitchMag_)
 OPEN(SoundEngine, written_)
 OPEN(SoundEngine, hopFill_)
 OPEN(SoundEngine, sampleRateHz_)
-OPEN(DefaultNetwork, levels_)
-OPEN(DefaultNetwork, row_)
-OPEN(DefaultNetwork, tone_)
-OPEN(DefaultNetwork, flux_)
-OPEN(DefaultNetwork, energy_)
-OPEN(DefaultNetwork, stereo_)
-OPEN(DefaultNetwork, drums_)
-OPEN(DefaultNetwork, attacks_)
-OPEN(DefaultNetwork, events_)
-OPEN(DefaultNetwork, melody_)
-OPEN(DefaultNetwork, clocks_)
-OPEN(DefaultNetwork, song_)
-OPEN(DefaultNetwork, drive_)
+OPEN(HandWired, levels_)
+OPEN(HandWired, row_)
+OPEN(HandWired, tone_)
+OPEN(HandWired, flux_)
+OPEN(HandWired, energy_)
+OPEN(HandWired, stereo_)
+OPEN(HandWired, drums_)
+OPEN(HandWired, attacks_)
+OPEN(HandWired, events_)
+OPEN(HandWired, melody_)
+OPEN(HandWired, clocks_)
+OPEN(HandWired, song_)
+OPEN(HandWired, drive_)
 #undef OPEN
 #define IN(object, Class, member) ((object).*opened(Class##_##member{}))
 
-// A source DefaultNetwork gains has to be handed to the file's engine node too.
+// A source HandWired gains has to be handed to the file's engine node too.
 static_assert(sizeof(ops::Sources) == net::Engine::kOutputs * sizeof(std::span<const float>), "DefaultAnalysis.cpp hands over every source");
 
 // ---- the two side by side
 
 struct Pair {
-    DefaultNetwork byHand;
+    HandWired byHand;
     DefaultAnalysis network;
     // Each published channel beside the output it should be.
     std::vector<std::pair<std::string, std::span<const float>>> wires;
@@ -124,13 +123,13 @@ struct Pair {
     long hops = 0;
 
     Pair(const net::Format& format, const ops::Sources& s) : byHand(format, s), network(format, s) {
-        const auto& levels = IN(byHand, DefaultNetwork, levels_);
-        const auto& row = IN(byHand, DefaultNetwork, row_);
-        const auto& flux = IN(byHand, DefaultNetwork, flux_);
-        const auto& drums = IN(byHand, DefaultNetwork, drums_);
-        const auto& events = IN(byHand, DefaultNetwork, events_);
-        const auto& song = IN(byHand, DefaultNetwork, song_);
-        const auto& drive = IN(byHand, DefaultNetwork, drive_);
+        const auto& levels = IN(byHand, HandWired, levels_);
+        const auto& row = IN(byHand, HandWired, row_);
+        const auto& flux = IN(byHand, HandWired, flux_);
+        const auto& drums = IN(byHand, HandWired, drums_);
+        const auto& events = IN(byHand, HandWired, events_);
+        const auto& song = IN(byHand, HandWired, song_);
+        const auto& drive = IN(byHand, HandWired, drive_);
         wires = {{"levels", levels.out(ops::Levels::kLevels)},
                  {"shaped", levels.out(ops::Levels::kShaped)},
                  {"eq", levels.out(ops::Levels::kEq)},
@@ -138,19 +137,19 @@ struct Pair {
                  {"rawVol", levels.out(ops::Levels::kRawVol)},
                  {"spectrum", row.out(ops::SpectrumRow::kRow)},
                  {"spectrumPeak", row.out(ops::SpectrumRow::kPeak)},
-                 {"tone", IN(byHand, DefaultNetwork, tone_).out(ops::Tone::kTone)},
+                 {"tone", IN(byHand, HandWired, tone_).out(ops::Tone::kTone)},
                  {"flux", flux.out(ops::Flux::kFlux)},
                  {"hfc", flux.out(ops::Flux::kHfc)},
-                 {"energy", IN(byHand, DefaultNetwork, energy_).out(ops::Energy::kEnergy)},
-                 {"stereo", IN(byHand, DefaultNetwork, stereo_).out(ops::Stereo::kStereo)},
-                 {"hits", drums.out(ops::Drums::kHits)},
-                 {"drumEnvelopes", drums.out(ops::Drums::kEnv)},
-                 {"countedHits", drums.out(ops::Drums::kCounted)},
-                 {"attack", IN(byHand, DefaultNetwork, attacks_).out(ops::Attacks::kAttack)},
+                 {"energy", IN(byHand, HandWired, energy_).out(ops::Energy::kEnergy)},
+                 {"stereo", IN(byHand, HandWired, stereo_).out(ops::Stereo::kStereo)},
+                 {"hits", drums.out(ops::DrumHits::kHits)},
+                 {"drumEnvelopes", drums.out(ops::DrumHits::kEnv)},
+                 {"countedHits", drums.out(ops::DrumHits::kCounted)},
+                 {"attack", IN(byHand, HandWired, attacks_).out(ops::Attacks::kAttack)},
                  {"events", events.out(ops::Events::kEvents)},
                  {"silent", events.out(ops::Events::kHeld)},
-                 {"melody", IN(byHand, DefaultNetwork, melody_).out(ops::Melody::kMelody)},
-                 {"clocks", IN(byHand, DefaultNetwork, clocks_).out(ops::Clocks::kClocks)},
+                 {"melody", IN(byHand, HandWired, melody_).out(ops::Melody::kMelody)},
+                 {"clocks", IN(byHand, HandWired, clocks_).out(ops::Clocks::kClocks)},
                  {"beat", song.out(ops::Song::kBeat)},
                  {"key", song.out(ops::Song::kKey)},
                  {"chroma", song.out(ops::Song::kChroma)},
@@ -195,8 +194,8 @@ struct Pair {
         same("after a reset");
     }
     void newSong() {
-        byHand.song().newSong();
-        network.song().newSong();
+        byHand.newSong();
+        network.newSong();
     }
 
     static bool sameBits(const void* a, const void* b, size_t bytes) { return std::memcmp(a, b, bytes) == 0; }
@@ -327,7 +326,6 @@ struct Listener {
                 .tuning = IN(e, SoundEngine, tuningWire_),
                 .slices = IN(e, SoundEngine, slices_),
                 .punch = IN(e, SoundEngine, punch_),
-                .punchAge = IN(e, SoundEngine, punchAge_),
                 .power = IN(e, SoundEngine, power_),
                 .attack = IN(e, SoundEngine, attack_),
                 .meter = IN(e, SoundEngine, meterNow_),
@@ -469,12 +467,12 @@ void testRandom() {
             for (const int overlap : {1, 4, size}) {
                 if (static_cast<float>(size / overlap) > 0.25f * rate) continue;
                 const auto n = static_cast<size_t>(size);
-                std::vector<float> flow(ops::flow::kWidth), tuning(ops::kTuningWidth), slices(ops::slice::kWidth), punch(ops::slice::kWidth), punchAge(ops::slice::kWidth),
+                std::vector<float> flow(ops::flow::kWidth), tuning(ops::kTuningWidth), slices(ops::slice::kWidth), punch(ops::slice::kWidth),
                     power(Rhythm::kBands), attack(ops::Attacks::kReportWidth), meter(ops::Drive::kMeterWidth), rms(1), left(n), right(n), mag(n / 2 + 1), tilted(n / 2 + 1), longMag(n + 1);
                 const GeodeSoundTuning defaults = SoundEngine::defaultTuning();
                 std::memcpy(tuning.data(), &defaults, sizeof defaults);
                 const net::Format format{rate, size / overlap};
-                Pair pair(format, {flow, tuning, slices, punch, punchAge, power, attack, meter, rms, left, right, mag, tilted, longMag});
+                Pair pair(format, {flow, tuning, slices, punch, power, attack, meter, rms, left, right, mag, tilted, longMag});
                 const int hops = std::min(60, 200000 / size);
                 for (int h = 1; h <= hops; ++h) {
                     for (float& v : flow) v = random() % 5 == 0 ? 1.0f : 0.0f;
@@ -483,7 +481,6 @@ void testRandom() {
                     for (std::vector<float>* set : {&slices, &punch, &power, &attack, &meter, &rms, &mag, &tilted, &longMag}) {
                         for (float& v : *set) v = loud * unit() * unit();
                     }
-                    for (float& v : punchAge) v = static_cast<float>(random() % static_cast<unsigned>(format.hop));
                     for (float& v : left) v = loud * (2.0f * unit() - 1.0f);
                     for (float& v : right) v = loud * (2.0f * unit() - 1.0f);
                     pair.step({static_cast<int64_t>(h) * format.hop, static_cast<float>(format.hop) / rate}, "on random buffers");

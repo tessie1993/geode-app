@@ -18,12 +18,12 @@ bool Engine::configure(const Format&, std::span<const float>, std::span<const in
 // The names follow ops/Ports.hpp, and the tuning's its wire order (GEODE_SOUND_TUNING_*).
 #define GEODE_SLICE_NAMES "low|middle|high|kick|snareBody|snareNoise|hat|all;"
 constexpr OperatorType kEngine{
-    "engine", 0, 0, "", "flow|tuning|slices|punch|punchAge|power|attack|meter|rms|left|right|mag|tilted|longMag", {}, make<Engine>, nullptr, nullptr,
+    "engine", 0, 0, "", "flow|tuning|slices|punch|power|attack|meter|rms|left|right|mag|tilted|longMag", {}, make<Engine>, nullptr, nullptr,
     "silent|allowed|warm|starved|newSong;"
     "gainLow|gainMiddle|gainHigh|thresholdLow|thresholdMiddle|thresholdHigh|offsetLow|offsetMiddle|offsetHigh|"
     "attackLow|attackMiddle|attackHigh|releaseLow|releaseMiddle|releaseHigh|kick|snare|hat|kickDecay|snareDecay|hatDecay|"
     "reactivity|speed|onsetThreshold|hardCutLevel|hardCutHalfLife|pitchThreshold|noteHold|silenceDb|inputTrimDb;"
-    GEODE_SLICE_NAMES GEODE_SLICE_NAMES GEODE_SLICE_NAMES
+    GEODE_SLICE_NAMES GEODE_SLICE_NAMES
     "low|middle|high|kick|snareBody|snareNoise|hat;"
     "strength|sharpness;momentary|shortTerm|trend;rms"};
 #undef GEODE_SLICE_NAMES

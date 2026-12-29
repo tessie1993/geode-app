@@ -179,6 +179,7 @@ private:
         int left = 0;       // hops until the crossing being measured is reported; 0: none is
         float peak = 0.0f;  // the largest flux since that crossing
         float kick = 0.0f;  // and the kick lane's
+        float over = 0.0f;  // the threshold it crossed: the setting may move before the report
     };
 
     // The hop's own power. Not finite if any bin is not.
@@ -251,6 +252,7 @@ private:
             s.left = measure_ + 1;
             s.peak = 0.0f;
             s.kick = 0.0f;
+            s.over = threshold_[i];
         }
         s.peak = std::max(s.peak, flux);
         s.kick = std::max(s.kick, kick);
@@ -258,7 +260,7 @@ private:
         if (lane == kSnare && s.kick > kKickBleed * s.peak) return 0.0f;
         s.sinceHit = 0.0f;
         // 0.1 at the threshold, 0.55 at twice it, and it never quite saturates, so harder always reads higher.
-        return 1.0f - 0.9f * threshold_[i] / s.peak;
+        return 1.0f - 0.9f * s.over / s.peak;
     }
 
     SpectrumSpec spec_{};

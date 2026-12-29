@@ -20,7 +20,7 @@ struct Given {
 // Copies nothing: its wires are the caller's own memory.
 class Engine final : public Operator {
 public:
-    static constexpr int kOutputs = 14;
+    static constexpr int kOutputs = 13;
 
     // Before configure(). An output nobody gives carries nothing, and nothing may read it.
     void give(std::span<const Given> given);

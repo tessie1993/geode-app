@@ -1,4 +1,4 @@
-// Host test for the sound engine's event operators (core/sound/ops: Drums, Attacks, Events, Melody, Clocks, Drive),
+// Host test for the sound engine's event operators (core/sound/ops: Attacks, Events, Melody, Clocks, Drive),
 // header only, so nothing else is linked:
 //   g++ -std=c++20 -O1 -Wall -Wextra -Werror -Icore core/tests/ops_events_test.cpp -o ops_events_test
 //
@@ -18,7 +18,6 @@
 #include "sound/ops/Attacks.hpp"
 #include "sound/ops/Clocks.hpp"
 #include "sound/ops/Drive.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Events.hpp"
 #include "sound/ops/Melody.hpp"
 
@@ -99,10 +98,6 @@ struct Rig {
     }
 };
 
-Rig<Drums> drums() {
-    const std::vector<float> bands(slice::kWidth, 0.0f);
-    return Rig<Drums>({bands, bands, bands, flowOf(true), tuningDefaults(), {0.5f}, {0.0f}});
-}
 Rig<Attacks> attacks() { return Rig<Attacks>({{0.0f, 0.0f}, flowOf(true), {0.5f}}); }
 Rig<Events> events() { return Rig<Events>({{1.0f}, {1.0f}, {0.1f}, {0.01f, 0.01f}, flowOf(true), tuningDefaults()}); }
 Rig<Melody> melody() {
@@ -164,72 +159,6 @@ void testPorts(const char* name, Rig<Op> rig) {
     }
     CHECK(same, "%s: reset is as after configure", name);
     CHECK(finite, "%s: every channel written, and finite", name);
-}
-
-// One hop of a drum band jumping (or of none), its punch `age` samples before the hop's end.
-void beat(Rig<Drums>& r, std::initializer_list<slice::Channel> bands, float punch = 1.0f, float age = 100.0f) {
-    r.in[Drums::kSlices].assign(slice::kWidth, 0.1f);
-    r.in[Drums::kPunch].assign(slice::kWidth, 0.0f);
-    r.in[Drums::kPunchAge].assign(slice::kWidth, 1e6f);
-    for (slice::Channel b : bands) {
-        r.in[Drums::kPunch][b] = punch;
-        r.in[Drums::kPunchAge][b] = age;
-    }
-    r.step();
-}
-
-void rest(Rig<Drums>& r, int hops = 10) {
-    for (int i = 0; i < hops; i++) beat(r, {});
-}
-
-void testDrums() {
-    Rig<Drums> r = drums();
-    const auto kick = [&] { return r.out[Drums::kHits][Drums::kKick]; };
-    const auto kick2 = [&] { return r.out[Drums::kCounted][Drums::kKick2]; };
-    beat(r, {slice::kKick});
-    const float full = kick();
-    CHECK(full > 0.0f && kick2() == 0.0f, "the first kick: %.3f, %.3f", static_cast<double>(full), static_cast<double>(kick2()));
-    rest(r);
-    CHECK(kick() == 0.0f, "one hop long");
-    r.in[Drums::kDrive][0] = 0.0f;
-    beat(r, {slice::kKick});
-    CHECK(std::fabs(kick() - 0.4f * full) < 1e-6f, "no drive on the hop before: worth 40 %%");
-    CHECK(kick2() == kick(), "the second kick is counted");
-
-    // The silence of the hop before starts the count over: the next kick is the first again.
-    rest(r);
-    beat(r, {slice::kKick});
-    rest(r);
-    r.in[Drums::kSilence][0] = 1.0f;
-    beat(r, {});
-    r.in[Drums::kSilence][0] = 0.0f;
-    beat(r, {slice::kKick});
-    CHECK(kick() > 0.0f && kick2() == 0.0f, "the first kick after a silence");
-    rest(r);
-    beat(r, {slice::kKick});
-    CHECK(kick2() > 0.0f, "the second after it");
-
-    rest(r);
-    r.in[Drums::kFlow] = flowOf(true, false);
-    beat(r, {slice::kKick});
-    CHECK(kick() == 0.0f, "no hit may fire under the hit floor");
-}
-
-// The noise of a kick's own click is the kick's within 25 ms (1200 samples) of it, on the same hop or the ones after.
-void testClickIsNoSnare() {
-    const auto snareAfter = [](float kickAge, int hops, float snareAge) {
-        Rig<Drums> r = drums();
-        beat(r, {slice::kKick}, 1.0f, kickAge);
-        rest(r, hops - 1);
-        beat(r, {slice::kSnareBody, slice::kSnareNoise}, 0.9f, snareAge);
-        return r.out[Drums::kHits][Drums::kSnare] > 0.0f;
-    };
-    CHECK(!snareAfter(10.0f, 1, 10.0f), "512 samples after the kick");
-    CHECK(!snareAfter(200.0f, 2, 25.0f), "1199 samples");
-    CHECK(snareAfter(200.0f, 2, 24.0f), "1200 samples");
-    Rig<Drums> r = drums();
-    beat(r, {slice::kSnareBody, slice::kSnareNoise});
-    CHECK(r.out[Drums::kHits][Drums::kSnare] > 0.0f, "a snare with no kick before it");
 }
 
 void testAttacks() {
@@ -376,14 +305,11 @@ void testDrive() {
 }  // namespace
 
 int main() {
-    testPorts("Drums", drums());
     testPorts("Attacks", attacks());
     testPorts("Events", events());
     testPorts("Melody", melody());
     testPorts("Clocks", clocks());
     testPorts("Drive", drive());
-    testDrums();
-    testClickIsNoSnare();
     testAttacks();
     testSilenceAndReturn();
     testHardCutAndSurge();

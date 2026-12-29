@@ -5,7 +5,6 @@
 #include "sound/ops/Attacks.hpp"
 #include "sound/ops/Clocks.hpp"
 #include "sound/ops/Drive.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Energy.hpp"
 #include "sound/ops/Events.hpp"
 #include "sound/ops/Flux.hpp"
@@ -41,7 +40,6 @@ constexpr const OperatorType* kOperators[] = {
     &ops::kFluxType,
     &ops::kEnergyType,
     &ops::kStereoType,
-    &ops::kDrumsType,
     &ops::kAttacksType,
     &ops::kEventsType,
     &ops::kMelodyType,

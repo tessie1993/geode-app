@@ -79,7 +79,7 @@ There are two steps. `load()` finds everything that does not need the sample rat
 
 | Type | Inputs | Outputs (first is the default) | Settings |
 |---|---|---|---|
-| `engine` | 0 | What `SoundEngine` has worked out before any operator: `flow`, `tuning`, `slices`, `punch`, `punchAge`, `power`, `attack`, `meter`, `rms`, `left`, `right`, `mag`, `tilted`, `longMag`. `core/sound/ops/Ports.hpp` says what each is | One `engine` per file |
+| `engine` | 0 | What `SoundEngine` has worked out before any operator: `flow`, `tuning`, `slices`, `punch`, `power`, `attack`, `meter`, `rms`, `left`, `right`, `mag`, `tilted`, `longMag`. `core/sound/ops/Ports.hpp` says what each is | One `engine` per file |
 | `audio` | 0 | `mono`, `left`, `right`, `side`: the newest window. `monoHop`, `leftHop`, `rightHop`, `sideHop`: this hop's new samples only | One `audio` per file |
 | `spectrum` | audio window | `magnitude`: `size` / 2 + 1 values. A full-scale sine reads 1 | `size` (2048, a power of two from 256 to 32768) |
 | `bands` | magnitude | `level`: one value per band, equally spaced in pitch. A sine inside a band reads its amplitude | `low` (27.5 Hz) and `high` (14080 Hz): the centres of the first and last band. `perOctave` (12) |
@@ -186,9 +186,9 @@ All wires are in one block, made by `configure()`. The operators keep their own 
 
 ## The default network
 
-`core/sound/network/default-network.json` describes what `ops::DefaultNetwork` (`core/sound/ops`) wires by hand: 13 operators on the engine's buffers, everything they give published, and every frame field that `DefaultNetwork::read` fills. `net::DefaultAnalysis` runs it, with `DefaultNetwork`'s own calls: `step`, `reset`, `read`, `song()`, `spectrumPeak()` and `silent()`.
+`core/sound/network/default-network.json` is the analysis the app runs: 13 operators on the engine's buffers, everything they give published, and the frame fields they fill. `SoundEngine` runs it through `net::DefaultAnalysis`.
 
-`default_analysis_test` runs both beside each other on the buffers of a real `SoundEngine`. Music, silence, stalls, seeks, track boundaries, tuning changes and the automatic gain, at 44.1, 48 and 96 kHz: all values are the same bits.
+`default_analysis_test` runs it beside the same wiring written by hand (`core/tests/HandWired.hpp`) on the buffers of a real `SoundEngine`. Music, silence, stalls, seeks, track boundaries, tuning changes and the automatic gain, at 44.1, 48 and 96 kHz: all values are the same bits.
 
 **Where it lives.** A bare `SoundEngine` in a test, and one in an export, need the network with no app to hand them a file. `core/sound` has no JSON reader, because `tools/sound-module-gate.sh` keeps the module on its own. So the network is compiled in:
 
@@ -205,8 +205,6 @@ bash tools/host-tests.sh --only default_analysis_test      # builds the new one
 ```
 
 The test compares the two on every run, so CI refuses one without the other.
-
-**Switching `SoundEngine`.** The type of its member `network_` changes from `ops::DefaultNetwork` to `net::DefaultAnalysis`, and its header includes `sound/network/DefaultAnalysis.hpp`. Every host test that is built from `core/sound/*.cpp` then needs `core/sound/network/*.cpp` too (`core/tests/host-tests.txt`). `ops::Sources`, in `DefaultNetwork.hpp`, has to move before that file can go.
 
 **A new input for the operators.** A field that `ops::Sources` gains is an output of `engine` as well: its name in `Engine.cpp`, and its line in `DefaultAnalysis.cpp`. The test does not build until that is done.
 

@@ -7,14 +7,13 @@
 #include "sound/Stages.hpp"
 #include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
-#include "sound/ops/Drums.hpp"
 #include "sound/ops/Ports.hpp"
 
 // What moves on with each hit and each note: two clocks that step once an event, two toggles and two random numbers,
 // all eased.
 //
 //   input       width               what
-//   hits        Drums::kHitWidth    this hop's kick and snare (0 none); the hat is not read
+//   hits        drums::kWidth       this hop's kick and snare (0 none); the hat is not read
 //   noteChange  1                   this hop's note change (0 none)
 //   tuning      kTuningWidth        speed is read: how far a clock moves on an event
 //
@@ -29,7 +28,7 @@ public:
     enum Clock { kHitTime, kNoteTime, kKickToggle, kSnareToggle, kKickRandom, kNoteRandom, kClockWidth };
 
     bool configure(const Format&, std::span<const float>, std::span<const int> in, std::span<int> out) override {
-        if (out.size() != kOutputs || !widthsAre(in, {Drums::kHitWidth, 1, kTuningWidth})) return false;
+        if (out.size() != kOutputs || !widthsAre(in, {drums::kWidth, 1, kTuningWidth})) return false;
         out[kClocks] = kClockWidth;
         reset();
         return true;
@@ -39,8 +38,8 @@ public:
 
     void step(const Hop& hop, In in, Out outputs) override {
         const float dt = hop.seconds;
-        const float kick = in[kHits][Drums::kKick];
-        const float snare = in[kHits][Drums::kSnare];
+        const float kick = in[kHits][drums::kKick];
+        const float snare = in[kHits][drums::kSnare];
         const float noteChange = in[kNoteChange][0];
         const float speed = in[kTuning][GEODE_SOUND_TUNING_SPEED];
         const std::span<float> out = outputs[kClocks];

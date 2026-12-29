@@ -5,7 +5,7 @@
 // Synthetic drums through the real FFT, windowed and scaled as the sound engine does it: each drum fires its own
 // lane, once and soon, alone and under loud held music; a kick's click is no snare; held, wobbling and slowly
 // growing sound fires nothing; harder hits read higher; and the volume, the sample rate and the hop change none of
-// it. A broken hop leaves no trace, and a small FFT still hears its kicks. The hits are unevenly spaced, so nothing here could be found by expecting a beat.
+// it. A broken hop leaves no trace, a threshold may move while a hit is measured, and a small FFT still hears its kicks. The hits are unevenly spaced, so nothing here could be found by expecting a beat.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -74,7 +74,8 @@ double noiseAt(double t, uint32_t seed) {
 
 // The samples through a Hann window and the FFT at the engine's scale, hop by hop, into `op`. A hop whose whole
 // window is digital silence is a silent one.
-Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop = 512, int size = kSize) {
+Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop = 512, int size = kSize,
+         const std::function<void(const DrumOnsets::Out&)>& after = {}) {
     geode::sound::Fft fft(size);
     std::vector<float> window(static_cast<size_t>(size));
     std::vector<float> ring(window.size(), 0.0f);
@@ -106,6 +107,7 @@ Run play(DrumOnsets& op, const Signal& signal, double seconds, int rate, int hop
             if (out.hit[l] > 0.0f) run.hits[l].push_back({static_cast<double>(at) / rate, out.hit[l]});
         }
         run.outs.push_back(out);
+        if (after) after(out);
     }
     return run;
 }
@@ -395,6 +397,26 @@ void testABrokenHopLeavesNoTrace() {
     }
 }
 
+// The threshold moved on every hop, between the ends of the user's setting: a hit crosses one and is reported under
+// another, and still reads 0.1 to 1.
+void testAThresholdThatMoves() {
+    for (const int first : {0, 1}) {
+        DrumOnsets op;
+        op.configure({48000.0f, kSize, 512.0f / 48000.0f});
+        int hop = first;
+        int hits = 0;
+        play(op, [](double t) { return chord(t) + kit(t); }, kEnd, 48000, 512, kSize, [&](const DrumOnsets::Out& out) {
+            for (const float hit : out.hit) {
+                CHECK(hit == 0.0f || (hit >= 0.0999f && hit <= 1.0f), "a hit of %.3f", static_cast<double>(hit));
+                hits += hit != 0.0f;
+            }
+            const float scale = ++hop % 2 == 0 ? 0.4f : 2.3f;
+            op.setThresholdScale({scale, scale, scale});
+        });
+        CHECK(hits >= 10, "%d hits heard", hits);
+    }
+}
+
 // A song 24 dB under the last one, after a pause: its kicks are heard from the first on when it is said to be new.
 void testAQuieterNewSong() {
     DrumOnsets op;
@@ -432,6 +454,7 @@ int main() {
     testHopAndRate();
     testSmallFfts();
     testABrokenHopLeavesNoTrace();
+    testAThresholdThatMoves();
     testAQuieterNewSong();
     testBeforeConfigure();
     if (failures == 0) std::printf("drum_onsets_test: all passed\n");

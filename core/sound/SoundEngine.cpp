@@ -173,8 +173,8 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
       waveRaw_(GEODE_SOUND_WAVEFORM_POINTS + kWaveSlack),
       wavePrev_(GEODE_SOUND_WAVEFORM_POINTS),
       network_({static_cast<float>(sampleRateHz_), settings_.hopSamples()},
-               {.flow = flow_, .tuning = tuningWire_, .slices = slices_, .punch = punch_, .punchAge = punchAge_, .power = power_,
-                .attack = attack_, .meter = meterNow_, .rms = {&rms_, 1}, .left = left_, .right = right_, .mag = mag_,
+               {.flow = flow_, .tuning = tuningWire_, .slices = slices_, .punch = punch_, .power = power_, .attack = attack_,
+                .meter = meterNow_, .rms = {&rms_, 1}, .left = left_, .right = right_, .mag = mag_,
                 .tilted = tilted_, .longMag = pitchMag_}) {
     hann(hann_);
     hann(pitchHann_);
@@ -188,8 +188,8 @@ SoundEngine::SoundEngine(int sampleRateHz, AnalysisSettings settings)
     // The filter bank: low/middle/high on the same edges as bass/mid/treble, then the drum bands.
     static constexpr std::array<std::array<float, 2>, kSlices> kSliceHz = {{
         {0, 250}, {250, 4000}, {4000, 0}, {40, 120}, {150, 300}, {2500, 6000}, {7000, 16000}, {0, 0}}};
-    // Punch is read for the drum bands (ops::DrumHits, ops::Drums) and the whole mix (ops::Melody's level jump) only.
-    static constexpr std::array<bool, kSlices> kSlicePunch = {false, false, false, true, true, true, true, true};
+    // Punch is read for the kick band (ops::DrumHits) and the whole mix (ops::Melody's level jump) only.
+    static constexpr std::array<bool, kSlices> kSlicePunch = {false, false, false, true, false, false, false, true};
     for (int i = 0; i < kSlices; i++) bank_[i].set(kSliceHz[i][0], kSliceHz[i][1], sampleRateHz_, kSlicePunch[i]);
     musical_ = ops::bins({static_cast<float>(sampleRateHz_), n_, 0.0f}, 100, 10000);
     dcR_ = std::exp(-2.0f * std::numbers::pi_v<float> * kDcCornerHz / static_cast<float>(sampleRateHz_));
@@ -617,7 +617,6 @@ void SoundEngine::analyse() {
         const float punch = bank_[i].takePunch();
         slices_[i] = starved_ ? 0.0f : level;
         punch_[i] = starved_ ? 0.0f : punch;
-        punchAge_[i] = static_cast<float>(written_ - bank_[i].punchAt());
     }
     readWindow(n_, mono_.data(), left_.data(), right_.data());
     double squares = 0.0;

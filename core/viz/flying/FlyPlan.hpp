@@ -37,6 +37,7 @@ inline constexpr float kMaxPushRate = 4.0f;
 
 struct Plan {
     int count = 0;
+    float exact = 0.0f;  // the count before rounding: flying_vert fades the last ones by it
     float mix = 0.0f;
     float size = 0.0f;
     float travel = 0.0f;  // a second, in box depths
@@ -55,7 +56,8 @@ inline Plan planFor(const SceneParams& p, bool extraEffects) {
     const float amount = held(p.flyAmount, 0.0f, 1.0f);
     if (!extraEffects || amount < kOn) return plan;
     // Few particles are dim ones as well, so the effect comes in from nothing.
-    plan.count = std::max(static_cast<int>(std::lround(amount * static_cast<float>(kMost))), 1);
+    plan.exact = amount * static_cast<float>(kMost);
+    plan.count = static_cast<int>(std::ceil(plan.exact));
     plan.mix = std::min(amount * 4.0f, 1.0f);
     plan.size = held(p.flySize, 0.0f, 1.0f);
     plan.travel = kTravelRate * (std::isfinite(p.flySpeed) ? std::clamp(p.flySpeed, -1.0f, 1.0f) : 0.0f);

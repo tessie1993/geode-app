@@ -10,6 +10,7 @@
 #include <string>
 
 #include "viz/flying/FlyPlan.hpp"
+#include "viz/modulation/VisualSafety.hpp"
 #include "viz/nodes/ParamTargets.hpp"
 
 using geode::viz::SceneParams;
@@ -82,6 +83,19 @@ void aBurstEases() {
     }
 }
 
+// The two that add light move at most their flash-safe depth from the user's look, and reduced motion slows every move.
+void theSafetyRulesHoldThem() {
+    const SceneParams base = flyingLook(0.5f);
+    SceneParams p = flyingLook(1.0f);
+    p.flySize = 1.0f;
+    const SceneParams held = geode::viz::safety::limitSwing(p, base);
+    check(held.flyAmount <= 0.5f + geode::viz::safety::kMaxFlyAmountSwing + 1e-6f &&
+              held.flySize <= base.flySize + geode::viz::safety::kMaxFlySizeSwing + 1e-6f,
+          "their number and size are held near the look's");
+    const SceneParams calm = geode::viz::safety::apply(base, true);
+    check(calm.flySpeed < base.flySpeed && calm.flyRise < base.flyRise && calm.flySwirl < base.flySwirl, "reduced motion slows them");
+}
+
 void theGraphMovesThemAlone(const std::string& assets) {
     std::ifstream file(assets + flying::kGraphAsset);
     std::stringstream text;
@@ -102,6 +116,7 @@ int main(int argc, char** argv) {
     badNumbersAreHeld();
     theClockIsTheMusics();
     aBurstEases();
+    theSafetyRulesHoldThem();
     theGraphMovesThemAlone(argc > 1 ? argv[1] : "app/src/main/assets/");
     if (failures != 0) {
         std::printf("%d flying particle checks failed\n", failures);

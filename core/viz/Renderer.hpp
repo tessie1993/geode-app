@@ -389,6 +389,7 @@ private:
     // running it also lays them over the outgoing style (physicsOutgoingTex_), so they hold across the fade.
     GLuint drawPhysics(const SceneParams& p, float dt, float wallDt, GLuint shown);
     // The flying particles (viz/flying) over that, the same way.
+    void loadFlyingGraph();
     GLuint drawFlying(const SceneParams& p, float dt, float wallDt, GLuint shown);
     bool liquidOn() const { return liveLiquid_ != liquid::Mode::Off; }
     // This frame builds or blends a style (a staged build, a transition), until a moment after the last such frame.

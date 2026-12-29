@@ -14,6 +14,7 @@ uniform vec3 uAt;          // travel, rise (box lengths), wind (radians)
 uniform vec3 uRate;        // the same, a second
 uniform vec2 uPush;        // Burst, and how fast it changes
 uniform vec4 uLook;        // swirl, shutter seconds, size, mix
+uniform float uCount;      // how many, not rounded
 out vec2 vAt;              // across the capsule, in its radii
 flat out float vLong;      // the capsule's half length, in its radii
 flat out float vSoft;      // 0 in focus .. 1 a wide disc of light
@@ -112,6 +113,8 @@ void main() {
     // Behind the picture's bright parts when far, before them when close.
     float cover = smoothstep(0.10, 0.55, dot(under, vec3(0.2126, 0.7152, 0.0722)));
     light *= 1.0 - 0.85 * cover * smoothstep(1.4, 3.6, now.z);
+    // The last fifth by number fades out, so more or fewer of them never blinks one on or off.
+    light *= clamp((uCount - float(gl_InstanceID)) / (0.2 * uCount + 1.0), 0.0, 1.0);
     light *= edge(unit.z) * edge(unit.y) * smoothstep(NEAR * 0.6, NEAR * 2.2, now.z);
     vColour = hue * min(light * 1.6, 1.0) * uLook.w;
 

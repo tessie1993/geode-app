@@ -37,6 +37,10 @@ constexpr float kMaxEdgeGlowSwing = 0.2f;
 constexpr float kMaxExposureSwing = 0.25f;
 constexpr float kMaxFilmicSwing = 0.5f;
 constexpr float kMaxSharpenSwing = 0.5f;
+// The flying particles' two that add light. Measured on Curl Flow, a nearly black style and so the worst: 0.4 of the amount
+// is 23 to 28% of its linear light, 0.3 of the size 38 to 43%.
+constexpr float kMaxFlyAmountSwing = 0.35f;
+constexpr float kMaxFlySizeSwing = 0.18f;
 
 SceneParams apply(const SceneParams& p, bool reducedMotion = false);
 // The screen effects held within their swing of `base`, what the user set before any modulation.

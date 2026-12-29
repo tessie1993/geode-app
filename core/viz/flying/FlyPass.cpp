@@ -94,6 +94,7 @@ void FlyPass::draw(GLuint picture, Framebuffer& target) {
     glUniform2f(fly_.loc("uPush"), clock_.push, clock_.pushRate);
     // Swirl, the shutter in seconds, the size, the whole effect's mix.
     glUniform4f(fly_.loc("uLook"), plan_.swirl, plan_.shutter, plan_.size, plan_.mix);
+    glUniform1f(fly_.loc("uCount"), plan_.exact);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, plan_.count);
     glDisable(GL_BLEND);
     glBindVertexArray(0);

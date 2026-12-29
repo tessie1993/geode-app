@@ -90,6 +90,15 @@ float Renderer::beginFrame(double timeSeconds) {
     const float dt = frameStepSeconds(fixedFps_.load(std::memory_order_relaxed), lastTimeS_, timeSeconds);
     lastTimeS_ = timeSeconds;
     if (settleHoldSeconds_ > 0.0f) settleHoldSeconds_ -= dt;
+    if (!flyingGraphAsked_) {
+        // Ahead of the frame's hops, so an export's first ones (its pre-roll) reach the graph.
+        bool wanted = false;
+        {
+            std::lock_guard<std::mutex> lock(stateLock_);
+            wanted = requestedParams_.flyAmount > 0.0f;
+        }
+        if (wanted) loadFlyingGraph();
+    }
     if (soundGraphOn_.load(std::memory_order_acquire) || resolver_.flyingGraph().loaded()) {
         // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
         // export's first hops are trimmed like the rest, at any frame rate.
@@ -1394,16 +1403,20 @@ GLuint Renderer::drawPhysics(const SceneParams& p, float dt, float wallDt, GLuin
     return layered;
 }
 
+// Read once, when the particles are first wanted. Without its graph they fly, but not with the music.
+void Renderer::loadFlyingGraph() {
+    if (flyingGraphAsked_) return;
+    flyingGraphAsked_ = true;
+    const auto text = assets_.readAsset(flying::kGraphAsset);
+    nodes::Loaded loaded = nodes::loadForParams(text ? *text : std::string());
+    if (loaded.program == nullptr) GEODE_LOGW("Renderer", "%s: %s", flying::kGraphAsset, loaded.error.text().c_str());
+    resolver_.flyingGraph().set(std::move(loaded.program));
+}
+
 GLuint Renderer::drawFlying(const SceneParams& p, float dt, float wallDt, GLuint shown) {
     const flying::Plan plan = flying::planFor(p, userPostFx_.load(std::memory_order_relaxed));
-    if (plan.any() && !flyingGraphAsked_) {
-        // Read when the effect is first drawn. Without its graph the particles fly, but not with the music.
-        flyingGraphAsked_ = true;
-        const auto text = assets_.readAsset(flying::kGraphAsset);
-        nodes::Loaded loaded = nodes::loadForParams(text ? *text : std::string());
-        if (loaded.program == nullptr) GEODE_LOGW("Renderer", "%s: %s", flying::kGraphAsset, loaded.error.text().c_str());
-        resolver_.flyingGraph().set(std::move(loaded.program));
-    }
+    // A knob or a wave brought them in on a look that has none: beginFrame did not know.
+    if (plan.any()) loadFlyingGraph();
     flying::FlyPass::Frame f;
     f.picture = shown != 0 ? shown : sceneShown_;
     f.width = renderWidth_;

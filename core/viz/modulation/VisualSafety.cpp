@@ -58,6 +58,7 @@ SceneParams apply(const SceneParams& p, bool reducedMotion) {
         // The flying particles (viz/flying).
         out.flySpeed *= kReducedMotionScale;
         out.flyRise *= kReducedMotionScale;
+        out.flySwirl *= kReducedMotionScale;
         out.flyPush *= kReducedMotionScale;
     }
     return out;
@@ -70,6 +71,8 @@ SceneParams limitSwing(const SceneParams& p, const SceneParams& base) {
     out.exposure = held(p.exposure, base.exposure, kMaxExposureSwing);
     out.filmic = held(p.filmic, base.filmic, kMaxFilmicSwing);
     out.sharpen = held(p.sharpen, base.sharpen, kMaxSharpenSwing);
+    out.flyAmount = held(p.flyAmount, base.flyAmount, kMaxFlyAmountSwing);
+    out.flySize = held(p.flySize, base.flySize, kMaxFlySizeSwing);
     return out;
 }
 

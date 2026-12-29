@@ -34,8 +34,8 @@ out vec4 fragColor;
 //   treble     the finest lines in the panes
 //   pitch      how high the lamp stands
 //   bands      a neon tube is wedged across every storey, each lit by its own band
-//   lows       slack cables hang from ring to ring and swing with the bass, which also rolls the flight; a bead of light runs along
-//   hats, kick sparks fly off the rings; the kick jolts the eye
+//   lows       slack cables hang from ring to ring and swing with the bass; a bead of light runs along
+//   hats       sparks fly off the rings
 //   build      each bar the towers are wound tighter, till the waist is nearly shut
 //   drop       it springs open, and it was one of countless: we fly over a field of open towers whose rings touch, a small one
 //              in every gap, each standing as high as its band is loud, a thread of light down its middle; other colours
@@ -235,8 +235,7 @@ void main() {
     vec3 ro = inside + vec3(0.0, 1.2 * S * dive, 0.0);
     vec3 aimIn = normalize(vec3(0.46 * sin(0.9 * bars + 0.6), 0.40 * sin(0.7 * bars + 2.0), 1.0));
     vec3 fw = normalize(mix(aimIn, normalize(vec3(cos(1.3 * bars), sin(1.3 * bars), 1.25 + 0.65 * sin(1.5 * bars + 1.0))), smoothstep(0.0, 0.8, dive)) + vec3(0.0, 0.0, 1.0e-3));
-    float roll = 0.30 * bars * pace + 0.05 * uSoundTimeSped.x;
-    uv = uv * (1.0 - 0.050 * k0 * kick) + 0.040 * k0 * rigKick(SND_KICK_RANDOM, kick);
+    float roll = 0.30 * bars * pace;
     vec3 up0 = normalize(mix(vec3(cos(roll), sin(roll), 0.0), vec3(0.30 * sin(0.5 * bars), 0.30 * cos(0.6 * bars), -1.0), smoothstep(0.1, 0.9, dive)));
     vec3 rt = normalize(cross(up0, fw)), up = cross(fw, rt);
     float focal = exp2(1.1 * (0.5 - k5)) * uCamFocal * mix(0.62, 0.72, dive) * (1.0 + 0.10 * uCamDolly) * mix(1.0, clamp(uSceneView.x, 0.6, 1.0), dive);
@@ -455,18 +454,18 @@ void main() {
     if (strung > 0.0) {
         vec3 o = ro + vec3(0.0, 0.0, travel);
         float H = wide * 1.35, first = floor(o.z / (2.0 * H) + 0.5), low = 0.35 + 0.9 * bass * k0;
-        for (int e = 0; e < 4; e++) {
+        // From the storey just behind: its cables still reach on ahead of us.
+        for (int e = -1; e < 3; e++) {
             float j = first + float(e), h1 = rigHash(j), h2 = rigHash(j + 40.0), zr = (2.0 * j + 1.0) * H;
-            float fade = strung * smoothstep(4.0, 2.6, float(e) + 1.0 - (o.z / (2.0 * H) + 0.5 - first)), at;
+            float fade = strung * smoothstep(3.0, 1.9, float(e) + 1.0 - (o.z / (2.0 * H) + 0.5 - first)), at;
             if (fade <= 0.0) continue;
             // The tube: a chord across the ring, clear of the middle where we fly.
             float a = RT_TAU * h1 + 0.10 * gT, c = cos(a), s = sin(a);
             vec3 m = 0.62 * wide * vec3(c, s, 0.0), l = 0.72 * wide * vec3(-s, c, 0.0);
             float band = clamp(sndSpectrum(0.06 + 0.8 * h2), 0.0, 1.0);
             vec3 dye = ink(gTone + gAccent + 0.12 * h2);
-            vec3 tube = rigTube(o, rd, 1.0e3, vec3(0.0, 0.0, zr) + m - l, vec3(0.0, 0.0, zr + 0.5 * H) + m + l, 0.026 * wide, gPx, dye, 0.06 + 0.94 * smoothstep(0.05, 0.70, band));
-            float tt = rigNear(o, rd, vec3(0.0, 0.0, zr) + m - l, vec3(0.0, 0.0, zr + 0.5 * H) + m + l).y;
-            put(tt, vec4(tube * fade, min(0.9, 0.8 * max(tube.r, max(tube.g, tube.b))) * fade));
+            vec3 tube = rigTube(o, rd, 1.0e3, vec3(0.0, 0.0, zr) + m - l, vec3(0.0, 0.0, zr + 0.5 * H) + m + l, 0.026 * wide, gPx, dye, 0.06 + 0.94 * smoothstep(0.05, 0.70, band), at);
+            put(at, vec4(tube * fade, min(0.9, 0.8 * max(tube.r, max(tube.g, tube.b))) * fade));
             // Two cables from this ring to the next.
             for (int k = 0; k < 2; k++) {
                 float b = a + 1.9 + 1.7 * float(k), b2 = b + 0.9 * (h2 - 0.5);
@@ -477,8 +476,11 @@ void main() {
                 put(at, vec4(cab.rgb, max(cab.a, min(0.6, max(cab.r, max(cab.g, cab.b))))) * fade);
             }
         }
-        vec3 fly = rigSparks(o, rd, 1.0e3, vec3(0.0, 0.0, (2.0 * first + 1.0 + (o.z > 2.0 * first * H + 0.4 * H ? 2.0 : 0.0)) * H), 0.35 * wide, 0.65 * wide, 0.9 * uSoundTimeSped.z, gPx, ink(gTone + gAccent), gHat * (0.4 + 1.2 * k0) * strung);
-        put(0.5, vec4(fly, 0.02 * step(0.01, max(fly.r, max(fly.g, fly.b)))));
+        // The sparks go over to the next ring before we reach this one, and rest while they do.
+        float past = o.z / H - 2.0 * first - 0.4;
+        vec3 ring_ = vec3(0.0, 0.0, (2.0 * first + (past > 0.0 ? 3.0 : 1.0)) * H);
+        vec3 fly = rigSparks(o, rd, 1.0e3, ring_, 0.35 * wide, 0.65 * wide, 0.9 * uSoundTimeSped.z, gPx, ink(gTone + gAccent), gHat * (0.4 + 1.2 * k0) * strung * smoothstep(0.0, 0.3, abs(past)));
+        put(max(dot(ring_ - o, rd), 0.1), vec4(fly, 0.02 * step(0.01, max(fly.r, max(fly.g, fly.b)))));
     }
 
     // ---- the sky: the inside of a tower too wide to see the end of ----

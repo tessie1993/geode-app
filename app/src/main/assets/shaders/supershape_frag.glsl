@@ -29,7 +29,7 @@ out vec4 fragColor;
 // sounding note light up; each bar of the build brings the numbers one stage on.
 //
 // Round it stand thin spikes, each as tall as its own band is loud; contour lines climb the shell with the mids; the snare cuts
-// the picture in slabs that slide and come back; hats throw sparks; the kick jolts the eye; the lows carry the eye on round it.
+// the picture in slabs that slide and come back; hats throw sparks.
 //
 // Morph sharpens the spines, Warp leans space over, Turbulence rocks the spines, Spawn makes the small ones larger, Fractal
 // deepens the ribs, Front layer brings us nearer, Back layer is the light of the hall behind.
@@ -210,7 +210,7 @@ void main() {
     // The eye goes round the body; on the drop it hangs in the middle of the hall and looks about.
     float narrow = clamp(uSceneView.x, 0.42, 1.0);
     float focal = uCamFocal * mix(0.70, 1.0, smoothstep(0.42, 1.0, narrow)) * (1.0 + 0.12 * uCamDolly) * mix(1.0, 0.62 * exp2(1.5 * (0.5 - k5)), drop);
-    float az = 0.42 * bars + 0.9 * (k2 - 0.5) * bars + 0.10 * clock.x + 0.4, el = 0.45 * sin(0.37 * bars + 0.5);
+    float az = 0.42 * bars + 0.9 * (k2 - 0.5) * bars + 0.4, el = 0.45 * sin(0.37 * bars + 0.5);
     vec3 to = vec3(cos(el) * cos(az), cos(el) * sin(az), sin(el));
     float dist = (2.25 + 0.30 * sin(0.7 * bars) - 0.10 * bass * pulse) * exp2(0.8 * (k5 - 0.5)) * (1.0 - 0.16 * uFrontLayer);
     float inside = (0.30 + 0.14 * sin(0.9 * bars)) * exp2(0.8 * (k5 - 0.5)) * (1.0 - 0.3 * uFrontLayer);
@@ -222,8 +222,9 @@ void main() {
     up = cross(side, fw);
     float roll = 0.4 * sin(0.29 * bars);
     vec2 cr = vec2(cos(roll), sin(roll));
-    uv.x += rigSlab(uv.y, SND_ONSET_COUNT, 0.22 * snare * min(pulse, 1.4) * (1.0 - drop));
-    uv = uv * (1.0 - 0.030 * kick * pulse) + 0.022 * pulse * rigKick(SND_KICK_RANDOM, kick);
+    // Other slabs every bar, and none are out while they are picked anew.
+    float still_ = smoothstep(0.0, 0.05, SND_BAR_PHASE) * smoothstep(1.0, 0.95, SND_BAR_PHASE);
+    uv.x += rigSlab(uv.y, SND_BAR_COUNT, 0.12 * snare * min(pulse, 1.4) * (1.0 - drop) * still_);
     vec3 rd = normalize(mat3(side * cr.x + up * cr.y, up * cr.x - side * cr.y, fw) * (uCamBasis * vec3(uv, focal)));
     gPx = 1.0 / (uResolution.y * focal);
     vec3 eye = rd;
@@ -310,7 +311,8 @@ void main() {
         col += glow * tip * tip * (0.25 + 0.75 * dome) * (0.10 + 0.16 * gen + 0.9 * hats * pulse + 0.8 * note + 0.7 * ring);
         // Slices through the body, climbing.
         vec3 on_ = from + along * t;
-        float slice = hall_ ? 0.0 : rigContour(on_.z + 0.05 * clock.y, 13.0, 0.0045, 1.4 * gPx * t / max(sqrt(1.0 - n.z * n.z), 0.15));
+        float steep = max(sqrt(max(1.0 - n.z * n.z, 0.0)), 0.05);
+        float slice = hall_ ? 0.0 : rigContour(on_.z + 0.05 * uSoundTimeSped.y, 13.0, 0.0045 * steep, 1.4 * gPx * t * steep / max(abs(dot(n, along)), 0.15));
         col += (sheen + 0.15) * slice * (0.06 + 0.45 * mids * pulse) * (1.0 - drop);
         float fog = 1.0 - exp(-0.10 * max(t - mix(1.2, 0.3, drop), 0.0) * mix(1.0, 1.6, drop));
         col = mix(col, deepc * deepc * 0.12, fog);
@@ -325,7 +327,7 @@ void main() {
         // On the drop space itself is turned, and what stands in plain space gives way.
         float clear_ = hall_ ? 1.0e3 : t, open_ = 1.0 - drop;
         vec3 rig = rigSpikes(ro, eye, clear_, vec3(0.0), 0.95, 1.5 * open_ * awake * (0.5 + 0.5 * pulse), gPx * 1.4, ink(0.62), ink(0.05) + 0.25);
-        rig += rigSparks(ro, eye, clear_, vec3(0.0), 1.15, 1.2, 1.1 * clock.z, gPx * 1.4, ink(0.05), hats * open_ * (0.5 + 0.5 * pulse));
+        rig += rigSparks(ro, eye, clear_, vec3(0.0), 1.15, 1.2, 0.9 * uSoundTimeSped.z, gPx * 1.4, ink(0.05), hats * open_ * (0.5 + 0.5 * pulse));
         col += rig * 0.9;
     }
     col *= mix(1.0, neonGlow(), 0.7);

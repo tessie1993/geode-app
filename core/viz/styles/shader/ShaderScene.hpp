@@ -7,6 +7,7 @@
 
 #include "viz/modulation/SpeedClock.hpp"
 #include "viz/params/Params.hpp"
+#include "viz/sparks/SceneLayer.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/gl/LiveBuild.hpp"
 #include "viz/styles/shared/Scene.hpp"
@@ -28,7 +29,10 @@ public:
     SceneFamily family() const override { return SceneFamily::Shader; }
     void init() override;
     // The style's program, which draw() would otherwise compile on the first frame.
-    void prepare() override { buildIfWanted(); }
+    void prepare() override {
+        buildIfWanted();
+        if (layer_) layer_->prepare();
+    }
     bool buildFailed() const override { return program_ == 0; }
     void setParams(const SceneParams& params) override { params_ = params; }
     void resize(int width, int height) override;
@@ -36,6 +40,9 @@ public:
     void setClockStep(float step) override { clockStep_ = step; }
     void draw(float timeSeconds) override;
     void release() override;
+    void shedScratch() override {
+        if (layer_) layer_->shed();
+    }
 
     void setTouchField(const TouchField* field) override { touchField_ = field; }
     void setCamera(const CameraPose* pose) override { camera_ = pose; }
@@ -43,6 +50,9 @@ public:
     // Morph World's baked assets (WorldAssets: world_shapes.bin, world_textures.bin), uploaded on the
     // GL thread at the first draw. The shapes also go to the CPU port, process-wide.
     void setWorldAssets(const std::string& shapes, const std::string& maps);
+    // What is drawn into this style's scene, for one whose source hands its distances over (SparkLayer::wantedBy).
+    // Before init().
+    void setLayer(std::unique_ptr<SceneLayer> layer) { layer_ = std::move(layer); }
 
     // A simulation's field, for a ShaderScene that draws a simulation's present (core/viz/styles/life/FieldPresent)
     // rather than a style: the field texture as uField on unit 4 (units 1 and 3 are the flow and
@@ -137,6 +147,7 @@ private:
 
     // Pool (shaders/pool_frag): the surface's waves, rings and wakes, built only for that style.
     std::unique_ptr<pool::Pool> pool_;
+    std::unique_ptr<SceneLayer> layer_;
     const Field* field_ = nullptr;
 
     float stepsDetail_ = -1.0f;

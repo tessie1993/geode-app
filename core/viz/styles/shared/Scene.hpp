@@ -97,6 +97,8 @@ struct SceneHost {
     // its params resolve, so every scene it draws (the style and the one leaving) melts in the same shapes,
     // and live and an export each draw their own renderer's. Unset reads as an empty graph.
     std::function<const shapes::Packed*()> shapeGraph;
+    // Settings > Performance's extra effects, which a scene's optional parts (sparks) keep to. Unset reads as on.
+    std::function<bool()> extraEffects;
 };
 
 }  // namespace geode::viz

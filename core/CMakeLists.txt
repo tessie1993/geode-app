@@ -275,6 +275,9 @@ add_library(geode_core STATIC
     viz/styles/fluid/FluidSceneBase.cpp
     viz/styles/fluid/FluidScene.cpp
     viz/styles/fluid/CurlFlowScene.cpp
+    viz/sparks/SparkBursts.cpp
+    viz/sparks/SparkLayer.cpp
+    viz/sparks/SparkPlaces.cpp
     viz/styles/burst/BodyPicture.cpp
     viz/styles/burst/BurstScene.cpp
     viz/styles/burst/BustModel.cpp
@@ -346,6 +349,15 @@ target_include_directories(geode_jolt BEFORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/
 target_include_directories(geode_jolt SYSTEM PUBLIC ${GEODE_JOLT_DIR})
 target_compile_options(geode_jolt PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections -w $<$<CONFIG:Release>:-O2>)
 target_link_libraries(geode_core PUBLIC geode_jolt)
+
+# Effekseer (core/viz/sparks/SparkBursts): moves the sparks inside the styles' scenes. MIT, vendored: the runtime core of tag
+# 1808 without its network part, and three files of our own (third_party/effekseer/UPSTREAM.txt). It draws nothing itself.
+set(GEODE_EFFEKSEER_DIR ${CMAKE_SOURCE_DIR}/third_party/effekseer)
+file(GLOB_RECURSE GEODE_EFFEKSEER_SOURCES CONFIGURE_DEPENDS ${GEODE_EFFEKSEER_DIR}/Effekseer/*.cpp)
+add_library(geode_effekseer STATIC ${GEODE_EFFEKSEER_SOURCES})
+target_include_directories(geode_effekseer SYSTEM PUBLIC ${GEODE_EFFEKSEER_DIR})
+target_compile_options(geode_effekseer PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections -w $<$<CONFIG:Release>:-O2>)
+target_link_libraries(geode_core PUBLIC geode_effekseer)
 
 # The imported model's textures (core/scene/object/ModelTextures, #474): Basis Universal's encoder
 # library as upstream lists it (ENCODER_LIB_SRC_LIST in its CMakeLists.txt, minus the optional

@@ -38,7 +38,9 @@ profile gltf = -std=c++20 -O1 -Wall -Wextra -Werror -pthread -Icore -isystem thi
 
 # Jolt Physics' headers are the submodule's, as system headers, but the one the app has its own of.
 profile jolt = -std=c++20 -O2 -DNDEBUG -Wall -Wextra -Werror -pthread -Icore $JOLT_INC
-profile fakegl-jolt = -std=c++20 -O1 -DNDEBUG -Wall -Wextra -Werror -pthread -Icore -Icore/tests/fakegl $JOLT_INC
+profile fakegl-jolt = -std=c++20 -O1 -DNDEBUG -Wall -Wextra -Werror -pthread -Icore -Icore/tests/fakegl $JOLT_INC -isystem third_party/effekseer
+# Effekseer is vendored.
+profile effekseer = -std=c++20 -O1 -Wall -Wextra -Werror -pthread -Icore -isystem third_party/effekseer
 JOLT_INC="-Icore/viz/styles/solids/jolt -isystem third_party/JoltPhysics"
 
 SAN="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
@@ -328,8 +330,8 @@ long_session_test | fakegl | core/tests/long_session_test.cpp core/viz/styles/sh
 # field, the physics layers and a fluid style's quality never make a live frame wait for more
 # than one program, a layer that comes back links nothing, an export has them on its first frame, and every GL name is
 # given back. A fluid that is hidden or rests as a spare keeps its picture and gives back its scratch.
-@pre jolt
-live_builds_test | fakegl-jolt | core/tests/live_builds_test.cpp core/viz/styles/acid/AcidScene.cpp core/viz/styles/burst/*.cpp core/viz/styles/solids/*.cpp core/viz/styles/life/*.cpp \
+@pre jolt_effekseer
+live_builds_test | fakegl-jolt | core/tests/live_builds_test.cpp core/viz/sparks/*.cpp core/viz/styles/acid/AcidScene.cpp core/viz/styles/burst/*.cpp core/viz/styles/solids/*.cpp core/viz/styles/life/*.cpp \
     core/viz/styles/mycelium/MycoScene.cpp core/viz/passes/Overlays.cpp core/viz/physics/PhysicsLayers.cpp \
     core/viz/physics/PhysicsPlan.cpp core/viz/styles/fluid/*.cpp core/viz/styles/shared/FlowField.cpp \
     core/viz/styles/shared/FluidParticles.cpp core/viz/gl/Quad.cpp core/viz/gl/Framebuffer.cpp core/viz/gl/FluidBuffers.cpp \
@@ -339,7 +341,7 @@ live_builds_test | fakegl-jolt | core/tests/live_builds_test.cpp core/viz/styles
     core/viz/styles/shader/MorphDriver.cpp core/viz/styles/shader/WorldGenome.cpp core/viz/styles/shader/WorldAssets.cpp \
     core/viz/styles/shader/PoolMath.cpp core/viz/glsl/SoundUniforms.cpp core/viz/gl/Texture.cpp core/viz/passes/Births.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/VisualSafety.cpp \
-    core/viz/modulation/Lfo.cpp jolt_obj/*.o |
+    core/viz/modulation/Lfo.cpp jolt_obj/*.o effekseer_obj/*.o |
 # ProgramStager's step over a faked GL: finished programs are collected inside the frame's slice, a binary is stored
 # on a later step with nothing else to do, and a program taken or cleared first is never stored dead.
 program_stager_test | fakegl | core/tests/program_stager_test.cpp core/viz/gl/ProgramStager.cpp |
@@ -467,6 +469,10 @@ surface_mesh_test | stub-mt | core/tests/surface_mesh_test.cpp core/viz/styles/b
 # same steps the same pieces, the controls, nonsense in, the drawn hulls closed; and the app's own eigenvalue header.
 @pre jolt
 solid_world_test | jolt | core/tests/solid_world_test.cpp core/viz/styles/solids/SolidWorld.cpp jolt_obj/*.o |
+# The sparks inside a style's scene on the real Effekseer and the effect the app ships: when the sound throws them, where they
+# come off, the same seed the same burst, all burnt out in the end, and a file that is no effect.
+@pre effekseer
+sparks_test | effekseer | core/tests/sparks_test.cpp core/viz/sparks/SparkBursts.cpp core/viz/sparks/SparkPlaces.cpp effekseer_obj/*.o |
 # Cast's HLS timing (#656): segment durations from the fragment's media time, TARGETDURATION, the playlist text.
 hls_segments_test | stub | core/tests/hls_segments_test.cpp core/api/geode_frame_api.cpp |
 # Cast's tee: the stage's own picture to the stream (no second render): the triple-buffer hand-off, the fallback after a stale copy, one copy per cast frame from any stage rate, the placement (a portrait stage turned, every stage centre-cropped).

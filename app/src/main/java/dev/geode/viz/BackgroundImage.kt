@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.net.Uri
+import dev.geode.data.BackgroundPixels
 import dev.geode.engine.bridge.VideoExportNative
 import dev.geode.engine.bridge.VizNative
 import kotlinx.coroutines.Dispatchers
@@ -18,18 +19,6 @@ data class BackgroundExportSpec(
     val amount: Float,
     val blurRadius: Int,
     val dim: Float,
-)
-
-/**
- * A decoded background image, ready to upload: ARGB pixels, [width]x[height] apart.
- *
- * A plain class, not a data class: [pixels] is a large array, and the compiler-generated
- * equals()/hashCode() a data class would get compare it by reference anyway, which is misleading.
- */
-class BackgroundPixels(
-    val pixels: IntArray,
-    val width: Int,
-    val height: Int,
 )
 
 /**

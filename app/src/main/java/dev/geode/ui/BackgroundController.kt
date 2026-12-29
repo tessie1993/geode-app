@@ -3,13 +3,13 @@ package dev.geode.ui
 import android.app.Application
 import android.net.Uri
 import dev.geode.RingLog
+import dev.geode.data.BackgroundPixels
 import dev.geode.data.BackgroundPrefs
 import dev.geode.data.BackgroundPrefsStore
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.WriteCoalescer
 import dev.geode.engine.bridge.VizNative
 import dev.geode.viz.BackgroundImage
-import dev.geode.viz.BackgroundPixels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -118,6 +118,15 @@ internal class BackgroundController(
         redecode(0L)
     }
 
+    /**
+     * Decodes [gone] again for a stage that never got it: an earlier one took its pixels. The stage asks on every look
+     * until it has them, so an ask while a decode runs, or for a picture replaced since, starts nothing.
+     */
+    fun rebake(gone: BackgroundPixels) {
+        if (_push.value.pixels !== gone || redecodeJob?.isActive == true) return
+        redecode(0L, gone)
+    }
+
     /** Releases the read grant [pick] took, if any - a permission never released is a permission leak. */
     private fun releasePermission(uri: String?) {
         if (uri == null) return
@@ -140,7 +149,11 @@ internal class BackgroundController(
         }
     }
 
-    private fun redecode(debounceMs: Long) {
+    /** [gone] when the same picture is decoded again, and it goes on being that picture. */
+    private fun redecode(
+        debounceMs: Long,
+        gone: BackgroundPixels? = null,
+    ) {
         redecodeJob?.cancel()
         val p = _prefs.value
         val uri = p.uri
@@ -168,7 +181,10 @@ internal class BackgroundController(
                     val now = _prefs.value
                     val blend = VizNative.underlayBlendOf(now.blend)
                     when {
-                        decoded != null -> _push.value = BackgroundPushState(decoded, blend, now.amount)
+                        decoded != null -> {
+                            val picture = if (gone != null) decoded.asBakeOf(gone) else decoded
+                            _push.value = BackgroundPushState(picture, blend, now.amount)
+                        }
                         outOfMemory -> {
                             RingLog.note(TAG, "background image did not fit in memory, keeping the choice")
                             _push.value = BackgroundPushState(null, blend, now.amount)

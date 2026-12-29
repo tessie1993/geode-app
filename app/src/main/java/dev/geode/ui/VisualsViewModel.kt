@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.geode.data.BackgroundPixels
 import dev.geode.data.BackgroundPrefs
 import dev.geode.data.Preset
 import dev.geode.data.PresetFolders
@@ -131,6 +132,8 @@ class VisualsViewModel
             width: Int,
             height: Int,
         ) = session.backgroundController.setRenderSize(width, height)
+
+        fun rebakeBackground(gone: BackgroundPixels) = session.backgroundController.rebake(gone)
 
         fun toggleParamLock(label: String) = session.modulation.toggleParamLock(label)
 

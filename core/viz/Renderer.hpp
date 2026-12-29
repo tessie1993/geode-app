@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,7 @@
 #include "viz/passes/BloomPass.hpp"
 #include "viz/passes/DivePass.hpp"
 #include "viz/passes/EndlessZoom.hpp"
+#include "viz/gl/CompileHelper.hpp"
 #include "viz/gl/Framebuffer.hpp"
 #include "viz/gl/GlHandle.hpp"
 #include "viz/gl/GlProfile.hpp"
@@ -232,11 +234,13 @@ public:
     // A drop's warm is let go with them: nothing pins it through a pause.
     void trimSpares() {
         dropWarm_.clear();
+        dropAhead();
         trimScenes({}, SceneResidency::shedFor(MemoryTrim::UiHidden, false));
     }
     // The same pause, with or without a context: a kill while nothing draws is not a style's crash.
     void pauseQuarantine() {
         dropWarm_.clear();
+        dropAhead();
         quarantine_.pause();
     }
     const GlProfile& profile() const { return profile_; }
@@ -328,6 +332,10 @@ private:
     void noteSettling() { settleHoldSeconds_ = kSettleHoldSeconds; }
     bool settling() const { return settleHoldSeconds_ > 0.0f; }
     void applyUnderlayUpload();
+    void stageAhead();
+    void dropAhead() {
+        for (const std::string& id : stager_.dropAhead()) aheadSent_.erase(id);
+    }
     static double monotonicSeconds();
     void fail(const std::string& message);
     void openQuarantine();
@@ -339,6 +347,8 @@ private:
     DeviceGl deviceGl_;
     GlProfile profile_ = GlProfile::unprobed();
     ProgramLoader loader_{assets_, &programCache_};
+    // Compiles stager_'s programs off this thread (viz/gl/CompileHelper). Before the stager, which uses it as it goes.
+    CachedCompileHelper compileHelper_{programCache_};
     // Staged scene builds (live renderers only): the programs being compiled for prep_'s target.
     ProgramStager stager_{&programCache_};
     // The programs a frame can draw without (the extras' passes, Morph World's parts), built off the frame path.
@@ -618,6 +628,10 @@ private:
     // A drop's warm builds quietly (readyScene): no error shown, no inline build; whether its build gave up.
     bool quietBuild_ = false;
     bool quietGaveUp_ = false;
+    // The styles this context has sent to compile ahead of being asked for (stageAhead), and how long nothing else has
+    // been building.
+    std::set<std::string> aheadSent_;
+    float aheadCalm_ = 0.0f;
     std::string lastError_;
 };
 

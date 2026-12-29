@@ -260,6 +260,20 @@ internal fun stepStageStyle(
     if (next >= 0) viewModel.selectScene(order[next])
 }
 
+/** The styles a swipe from [sceneId] can land on, for native to compile ahead: the next, the one after it and the previous. */
+internal fun stylesAround(
+    sceneId: String,
+    allowsStyle: (String) -> Boolean,
+): List<String> {
+    val order = stageStyleOrder()
+    val open = BooleanArray(order.size) { allowsStyle(order[it]) }
+    val here = order.indexOf(sceneId)
+    val next = SoundNative.stageStepIndex(open, here, 1)
+    val after = if (next >= 0) SoundNative.stageStepIndex(open, next, 1) else -1
+    val previous = SoundNative.stageStepIndex(open, here, -1)
+    return listOf(next, after, previous).filter { it >= 0 && it != here }.distinct().map(order::get)
+}
+
 /** What the stage's next and previous name for [target] (SoundNative.STAGE_STEP_*), for ‹ › and TalkBack. */
 @Composable
 internal fun stageStepLabels(target: Int): Pair<String, String> =

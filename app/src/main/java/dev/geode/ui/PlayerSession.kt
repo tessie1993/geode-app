@@ -48,6 +48,7 @@ import dev.geode.data.releaseGrant
 import dev.geode.engine.bridge.IngestNative
 import dev.geode.engine.bridge.ParamsNative
 import dev.geode.engine.bridge.SoundNative
+import dev.geode.engine.bridge.VizNative
 import dev.geode.export.ExportAspect
 import dev.geode.export.ExportCodec
 import dev.geode.export.ExportRange
@@ -853,6 +854,7 @@ class PlayerSession internal constructor(
             vizState.map { chosenSceneId }.distinctUntilChanged().collectLatest {
                 delay(WIDGET_STYLE_SETTLE_MS)
                 WidgetStyles.publish(application, it)
+                VizNative.stylesAhead(stylesAround(it, allowsStyle).joinToString("\n"))
             }
         }
         scope.launch {

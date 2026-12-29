@@ -9,6 +9,7 @@
 
 #include "sound/DriveGain.hpp"
 #include "sound/Form.hpp"
+#include "util/Trace.hpp"
 #include "viz/BandTrim.hpp"
 #include "viz/passes/Births.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
@@ -19,8 +20,10 @@
 #include "viz/clock/TimeBase.hpp"
 #include "viz/passes/TwistShape.hpp"
 #include "viz/panel/ParamRandomizer.hpp"
+#include "viz/gl/GlProber.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/gl/SceneTarget.hpp"
+#include "viz/gl/StylesAhead.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/director/TransitionChoice.hpp"
 
@@ -29,6 +32,8 @@ namespace geode::viz {
 namespace {
 // Endless zoom fades in and out over this long when it is switched, on the wall clock.
 constexpr float kDiveFadeSeconds = 0.6f;
+// How long nothing else has been building before a style is compiled ahead.
+constexpr float kAheadCalmSeconds = 1.0f;
 const std::string kNoScene;
 // The last stand-in: every free style marches, so this is the one shader style that does not, a single pass of
 // waves on water. It is Pro: shown only when the style on screen and every proven free style will not do.
@@ -427,6 +432,41 @@ void Renderer::stageDropWarm() {
     }
 }
 
+// The programs of a style the user is likely to open next (viz/gl/StylesAhead), compiled by the helper thread into the
+// binary cache while nothing else builds, so opening it loads them. This frame only makes the scene far enough to know
+// its sources, as any staged build's first attempt does, and drops it: nothing is linked here and nothing is kept in
+// memory. One style at a time, each once per context, and only once the style on screen is proven on this driver, so a
+// driver crash is blamed on the right one (StyleQuarantine).
+void Renderer::stageAhead() {
+    stager_.harvest();
+    if (!stager_.canSendAhead()) return;
+    const bool calm = activeScene_ != nullptr && !requestedPending_ && outgoingScene_ == nullptr && !prep_.active() && stager_.idle() &&
+                      !stagedPrograms_.pending() && !compositePass_.staging() && dropWarm_.id().empty() && autoSwitch_.held().empty();
+    aheadCalm_ = calm ? aheadCalm_ + gateDt_ : 0.0f;
+    if (stager_.aheadPending() || aheadCalm_ < kAheadCalmSeconds) return;
+    if (quarantine_.isOpen() && !quarantine_.proven(activeScene_->id())) return;
+    const std::string id = StylesAhead::process().next(aheadSent_);
+    if (id.empty() || !registry_.knows(id) || builtScene(id) != nullptr || prep_.failed(id)) return;
+    const util::TraceSection section("geode.styleAhead");
+    const double now = monotonicSeconds();
+    quarantine_.arm(id);
+    stager_.setStyle(id);
+    holdingErrors_ = true;
+    {
+        const ProgramStager::Attempt attempt(stager_);
+        const std::unique_ptr<Scene> scene = buildScene(id);
+        if (scene) {
+            scene->prepare();
+            scene->release();
+        }
+    }
+    holdingErrors_ = false;
+    heldErrors_.clear();
+    prober::drainErrors();
+    stager_.sendAhead();
+    buildClock_.built(monotonicSeconds() - now);
+}
+
 bool Renderer::ensureTargets() {
     if (!fboA_.ensure(renderWidth_, renderHeight_)) return false;
     // The outgoing style's target lives only while a transition runs: made when one starts, released on the frame
@@ -630,6 +670,8 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // A style turned off after this renderer reported on the request: say it again.
     // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame; so
     // does a drop's style warmed ahead of its drop.
+    // So does one whose shaders still compile on the helper thread, sent ahead or left behind.
+    stager_.compiling([this](const std::string& id) { quarantine_.compiling(id); });
     if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held(), dropWarm_.id()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
     gateDt_ = wallDt;
@@ -679,6 +721,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     }
     const SceneParams p = resolveParams(dt, wallDt);
     stageDropWarm();
+    stageAhead();
     // Still: the clock is stopped and nothing the scenes draw from changed since the last frame.
     std::array<float, SceneParams::kFieldCount> wire;
     p.toWire(wire.data());

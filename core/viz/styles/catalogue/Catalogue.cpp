@@ -99,11 +99,12 @@ bool flagged(const std::string& id, Flags flag) {
 
 constexpr const char* kCurlFlow = "curlflow";
 constexpr const char* kMarbleBurst = "marble_burst";
+constexpr const char* kCrystalTumble = "crystal_tumble";
 // The param a cymatics style can hold, by its key.
 constexpr const char* kGeometryKey = "Geometry";
 
 constexpr const char* kKindNames[kKindCount] = {"SHADER", "SILK",     "LIFE",  "MYCELIUM", "ACID",
-                                                "FLUID", "CURL_FLOW", "CYMATICS", "BURST"};
+                                                "FLUID", "CURL_FLOW", "CYMATICS", "BURST", "SOLIDS"};
 constexpr const char* kScopeNames[kScopeCount] = {
     "UNIVERSAL",    "SCENE_CLOCK",     "AUDIO_DRIVE", "BASS_BAND", "MID_BAND",     "TREBLE_BAND", "BAND_GAINS", "SHADER_LOOK",
     "MARCH_DETAIL", "ENDLESS_ZOOM",    "TURBULENCE",  "DYE_DENSITY", "TRAIL_TOGGLE", "TRAIL_LENGTH", "TRAIL_ECHO",
@@ -122,7 +123,8 @@ Look kindLook(Kind k) {
         case Kind::Silk:
         case Kind::Fluid:
         case Kind::CurlFlow:
-        case Kind::Burst: return Look::Flowing;
+        case Kind::Burst:
+        case Kind::Solids: return Look::Flowing;
         case Kind::Life:
         case Kind::Mycelium: return Look::Living;
         case Kind::Acid: return Look::Psychedelic;
@@ -163,15 +165,15 @@ static_assert(noneNull(kLookNames), "kLookNames: one name per Look");
 // shared block, so it reads the shader look, the bands and Turbulence as a shader style does, and marches.
 bool presentsIn3d(Kind k) { return k == Kind::Life || k == Kind::Mycelium; }
 
-// Per-band gain reaches only a style that reads that band's envelope. Marble Burst hears the spectrum alone, which no
-// band trim scales and no Rise or Fall shapes (BandTrim.hpp).
+// Per-band gain reaches only a style that reads that band's envelope. Marble Burst and Crystal Tumble hear the spectrum
+// alone, which no band trim scales and no Rise or Fall shapes (BandTrim.hpp).
 bool readsBass(Kind k) {
     return k == Kind::Shader || k == Kind::Silk || k == Kind::Mycelium || k == Kind::Acid || k == Kind::Fluid || presentsIn3d(k);
 }
 bool readsMid(Kind k) {
     return k == Kind::Shader || k == Kind::Silk || k == Kind::Acid || k == Kind::Fluid || k == Kind::CurlFlow || presentsIn3d(k);
 }
-bool readsTreble(Kind k) { return k != Kind::Burst; }
+bool readsTreble(Kind k) { return k != Kind::Burst && k != Kind::Solids; }
 
 // The styles inside a kind that read no bass or no treble envelope (StyleBandReads.inc), sorted once. This is
 // about what shows(), never about what a param may be written to: reaches() ignores it.
@@ -250,13 +252,14 @@ bool reachesKind(Scope s, Kind k) {
         case Scope::MarchDetail: return false;
         case Scope::EndlessZoom: return true;
         case Scope::Turbulence:
-            return k == Kind::Shader || k == Kind::Mycelium || k == Kind::Acid || k == Kind::CurlFlow || k == Kind::Burst || presentsIn3d(k);
+            return k == Kind::Shader || k == Kind::Mycelium || k == Kind::Acid || k == Kind::CurlFlow || k == Kind::Burst || k == Kind::Solids ||
+                   presentsIn3d(k);
         case Scope::DyeDensity: return k == Kind::Fluid;
         // A shader style's trails are the feedback pass's sustain, echo zoom and warp (EndlessZoom.hpp).
         case Scope::TrailToggle:
         case Scope::TrailLength: return k == Kind::Shader || k == Kind::Silk || k == Kind::CurlFlow;
         case Scope::TrailEcho: return k == Kind::Shader || k == Kind::CurlFlow;
-        case Scope::ParticleSprite: return k == Kind::Fluid || k == Kind::CurlFlow || k == Kind::Burst;
+        case Scope::ParticleSprite: return k == Kind::Fluid || k == Kind::CurlFlow || k == Kind::Burst || k == Kind::Solids;
         case Scope::FluidSim: return k == Kind::Fluid;
         case Scope::Emitters: return k == Kind::Fluid;
         case Scope::Journey: return k == Kind::Fluid || k == Kind::CurlFlow;
@@ -288,7 +291,8 @@ const char* pickerName(Kind k) {
         case Kind::Acid: return "morphing";
         case Kind::Fluid:
         case Kind::CurlFlow:
-        case Kind::Burst: return "fluid";
+        case Kind::Burst:
+        case Kind::Solids: return "fluid";
         case Kind::Cymatics: return "cymatics";
     }
     return "shaders";
@@ -391,6 +395,7 @@ const std::vector<std::string>& allIds() {
         append(out, styles::fluidIds());
         out.emplace_back(kCurlFlow);
         out.emplace_back(kMarbleBurst);
+        out.emplace_back(kCrystalTumble);
         append(out, styles::cymaticsIds());
         return out;
     }();
@@ -481,7 +486,7 @@ bool isShaderStyle(const std::string& id) { return rowOf(id) != nullptr; }
 
 bool knows(const std::string& id) {
     return isShaderStyle(id) || styles::cymatics(id) || styles::silk(id) || styles::life(id) || styles::acid(id) ||
-           styles::myco(id) || styles::fluid(id) || id == kCurlFlow || id == kMarbleBurst;
+           styles::myco(id) || styles::fluid(id) || id == kCurlFlow || id == kMarbleBurst || id == kCrystalTumble;
 }
 
 const std::string& resolveId(const std::string& id) {
@@ -501,6 +506,7 @@ Kind kindOf(const std::string& id) {
     if (styles::fluid(id)) return Kind::Fluid;
     if (id == kCurlFlow) return Kind::CurlFlow;
     if (id == kMarbleBurst) return Kind::Burst;
+    if (id == kCrystalTumble) return Kind::Solids;
     if (styles::cymatics(id)) return Kind::Cymatics;
     if (styles::life(id)) return Kind::Life;
     if (styles::myco(id)) return Kind::Mycelium;
@@ -510,9 +516,12 @@ Kind kindOf(const std::string& id) {
 
 bool isMarched(const std::string& id) { return flagged(id, March) || presentsIn3d(kindOf(id)); }
 
-bool fliesCamera(const std::string& id) { return (isMarched(id) && !flagged(id, OffRig)) || kindOf(id) == Kind::Burst; }
+bool fliesCamera(const std::string& id) { return (isMarched(id) && !flagged(id, OffRig)) || holdsShape(id); }
 
-bool holdsShape(const std::string& id) { return kindOf(id) == Kind::Burst; }
+bool holdsShape(const std::string& id) {
+    const Kind k = kindOf(id);
+    return k == Kind::Burst || k == Kind::Solids;
+}
 
 float spinRate(const std::string& id) {
     const StyleRow* row = rowOf(id);

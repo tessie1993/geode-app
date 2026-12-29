@@ -4,6 +4,7 @@
 # change its line in the same pull request:
 #   git submodule status --recursive
 #   git config -f <parent>/.gitmodules --get-regexp 'url$'
+third_party/JoltPhysics https://github.com/jrouwe/JoltPhysics cf16769bb0ede9c45d57d06068ff0689e9702f5c
 third_party/basis_universal https://github.com/BinomialLLC/basis_universal c9891ef68870d5e9e46b4ba73a9d7be960e2a019
 third_party/cgltf https://github.com/jkuhlmann/cgltf 85cd62382dfea638278962690cf515023f33ed00
 third_party/libdatachannel https://github.com/paullouisageneau/libdatachannel af4d275e6a61ba3da7ed83dec8d2edb63f51a2bc

@@ -268,6 +268,29 @@ void aStyleLeftBeforeItsDrawsStopsGuarding() {
     check(!fs::exists(dir + "/last-crash.txt"), "a style picked past is never struck by a later crash");
 }
 
+void aStyleStillCompilingKeepsGuarding() {
+    const std::string dir = freshDir("compiling");
+    Run run(811);
+    StyleQuarantine& q = *run.q;
+    run.open(dir);
+    q.arm("silk_bloom");
+    q.frame("silk_bloom", 0.0);
+    // Left for another style while its compile runs on the helper thread.
+    for (int i = 1; i < 5; ++i) {
+        q.compiling("silk_bloom");
+        q.frame("silk_weave", 0.1 * i);
+    }
+    check(fs::exists(dir + "/building-silk_bloom"), "a style left while it compiles keeps its sentinel");
+    q.pause();
+    check(!fs::exists(dir + "/building-silk_bloom"), "a pause takes it down");
+    q.compiling("silk_bloom");
+    q.frame("", 1.0);
+    check(fs::exists(dir + "/building-silk_bloom"), "and it is back when frames go on");
+    q.frame("", 1.1);
+    q.frame("", 1.2);
+    check(!fs::exists(dir + "/building-silk_bloom"), "the compile over, it stops guarding");
+}
+
 // The surface stops drawing (home, the lock screen, an in-app hide) and the context is kept.
 void aPauseDisarmsAndDrawingOnRearms() {
     const std::string dir = freshDir("pause");
@@ -521,6 +544,7 @@ int main() {
     aProvenStyleIsNeverStruck();
     provingClearsTheStrikes();
     aStyleLeftBeforeItsDrawsStopsGuarding();
+    aStyleStillCompilingKeepsGuarding();
     aPauseDisarmsAndDrawingOnRearms();
     twoArmedStylesAreNoStrike();
     malformedStrikesAreSkipped();

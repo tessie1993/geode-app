@@ -10,6 +10,7 @@
 #include "viz/gl/Program.hpp"
 #include "viz/gl/ProgramLoader.hpp"
 #include "viz/styles/burst/BandLevels.hpp"
+#include "viz/styles/burst/BodyPicture.hpp"
 #include "viz/styles/burst/BustModel.hpp"
 #include "viz/styles/burst/SurfaceParticles.hpp"
 #include "viz/styles/shared/Scene.hpp"
@@ -23,7 +24,7 @@ namespace geode::viz {
 // It reads levels only: the spectrum, eased (BandLevels). No hit, no onset, no PCM.
 class BurstScene : public Scene {
 public:
-    BurstScene(ProgramLoader loader, SceneHost host) : loader_(loader), host_(std::move(host)), particles_(loader_) {}
+    BurstScene(ProgramLoader loader, SceneHost host) : loader_(loader), host_(std::move(host)), particles_(loader_), body_(loader_) {}
     ~BurstScene() override;
 
     const std::string& id() const override { return id_; }
@@ -51,12 +52,9 @@ private:
     void fail(const std::string& why);
     void takeModel();
     void uploadMesh(const std::vector<burst::BustModel::Vertex>& vertices);
-    bool ensureBody();
-    void releaseBody();
     void applyTier();
     burst::View view(float aspect) const;
     void drawBody();
-    void composite(const burst::PaletteTerms& palette);
     void present(int width, int height);
 
     std::string id_ = "marble_burst";
@@ -65,20 +63,13 @@ private:
     SceneParams params_;
     const CameraPose* camera_ = nullptr;
     burst::SurfaceParticles particles_;
+    burst::BodyPicture body_;   // the bust's own picture and depth, at most the tier's size
     fluid::Formats formats_{};
     int refusedQuality_ = -1;   // the fluidQuality whose state the driver would not give
     OwnedProgram meshProgram_;
-    OwnedProgram compositeProgram_;
     GlVertexArray meshVao_;
     GlBuffer meshVbo_;
-    GlVertexArray emptyVao_;
     GLsizei meshVertices_ = 0;
-    // The bust's own picture and depth, at most the tier's size.
-    GlFramebuffer bodyFbo_;
-    GlTexture bodyColour_;
-    GlTexture bodyDepth_;
-    int bodyWidth_ = 0;
-    int bodyHeight_ = 0;
     int width_ = 1;
     int height_ = 1;
     burst::View eye_;           // of the bust's picture; the dots are drawn from the same one

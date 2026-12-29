@@ -321,6 +321,7 @@ fluid_marble|calm|0.26
 fluid_aurora|calm|0.24
 curlflow|calm|0.30
 marble_burst|medium|0.46
+crystal_tumble|medium|0.58
 cymatics|medium|0.48
 chladni_sand|calm|0.38
 bessel_drum|medium|0.47

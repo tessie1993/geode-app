@@ -215,6 +215,14 @@ void swipes() {
     check(swipe(-10.0f, 200.0f) == G(Gesture::SwipeDown), "downwards");
     check(swipe(-170.0f, 0.0f) == -1 && r.out[1] == 0, "short of 72 dp: nothing, and no tap");
     check(swipe(150.0f, 150.0f) == -1, "a diagonal reads as sideways, here short");
+    // A slow frame hands a whole swipe over late, as one event with the last move's time. Read from its first move on
+    // (ui/VisualGestures.kt, hearHistory) it is a swipe; its end alone is past the hold's time, so the hold comes first.
+    const long long late = 8000 + kLongPress + touch::kHoldFillMs + 200;
+    r.down(500.0f, 1000.0f, 8000);
+    check(r.one(470.0f, 1000.0f, 8020) == 0 && r.one(200.0f, 1000.0f, late) == 0, "a swipe read late, in order: no hold");
+    check(r.lift(late) == GEODE_GESTURE_OVER && r.end() == G(Gesture::SwipeSideways), "and it steps the style");
+    r.down(500.0f, 1000.0f, 8000);
+    check(r.one(200.0f, 1000.0f, late) == GEODE_GESTURE_HOLD, "its end alone: the hold's time had passed first");
     geode_gesture_area(r.g, 1080.0f, 2400.0f, 0.0f, 0.0f, 0.0f, 300.0f, 0.0f, 0.0f, 1);
     r.down(540.0f, 2200.0f, 1000);
     r.one(540.0f, 1900.0f, 1040);

@@ -207,7 +207,7 @@ internal class QueueController(
     }
 
     /**
-     * The item for [uri], built without a ContentResolver query: a library title if known, else a
+     * The item for [uri], built without a ContentResolver query: its title if known, else a
      * placeholder that [resolveTitlesAsync] replaces off the main thread once the item is in the queue.
      * Callers ([playNext], [enqueue], the resume-last-played fallback) run on main.
      */
@@ -242,23 +242,31 @@ internal class QueueController(
         val unresolved: Boolean,
     )
 
-    /** The library by uri, built at most once per batch and only when a track in it needs a title. */
-    private fun knownTracks(): Lazy<Map<String, LibraryTrack>> =
-        lazy(LazyThreadSafetyMode.NONE) { host.libraryTracks.associateBy { it.uri } }
+    /** The songs the app can name, by uri, built at most once per batch and only when a track in it needs a title. */
+    private fun knownTracks(): Lazy<Map<String, QueueTrack>> =
+        lazy(LazyThreadSafetyMode.NONE) {
+            host.deviceTracks.associate { it.uri to PlaybackQueue.queueTrack(it) } +
+                host.libraryTracks.associate { it.uri to PlaybackQueue.queueTrack(it) }
+        }
+
+    /** One song's name: the library's, which the user may have edited, else the device's own. */
+    private fun knownTrack(uri: String): QueueTrack? =
+        host.libraryTracks.firstOrNull { it.uri == uri }?.let(PlaybackQueue::queueTrack)
+            ?: host.deviceTracks.firstOrNull { it.uri == uri }?.let(PlaybackQueue::queueTrack)
 
     /**
-     * Builds a queue item without touching the ContentResolver: a known library title is used
+     * Builds a queue item without touching the ContentResolver: a known title is used
      * as-is, otherwise a placeholder (last path segment, or the uri itself) stands in until
      * [resolveTitlesAsync] patches in the real DISPLAY_NAME off the main thread. A batch passes
      * [library], one map for all its items; a single add scans the list once.
      */
     private fun quickMediaItem(
         uri: Uri,
-        library: Lazy<Map<String, LibraryTrack>>? = null,
+        library: Lazy<Map<String, QueueTrack>>? = null,
     ): QuickItem {
         val target = uri.toString()
-        val known = if (library != null) library.value[target] else host.libraryTracks.firstOrNull { it.uri == target }
-        return if (known != null) {
+        val known = if (library != null) library.value[target] else knownTrack(target)
+        return if (known != null && known.title.isNotBlank()) {
             QuickItem(mediaItemFor(uri, known.title, known.artist), unresolved = false)
         } else {
             QuickItem(mediaItemFor(uri, placeholderTitle(uri)), unresolved = true)

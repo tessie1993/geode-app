@@ -24,7 +24,7 @@ GEODE_API void                geode_video_export_destroy(geode_video_export*);
    duplicate), the frame, the bit rate and frame rate asked for, and the app's cache directory. */
 GEODE_API void geode_video_export_set_output(geode_video_export*, int output_fd, const char* cache_dir, int width,
                                              int height, int bit_rate, int fps);
-/* A codec to try, in the order added (two at most): its MIME type and the top frame rate the device lists for it
+/* A codec to try, in the order added (three at most): its MIME type and the top frame rate the device lists for it
    at this size (<= 0: it did not say). */
 GEODE_API void geode_video_export_add_codec(geode_video_export*, const char* mime, int top_fps);
 /* The track the renderer hears: its descriptor, owned from here on (closed by destroy), the span its

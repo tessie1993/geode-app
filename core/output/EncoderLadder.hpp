@@ -5,7 +5,7 @@
 // one-tap render both walk this one ladder, so the two cannot drift apart.
 //
 // encoderAttempts gives the whole attempt list an export walks: each candidate codec's ladder in turn (the
-// requested codec, then H.264), so the caller only walks it.
+// requested codec, then what it falls back to), so the caller only walks it.
 //
 // The shell asks the platform what the encoder can do (MediaCodecInfo.VideoCapabilities
 // .getSupportedFrameRatesFor, the coding standard's limit for the size, not a performance promise)
@@ -68,8 +68,8 @@ constexpr int encoderLadder(int requestedFps, int bitRate, int ceilingFps, Encod
     return written;
 }
 
-/** The most codecs encoderAttempts reads: the requested one, then H.264. */
-inline constexpr int kAttemptMaxCodecs = 2;
+/** The most codecs encoderAttempts reads: AV1, then HEVC, then H.264. */
+inline constexpr int kAttemptMaxCodecs = 3;
 /** The most attempts encoderAttempts writes. */
 inline constexpr int kAttemptMaxCount = kAttemptMaxCodecs * kLadderMaxRungs;
 
@@ -79,8 +79,8 @@ struct EncoderAttempt {
 };
 
 /**
- * Writes every attempt into out[0 .. kAttemptMaxCount) in the order to try: codec 0's ladder, then codec 1's,
- * each under its own ceiling (ceilings[i], <= 0 when unknown). Reads at most kAttemptMaxCodecs codecs and
+ * Writes every attempt into out[0 .. kAttemptMaxCount) in the order to try: codec 0's ladder, then codec 1's
+ * and so on, each under its own ceiling (ceilings[i], <= 0 when unknown). Reads at most kAttemptMaxCodecs codecs and
  * returns how many attempts it wrote.
  */
 constexpr int encoderAttempts(int requestedFps, int bitRate, const int* ceilings, int codecCount, EncoderAttempt* out) {

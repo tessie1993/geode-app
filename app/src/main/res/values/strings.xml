@@ -540,6 +540,8 @@
     <string name="render_show_in_folder">Show in folder</string>
     <string name="export_frame_rate">Frame rate</string>
     <string name="export_codec_no_hevc">This device has no HEVC encoder; renders will use H.264 whichever is chosen.</string>
+    <string name="export_codec_no_av1">This device cannot make AV1 at this size and frame rate; the render will use HEVC or H.264.</string>
+    <string name="export_codec_av1_sharing">Some apps, sites and older devices cannot play AV1. H.264 works everywhere.</string>
     <string name="settings_export_moved">Export, loop render and the export defaults live in Studio › Render.</string>
     <string name="settings_export_open_studio">Open Studio › Render</string>
     <string name="export_rendering_offline">Rendering offline…</string>

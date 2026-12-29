@@ -650,6 +650,20 @@ void session() {
     }
 }
 
+// AV1's own checks: the av1C record its track needs, and Android's encoders on the CPU told by name.
+void av1Checks() {
+    const uint8_t record[] = {0x81, 0x09, 0x0C, 0x00, 0x0A, 0x0B};
+    check(sink::av1Config(record, sizeof(record)) && sink::av1Config(record, 4), "av1: a record, with or without its header");
+    check(!sink::av1Config(record, 3) && !sink::av1Config(nullptr, 0), "av1: cut short or missing");
+    check(!sink::av1Config(record + 4, 2), "av1: too short to be one");
+    const uint8_t header[] = {0x0A, 0x0B, 0x00, 0x00, 0x00};
+    check(!sink::av1Config(header, sizeof(header)), "av1: a bare sequence header is no record");
+    check(sink::softwareCodec("c2.android.av1.encoder") && sink::softwareCodec("OMX.google.h264.encoder"), "av1: on the CPU");
+    check(!sink::softwareCodec("c2.google.av1.encoder") && !sink::softwareCodec("c2.qti.av1.encoder") &&
+              !sink::softwareCodec("c2.android") && !sink::softwareCodec(""),
+          "av1: a chip's encoder is not");
+}
+
 }  // namespace
 
 void buffers() {
@@ -708,6 +722,7 @@ void buffers() {
 
 int main() {
     ladder();
+    av1Checks();
     heldThenWritten();
     formatChangeMidStream();
     endOfStream();

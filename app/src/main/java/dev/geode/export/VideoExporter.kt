@@ -7,6 +7,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.annotation.StringRes
@@ -29,18 +30,31 @@ import dev.geode.viz.BackgroundImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** The codecs a render can be encoded with, each falling back to the ones above it. */
 enum class ExportCodec(
     val mimeType: String,
 ) {
     H264(MediaFormat.MIMETYPE_VIDEO_AVC),
     HEVC(MediaFormat.MIMETYPE_VIDEO_HEVC),
+    AV1(MediaFormat.MIMETYPE_VIDEO_AV1),
     ;
 
-    /** This codec when the device has an encoder for it, otherwise H.264, which every device has. */
-    fun available(): ExportCodec = if (this == H264 || hasEncoder(mimeType)) this else H264
+    /** The codecs to try for a render, in order: this one and those it falls back to that the device has, H.264 always. */
+    fun candidates(
+        aspect: ExportAspect,
+        fps: Int,
+    ): List<ExportCodec> = entries.take(ordinal + 1).asReversed().filter { it.canEncode(aspect, fps) }
 
-    /** The codecs to try, in order: this one if the device has it, then H.264. */
-    fun candidates(): List<ExportCodec> = listOf(available(), H264).distinct()
+    /** Whether the device can be asked for this codec. Only AV1 looks at the size and rate: its fallback keeps both. */
+    fun canEncode(
+        aspect: ExportAspect,
+        fps: Int,
+    ): Boolean =
+        when (this) {
+            H264 -> true
+            HEVC -> hasEncoder(mimeType)
+            AV1 -> av1Caps()?.areSizeAndRateSupported(aspect.width, aspect.height, fps.toDouble()) == true
+        }
 
     /** The top frame rate the device lists for this codec at [aspect]'s size, 0 when it does not say. */
     fun topFps(aspect: ExportAspect): Int =
@@ -49,13 +63,30 @@ enum class ExportCodec(
     companion object {
         fun hasEncoder(mimeType: String): Boolean = videoCaps(mimeType) != null
 
+        /** The codecs to show: AV1 only on a device that has it, or when it is already [chosen] (a restored backup). */
+        fun offered(chosen: ExportCodec): List<ExportCodec> = entries.filter { it != AV1 || it == chosen || av1Caps() != null }
+
+        /**
+         * AV1's encoder, when a video file can be made with it: MediaMuxer takes AV1 in an MP4 from Android 14
+         * (MediaMuxer.addTrack's codec table), and Android's own encoder on the CPU would take hours. The device's
+         * first encoder is the one asked, as it is the one the render gets.
+         */
+        private fun av1Caps(): MediaCodecInfo.VideoCapabilities? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && encoder(AV1.mimeType)?.isHardwareAccelerated == true) {
+                videoCaps(AV1.mimeType)
+            } else {
+                null
+            }
+
         private fun videoCaps(mimeType: String): MediaCodecInfo.VideoCapabilities? =
+            encoder(mimeType)?.getCapabilitiesForType(mimeType)?.videoCapabilities
+
+        private fun encoder(mimeType: String): MediaCodecInfo? =
             MediaCodecList(MediaCodecList.REGULAR_CODECS)
                 .codecInfos
                 .firstOrNull { info ->
                     info.isEncoder && info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
-                }?.getCapabilitiesForType(mimeType)
-                ?.videoCapabilities
+                }
     }
 }
 
@@ -339,7 +370,9 @@ class VideoExporter(
                 aspect.bitRate,
                 render.requestedFps,
             )
-            render.codec.candidates().forEach { VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect)) }
+            render.codec.candidates(aspect, render.requestedFps).forEach {
+                VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect))
+            }
             setScene(job, render)
             setTrack(job, render)
             setMark(job, render)

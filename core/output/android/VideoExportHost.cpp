@@ -26,7 +26,12 @@ public:
         closeSurface();
     }
 
-    std::unique_ptr<sink::Codecs> codecs() override { return sink::mediaCodecs(setup_.outputFd); }
+    // A second call starts the file over: nothing of the first may be left past the new end.
+    std::unique_ptr<sink::Codecs> codecs() override {
+        if (wroteOutput_ && ::ftruncate(setup_.outputFd, 0) != 0) return nullptr;
+        wroteOutput_ = true;
+        return sink::mediaCodecs(setup_.outputFd);
+    }
 
     // Every byte the sample names, or as many as the scratch holds.
     int readAudio(const AudioSample& sample, uint8_t* out) override {
@@ -161,6 +166,7 @@ private:
     geode_export_pass* mark_ = nullptr;
     std::unique_ptr<take::Player> play_;
     int fps_ = 1;
+    bool wroteOutput_ = false;
 };
 
 }  // namespace

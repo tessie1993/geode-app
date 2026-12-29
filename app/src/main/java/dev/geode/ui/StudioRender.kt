@@ -619,14 +619,23 @@ private fun RenderVideoOptions(
         if (newSeed) 1 else 0,
         { onNewSeed(it == 1) },
     )
+    val codecs = remember(options.codec) { ExportCodec.offered(options.codec) }
     ChoiceRow(
         stringResource(R.string.render_codec),
-        ExportCodec.entries.map { exportCodecLabel(it) },
-        options.codec.ordinal,
-        { update(options.copy(codec = ExportCodec.entries[it])) },
+        codecs.map { exportCodecLabel(it) },
+        codecs.indexOf(options.codec),
+        { update(options.copy(codec = codecs[it])) },
     )
-    val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
-    if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
+    if (options.codec == ExportCodec.AV1) {
+        val fits =
+            remember(options.quality, options.ratio, options.fps) {
+                ExportCodec.AV1.canEncode(ExportAspect.of(options.quality, options.ratio), options.fps)
+            }
+        OptionHint(stringResource(if (fits) R.string.export_codec_av1_sharing else R.string.export_codec_no_av1))
+    } else {
+        val hevcEncoder = remember { ExportCodec.hasEncoder(ExportCodec.HEVC.mimeType) }
+        if (!hevcEncoder) OptionHint(stringResource(R.string.export_codec_no_hevc))
+    }
 }
 
 @Composable

@@ -1341,7 +1341,7 @@ GEODE_API void            geode_loudness_finish(geode_loudness*, geode_loudness_
 /* Encoder fallback ladder (output/EncoderLadder, #607): every attempt an export makes at opening the video
  * encoder, in order, until configure accepts one: each candidate codec's ladder in turn. ceilings[i] is codec
  * i's upper rate for the size from its capability table (MediaCodecInfo.VideoCapabilities), 0 or less when
- * unknown; at most 2 codecs are read. Writes up to capacity attempts (4 at most) as the codec's index, frame
+ * unknown; at most 3 codecs are read. Writes up to capacity attempts (6 at most) as the codec's index, frame
  * rate and bit rate, and returns how many; 0 for NULL arrays. Pure, any thread. */
 GEODE_API int             geode_encoder_attempts(int requested_fps, int bit_rate, const int* ceilings,
                                                  int codec_count, int* out_codec, int* out_fps,

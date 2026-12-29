@@ -140,6 +140,7 @@ internal fun exportCodecLabel(codec: ExportCodec): String =
     when (codec) {
         ExportCodec.H264 -> "H.264"
         ExportCodec.HEVC -> "HEVC"
+        ExportCodec.AV1 -> "AV1"
     }
 
 internal fun exportQualityLabel(quality: ExportQuality): String =

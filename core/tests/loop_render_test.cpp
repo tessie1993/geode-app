@@ -55,6 +55,8 @@ struct World {
     bool neverAnnounce = false;   // the encoder never reports its format
     bool neverEnd = false;        // the encoder never reaches its end of stream
     int errorAfterPresents = -1;  // the encoder fails once this many frames were presented
+    std::string errorMime;        // ... and only an encoder for this mime ("": any)
+    int errorStop = 0;            // ... from this stop on
     int reannounceAt = -1;        // the encoder reports its format again once this many frames were presented
     int failFileAt = -1;          // createFile fails for this stop
     std::vector<int> seamCaps;    // per stop, the most seam frames the stash holds (missing: all asked for)
@@ -254,7 +256,8 @@ public:
             w_.ready.push_back({sink::Out::Sample, {5, 0, sink::kFlagCodecConfig}});
         }
         if (static_cast<int>(w_.presented.size()) == w_.reannounceAt) w_.ready.push_back({sink::Out::FormatChanged, {}});
-        if (static_cast<int>(w_.presented.size()) == w_.errorAfterPresents) {
+        const bool faulty = w_.stop >= w_.errorStop && (w_.errorMime.empty() || w_.configuredMimes.back() == w_.errorMime);
+        if (faulty && static_cast<int>(w_.presented.size()) == w_.errorAfterPresents) {
             w_.ready.push_back({sink::Out::Error, {}});
             return nullptr;
         }
@@ -359,6 +362,45 @@ void ladderAndFallback() {
     check(w.presented.back() == 29'966'666'367LL, "the last is frame 899 on that grid");
     check(w.scenes[0].pinDurationMs == 31'000, "930 frames at 30 fps pin 31 000 ms");
     check(job.crossfadeMs() == 1'000, "30 seam frames at 30 fps report 1000 ms");
+}
+
+// AV1 takes the format and dies in the second stop: the reel is one track, so every stop is made again in HEVC.
+void av1StartsTheReelOver() {
+    World w;
+    w.errorMime = sink::kMimeAv1;
+    w.errorAfterPresents = 7;
+    w.errorStop = 1;
+    FakeHost host(w);
+    lr::Request r = request(960, 540, 6'000'000, 30);
+    r.mimes[0] = sink::kMimeAv1;
+    r.mimes[1] = "video/hevc";
+    r.mimes[2] = sink::kMimeAvc;
+    r.codecCount = 3;
+    r.stops = 2;
+    r.hueTurns = 0.3f;
+    lr::Job job(r, host);
+    job.run();
+    check(job.state() == lr::State::Rendered && job.failure() == lr::Failure::None, "the reel renders in HEVC");
+    check(w.files.size() == 4 && w.files[0].removed && w.files[1].removed && !w.files[2].removed && !w.files[3].removed,
+          "both AV1 files go, both HEVC ones stay");
+    check(job.files().size() == 2 && w.files[2].ptsUs.size() == 900 && w.files[3].ptsUs.size() == 900, "two whole stops");
+    // AV1's probe and its two stops, then HEVC's.
+    check(w.configuredMimes.size() == 6 && w.configuredMimes[2] == sink::kMimeAv1 && w.configuredMimes[3] == "video/hevc" &&
+              w.configuredMimes[5] == "video/hevc",
+          "no reel mixes codecs");
+    check(w.configured[0].profile == sink::kAv1ProfileMain8 && w.configured[0].level == 0x20 && w.configured[3].profile == 0,
+          "AV1 asks for Main 8-bit, HEVC for its own");
+    check(job.progress() == 1.0f, "the bar ends at 1");
+
+    // Every encoder dying: each codec's probe and stop once, then the failure stands and no file is left.
+    World dead;
+    dead.errorAfterPresents = 7;
+    FakeHost deadHost(dead);
+    lr::Job last(r, deadHost);
+    last.run();
+    const std::vector<std::string> all = {sink::kMimeAv1, sink::kMimeAv1, "video/hevc", "video/hevc", sink::kMimeAvc, sink::kMimeAvc};
+    check(last.state() == lr::State::Failed && dead.configuredMimes == all, "AV1, then HEVC, then H.264, once each");
+    check(dead.files.size() == 3 && dead.files[0].removed && dead.files[1].removed && dead.files[2].removed, "no file left");
 }
 
 void nothingAccepts() {
@@ -563,6 +605,7 @@ int main() {
     oneStop();
     formatChangeMidStream();
     ladderAndFallback();
+    av1StartsTheReelOver();
     nothingAccepts();
     seamBudget();
     longFormCap();

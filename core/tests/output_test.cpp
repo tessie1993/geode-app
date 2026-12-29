@@ -229,6 +229,15 @@ void encodePlan() {
     check(geode_export_capped_video_bps(40'000'000, hourUs, audioBytes(hourUs), 0) == 8'252'444, "ABI default limit");
     check(geode_export_muxer_hard_limit_bytes() == 4LL * 1024 * 1024 * 1024 - 64LL * 1024 * 1024, "the hard stop");
 
+    // AV1 Annex A's own examples, then the bit rate and the picture size pushing a level up.
+    check(av1Level(1280, 720, 30, 6'000'000) == 0x20, "720p30 is AV1 level 3.1");
+    check(av1Level(1920, 1080, 30, 12'000'000) == 0x100, "1080p30 is 4.0");
+    check(av1Level(1080, 1920, 60, 12'000'000) == 0x200, "1080p60 on its side is 4.1");
+    check(av1Level(3840, 2160, 30, 26'000'000) == 0x1000, "4K30 is 5.0");
+    check(av1Level(3840, 2160, 30, 40'000'000) == 0x2000, "4K30 at 40 Mbit/s needs 5.1");
+    check(av1Level(3840, 2160, 60, 40'000'000) == 0x2000, "4K60 is 5.1");
+    check(av1Level(2520, 1080, 30, 12'000'000) == 0x1000, "21:9 1080p passes level 4's picture");
+    check(av1Level(4096, 4096, 60, 100'000'000) == 0x4000, "past the table, its last level");
     const FrameSize hd = frameSize(1080, 16, 9);
     check(hd.width == 1920 && hd.height == 1080, "16:9 1080p");
     const FrameSize tall = frameSize(1080, 9, 16);

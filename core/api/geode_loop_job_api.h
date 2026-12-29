@@ -25,7 +25,7 @@ GEODE_API void geode_loop_job_set_output(geode_loop_job*, const char* cache_dir,
                                          int64_t loop_ms, int64_t crossfade_ms, int fps, int64_t long_form_ms);
 /* The palette drift across the reel: `stops` loops, the last one hue_turns and warmth away from the first. */
 GEODE_API void geode_loop_job_set_drift(geode_loop_job*, float hue_turns, float warmth, int stops);
-/* A codec to try, in the order added (two at most): its MIME type and the top frame rate the device lists for it
+/* A codec to try, in the order added (three at most): its MIME type and the top frame rate the device lists for it
    at this size (<= 0: it did not say). */
 GEODE_API void geode_loop_job_add_codec(geode_loop_job*, const char* mime, int top_fps);
 /* The track every stop hears: its descriptor, owned from here on (closed by destroy), and the span its

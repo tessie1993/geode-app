@@ -18,7 +18,7 @@
 namespace geode::output::looprender {
 
 // What the shell hands over once, before the job runs. The look is in the frames the live renderer takes it
-// in (geode_viz_set_params, _set_sound_tuning).
+// in (geode_viz_set_params, _set_lfos, _set_adsrs, _set_sound_tuning, _set_reactions).
 struct Setup {
     int width = 0;
     int height = 0;
@@ -35,8 +35,14 @@ struct Setup {
     bool entitled = false;
 
     std::vector<float> params;
+    std::string lfos;
+    std::string adsrs;
     std::vector<float> soundTuning;
+    std::string reactions;
+    bool hasReactions = false;
     bool reducedMotion = false;
+    std::string transitionId;
+    int64_t transitionMs = 0;
     std::shared_ptr<const std::vector<uint8_t>> underlay;  // RGBA8, shared with the renderer; null for none
     int underlayWidth = 0;
     int underlayHeight = 0;

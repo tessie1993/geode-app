@@ -157,6 +157,9 @@ enum class GestureAction {
     STEP_PRESET,
     STEP_PLAYLIST,
 
+    /** The Macros drawer, with its edit and make-a-macro icon. */
+    MACROS,
+
     /** Record a take; while recording, the red icon stops it. */
     RECORD,
     RANDOMIZE_ALL,
@@ -188,7 +191,7 @@ data class BehaviourPrefs(
     fun actionFor(gesture: CanvasGesture): GestureAction = gestures[gesture] ?: GestureAction.OFF
 
     companion object {
-        /** The owner's gesture set (ui-flow-decisions.md › Gestures); a swipe down, pinch and twist do nothing. */
+        /** The owner's gesture set (ui-flow-decisions.md › Gestures); pinch and twist do nothing. */
         val DEFAULT_GESTURES: Map<CanvasGesture, GestureAction> =
             mapOf(
                 CanvasGesture.TAP_BOTTOM to GestureAction.SHOW_MINI_PLAYER,
@@ -196,7 +199,7 @@ data class BehaviourPrefs(
                 CanvasGesture.DOUBLE_TAP to GestureAction.TOGGLE_SHEET,
                 CanvasGesture.SWIPE_SIDEWAYS to GestureAction.STEP_STYLE,
                 CanvasGesture.SWIPE_UP to GestureAction.SHOW_MINI_PLAYER,
-                CanvasGesture.SWIPE_DOWN to GestureAction.OFF,
+                CanvasGesture.SWIPE_DOWN to GestureAction.MACROS,
                 CanvasGesture.LONG_PRESS to GestureAction.RECORD,
                 CanvasGesture.SWIRL to GestureAction.RANDOMIZE_ALL,
                 CanvasGesture.TWO_FINGER_DRAG to GestureAction.TOUCH_PLAY,

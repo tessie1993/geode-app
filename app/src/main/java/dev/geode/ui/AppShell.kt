@@ -307,7 +307,7 @@ private fun AppContent(
     VisualizerEngineBindings(viewModel, visualizerView)
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
     // The accent follows the visual: the middle of its palette's hues.
-    // Derived, so the root recomposes when the accent changes, not on every step of a pinch.
+    // Derived, so the root recomposes when the accent changes, not on every Customize slider tick.
     val accentTarget by remember {
         derivedStateOf {
             val viz = vizState.value
@@ -913,6 +913,7 @@ private fun showTourScreen(
         TourNav.LIBRARY -> appState.navigateTo(GeodeDestination.LIBRARY)
         TourNav.PLAYER -> appState.navigateTo(GeodeDestination.PLAYER)
         TourNav.VISUALS -> appState.openVisualsPage(VisualsPage.STYLES)
+        TourNav.CUSTOMIZE -> appState.openVisualsPage(VisualsPage.CUSTOMIZE)
         TourNav.STUDIO -> appState.openStudioRender()
     }
 }

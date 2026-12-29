@@ -35,6 +35,13 @@ internal class AutoVisualsController(
         fun applyPreset(preset: Preset)
     }
 
+    /** Customize is open: native holds every change meanwhile and starts its waits over when it closes. */
+    var editing = false
+        set(value) {
+            field = value
+            AutoNative.autoEditingSet(value, SystemClock.elapsedRealtime())
+        }
+
     /**
      * The user picked [sceneId] (a style or a preset of it) by hand: native starts Auto's waits over, and a change
      * of Auto's still waiting for its beat gives way to it.
@@ -163,7 +170,7 @@ internal class AutoVisualsController(
      */
     fun onDirectorMoment() {
         val s = host.vizState.value
-        when (AutoNative.autoMoment(s.sceneId, s.params.frame(), host.soundPlaying, s.vizPlaylistEnabled)) {
+        when (AutoNative.autoMoment(s.sceneId, s.params.frame(), s.params.customPaletteId, host.soundPlaying, s.vizPlaylistEnabled)) {
             AutoNative.AUTO_MOMENT_PLAYLIST -> stepVizPlaylist(moment = true)
             AutoNative.AUTO_MOMENT_RANDOM -> randomStepNow(keepLook = true)
         }
@@ -177,7 +184,7 @@ internal class AutoVisualsController(
 
     /**
      * A draw from Auto's sources, among the styles the user may keep. With [keepLook] (a director
-     * moment) only the style changes: no preset. Native draws. [byHand]: the user
+     * moment) only the style changes: no preset, so Customize stays as set. Native draws. [byHand]: the user
      * switched the draw on, so its first look comes up at once rather than on the music's next phrase.
      */
     fun randomStepNow(
@@ -239,6 +246,6 @@ internal class AutoVisualsController(
                 ?.let { host.applyPreset(it) }
         }
         // Auto's own change (a moment, the timer, the playlist) is not the user's hand.
-        host.vizState.value.let { AutoNative.autoLeftAs(it.sceneId, it.params.frame()) }
+        host.vizState.value.let { AutoNative.autoLeftAs(it.sceneId, it.params.frame(), it.params.customPaletteId) }
     }
 }

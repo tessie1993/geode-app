@@ -51,7 +51,8 @@ json::Value val(const char* text) { return json::parse(text).value_or(json::Valu
 
 SceneParams read(const std::string& text) {
     SceneParams p;
-    check(viz::readParamsJson(text, p), "reads: " + text);
+    std::string a, b;
+    check(viz::readParamsJson(text, p, a, b), "reads: " + text);
     return p;
 }
 
@@ -102,10 +103,10 @@ std::string fixture(const std::string& dir, const char* name) {
     return text.str();
 }
 
-const std::set<std::string> kEnvelope = {"name", "sceneId", "attack", "decay"};
+const std::set<std::string> kEnvelope = {"name", "sceneId", "attack", "decay", "customShader"};
 
-std::set<std::string> liveNames() {
-    std::set<std::string> out;
+std::set<std::string> liveNamesAndIds() {
+    std::set<std::string> out = {viz::kCustomPaletteIdKey, viz::kCustomPalette2IdKey};
     for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
         if (!SceneParams::retired(static_cast<ParamSlot>(slot))) out.insert(SceneParams::schema()[static_cast<size_t>(slot)].name);
     }
@@ -178,8 +179,9 @@ void valuesCoerceAsOrgJsonOptCoerces() {
 
 void defaultsAndARandomLookRoundTrip() {
     SceneParams back;
-    check(viz::readParamsJson(viz::writeParamsJson(kDefaults), back), "defaults: read");
-    check(wire(back) == wire(kDefaults), "defaults: round trip");
+    std::string a = "x", b = "x";
+    check(viz::readParamsJson(viz::writeParamsJson(kDefaults, "", ""), back, a, b), "defaults: read");
+    check(wire(back) == wire(kDefaults) && a.empty() && b.empty(), "defaults: round trip");
 
     uint64_t seed = 0x2545F4914F6CDD1DULL;
     const auto next = [&seed] {
@@ -201,18 +203,22 @@ void defaultsAndARandomLookRoundTrip() {
             }
             if (f > row.max) f = row.max;
         }
-        const std::string text = viz::writeParamsJson(frame.data());
+        const std::string idA = "palette-" + std::to_string(round);
+        const std::string idB = "a\"/\\\n\xC3\xA9";
+        const std::string text = viz::writeParamsJson(frame.data(), idA, idB);
         SceneParams p;
-        check(viz::readParamsJson(text, p), "random: read");
+        std::string gotA, gotB;
+        check(viz::readParamsJson(text, p, gotA, gotB), "random: read");
         check(wire(p) == frame, "random: every float reads back to the same float, round " + std::to_string(round));
-        check(viz::writeParamsJson(p) == text, "random: written again, the same text");
+        check(gotA == idA && gotB == idB, "random: the ids read back");
+        check(viz::writeParamsJson(p, gotA, gotB) == text, "random: written again, the same text");
     }
 }
 
 void keysTypesRetiredUnknownAndSanitize() {
     std::set<std::string> written;
-    for (const auto& [key, value] : entries(viz::writeParamsJson(kDefaults))) written.insert(key);
-    check(written == liveNames(), "written keys: the live schema names");
+    for (const auto& [key, value] : entries(viz::writeParamsJson(kDefaults, "", ""))) written.insert(key);
+    check(written == liveNamesAndIds(), "written keys: the live schema names plus the two palette ids");
 
     const SceneParams typed = read(R"({"particleShape":2.75,"trails":"true","endlessZoomSpeed":"abc",
         "mirror":1,"speed":"1.5","palette":true})");
@@ -228,8 +234,7 @@ void keysTypesRetiredUnknownAndSanitize() {
 
     // Water's knobs went with Water (Pool replaced it; the envelope's sceneId remap stays the shell's): a look
     // naming them or any retired row loads, the rows keep their defaults and are never written again.
-    const SceneParams old = read(R"({"pulse":0.6,"beatResponse":1.9,"waterDepth":0.7,"motionOrbit":0.9,"paletteAmount0":0.4,
-        "layerMix":0.3,"customPaletteId":"dusk","speed":2})");
+    const SceneParams old = read(R"({"pulse":0.6,"beatResponse":1.9,"waterDepth":0.7,"motionOrbit":0.9,"speed":2})");
     check(old.speed == 2.0f, "a retired key does not stop the read");
     const auto oldWire = wire(old);
     const auto defWire = wire(kDefaults);
@@ -249,16 +254,23 @@ void keysTypesRetiredUnknownAndSanitize() {
         const SceneParams look = read(text);
         SceneParams plain = kDefaults;
         plain.speed = 2.0f;
-        check(wire(look) == wire(plain) && viz::writeParamsJson(look) == viz::writeParamsJson(plain),
+        check(wire(look) == wire(plain) && viz::writeParamsJson(look, "", "") == viz::writeParamsJson(plain, "", ""),
               std::string("a look naming the retired Kaleidoscope loads and ignores it: ") + text);
     }
     check(wild.camFov == kDefaults.camFov && wild.rotation == kDefaults.rotation, "sanitized: an overflow reads as the default");
     check(wild.colorShift == 1.5f, "sanitized: a circular value is left to wrap");
 
+    SceneParams ids;
+    std::string a, b;
+    viz::readParamsJson(R"({"customPaletteId":5,"customPalette2Id":null})", ids, a, b);
+    check(a == "5" && b == "null", "ids read through optString");
+    viz::readParamsJson(R"({"customPaletteId":{}})", ids, a, b);
+    check(a == "{}" && b.empty(), "an object id as printed, a missing one as none");
+
     SceneParams untouched;
     untouched.speed = 2.0f;
     for (const char* bad : {"[]", "1", "nonsense", "", "{\"speed\":1,}"}) {
-        check(!viz::readParamsJson(bad, untouched) && untouched.speed == 2.0f, std::string("not an object: ") + bad);
+        check(!viz::readParamsJson(bad, untouched, a, b) && untouched.speed == 2.0f, std::string("not an object: ") + bad);
     }
 }
 
@@ -274,7 +286,7 @@ void theStyleKnobsLoadAtRestAndRoundTripByName() {
     SceneParams p;
     const float values[] = {0.0f, 0.25f, 1.0f, 0.75f, 0.125f, 0.875f};
     for (int k = 0; k < 6; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
-    const std::string text = viz::writeParamsJson(p);
+    const std::string text = viz::writeParamsJson(p, "", "");
     const auto written = entries(text);
     for (int k = 0; k < 6; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
     const SceneParams back = read(text);
@@ -284,48 +296,49 @@ void theStyleKnobsLoadAtRestAndRoundTripByName() {
     check(one.knobTone == 0.875f && one.knobPulse == 0.5f && one.knobSpace == 0.5f, "a look naming one knob keeps it, the rest at rest");
 }
 
-// The screen effects (edgeGlow, edgeHue, halftone, halftoneSize): a look saved before them names none and loads both
-// effects off, Dot size in the middle. Each saves under its own name and reads back; a look naming one keeps it.
+// The screen effect (edgeGlow, edgeHue): a look saved before it names neither and loads it off. Each saves under its own
+// name and reads back. The retired print dots are dropped from a look that names them.
 void theScreenEffectsLoadOffAndRoundTripByName() {
-    const char* const fields[] = {"edgeGlow", "edgeHue", "halftone", "halftoneSize"};
+    const char* const fields[] = {"edgeGlow", "edgeHue"};
     const SceneParams old = read(R"({"speed":2,"bloom":0.25,"posterize":0.5})");
-    check(old.edgeGlow == 0.0f && old.edgeHue == 0.0f && old.halftone == 0.0f && old.halftoneSize == 0.5f,
-          "an old look loads Edge glow and Halftone off, their details at their defaults");
+    check(old.edgeGlow == 0.0f && old.edgeHue == 0.0f, "an old look loads Edge glow off");
     check(old.speed == 2.0f && old.bloom == 0.25f && old.posterize == 0.5f, "and its own values");
 
     SceneParams p;
-    const float values[] = {0.75f, 0.25f, 1.0f, 0.0f};
-    for (int k = 0; k < 4; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
-    const std::string text = viz::writeParamsJson(p);
+    const float values[] = {0.75f, 0.25f};
+    for (int k = 0; k < 2; ++k) check(p.set(fields[k], values[k]), std::string(fields[k]) + " is set by name");
+    const std::string text = viz::writeParamsJson(p, "", "");
     const auto written = entries(text);
-    for (int k = 0; k < 4; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
+    for (int k = 0; k < 2; ++k) check(written.count(fields[k]) == 1, std::string(fields[k]) + " is written under its name");
     const SceneParams back = read(text);
-    for (int k = 0; k < 4; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
+    for (int k = 0; k < 2; ++k) check(back.get(fields[k]) == values[k], std::string(fields[k]) + " reads back");
     check(wire(back) == wire(p), "nothing else moves");
-    const SceneParams one = read(R"({"halftone":0.5})");
-    check(one.halftone == 0.5f && one.edgeGlow == 0.0f && one.halftoneSize == 0.5f, "a look naming one keeps it, the rest at rest");
-    const SceneParams wild = read(R"({"edgeGlow":7,"halftone":-2,"halftoneSize":3})");
-    check(wild.edgeGlow == 1.0f && wild.halftone == 0.0f && wild.halftoneSize == 1.0f, "held to 0..1");
+    const SceneParams dots = read(R"({"halftone":0.5,"halftoneSize":1,"edgeGlow":7})");
+    check(dots.edgeGlow == 1.0f && dots.halftone == 0.0f && dots.halftoneSize == 0.5f && viz::writeParamsJson(dots, "", "").find("halftone") == std::string::npos,
+          "held to 0..1; the retired print dots are ignored and never written again");
 }
 
 void theCApiMatches() {
     const auto frame = wire(kDefaults);
-    const char* text = geode_params_write_json(frame.data(), SceneParams::kFieldCount);
-    check(text && viz::writeParamsJson(kDefaults) == text, "write_json: the same text");
-    check(!geode_params_write_json(frame.data(), SceneParams::kFieldCount - 1), "write_json: a short frame");
+    const char* text = geode_params_write_json(frame.data(), SceneParams::kFieldCount, "p", nullptr);
+    check(text && viz::writeParamsJson(kDefaults, "p", "") == text, "write_json: the same text, NULL id as none");
+    check(!geode_params_write_json(frame.data(), SceneParams::kFieldCount - 1, "", ""), "write_json: a short frame");
     const int n = SceneParams::kFieldCount;
     std::vector<float> out(SceneParams::kFieldCount, 7.0f);
-    check(geode_params_read_json(R"({"speed":2})", nullptr, nullptr, out.data(), n) == 1 &&
-              out[static_cast<size_t>(ParamSlot::speed)] == 2.0f,
+    const char* a = nullptr;
+    const char* b = nullptr;
+    check(geode_params_read_json(R"({"speed":2,"customPalette2Id":"q"})", nullptr, nullptr, out.data(), n, &a, &b) == 1,
           "read_json: reads");
-    check(geode_params_read_json(R"({"look":{"params":{"speed":3}}})", "look\nparams", nullptr, out.data(), n) == 1 &&
+    check(out[static_cast<size_t>(ParamSlot::speed)] == 2.0f && a && *a == '\0' && b && std::string(b) == "q", "read_json: frame and ids");
+    check(geode_params_read_json("{}", "", "", out.data(), n, nullptr, nullptr) == 1, "read_json: ids may be NULL");
+    check(geode_params_read_json(R"({"look":{"params":{"speed":3}}})", "look\nparams", nullptr, out.data(), n, &a, &b) == 1 &&
               out[static_cast<size_t>(ParamSlot::speed)] == 3.0f,
           "read_json: the object at a path");
-    check(geode_params_read_json("not json", nullptr, R"({"speed":1.5})", out.data(), n) == 1 &&
+    check(geode_params_read_json("not json", nullptr, R"({"speed":1.5})", out.data(), n, &a, &b) == 1 &&
               out[static_cast<size_t>(ParamSlot::speed)] == 1.5f,
           "read_json: the fallback when the document is not standard JSON");
     std::vector<float> kept(SceneParams::kFieldCount, 7.0f);
-    check(geode_params_read_json("[1]", nullptr, "1", kept.data(), n) == 0 && kept[0] == 7.0f,
+    check(geode_params_read_json("[1]", nullptr, "1", kept.data(), n, &a, &b) == 0 && kept[0] == 7.0f,
           "read_json: no object writes nothing");
 }
 
@@ -346,8 +359,9 @@ void theStoredTextIsReadAsOrgJsonParsedIt() {
     // The same through the reader: reactSeed's range is 0..16777215, so a wrap and a saturation land apart.
     const auto seed = [](const char* text) {
         SceneParams p;
+        std::string a, b;
         const std::string doc = std::string(R"({"reactSeed":)") + text + "}";
-        check(viz::readParamsJson(doc, "", "", p), std::string("reads reactSeed ") + text);
+        check(viz::readParamsJson(doc, "", "", p, a, b), std::string("reads reactSeed ") + text);
         return p.reactSeed;
     };
     check(seed("3000000000") == 0 && seed("-3000000000") == 16777215, "a long reactSeed wraps, then is held to its range");
@@ -356,15 +370,16 @@ void theStoredTextIsReadAsOrgJsonParsedIt() {
 
     // A document that is not standard JSON reads the fallback, org.json's own print of the object.
     SceneParams p;
+    std::string a, b;
     for (const char* odd : {R"({"speed":2} trailing)", "{'speed':2}", R"({"speed":+2})", R"({"speed":02})", R"({"speed":.5})",
                             R"({"speed":0x2})", R"({"speed":nan})", R"({"speed":TRUE})"}) {
-        check(viz::readParamsJson(odd, "", R"({"speed":1.25})", p) && p.speed == 1.25f, std::string("fallback for ") + odd);
+        check(viz::readParamsJson(odd, "", R"({"speed":1.25})", p, a, b) && p.speed == 1.25f, std::string("fallback for ") + odd);
     }
-    check(viz::readParamsJson(R"({"look":{"params":{"speed":2}}})", "look\nparams", "{}", p) && p.speed == 2.0f,
+    check(viz::readParamsJson(R"({"look":{"params":{"speed":2}}})", "look\nparams", "{}", p, a, b) && p.speed == 2.0f,
           "a nested params object by its path");
-    check(viz::readParamsJson(R"({"look":{"params":5}})", "look\nparams", R"({"speed":1.25})", p) && p.speed == 1.25f,
+    check(viz::readParamsJson(R"({"look":{"params":5}})", "look\nparams", R"({"speed":1.25})", p, a, b) && p.speed == 1.25f,
           "no object at the path reads the fallback");
-    check(!viz::readParamsJson("{", "", "", p), "neither text an object");
+    check(!viz::readParamsJson("{", "", "", p, a, b), "neither text an object");
 }
 
 // A shared preset may be mostly numbers: each must cost its own length, not the rest of the text's.
@@ -375,7 +390,8 @@ void manyNumbersReadAndAFloodIsRefused() {
     check(json::parseStandard(numbers).has_value(), "a long run of numbers reads (and in time)");
     check(!json::parseStandard(numbers, json::Limits{.maxValues = 1000}).has_value(), "past the limit it does not");
     SceneParams p;
-    check(!viz::readParamsJson(R"({"x":)" + numbers + "}", "", "", p), "a params object with a flood of values is refused");
+    std::string a, b;
+    check(!viz::readParamsJson(R"({"x":)" + numbers + "}", "", "", p, a, b), "a params object with a flood of values is refused");
 }
 
 // Bionic's strtod takes time in the square of the digits (the host's does not, so only the refusal is seen here): a
@@ -404,27 +420,33 @@ void aNumberTooLongToReadIsRefused() {
     check(length == 1077 && first(json::parseStandard("[" + std::string(full) + ",1]")) == smallest, "a double in full reads");
 }
 
-// optString of an object or array is String.valueOf: org.json's compact print, keys in the order stored.
-void anObjectOrArrayReadsAsOrgJsonPrintsIt() {
-    const auto object = json::asString(val(R"({"b":1,"a":[true,null,"x/y",2.5,3.0,1e2],"b":4})"));
-    check(object == R"({"b":4,"a":[true,null,"x\/y",2.5,3,100]})", "an object as org.json prints it, got " + object.value_or("nothing"));
-    const auto array = json::asString(val(R"(["q",{"k":-0.0}])"));
-    check(array == R"(["q",{"k":-0}])", "an array as org.json prints it, got " + array.value_or("nothing"));
-    check(!json::asString(val("[1,NaN]")), "one org.json cannot print reads as none");
+// optString of an object or array id is String.valueOf: org.json's compact print, keys in the order stored.
+void anObjectOrArrayIdReadsAsOrgJsonPrintsIt() {
+    SceneParams p;
+    std::string a, b;
+    const char* doc = R"({"customPaletteId":{"b":1,"a":[true,null,"x/y",2.5,3.0,1e2],"b":4},"customPalette2Id":["q",{"k":-0.0}]})";
+    check(viz::readParamsJson(doc, "", "", p, a, b), "object and array ids read");
+    check(a == R"({"b":4,"a":[true,null,"x\/y",2.5,3,100]})", "an object id as org.json prints it, got " + a);
+    check(b == R"(["q",{"k":-0}])", "an array id as org.json prints it, got " + b);
+    check(viz::readParamsJson(R"({"customPaletteId":[1,NaN],"customPalette2Id":{}})", "", "", p, a, b) && a.empty() && b == "{}",
+          "an id org.json cannot print reads as none; an empty object as {}");
 }
 
 // The fixtures PresetGoldenTest held the format to, now read by native, the floats compared as floats.
 void thePresetFixturesReadAsBefore(const std::string& dir) {
     const std::string currentText = fixture(dir, "current.json");
     SceneParams current;
-    check(viz::readParamsJson(currentText, current), "current.json reads");
+    std::string a, b;
+    check(viz::readParamsJson(currentText, current, a, b), "current.json reads");
+    check(a == "palette-a" && b == "palette-b", "current.json: the palette ids");
     check(current.flowCurl == 12.5f, "current.json: flowCurl");
     check(current.paletteStops() == std::array<int, 8>{0xFF8800, 0x2233FF, 0x10E0A0, 0xFFFFFF, 0x000000, 0x00FF00, 0x0000FF, 0xFF00FF},
           "current.json: white and black survive the float wire");
     const auto got = wire(current);
     const auto defaults = wire(kDefaults);
     SceneParams stored;
-    check(viz::readParamsJson(currentText, "", "", stored) && wire(stored) == got,
+    std::string storedA, storedB;
+    check(viz::readParamsJson(currentText, "", "", stored, storedA, storedB) && wire(stored) == got && storedA == a && storedB == b,
           "current.json: its stored text, read as the document, reads the same");
     for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
         if (SceneParams::retired(static_cast<ParamSlot>(slot))) continue;
@@ -433,7 +455,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
     }
     // Written by the app: every params key comes back with the same text, booleans as booleans and ints as ints.
     const auto golden = fixtureEntries(currentText);
-    const auto written = entries(viz::writeParamsJson(current));
+    const auto written = entries(viz::writeParamsJson(current, a, b));
     std::set<std::string> goldenKeys;
     for (const auto& [key, value] : golden) {
         if (kEnvelope.count(key)) continue;
@@ -448,14 +470,14 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
 
     const std::string legacyText = fixture(dir, "legacy.json");
     SceneParams legacy;
-    check(viz::readParamsJson(legacyText, legacy), "legacy.json reads");
+    check(viz::readParamsJson(legacyText, legacy, a, b), "legacy.json reads");
     check(legacy.speed == 1.5f && legacy.zoom == 1.25f && legacy.palette == 3, "legacy.json: its values");
-    check(legacy.trails, "legacy.json: flags");
+    check(legacy.trails && a == "old-palette", "legacy.json: flags and id");
     check(legacy.flowCurl == kDefaults.flowCurl && legacy.camFly == kDefaults.camFly &&
               legacy.fluidCatchPoints == kDefaults.fluidCatchPoints && legacy.liquidBorn == kDefaults.liquidBorn &&
               legacy.noteDrums == kDefaults.noteDrums,
           "legacy.json: keys it never had are the defaults");
-    check(legacy.edgeGlow == 0.0f && legacy.halftone == 0.0f, "legacy.json: no edge glow and no halftone");
+    check(legacy.edgeGlow == 0.0f && legacy.halftone == 0.0f, "legacy.json: no edge glow and no dots");
     const std::set<std::string> retired = {"pulse", "shake", "beatResponse", "flash", "glitch", "strobe", "waterWaveSpeed",
                                            "waterDamping", "waterRippleStrength", "waterDepth", "waterSpecular", "waterFlow",
                                            "waterLiquid", "waterLiquidFlow", "waterLiquidFade", "rippleOverlayEnabled",
@@ -464,9 +486,7 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
                                            "palette2RangeOverride", "colorCycle", "cycleSpeed", "paletteLut",
                                            "fluidAutoQuality", "motionBreath", "motionHue", "noteColor",
                                            "notePitch", "noteIntervals", "noteTension", "noteChords", "noteDrums", "pixelate",
-                                           "paletteAmount0", "paletteAmount1", "paletteAmount2", "paletteAmount3",
-                                           "paletteAmount4", "paletteAmount5", "paletteAmount6", "paletteAmount7", "layerMix",
-                                           "camTouch", "camGyro"};
+                                           "halftone", "halftoneSize"};
     std::set<std::string> retiredNow;
     const auto legacyWire = wire(legacy);
     for (ParamSlot r : viz::kRetiredParams) {
@@ -475,17 +495,17 @@ void thePresetFixturesReadAsBefore(const std::string& dir) {
         check(legacyWire[slot] == defaults[slot], std::string("legacy.json: retired ") + SceneParams::schema()[slot].name);
     }
     check(retiredNow == retired, "the retired rows are the twenty PresetGoldenTest named, Kaleidoscope's three, Palette 2's four, "
-                                 "the colour cycle's two, Colour map, the auto quality switch, Pixelate, the palette amounts, Layer mix and the camera's two input switches");
-    const auto legacyWritten = entries(viz::writeParamsJson(legacy));
+                                 "the colour cycle's two, Colour map, the auto quality switch, Pixelate and the print dots");
+    const auto legacyWritten = entries(viz::writeParamsJson(legacy, a, b));
     for (const auto& name : retired) check(legacyWritten.count(name) == 0, "legacy.json: " + name + " not written again");
-    check(legacyWritten.count("beatFlash") == 0 && legacyWritten.count("customPaletteId") == 0, "legacy.json: an unknown key is not written");
+    check(legacyWritten.count("beatFlash") == 0, "legacy.json: an unknown key is not written");
     for (const auto& [key, value] : fixtureEntries(legacyText)) {
         const auto it = legacyWritten.find(key);
         if (it != legacyWritten.end()) check(it->second == value, "legacy.json: " + key + " keeps its text");
     }
 
     SceneParams hostile;
-    check(viz::readParamsJson(fixture(dir, "hostile.json"), hostile), "hostile.json reads");
+    check(viz::readParamsJson(fixture(dir, "hostile.json"), hostile, a, b), "hostile.json reads");
     check(hostile.particleShape == 2 && hostile.trails && hostile.endlessZoomSpeed == kDefaults.endlessZoomSpeed,
           "hostile.json: 2.75 is 2, \"true\" is on, a string where a number goes is the default");
     check(hostile.speed == 4.0f && hostile.zoom == 0.3f, "hostile.json: speed and zoom held to their ranges");
@@ -514,7 +534,7 @@ int main(int argc, char** argv) {
     theStoredTextIsReadAsOrgJsonParsedIt();
     manyNumbersReadAndAFloodIsRefused();
     aNumberTooLongToReadIsRefused();
-    anObjectOrArrayReadsAsOrgJsonPrintsIt();
+    anObjectOrArrayIdReadsAsOrgJsonPrintsIt();
     thePresetFixturesReadAsBefore(argc > 1 ? argv[1] : "app/src/test/resources/presets");
     if (failures) {
         std::printf("%d failure(s)\n", failures);

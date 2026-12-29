@@ -2,11 +2,12 @@
 // threads that talk to it. The renderer is a model that records every call.
 //
 // What is pinned: a frame hears the ring set last and none after it is cleared; what a frame reported is kept
-// until polled (an error text only when it differs, director moments summed, a still, asked for again when it could
-// not be read); a tee opens on the stage thread, fails without a context, and closes exactly once, on its stop or on
+// until polled (an error text only when it differs, director moments summed,
+// the liquid mode, a still, asked for again when it could not be read); a transition's warm-up waits for a
+// context; a tee opens on the stage thread, fails without a context, and closes exactly once, on its stop or on
 // the stage's release, and is held for as long as a stage destroyed inside a frame may still close it; its mark is
-// deleted in the context that made it, never in another; nothing is queued after the release, and a renderer released
-// is no longer handed to other threads. A look's parts: core/tests/look_snapshot_test.cpp.
+// deleted in the context that made it, never in another; nothing is queued after the release, and a renderer released is no longer handed to other
+// threads. A look's parts: core/tests/look_snapshot_test.cpp.
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -41,6 +42,7 @@ struct Seen {
     uint32_t nextEvents = 0;
     std::string error;
     int moments = 0;
+    int liquid = 0;
     bool stillReads = true;
     int stillRequests = 0;
     bool teeOpens = true;
@@ -71,6 +73,7 @@ public:
     void trimSpares() override { s_.log.push_back("trim"); }
     void letSoundGo() override { s_.log.push_back("let sound go"); }
     void releaseScenes() override { s_.log.push_back("release scenes"); }
+    void warmTransition(const std::string& id) override { s_.log.push_back("warm " + id); }
     bool recordStart(const RecordAsk&) override {
         s_.starts++;
         dropMark();
@@ -94,6 +97,7 @@ public:
         s_.moments = 0;
         return n;
     }
+    int liquidMode() override { return s_.liquid; }
     bool readStill(Still& out) override {
         if (!s_.stillReads) return false;
         out.width = 2;
@@ -172,12 +176,15 @@ void frameReports() {
     check(r.client.frame(0.0f, 0.0f) == kFrameErrorChanged && r.client.error() == "bad shader", "a new error text is");
     check(r.client.frame(0.0f, 0.0f) == 0, "the same text again is not");
 
-    r.seen.nextEvents = kFrameDirectorMoment;
+    r.seen.nextEvents = kFrameDirectorMoment | kFrameLiquidChanged;
     r.seen.moments = 2;
-    check(r.client.frame(0.0f, 0.0f) == kFrameDirectorMoment, "director moments are passed on");
+    r.seen.liquid = 3;
+    check(r.client.frame(0.0f, 0.0f) == r.seen.nextEvents, "director moments and the liquid mode are passed on");
     r.seen.moments = 1;
     r.client.frame(0.0f, 0.0f);
     check(r.client.takeDirectorMoments() == 3 && r.client.takeDirectorMoments() == 0, "moments are summed until taken");
+    check(r.client.liquidMode() == 3, "the liquid mode is the last frame's");
+    r.seen.nextEvents = kFrameDirectorMoment;
     check(r.client.frame(0.0f, 0.0f) == 0, "a bit with nothing behind it is dropped");
 
     Still still;
@@ -192,6 +199,19 @@ void frameReports() {
     r.client.frame(0.0f, 0.0f);
     r.client.release(true);
     check(!r.client.takeStill(still), "a still never taken is dropped when the client releases");
+}
+
+void warmUps() {
+    Rig r;
+    check(r.client.warm("zoom"), "a warm-up is queued");
+    r.client.service(false);
+    check(r.seen.log.empty(), "and waits for a context");
+    r.client.warm("spin");
+    r.client.service(true);
+    check(r.seen.log == std::vector<std::string>({"warm zoom", "warm spin"}), "then runs in the order asked");
+    r.client.warm("fold");
+    r.client.frame(0.0f, 0.0f);
+    check(r.seen.log.back() == "warm fold", "a frame runs what waits before it draws");
 }
 
 void recordTee() {
@@ -302,7 +322,7 @@ void releases() {
           "a release closes the open tee and fails the one still waiting");
     check(r.seen.log.back() == "release scenes" && r.seen.freed, "frees the scenes with the context current, then the renderer");
     check(!r.client.lockViz(), "a released renderer is handed to nobody");
-    check(!r.client.recordStart(RecordAsk{}) && !r.client.recordStop(), "and nothing is queued after it");
+    check(!r.client.warm("zoom") && !r.client.recordStart(RecordAsk{}) && !r.client.recordStop(), "and nothing is queued after it");
     check(r.client.recordClosed(), "so a recording refused there has nothing open");
     check(r.client.frame(60.0f, 60.0f) == 0, "a frame after it draws nothing");
 
@@ -372,6 +392,7 @@ int main() {
     soundAndSurface();
     soundSetDuringFrame();
     frameReports();
+    warmUps();
     recordTee();
     aLostContextEndsTheRecording();
     aMarkIsDeletedOnlyInItsOwnContext();

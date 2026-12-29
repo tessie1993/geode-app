@@ -27,6 +27,7 @@ import dev.geode.data.CornerStyle
 import dev.geode.data.FontColorChoice
 import dev.geode.data.GeneralSettings
 import dev.geode.geodeContainer
+import dev.geode.model.KnobSize
 import dev.geode.model.TabLabels
 import dev.geode.ui.theme.GeodeSpacing
 import dev.geode.ui.theme.LocalAccentSource
@@ -53,7 +54,7 @@ internal fun LookTextSection(viewModel: SettingsViewModel) {
     TextGroup(viewModel, gui)
 }
 
-/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation and the boot animation. */
+/** Settings › Appearance › Layout: corners, tab bar labels, the Player's time, screen rotation, Quick knobs' size and the boot animation. */
 @Composable
 internal fun LookLayoutSection(viewModel: SettingsViewModel) {
     val gui by viewModel.general.collectAsStateWithLifecycle()
@@ -202,8 +203,22 @@ private fun LayoutGroup(
         onCheckedChange = { viewModel.updateGeneral { s -> s.copy(showTimeLeft = it) } },
     )
     ScreenRotationRow(gui, viewModel::updateGeneral)
+    SettingsChoiceRow(
+        title = stringResource(R.string.look_knob_size),
+        options = KnobSize.entries,
+        selected = gui.knobSize,
+        label = { stringResource(it.labelRes()) },
+        onSelect = { viewModel.updateGeneral { s -> s.copy(knobSize = it) } },
+    )
     BootAnimationRow()
 }
+
+private fun KnobSize.labelRes(): Int =
+    when (this) {
+        KnobSize.SMALL -> R.string.look_knob_size_small
+        KnobSize.MEDIUM -> R.string.look_knob_size_medium
+        KnobSize.LARGE -> R.string.look_knob_size_large
+    }
 
 private fun TabLabels.labelRes(): Int =
     when (this) {

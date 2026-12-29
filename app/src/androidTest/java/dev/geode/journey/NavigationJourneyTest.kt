@@ -127,7 +127,7 @@ class NavigationJourneyTest {
         ApplicationProvider
             .getApplicationContext<Context>()
             .getSharedPreferences(GeodePrefsFiles.VIZ, Context.MODE_PRIVATE)
-            .getString(LookStore.KEY_LOOK, null)
+            .getString(LookStore.KEY_LIVE_STATE, null)
 
     private fun ComposeTestRule.paywallUp() = onAllNodes(hasText(UiTour.PAYWALL_RESTORE)).fetchSemanticsNodes().isNotEmpty()
 

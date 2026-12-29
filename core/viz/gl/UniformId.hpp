@@ -9,8 +9,10 @@ namespace geode::viz {
 #define GEODE_FRAME_UNIFORMS(X) \
     X(uBackLayer) \
     X(uBirths) \
+    X(uBlendMode) \
     X(uBloom) \
     X(uBloomTex) \
+    X(uBright) \
     X(uCamBasis) \
     X(uCamDolly) \
     X(uCamFlat) \
@@ -22,6 +24,8 @@ namespace geode::viz {
     X(uColorShift) \
     X(uContrast) \
     X(uDither) \
+    X(uDriftX) \
+    X(uDriftY) \
     X(uDuotone) \
     X(uEscapeColor) \
     X(uField) \
@@ -36,18 +40,25 @@ namespace geode::viz {
     X(uFxA) \
     X(uFxB) \
     X(uFxFrame) \
+    X(uFxL) \
     X(uFractal) \
     X(uFrontLayer) \
+    X(uGamma) \
     X(uHarmony) \
+    X(uHasLayer) \
     X(uHueRange) \
     X(uIntensity) \
     X(uInvert) \
     X(uKnob) \
+    X(uLayerMix) \
     X(uLife) \
     X(uMirrorX) \
     X(uMorph) \
     X(uNoise) \
     X(uPalBase) \
+    X(uPalLut) \
+    X(uPalLutMix) \
+    X(uPalLutRow) \
     X(uPalRange) \
     X(uPalStopCount) \
     X(uPalStops) \
@@ -76,6 +87,7 @@ namespace geode::viz {
     X(uResolution) \
     X(uRipple) \
     X(uRotAB) \
+    X(uRotL) \
     X(uRotation) \
     X(uSat) \
     X(uScanline) \
@@ -105,6 +117,7 @@ namespace geode::viz {
     X(uTexA) \
     X(uTexB) \
     X(uTex) \
+    X(uTexL) \
     X(uTile) \
     X(uTime) \
     X(uTouchAnchor) \
@@ -131,12 +144,15 @@ namespace geode::viz {
     X(uAmp) \
     X(uAspect) \
     X(uAudio) \
+    X(uBass) \
+    X(uBeat) \
     X(uBrightness) \
     X(uBuoyancy) \
     X(uCatchCount) \
     X(uCatches) \
     X(uCeiling) \
     X(uCount) \
+    X(uCur) \
     X(uCurl) \
     X(uCurlStrength) \
     X(uCurve) \
@@ -149,6 +165,7 @@ namespace geode::viz {
     X(uDx) \
     X(uDye) \
     X(uE) \
+    X(uEnergy) \
     X(uFlowScale) \
     X(uForward) \
     X(uFreq) \
@@ -163,12 +180,15 @@ namespace geode::viz {
     X(uMaxHeat) \
     X(uMaxStretch) \
     X(uMeta) \
+    X(uMid) \
     X(uMode) \
     X(uOmega) \
     X(uP) \
     X(uPeriod) \
     X(uPointScale) \
     X(uPressure) \
+    X(uPrev) \
+    X(uRadius) \
     X(uRdx) \
     X(uRhs) \
     X(uSeg) \
@@ -187,6 +207,7 @@ namespace geode::viz {
     X(uTexelSize) \
     X(uTexture) \
     X(uThreshold) \
+    X(uTreble) \
     X(uVal) \
     X(uValue) \
     X(uVelInvRes) \

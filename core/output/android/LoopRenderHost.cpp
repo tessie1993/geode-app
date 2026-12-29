@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "api/geode_export_job_api.h"
+#include "api/geode_modulation_api.h"
 #include "api/geode_viz_internal.hpp"
 #include "output/android/EncoderGl.hpp"
 #include "output/android/MediaCodecSink.hpp"
@@ -71,6 +72,7 @@ public:
     }
 
     // The export's prepare order: the renderer, the job on the track, its begin, the look, then the warm-up.
+    // Native merges the look's reactions under the hand mask the begin pins, so the look goes in between.
     const char* prepareScene(const StopScene& scene) override {
         viz_ = geode_viz_create(setup_.assets, setup_.cacheDir.c_str());
         if (!viz_) return "native renderer could not be created";
@@ -79,7 +81,11 @@ public:
         if (fd < 0) return "the track cannot be opened";
         job_ = geode_export_job_create(viz_, fd, setup_.trackOffset, setup_.trackLength, scene.fps, 0);
         if (!job_) return "export job not created";
-        if (!geode_export_job_begin(job_, setup_.width, setup_.height, setup_.sceneId.c_str(), setup_.entitled ? 1 : 0, scene.pinDurationMs)) {
+        const int64_t handMask =
+            geode_export_job_begin(job_, setup_.width, setup_.height, setup_.sceneId.c_str(),
+                                   setup_.entitled ? 1 : 0,
+                                   scene.pinDurationMs);
+        if (handMask < 0) {
             error_ = "native renderer cannot draw \"" + setup_.sceneId + "\"";
             return error_.c_str();
         }
@@ -144,9 +150,13 @@ private:
         }
         driftParams(params, colorShift, temperature, scene.hueOffset, scene.warmthOffset);
         geode_viz_set_params(viz_, params.data(), static_cast<int>(params.size()));
+        geode_viz_set_lfos(viz_, setup_.lfos.c_str());
+        geode_viz_set_adsrs(viz_, setup_.adsrs.c_str());
         geode_viz_set_sound_tuning(viz_, setup_.soundTuning.empty() ? nullptr : setup_.soundTuning.data(),
                                    static_cast<int>(setup_.soundTuning.size()));
+        geode_viz_set_reactions(viz_, setup_.hasReactions ? setup_.reactions.c_str() : nullptr);
         geode_viz_set_reduced_motion(viz_, setup_.reducedMotion ? 1 : 0);
+        geode_viz_set_transition(viz_, setup_.transitionId.c_str(), setup_.transitionMs);
         geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,
                                      setup_.underlayAmount);
     }

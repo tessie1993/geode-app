@@ -16,6 +16,7 @@
 #include "viz/director/AutoPlan.hpp"
 #include "viz/director/DirectorStyle.hpp"
 #include "viz/gl/GlProber.hpp"
+#include "viz/glsl/ShaderOverrides.hpp"
 #include "viz/passes/Underlay.hpp"
 #include "util/WorkHint.hpp"
 
@@ -23,6 +24,8 @@ namespace geode::viz {
 
 namespace {
 constexpr const char* kTag = "GeodeRenderer";
+constexpr int kPaletteSize = 256;
+constexpr int kPaletteRows = 5;
 constexpr int kPcmCapacity = 512 * 8;
 // A renderer's own ring (Renderer::hearOwn): a second at the capture rate, published a runway at a time.
 constexpr int kOwnRingMs = 1000;
@@ -44,12 +47,18 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
                           [this] { return marchScale_.load(std::memory_order_relaxed); },
                           [this] { return settingsLatch_.directorSeed(); },
                           [this] { return offscreen_.load(std::memory_order_relaxed); },
-                          [this] { return &shapeGraph_.packed(); }}),
+                          [this] { return paletteRamp_.active() ? paletteRampTex_.get() : GLuint{0}; },
+                          [this] { return &shapeGraph_.packed(); },
+                          [this] { return &fields_; }}),
       compositePass_(assets_, &programCache_),
       pcm_(kPcmCapacity),
       pcmDeliverScratch_(kPcmCapacity, 0.0f),
       pcmSideScratch_(kPcmCapacity, 0.0f) {
     programCache_.install(cacheDir_);
+    resolver_.registerResponseKind(responder::kClock, &clockKind_);
+    resolver_.registerResponseKind(responder::kThing, &thingKind_);
+    resolver_.registerResponseKind(responder::kFront, &frontKind_);
+    resolver_.registerResponseKind(responder::kField, &fieldKind_);
 }
 
 Renderer::~Renderer() = default;
@@ -71,12 +80,40 @@ void Renderer::setParams(const SceneParams& params, const std::string& sceneId) 
     }
 }
 
-void Renderer::setFadeMs(int64_t ms) {
+void Renderer::pinLayer(bool on) {
     std::lock_guard<std::mutex> lock(stateLock_);
+    if (on) {
+        layerFollower_.pin();
+    } else {
+        layerFollower_.unpin();
+    }
+}
+
+void Renderer::pinLayer(const layer_state::Layer& layer) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    layerFollower_.pin(layer);
+}
+
+// Under stateLock_, once a frame from beginFrame. The layer is process-wide (viz/LayerState, #364), so
+// the live screen and an export both draw what Customize › Layers set; the
+// follower hands it over only when it changed (or once, pinned, in an export). resolveLayerScene turns
+// the setting into this renderer's style (viz/LayerPick), and an export's blocking build makes the layer
+// scene whole on the first frame that asks for it, like the main scene.
+void Renderer::syncLayerLocked() {
+    layer_state::Layer layer;
+    if (!layerFollower_.poll(layer)) return;
+    layerMix_ = layer.mix;
+    layerBlend_ = layer.blend;
+    layerSetting_ = std::move(layer);
+}
+
+void Renderer::setTransition(const std::string& id, int64_t durationMs) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    transitionId_ = safety::transitionId(id);
     // A 0ms (or negative) duration turns the progress fraction in
-    // drawOutgoing into 0.0/0 == NaN, and NaN never satisfies
+    // drawSecondaryTargets into 0.0/0 == NaN, and NaN never satisfies
     // `progress >= 1.0f`, so the outgoing scene would never be released.
-    fadeMs_ = std::max<int64_t>(ms, 1);
+    transitionDurationMs_ = std::max<int64_t>(durationMs, 1);
 }
 
 void Renderer::beginParamMorph(float seconds) {
@@ -216,6 +253,13 @@ double Renderer::monotonicSeconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+void Renderer::setFluidInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    fluidForceSrc_ = forceSrc;
+    fluidDyeSrc_ = dyeSrc;
+    fluidInjectionDirty_ = true;
+}
+
 int Renderer::takeDirectorStyleMoments() {
     const int moments = directorStyleMoments_.exchange(0, std::memory_order_acq_rel);
     if (moments > 0) {
@@ -224,6 +268,32 @@ int Renderer::takeDirectorStyleMoments() {
         transition_choice::noteMoment(directorIntent_.drop);
     }
     return moments;
+}
+
+void Renderer::applyPendingFluidInjection() {
+    std::string force;
+    std::string dye;
+    {
+        std::lock_guard<std::mutex> lock(stateLock_);
+        if (!fluidInjectionDirty_) return;
+        force = fluidForceSrc_;
+        dye = fluidDyeSrc_;
+    }
+    // Every built scene on the fluid solver, not only the one named "fluid":
+    // the fluid styles are profiles over the same engine and the user's
+    // injection shaders belong to all of them.
+    bool applied = false;
+    for (auto& entry : scenes_) {
+        if (!entry.second->isFluid()) continue;
+        entry.second->setInjectionShaders(force, dye);
+        applied = true;
+    }
+    if (!applied) return;
+    {
+        // A newer edit may have landed while the scenes were rebuilt; keep it dirty for next frame.
+        std::lock_guard<std::mutex> lock(stateLock_);
+        if (fluidForceSrc_ == force && fluidDyeSrc_ == dye) fluidInjectionDirty_ = false;
+    }
 }
 
 // Any thread. Converts the ARGB ints to the RGBA8 bytes GL takes, outside stateLock_, into a new
@@ -268,9 +338,10 @@ void Renderer::setUnderlayMix(int blend, float amount) {
     underlayMixDirty_ = true;
 }
 
-// GL thread, called once per frame from beginFrame(). Shares (not swaps: the buffer is retained
-// state that must survive a surface recreation, not a one-shot request) the latched bytes out from under stateLock_,
-// then uploads them unlocked, a slice a live frame (UnderlayLayer). The buffer is immutable, so sharing it is safe.
+// GL thread, called once per frame from beginFrame(). Shares (not swaps, unlike
+// applyPendingFluidInjection: the buffer is retained state that must survive a surface recreation,
+// not a one-shot request) the latched bytes out from under stateLock_, then uploads them unlocked, a
+// slice a live frame (UnderlayLayer). The buffer is immutable, so sharing it is safe.
 void Renderer::applyUnderlayUpload() {
     bool underlayDirty = false;
     bool mixDirty = false;
@@ -310,6 +381,12 @@ void Renderer::applyUnderlayUpload() {
     if (underlayDirty || mixDirty || cameUp || compositePass_.underlayLoading()) redrawFrames_ = std::max(redrawFrames_, 2);
 }
 
+void Renderer::setModMatrix(const modmatrix::Document& matrix) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    modMatrix_ = matrix;
+    modMatrixDirty_ = true;
+}
+
 void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes) {
     std::lock_guard<std::mutex> lock(stateLock_);
     reactionRoutes_ = routes;
@@ -321,6 +398,23 @@ void Renderer::setSoundGraph(std::shared_ptr<const nodes::Program> graph) {
     soundGraphOn_.store(graph != nullptr, std::memory_order_release);
     soundGraphNext_ = std::move(graph);
     soundGraphDirty_ = true;
+}
+
+void Renderer::setResponses(const responder::Config& config) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    responses_ = config;
+    responsesDirty_ = true;
+}
+
+void Renderer::previewResponse(const responder::Response& response) {
+    std::lock_guard<std::mutex> lock(stateLock_);
+    previewRequest_ = response;
+    previewDirty_ = true;
+}
+
+responder::Status Renderer::responderStatus() const {
+    std::lock_guard<std::mutex> lock(responderLock_);
+    return responderStatus_;
 }
 
 void Renderer::fail(const std::string& message) {
@@ -346,6 +440,37 @@ std::string Renderer::lastError() const {
     return lastError_;
 }
 
+// GL thread, from readyScene (every frame's way to its scenes). The overrides are process-wide
+// (viz/glsl/ShaderOverrides, #364): when their generation moves, every resident scene whose override
+// changed gets the new source (or "" = its built-in one) and recompiles on its next draw through the
+// same path a first build takes, so a compile error still reaches lastError(). One atomic load a
+// frame otherwise.
+void Renderer::syncShaderOverrides() {
+    const uint64_t generation = shader_overrides::generation();
+    if (generation == shaderGeneration_) return;
+    shaderGeneration_ = generation;
+    // An edited source may build where the last one failed.
+    prep_.forgive();
+    const auto overrides = shader_overrides::snapshot();
+    std::vector<std::string> overridden;
+    for (const auto& entry : overrides) {
+        overridden.push_back(entry.first);
+        quarantine_.leave(entry.first);
+    }
+    prep_.setOverridden(std::move(overridden));
+    const std::string stock;
+    for (auto& [id, scene] : scenes_) {
+        const auto found = overrides.find(id);
+        const std::string& want = found == overrides.end() ? stock : found->second;
+        std::string& have = appliedShaders_[id];
+        if (have == want) continue;
+        have = want;
+        scene->setFragmentSource(want);
+        // The params do not carry the source, so a still picture has to be told to draw it.
+        redrawFrames_ = std::max(redrawFrames_, 2);
+    }
+}
+
 void Renderer::onSurfaceCreated() {
     stillDrawn_ = false;
     profile_ = deviceGl_.profileWithCurrentContext();
@@ -353,6 +478,8 @@ void Renderer::onSurfaceCreated() {
     openQuarantine();
     // A new surface rebuilds every program and texture on its first frames.
     noteSettling();
+    // The shell's label belongs to the old surface's collectors: say the mode again on the new one.
+    liquidModeTaken_.store(-1, std::memory_order_relaxed);
     programCache_.prime();
     // The old context's staged programs died with it: drop their ids before releaseScenes clears.
     stager_.onContext(profile_.report.extensions.count("GL_KHR_parallel_shader_compile") > 0);
@@ -374,24 +501,32 @@ void Renderer::onSurfaceCreated() {
     liquidPass_.release();
     divePass_.release();
     bloomPass_.release();
+    frontPass_.release();
+    thingPass_.release();
+    fieldPass_.release();
     physicsLayers_.release();
     overlays_.release();
+    paletteLutTex_.reset();
+    paletteRampTex_.reset();
     quadVao_.reset();
     touchField_.reset();
     smearTrail_.reset();
     smearLinger_.reset();
     fboA_.release();
     fboB_.release();
+    fboL_.release();
     bornFbo_.release();
     liquidWasOn_ = false;
     lastBornSceneId_.clear();
     activeScene_ = nullptr;
     heldScene_ = nullptr;
+    heldLayer_ = nullptr;
     outgoingScene_ = nullptr;
     outgoingParams_.reset();
     overlays_.recreate();
     {
         std::lock_guard<std::mutex> lock(stateLock_);
+        if (!fluidForceSrc_.empty() || !fluidDyeSrc_.empty()) fluidInjectionDirty_ = true;
         // W00: the compositePass_.release() call above already dropped the underlay
         // GL texture, so re-arm from the retained pixel buffer to reupload it once
         // compositePass_.create() (below) has run on the new context.
@@ -422,10 +557,29 @@ void Renderer::onSurfaceCreated() {
     // Endless zoom is an extra: without its pass the picture shows undived.
     if (!divePass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "endless zoom off: %s", error.c_str());
     if (!bloomPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "glow blur off: %s", error.c_str());
+    // Fronts are an extra: without the pass the picture shows without them.
+    if (!frontPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fronts off: %s", error.c_str());
+    if (!thingPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "things off: %s", error.c_str());
+    if (!fieldPass_.create(assets_, stagedPrograms_, *fadeVert, &error)) GEODE_LOGW(kTag, "fields off: %s", error.c_str());
+
+    // The cyclic palette LUT: five 256-entry RGB rows.
+    const auto palette = assets_.readAsset("shaders/cyclic_palettes.bin");
+    if (palette && palette->size() >= static_cast<size_t>(kPaletteSize * kPaletteRows * 3)) {
+        paletteLutTex_.reset(gl_gen::texture());
+        glBindTexture(GL_TEXTURE_2D, paletteLutTex_.get());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, kPaletteSize, kPaletteRows, 0, GL_RGB, GL_UNSIGNED_BYTE, palette->data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    }
 
     quadVao_.reset(gl_gen::vertexArray());
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     lastTimeS_ = -1.0;
+    sceneClock_.reset();
     resolver_.reset();
     ratePhases_.reset();
     drift_.reset();
@@ -485,7 +639,7 @@ void Renderer::resizeTargets() {
         ++sizeStamp_;
         for (auto& entry : scenes_) {
             Scene* s = entry.second.get();
-            if (s != activeScene_ && s != outgoingScene_) continue;
+            if (s != activeScene_ && s != outgoingScene_ && s != layerScene_) continue;
             s->resize(renderWidth_, renderHeight_);
             residency_.markSized(entry.first, sizeStamp_);
         }
@@ -540,21 +694,26 @@ void Renderer::applyStyleSchedule(float dt) {
     }
 }
 
+void Renderer::warmTransition(const std::string& id) { compositePass_.warmTransition(id); }
+
 void Renderer::cut() {
     activeScene_ = nullptr;
     heldScene_ = nullptr;
+    heldLayer_ = nullptr;
     outgoingScene_ = nullptr;
     outgoingParams_.reset();
+    layerScene_ = nullptr;
 }
 
 void Renderer::dropScene(const std::string& id) {
     for (auto it = scenes_.begin(); it != scenes_.end(); ++it) {
         if (it->first != id) continue;
         Scene* s = it->second.get();
-        if (s == activeScene_ || s == outgoingScene_) return;
+        if (s == activeScene_ || s == outgoingScene_ || s == layerScene_) return;
         s->release();
         scenes_.erase(it);
         residency_.remove(id);
+        appliedShaders_.erase(id);
         return;
     }
 }
@@ -566,14 +725,16 @@ void Renderer::admitScene(const std::string& id, const Scene& scene) {
 
 void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
     std::string requestedId;
+    std::string layerId;
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         requestedId = requestedSceneId_;
+        layerId = layerSceneId_;
     }
     const auto pinned = [&](const std::string& id) {
-        if (id == keepId || id == requestedId || id == bornSceneId_ || id == dropWarm_.id()) return true;
+        if (id == keepId || id == requestedId || id == layerId || id == bornSceneId_ || id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
-        return s != nullptr && (s == activeScene_ || s == outgoingScene_);
+        return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
     };
     if (shed.passTargets) {
         // The passes' own targets are the larger share of what a hidden app holds (the liquid's two
@@ -581,16 +742,21 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         liquidPass_.releaseTargets();
         divePass_.releaseTarget();
         bloomPass_.releaseTargets();
+        frontPass_.releaseTarget();
+        thingPass_.releaseTarget();
+        fieldPass_.releaseTarget();
         trailPass_.releaseTargets();
         uiBlurPass_.releaseTargets();
         physicsLayers_.releaseTargets();
         bornFbo_.release();
     }
     if (shed.sceneTargets) {
-        // ensureTargets builds them again on the next frame; a held scene draws afresh into them.
+        // ensureTargets builds them again on the next frame; a held scene or layer draws afresh into them.
         fboA_.release();
         fboB_.release();
+        fboL_.release();
         heldScene_ = nullptr;
+        heldLayer_ = nullptr;
     }
     const int budget = shed.spares ? 0 : SceneResidency::kSpareBudget;
     for (const std::string& victim : residency_.evict(pinned, budget)) {
@@ -600,6 +766,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
             scenes_.erase(it);
             break;
         }
+        appliedShaders_.erase(victim);
     }
     if (shed.sceneScratch) {
         for (auto& entry : scenes_) entry.second->shedScratch();
@@ -612,7 +779,7 @@ void Renderer::restSpares(float wallDt) {
         // already at rest when it was foreseen makes its scratch again on that frame, as any returning spare does.
         if (id == dropWarm_.id()) return true;
         const Scene* s = builtScene(id);
-        return s != nullptr && (s == activeScene_ || s == outgoingScene_);
+        return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
     };
     for (const std::string& id : residency_.rested(drawn, wallDt)) {
         if (Scene* s = builtScene(id)) s->shedScratch();
@@ -664,6 +831,7 @@ bool Renderer::applyQuarantine() {
 // attempt (setup plus the programs already compiled) or one budgeted ProgramStager step. Exports
 // (blockingBuilds_) and scenes that keep deferring (ScenePrep::kMaxAttempts) build inline.
 Scene* Renderer::readyScene(const std::string& id) {
+    syncShaderOverrides();
     if (Scene* scene = builtScene(id)) {
         residency_.touch(id);
         // Skipped by a scale change while it was not drawn: sized now, as it comes back.
@@ -675,11 +843,11 @@ Scene* Renderer::readyScene(const std::string& id) {
     }
     // A style that did not build is not built again every frame: the caller keeps what it drew.
     if (prep_.failed(id)) return nullptr;
-    // Another stager compiled this frame: staged next frame.
+    // A secondary target after the transitions compiled this frame: staged next frame.
     if (!frameBuilds_.sceneMayStage()) return nullptr;
     frameBuilds_.sceneWorked();
-    // Until its first frames are drawn, a death in the driver is blamed on this style.
-    quarantine_.arm(id);
+    // Until its first frames are drawn, a death in the driver is blamed on this style; a user's shader is not.
+    if (!prep_.overridden(id)) quarantine_.arm(id);
     Scene* scene = nullptr;
     if (blockingBuilds_.load(std::memory_order_relaxed)) {
         scene = sceneFor(id);
@@ -723,6 +891,13 @@ Scene* Renderer::readyScene(const std::string& id) {
     return scene;
 }
 
+// A secondary target's way in (the layer, Liquid's next style): waits while the stager works for the
+// other secondary target, so the two take turns instead of clearing each other's staging (#369).
+Scene* Renderer::readySecondary(const std::string& id, const std::string& other) {
+    if (!builtScene(id) && prep_.yieldsTo(id, other)) return nullptr;
+    return readyScene(id);
+}
+
 // One staged build of `id`: the whole setup buildScene does, with every program build answered
 // by the stager. Deferred (a program still compiling) drops the scene and its placeholders.
 Scene* Renderer::attemptScene(const std::string& id) {
@@ -742,6 +917,7 @@ Scene* Renderer::attemptScene(const std::string& id) {
     errors.swap(heldErrors_);
     if (deferred) {
         if (scene) scene->release();
+        appliedShaders_.erase(id);
         // Placeholders are unlinked programs; whatever the setup asked of them raised GL errors.
         prober::drainErrors();
         return nullptr;
@@ -787,6 +963,7 @@ Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene)
     if (!scene || scene->buildFailed()) {
         if (scene) scene->release();
         prep_.fail(id);
+        appliedShaders_.erase(id);
         return nullptr;
     }
     Scene* raw = scene.get();
@@ -798,12 +975,19 @@ Scene* Renderer::admitBuilt(const std::string& id, std::unique_ptr<Scene> scene)
 std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     auto scene = registry_.create(id, quadVert_);
     if (!scene) return nullptr;
-    // Copied under the lock, so no scene call below happens while stateLock_ is held.
+    // Snapshot every cross-thread field this function needs in one lock, then
+    // do all the (non-locked) scene setup below so no scene call happens
+    // while stateLock_ is held.
     SceneParams initialParams;
+    std::string force;
+    std::string dye;
     {
         std::lock_guard<std::mutex> lock(stateLock_);
         initialParams = requestedParams_;
+        force = fluidForceSrc_;
+        dye = fluidDyeSrc_;
     }
+    if (paletteLutTex_) scene->setPaletteLut(paletteLutTex_.get());
     scene->setTouchField(&touchField_);
     scene->setCamera(&camera_.pose());
     // Before init, so it builds at the settings the first frame draws with (a fluid's quality tier) and that frame has
@@ -814,6 +998,12 @@ std::unique_ptr<Scene> Renderer::buildScene(const std::string& id) {
     // A staged attempt that already holds a placeholder is dropped whole: its buffers are not sized for nothing.
     const ProgramStager* const staging = ProgramStager::current();
     if (staging == nullptr || !staging->deferred()) scene->resize(renderWidth_, renderHeight_);
+    // The user's edited source for this style, whichever renderer this is (live or export): one process-wide table (viz/glsl/ShaderOverrides, #364). Recorded so syncShaderOverrides
+    // only re-applies what changed after this build.
+    const std::string custom = shader_overrides::get(id);
+    appliedShaders_[id] = custom;
+    if (!custom.empty()) scene->setFragmentSource(custom);
+    if (!force.empty() || !dye.empty()) scene->setInjectionShaders(force, dye);
     return scene;
 }
 
@@ -824,10 +1014,13 @@ void Renderer::releaseScenes() {
     prep_.done();
     for (auto& entry : scenes_) entry.second->release();
     scenes_.clear();
+    appliedShaders_.clear();
     residency_.clear();
     activeScene_ = nullptr;
     heldScene_ = nullptr;
+    heldLayer_ = nullptr;
     outgoingScene_ = nullptr;
+    layerScene_ = nullptr;
 }
 
 }  // namespace geode::viz

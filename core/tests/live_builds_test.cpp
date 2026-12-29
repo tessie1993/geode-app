@@ -798,7 +798,7 @@ void particlesInAStyle() {
                         scene.paint(0.0f);
                         check(fake::gl.draws >= before + 2, at + "they stay in the picture while the clock stands");
                         scene.arrive();
-                        scene.step(GeodeSoundFrame{}, 1.0f, 0.0f, kFrame);
+                        scene.step(GeodeSoundFrame{}, 1.0f, 0.0f, 1.0f, kFrame);
                         const int back = fake::gl.draws;
                         scene.paint(0.0f);
                         check(fake::gl.draws == back + 2, at + "back after another style it has none of its last visit's, " + std::to_string(fake::gl.draws - back) + " draws");

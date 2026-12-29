@@ -47,7 +47,7 @@ out vec4 fragColor;
 //   BUILD    Coil          loose thin horn .. fat shell with closed coils
 //   SPACE    Turret        flat as a plate .. a tall tower; draws the eye nearer
 //
-// Morph moves on through the shells, Warp and Turbulence wring them, Fractal folds the sutures again,
+// Complexity (Morph) moves on through the shells, Warp and Turbulence wring them, Fractal folds the sutures again,
 // Spawn opens more windows, Front layer the thorns, Back layer the size of the fossils.
 //
 // Written from scratch from Raup's four numbers; no code was taken from any published shader.

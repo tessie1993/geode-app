@@ -8,9 +8,9 @@
 //   name     the C++ member, the wire name (geode_viz_param_name), the preset JSON key and the Kotlin
 //            property, all one spelling.
 //   default  what SceneParams{} holds.
-//   min, max the widest range the field takes: a look, a keyframe track, an LFO or a reaction route (the LFO
-//            and the routes clamp to it). Ints and Bools count choices: a Bool is 0..1, a picker its
-//            first..last index.
+//   min, max the control range: the widest range any control uses (Customize's slider, a keyframe
+//            track, an LFO or a reaction route; the LFO and the routes clamp to it). Ints and Bools
+//            count choices: a Bool is 0..1, a picker its first..last index.
 //   fade     Fade: lerpParams glides it (only a Float or a Circular can). Hold: it snaps to the new
 //            value, as every Int and Bool does, the custom palette sentinels and the fade time itself.
 //
@@ -26,13 +26,15 @@
 //
 //   GEODE_PARAM_META(name, label, scope, flags, rollLo, rollHi)
 //
-//   label    the control the field belongs to, by its key (what a roll, a scope and the director's categories name);
-//            rows of one control share it ("Palette" is the palette and its two hue overrides). "" for a field
-//            of no control.
+//   label    the Customize control that sets the field, by its key (its native label: the text on screen, the
+//            lock key and the search term); rows of one control share it ("Palette" is the palette and
+//            its two hue overrides). "" for a field no control sets.
 //   scope    the catalogue::Scope of that control: which styles it can move (Catalogue::scopeOf).
-//   flags    kMod: an LfoTarget writes the field (it has a mod row below, ModTargets).
-//            kRate: the field is a rate per second, so the engine integrates it into a phase (viz/params/RatePhases) and a consumer that needs a position reads that phase, never
-//            `clock * value`. 0: none.
+//   flags    kMod: an LfoTarget writes the field (it has a mod row below), so the modulation pickers and the macro bank offer
+//            it (ModTargets). kInput: an input preference, not part of a look, so a look that replaces the
+//            live params keeps it (SceneParams::keepInputs). kRate: the field is a rate per second, so the engine
+//            integrates it into a phase (viz/params/RatePhases) and a consumer that needs a position reads that
+//            phase, never `clock * value`. 0: none.
 //   rollLo, rollHi
 //            the range the Randomize roll draws a number from (ParamRandomizer); 0, 0 where the roll
 //            draws none: a switch, a pick over the whole schema range, or a field no roll writes.
@@ -47,7 +49,7 @@
 //
 // params_schema_test holds each row's count to its field's min..max.
 //
-// Under a field a wave or a reaction route can move, its mod row (viz/modulation/ModTable.hpp):
+// Under a field a wave, an envelope, a reaction route or a macro knob can move, its mod row (viz/modulation/ModTable.hpp):
 //
 //   GEODE_PARAM_MOD(name, scale, flags)
 //
@@ -56,7 +58,7 @@
 //   flags    kModLight: the field changes the picture's light or colour, so a wave on it is held to
 //            the flash rate (VisualSafety) and a route's smoothing has the luminance floors. 0: none.
 //
-// Only a live Float or Circular row that fades, with a control's label, has one (ParamsFields.cpp asserts it), and
+// Only a live Float or Circular row that fades, with a Customize label, has one (ParamsFields.cpp asserts it), and
 // its meta row's flags then hold kMod. Each includer defines the macros it reads; the others expand to nothing.
 #ifndef GEODE_PARAM
 #define GEODE_PARAM(kind, name, def, lo, hi, fade)
@@ -116,7 +118,7 @@ GEODE_PARAM_MOD(turbulence, 1.0f, 0)
 GEODE_PARAM(Float, density, 1.0f, 0.1f, 1.0f, Fade)
 GEODE_PARAM_META(density, "Density", DyeDensity, kMod, 0.4f, 1.0f)
 GEODE_PARAM_MOD(density, 1.0f, kModLight)
-// Detail; ShaderScene turns it into the march step budget.
+// The user's Detail control; ShaderScene turns it into the march step budget.
 GEODE_PARAM(Float, marchDetail, 1.0f, catalogue::kMarchDetail.min, catalogue::kMarchDetail.max, Fade)
 GEODE_PARAM_META(marchDetail, "Detail", MarchDetail, 0, 0, 0)
 GEODE_PARAM(Bool, trails, true, 0, 1, Hold)
@@ -167,6 +169,7 @@ GEODE_PARAM_MOD(twist, 1.0f, 0)
 GEODE_PARAM(Int, palette, 0, 0, static_cast<float>(SceneParams::palettes().size() - 1), Hold)
 GEODE_PARAM_META(palette, "Palette", Universal, 0, 0, 0)
 // Retired (SceneParams::retired): Palette 2 and Palette blend, the old second palette mixed over the first.
+// The palette stack (viz/colour/Palette.hpp) is the one way to draw more than one palette.
 GEODE_PARAM(Int, palette2, 1, 0, static_cast<float>(SceneParams::palettes().size() - 1), Hold)
 GEODE_PARAM(Float, paletteMix, 0.0f, 0.0f, 1.0f, Fade)
 // A custom palette's hue base and span, 0..1; kUnsetOverride (-1) = use the palette's own. Never
@@ -178,7 +181,8 @@ GEODE_PARAM_META(paletteRangeOverride, "Palette", Universal, 0, 0, 0)
 // Retired with Palette 2: its hue overrides.
 GEODE_PARAM(Float, palette2BaseOverride, SceneParams::kUnsetOverride, SceneParams::kUnsetOverride, 1.0f, Hold)
 GEODE_PARAM(Float, palette2RangeOverride, SceneParams::kUnsetOverride, SceneParams::kUnsetOverride, 1.0f, Hold)
-// Retired (SceneParams::retired): Colour map, the five cyclic colour maps as a list of their own.
+// Retired (SceneParams::retired): Colour map, the five cyclic colour maps as a list of their own. They are
+// palettes of the stack's library now (PaletteTable.inc rows 21..25), so Look has one palette list.
 GEODE_PARAM(Int, paletteLut, SceneParams::kNoPaletteLut, SceneParams::kNoPaletteLut, 4, Hold)
 // A hue turn: 1 is the full circle, and the LFO adds to it unclamped.
 GEODE_PARAM(Circular, colorShift, 0.0f, 0.0f, 1.0f, Fade)
@@ -190,7 +194,7 @@ GEODE_PARAM_MOD(hueRange, 1.0f, kModLight)
 GEODE_PARAM(Float, saturation, 1.0f, 0.0f, 1.5f, Fade)
 GEODE_PARAM_META(saturation, "Saturation", Universal, kMod, 0.4f, 1.4f)
 GEODE_PARAM_MOD(saturation, 1.0f, kModLight)
-// Keyframes stop at 1.25 (1 + the flash clamp's depth); the LFO and the routes reach 2.
+// The slider and keyframes stop at 1.25 (1 + the flash clamp's depth); the LFO and the routes reach 2.
 GEODE_PARAM(Float, brightness, 1.0f, 0.2f, 2.0f, Fade)
 GEODE_PARAM_META(brightness, "Brightness", Universal, kMod, 0.7f, 1.25f)
 GEODE_PARAM_MOD(brightness, 1.0f, kModLight)
@@ -201,18 +205,18 @@ GEODE_PARAM(Float, gamma, 1.0f, 0.3f, 2.5f, Fade)
 GEODE_PARAM_META(gamma, "Gamma", Universal, kMod, 0.8f, 1.3f)
 GEODE_PARAM_MOD(gamma, 1.0f, kModLight)
 // Retired (SceneParams::retired): Color cycle and Cycle speed, the old hue cycle that turned every colour round
-// the wheel.
+// the wheel. A wave or an envelope on Palette position walks the palette stack instead.
 GEODE_PARAM(Bool, colorCycle, false, 0, 1, Hold)
 GEODE_PARAM(Float, cycleSpeed, 0.1f, 0.02f, 0.6f, Fade)
 GEODE_PARAM(Bool, invert, false, 0, 1, Hold)
 GEODE_PARAM_META(invert, "Invert", Universal, 0, 0, 0)
-// As brightness: keyframes stop at 1.25, the LFO reaches 2.
+// As brightness: the slider stops at 1.25, the LFO reaches 2.
 GEODE_PARAM(Float, intensity, 1.0f, 0.2f, 2.0f, Fade)
 GEODE_PARAM_META(intensity, "Intensity", Universal, kMod, 0.7f, 1.25f)
 GEODE_PARAM_MOD(intensity, 1.0f, kModLight)
 GEODE_PARAM(Bool, duotone, false, 0, 1, Hold)
 GEODE_PARAM_META(duotone, "Duotone", ShaderLook, 0, 0, 0)
-// Keyframes stop at 0.25 (the flash clamp's depth); the LFO and the routes reach 1.
+// The slider and keyframes stop at 0.25 (the flash clamp's depth); the LFO and the routes reach 1.
 GEODE_PARAM(Float, bloom, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(bloom, "Bloom", Universal, kMod, 0.1f, 0.25f)
 GEODE_PARAM_MOD(bloom, 1.0f, kModLight)
@@ -248,7 +252,7 @@ GEODE_PARAM_META(fisheye, "Fisheye", Universal, kMod, -0.5f, 0.5f)
 GEODE_PARAM_MOD(fisheye, 1.0f, 0)
 // Retired (SceneParams::retired): the composite's strobe is gone.
 GEODE_PARAM(Float, strobe, 0.0f, 0.0f, 1.0f, Fade)
-// The glide between settings, in seconds: the fade's own length, never faded.
+// Customize › Advanced › Glide between settings, in seconds: the fade's own length, never faded.
 GEODE_PARAM(Float, paramFadeSec, 0.0f, 0.0f, 5.0f, Hold)
 GEODE_PARAM_META(paramFadeSec, "Glide time", Universal, 0, 0, 0)
 // A fluid::quality tier index, 0 Ultra .. Min.
@@ -356,8 +360,9 @@ GEODE_PARAM_MOD(fluidFadeAudio, 1.0f, kModLight)
 GEODE_PARAM(Float, fluidRadiusPulse, 0.4f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(fluidRadiusPulse, "Radius on hit", Emitters, kMod, 0.0f, 0.8f)
 GEODE_PARAM_MOD(fluidRadiusPulse, 1.0f, 0)
-// Liquid mode (viz/liquid, Pro): the switch is flowEnabled, Liquidity is flowStrength, Push is flowForce and Swirl is
-// flowCurl, the old flow field's fields, so a preset saved with "Flow field on" opens as a liquid.
+// Liquid mode (viz/liquid; Customize › Advanced › Liquid, Pro): the switch is flowEnabled, Liquidity is
+// flowStrength, Push is flowForce and Swirl is flowCurl, the old flow field's fields, so a preset saved
+// with "Flow field on" opens as a liquid.
 GEODE_PARAM(Bool, flowEnabled, false, 0, 1, Hold)
 GEODE_PARAM_META(flowEnabled, "Flow field on", Universal, 0, 0, 0)
 GEODE_PARAM(Float, flowStrength, 0.35f, 0.0f, 1.0f, Fade)
@@ -435,8 +440,8 @@ GEODE_PARAM(Float, motionBreath, 0.5f, 0.0f, 1.0f, Fade)
 // Retired: never had a reader or a control.
 GEODE_PARAM(Float, motionOrbit, 0.5f, 0.0f, 1.0f, Fade)
 // Spin: how fast a turning style (catalogue::spinRate) turns, at a constant rate; 0 holds it still. The old
-// Spin drift control under its wire name, so a saved look keeps its value. It reaches only the styles that turn, and
-// is never rolled (owner, 2026-11-12). Nothing in the sound sets it.
+// Spin drift control under its wire name, so a saved look keeps its value. Shown only where a style turns, and
+// never rolled: whether a style spins is the user's choice (owner, 2026-11-12). Nothing in the sound sets it.
 GEODE_PARAM(Float, motionDrift, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(motionDrift, "Spin", Spin, kMod, 0, 0)
 GEODE_PARAM_MOD(motionDrift, 1.0f, 0)
@@ -446,7 +451,7 @@ GEODE_PARAM(Float, motionHue, 0.4f, 0.0f, 1.0f, Fade)
 // The shared camera rig (viz/CameraRig) and the reaction matrix (viz/modulation/Reactions). Appended after wave
 // three so every wire index survives. The cam* offsets (push, yaw, pitch, roll) are what reaction
 // routes and LFOs write; the rig springs toward them, so a route never snaps the view.
-// Travel speed along the path, negative backward; the LFO and the routes reach 2.5.
+// Travel speed along the path, negative backward: the slider stops at -2..2, the LFO and the routes reach 2.5.
 GEODE_PARAM(Float, camFly, 0.5f, -2.5f, 2.5f, Fade)
 GEODE_PARAM_META(camFly, "Fly speed", Universal, kMod, 0.2f, 1.4f)
 GEODE_PARAM_MOD(camFly, 1.0f, 0)
@@ -486,9 +491,12 @@ GEODE_PARAM_MOD(camShake, 1.0f, 0)
 GEODE_PARAM(Float, camSmooth, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(camSmooth, "Camera smoothing", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(camSmooth, 0.5f, 0)
-// Retired (SceneParams::retired): dragging and tilting the phone to look around.
+// Drag to look around.
 GEODE_PARAM(Bool, camTouch, false, 0, 1, Hold)
+GEODE_PARAM_META(camTouch, "Drag to look", Universal, kInput, 0, 0)
+// Phone tilt steers the view (never in an export).
 GEODE_PARAM(Bool, camGyro, false, 0, 1, Hold)
+GEODE_PARAM_META(camGyro, "Tilt phone to look", Universal, kInput, 0, 0)
 // The global scale of every reaction route.
 GEODE_PARAM(Float, reactAmount, 1.0f, 0.0f, 2.0f, Fade)
 GEODE_PARAM_META(reactAmount, "Reaction strength", Universal, kMod, 0, 0)
@@ -526,11 +534,11 @@ GEODE_PARAM(Float, camFlat, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(camFlat, "Travel zoom", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(camFlat, 1.0f, 0)
 
-// A look's own colours: its palette's own colour stops, each a packed 0xRRGGBB
-// (viz/colour/Colour.hpp), kNoStop (-1) unset. Set from paletteStop0 on, they replace the palette's ramp: the
+// Your colours (Customize › Colour): the first palette's own colour stops, each a packed 0xRRGGBB
+// (viz/colour/Colour.hpp), kNoStop (-1) unset. Set from paletteStop0 on, they replace that slot's ramp: the
 // stops evenly round a loop (lib_palette's palStops), the first stop's hue for the styles that colour by
 // one hue. Appended so every wire index survives; a float carries 0xFFFFFF exactly, as reactSeed's max.
-// They belong to the Palette control: its roll clears them.
+// They belong to the Palette control: its roll and Reset clear them, Keep holds them, borrow copies them.
 GEODE_PARAM(Int, paletteStop0, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop0, "Palette", Universal, 0, 0, 0)
 GEODE_PARAM(Int, paletteStop1, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
@@ -542,8 +550,8 @@ GEODE_PARAM_META(paletteStop3, "Palette", Universal, 0, 0, 0)
 GEODE_PARAM(Int, paletteStop4, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop4, "Palette", Universal, 0, 0, 0)
 
-// Endless zoom's tunnel (viz/passes/EndlessZoom.hpp, tunnel::Look). Appended so every wire index
-// survives. Each default is the plain tunnel, so a look saved before them dives as it did.
+// Endless zoom's tunnel (viz/passes/EndlessZoom.hpp, tunnel::Look; Customize › Dive). Appended so every wire
+// index survives. Each default is the plain tunnel, so a look saved before them dives as it did.
 // Octaves between two nested copies.
 GEODE_PARAM(Float, diveSpacing, 1.0f, 0.5f, 2.0f, Fade)
 GEODE_PARAM_META(diveSpacing, "Ring spacing", EndlessZoom, kMod, 0.7f, 1.6f)
@@ -552,7 +560,7 @@ GEODE_PARAM_MOD(diveSpacing, 0.75f, 0)
 GEODE_PARAM(Float, diveTwist, 0.0f, -1.0f, 1.0f, Fade)
 GEODE_PARAM_META(diveTwist, "Dive twist", EndlessZoom, kMod, -0.6f, 0.6f)
 GEODE_PARAM_MOD(diveTwist, 0.5f, 0)
-// The vanishing point, -1..1 across the frame. No roll draws it.
+// The vanishing point, -1..1 across the frame. Where the user points the dive: no roll draws it.
 GEODE_PARAM(Float, diveAimX, 0.0f, -0.6f, 0.6f, Fade)
 GEODE_PARAM_META(diveAimX, "Dive aim X", EndlessZoom, kMod, 0, 0)
 GEODE_PARAM_MOD(diveAimX, 0.5f, 0)
@@ -577,22 +585,41 @@ GEODE_PARAM(Float, diveLens, 0.0f, -0.5f, 1.5f, Fade)
 GEODE_PARAM_META(diveLens, "Dive lens", EndlessZoom, kMod, -0.3f, 0.8f)
 GEODE_PARAM_MOD(diveLens, 1.0f, 0)
 // The music's slow hand on the dive's rate (endless::Follow): 0 none, 1 as designed, 2 twice the reach.
-// No roll draws it.
+// How much the user wants the music to move things: no roll draws it.
 GEODE_PARAM(Float, diveFollow, 1.0f, 0.0f, 2.0f, Fade)
 GEODE_PARAM_META(diveFollow, "Music follow", EndlessZoom, kMod, 0, 0)
 GEODE_PARAM_MOD(diveFollow, 1.0f, 0)
 
-// Retired (SceneParams::retired): the amounts of the old palette stack's layers.
+// The palette stack's amounts (viz/colour/Palette.hpp, Customize › Colour): how much each layer is used, the primary
+// first, beside the stack the look keeps as text. The defaults are palette::defaultAmounts(). Appended so
+// every wire index survives. The stack's own roll deals them, never the param roll. Palette 2's amount is
+// what LfoTarget::PaletteMix writes (the old Palette blend's slot), on shader styles.
 GEODE_PARAM(Float, paletteAmount0, 1.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount0, "Palette 1 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount0, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount1, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount1, "Palette 2 amount", ShaderLook, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount1, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount2, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount2, "Palette 3 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount2, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount3, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount3, "Palette 4 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount3, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount4, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount4, "Palette 5 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount4, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount5, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount5, "Palette 6 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount5, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount6, 0.5f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(paletteAmount6, "Palette 7 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount6, 1.0f, kModLight)
 GEODE_PARAM(Float, paletteAmount7, 0.5f, 0.0f, 1.0f, Fade)
-// Where along the palette's ramp the colours sit, so colour moves stay inside the palette. A turn of 1 is the
-// whole ramp; the LFO adds unclamped.
+GEODE_PARAM_META(paletteAmount7, "Palette 8 amount", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(paletteAmount7, 1.0f, kModLight)
+// Where along the stack's ramp the colours sit: the walk Hue shift and moment colours will drive, so colour
+// moves stay inside the palettes. A turn of 1 is the whole ramp; the LFO adds unclamped.
 GEODE_PARAM(Circular, paletteShift, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(paletteShift, "Palette position", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(paletteShift, 0.5f, kModLight)
@@ -600,15 +627,20 @@ GEODE_PARAM_MOD(paletteShift, 0.5f, kModLight)
 // Retired (SceneParams::retired): Kaleidoscope.
 GEODE_PARAM(Float, kaleidoFolds, 1.0f, 1.0f, 16.0f, Fade)
 
-// Retired (SceneParams::retired): the mix of the old second style layer.
+// Customize › Layers' mix as a modulation target (LfoTarget::LayerMix): what waves, envelopes, reaction routes and
+// macro knobs add to the mix the Layers page sets (viz/LayerState), which stays the base. A look holds 0 here, so
+// nothing moves the layer until the user routes something to it; the composite holds the sum to 0..1. Appended so
+// every wire index survives. No roll deals it (the layer is the user's), and no style reads it.
 GEODE_PARAM(Float, layerMix, 0.0f, -1.0f, 1.0f, Fade)
+GEODE_PARAM_META(layerMix, "Layer mix", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(layerMix, 1.0f, kModLight)
 
 // The physics layers (viz/physics): a low-res fluid the finished picture seeds and stirs, drawn behind or over
 // it, and particles that ride that fluid (or a curl drift with the fluid off), drawn in front: back fluid | style
 // | front particles. A stage over the finished picture, so every style kind can carry them. Each mix is 0 in
-// every look, so every look draws as it did and nothing is allocated; waves and reaction routes move them
-// (LfoTarget::SimFluid .. SimLayerOrder), the music's only way in. Appended so every wire index
-// survives; no roll deals them, and no style reads them.
+// every look, so every look draws as it did and nothing is allocated; waves, envelopes, reaction routes and macro
+// knobs move them (LfoTarget::SimFluid .. SimLayerOrder), the music's only way in. Appended so every wire index
+// survives; no roll deals them (they are the user's), and no style reads them.
 GEODE_PARAM(Float, simFluid, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(simFluid, "Fluid layer", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(simFluid, 1.0f, kModLight)
@@ -624,8 +656,8 @@ GEODE_PARAM(Float, simLayerOrder, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(simLayerOrder, "Fluid in front", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(simLayerOrder, 1.0f, kModLight)
 
-// Grow and layers: four shape params the music can drive, each a modulation target
-// (LfoTarget::Spawn .. BackLayer), so a reaction route or a wave can move it. Drawn
+// Grow and layers (Customize › Shape): four shape params the music can drive, each a modulation target
+// (LfoTarget::Spawn .. BackLayer), so a reaction route, a wave, an envelope or a macro knob can move it. Drawn
 // by the style family libraries (catalogue::Scope::FamilyForm names which), never by a colour: none of them
 // touches the palette, a brightness or a contrast, and none turns the picture. Each default is the picture
 // as it was, which every library keeps by taking its old path there. No roll deals them (ParamRandomizer).
@@ -653,7 +685,7 @@ GEODE_PARAM(Float, backLayer, 0.0f, -1.0f, 1.0f, Fade)
 GEODE_PARAM_META(backLayer, "Back layer", FamilyForm, kMod, 0, 0)
 GEODE_PARAM_MOD(backLayer, 1.0f, 0)
 
-// Formula: which of a raymarched style's own distance formulas draws it, 0 the
+// Formula (Customize › Shape › Grow): which of a raymarched style's own distance formulas draws it, 0 the
 // style's first. A style that keeps two to four alternatives (another fold operator, primitive or iteration
 // rule) crossfades or steps between them along 0..1 as uFormula, so the music can change the shader's formula as
 // well as its shape (owner: "music changes shape but also shader formula"). A structural target like Morph:
@@ -663,11 +695,11 @@ GEODE_PARAM(Float, formula, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(formula, "Formula", Formula, kMod, 0, 0)
 GEODE_PARAM_MOD(formula, 1.0f, 0)
 
-// Shapes: how far a raymarched style's own form takes in the morphing shape graph
+// Shapes (Customize › Shape › Grow): how far a raymarched style's own form takes in the morphing shape graph
 // (viz/styles/shared/ShapeGraph; ShaderScene uploads it as uShapeMix): up to eight primitives that union, melt, cut and mask one another, whose colours
 // melt where they blend, built from the play's seed, Spawn, Morph, Formula and Fractal, and gliding to a new
 // graph whenever one of them changes. 0 is off: the style's own distance and colour, exactly as before, until
-// a wave or a route raises it (LfoTarget::Shapes, a structural target like
+// the user, a macro knob, a wave, an envelope or a route raises it (LfoTarget::Shapes, a structural target like
 // Formula, no luminance limit). It touches no palette, brightness or turn. It reaches the styles listed in
 // Catalogue.cpp's kShapeStyles (Scope::Shapes), none until a style reads uShapeMix. No roll deals it. Appended at
 // wire slot 198 so every wire index survives.
@@ -675,7 +707,7 @@ GEODE_PARAM(Float, shapes, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(shapes, "Shapes", Shapes, kMod, 0, 0)
 GEODE_PARAM_MOD(shapes, 1.0f, 0)
 
-// Soft shadows: how dark the key light's soft shadows fall on a raymarched
+// Soft shadows (Customize › Colour › Light detail): how dark the key light's soft shadows fall on a raymarched
 // style's lit surface (lib_shade: a shadow ray toward the key keeps min(k d / t), so the penumbra widens with
 // distance from what casts it). 0 lights everything as if nothing stood in the way and traces no shadow ray; 1
 // lets a shadow take all of the key's light (a glass or a petal lets some through). It runs at Detail's full
@@ -687,7 +719,7 @@ GEODE_PARAM(Float, shadow, 0.6f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(shadow, "Soft shadows", Shadow, kMod, 0, 0)
 GEODE_PARAM_MOD(shadow, 1.0f, kModLight)
 
-// Escape colour: how far a fractal fold's escape (the iteration its orbit
+// Escape colour (Customize › Colour › Colour detail): how far a fractal fold's escape (the iteration its orbit
 // left at, smoothed) or its orbit trap moves the colour along the style's own palette (lib_shade's shadeEscape):
 // 0 none, 1 a whole sweep from the lowest value to the highest. Always the palette's colours, never a hue of its
 // own, so no narrowing. The default, 0.5, is the new look the owner chose. A luminance target like Palette
@@ -697,7 +729,7 @@ GEODE_PARAM(Float, escapeColor, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(escapeColor, "Escape colour", Escape, kMod, 0, 0)
 GEODE_PARAM_MOD(escapeColor, 1.0f, kModLight)
 
-// Life: how much the picture is born and dies on its own. At 0 nothing is born and
+// Life (Customize › Shape › Form): how much the picture is born and dies on its own. At 0 nothing is born and
 // every style draws exactly as before. Above 0, up to three births (viz/passes/Births: native, on the Speed clock alone,
 // no sound or tempo in it) each take a seeded spawn point off the centre, grow from nothing, drift away by
 // translation only, then collapse by a kind that rotates from birth to birth: implode (shrinks to its own
@@ -711,7 +743,7 @@ GEODE_PARAM(Float, life, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(life, "Life", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(life, 1.0f, 0)
 
-// The sixth to eighth colour stops (paletteStop0..4 above): the owner asked for more than five. Same range,
+// Your colours' sixth to eighth stops (paletteStop0..4 above): the owner asked for more than five. Same range,
 // default and meaning as the first five; appended at wire slots 200..202 so every wire index survives.
 GEODE_PARAM(Int, paletteStop5, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop5, "Palette", Universal, 0, 0, 0)
@@ -720,11 +752,11 @@ GEODE_PARAM_META(paletteStop6, "Palette", Universal, 0, 0, 0)
 GEODE_PARAM(Int, paletteStop7, SceneParams::kNoStop, SceneParams::kNoStop, 16777215, Hold)
 GEODE_PARAM_META(paletteStop7, "Palette", Universal, 0, 0, 0)
 
-// The style knobs: lib_scene_uniforms' uKnob[6], six roles each style names in its own header (k0 Pulse .. k5 Space)
-// and reads its own way. 0.5 is the midpoint every style was tuned around, so a look that never names them draws as
-// before. Each is a modulation target (a full-depth wave swings it across 0..1) and held to the flash rate, since a
-// style may spend any of them on light or colour. Each reaches the styles whose shaders read that knob
-// (catalogue::Scope::KnobPulse .. KnobSpace). No roll deals them. Appended at wire slots 203..208.
+// The style knobs (Customize › Shape › Style): lib_scene_uniforms' uKnob[6], six roles each style names in its own
+// header (k0 Pulse .. k5 Space) and reads its own way. 0.5 is the midpoint every style was tuned around, so a look
+// that never names them draws as before. Each is a modulation target (a full-depth wave swings it across 0..1) and
+// held to the flash rate, since a style may spend any of them on light or colour. Each reaches the styles whose shaders
+// read that knob (catalogue::Scope::KnobPulse .. KnobSpace). No roll deals them. Appended at wire slots 203..208.
 GEODE_PARAM(Float, knobPulse, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(knobPulse, "Pulse", KnobPulse, kMod, 0, 0)
 GEODE_PARAM_MOD(knobPulse, 0.5f, kModLight)
@@ -744,7 +776,7 @@ GEODE_PARAM(Float, knobSpace, 0.5f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(knobSpace, "Space", KnobSpace, kMod, 0, 0)
 GEODE_PARAM_MOD(knobSpace, 0.5f, kModLight)
 
-// The screen effects: looks the composite lays over the finished picture of every
+// The screen effects (Customize › Effects › Stylise): looks the composite lays over the finished picture of every
 // style (composite_frag.glsl postFx, viz/passes/CompositeTerms.hpp), so no style shader carries them. At 0 the stage is
 // off and the composite draws exactly as before. Each amount and its one detail is a target held to the flash rate, and
 // all modulation together moves each amount at most its flash-safe depth (safety::limitSwing). No roll deals them.
@@ -758,14 +790,9 @@ GEODE_PARAM_MOD(edgeGlow, 1.0f, kModLight)
 GEODE_PARAM(Circular, edgeHue, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(edgeHue, "Edge hue", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(edgeHue, 0.5f, kModLight)
-// Halftone: a print's dot screen on the output's pixels, a dot per cell of a 45-degree grid whose area is the picture's
-// linear light there, in the picture's own colour, so the mean light holds; Dot size from fine (0) to coarse (1).
+// Retired (SceneParams::retired): Halftone, the print dots, and its dot size.
 GEODE_PARAM(Float, halftone, 0.0f, 0.0f, 1.0f, Fade)
-GEODE_PARAM_META(halftone, "Halftone", Universal, kMod, 0, 0)
-GEODE_PARAM_MOD(halftone, 1.0f, kModLight)
 GEODE_PARAM(Float, halftoneSize, 0.5f, 0.0f, 1.0f, Fade)
-GEODE_PARAM_META(halftoneSize, "Dot size", Universal, kMod, 0, 0)
-GEODE_PARAM_MOD(halftoneSize, 0.5f, kModLight)
 
 // The finishing controls, the composite's last word on every style (composite_frag.glsl tone / sharpenDetail). Each is
 // 0 by default, which draws as before, and each is a target held to the flash rate with its modulation depth capped
@@ -782,6 +809,36 @@ GEODE_PARAM_MOD(filmic, 1.0f, kModLight)
 GEODE_PARAM(Float, sharpen, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(sharpen, "Sharpen", Universal, kMod, 0.2f, 0.6f)
 GEODE_PARAM_MOD(sharpen, 1.0f, kModLight)
+
+// Flying particles (viz/flying, Customize > Effects): sparks in depth in front of any style. How many (0, the default, is
+// off), how large, how fast they come toward the viewer (below 0 they leave), rise or fall, how hard the wind bends their
+// paths, how long a trace each leaves, and Burst, which shoves them out from the middle. The music moves them through the
+// sound graph sound_nodes/flying_particles.json, as far as flyMusic lets it; waves, routes and knobs move them as well.
+// No roll deals them. Appended at wire slots 216..223. Off without Performance's extra effects.
+GEODE_PARAM(Float, flyAmount, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyAmount, "Flying particles", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyAmount, 1.0f, kModLight)
+GEODE_PARAM(Float, flySize, 0.35f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySize, "Flying size", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySize, 1.0f, kModLight)
+GEODE_PARAM(Float, flySpeed, 0.25f, -1.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySpeed, "Flying speed", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySpeed, 1.0f, 0)
+GEODE_PARAM(Float, flyRise, 0.1f, -1.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyRise, "Flying rise", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyRise, 1.0f, 0)
+GEODE_PARAM(Float, flySwirl, 0.45f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySwirl, "Flying swirl", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySwirl, 1.0f, 0)
+GEODE_PARAM(Float, flyStreak, 0.4f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyStreak, "Flying streaks", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyStreak, 1.0f, 0)
+GEODE_PARAM(Float, flyPush, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyPush, "Flying burst", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyPush, 1.0f, 0)
+GEODE_PARAM(Float, flyMusic, 0.7f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyMusic, "Flying music", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyMusic, 1.0f, 0)
 
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM

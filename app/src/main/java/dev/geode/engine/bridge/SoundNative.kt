@@ -125,6 +125,7 @@ object SoundNative {
     ): Int
 
     const val STAGE_STEP_PAGE_STYLES = 0
+    const val STAGE_STEP_PAGE_CUSTOMIZE = 1
     const val STAGE_STEP_PAGE_PRESETS = 2
     const val STAGE_STEP_PAGE_TEXTURES = 4
     const val STAGE_STEP_PAGE_SETTINGS = 5

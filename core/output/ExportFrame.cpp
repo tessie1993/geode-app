@@ -13,15 +13,16 @@ constexpr double kNanosPerSecond = 1'000'000'000.0;
 ExportFrames::ExportFrames(int fps, int64_t rangeStartMs, TrackOpener open)
     : clock_(fps, 0), rangeStartMs_(rangeStartMs), open_(std::move(open)) {}
 
-bool ExportFrames::begin(const ExportStart& start, ExportTarget& target) {
+int64_t ExportFrames::begin(const ExportStart& start, ExportTarget& target) {
     target.prepareOffscreen();
     // Every frame steps the engine by exactly 1/fps, the first one included (#377).
     target.setFrameRate(clock_.fps());
     target.surface(start.width, start.height);
-    if (!target.setScene(start.sceneId)) return false;
-    // Pinned from here on, so live edits and the player moving on never reach the render.
-    target.pinEngineSettings(start.entitled, start.pinDurationMs);
-    return true;
+    target.songStartsAt(static_cast<double>(rangeStartMs_) / 1000.0);
+    if (!target.setScene(start.sceneId)) return -1;
+    // Pinned before the look: the hand mask the pin returns is what the routes merge under (the export's, not the
+    // live one), so live edits and the player moving on never reach the render.
+    return target.pinEngineSettings(start.entitled, start.pinDurationMs);
 }
 
 bool ExportFrames::preRoll(ExportTarget& target) {

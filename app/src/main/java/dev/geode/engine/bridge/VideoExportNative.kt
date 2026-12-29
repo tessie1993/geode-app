@@ -64,8 +64,13 @@ object VideoExportNative {
     external fun videoExportSetLook(
         job: Long,
         params: FloatArray,
+        lfos: String,
+        adsrs: String,
         tuning: FloatArray?,
+        reactions: String?,
         reducedMotion: Boolean,
+        transitionId: String,
+        transitionMs: Long,
     )
 
     external fun videoExportSetUnderlay(

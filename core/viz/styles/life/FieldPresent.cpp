@@ -28,6 +28,7 @@ bool FieldPresent::init(const std::string& id, const ProgramLoader& loader, cons
     // An empty source fails to compile in prepare(), which reports it; buildFailed() then says so.
     present_ = std::make_unique<ShaderScene>(id, vert, frag, loader.cache, host);
     present_->setCamera(camera_);
+    present_->setPaletteLut(paletteLut_);
     present_->init();
     present_->resize(width_, height_);
     present_->setField(&field_);
@@ -61,6 +62,11 @@ void FieldPresent::setParams(const SceneParams& params) {
 void FieldPresent::setCamera(const CameraPose* pose) {
     camera_ = pose;
     if (present_) present_->setCamera(pose);
+}
+
+void FieldPresent::setPaletteLut(GLuint texture) {
+    paletteLut_ = texture;
+    if (present_) present_->setPaletteLut(texture);
 }
 
 void FieldPresent::resize(int width, int height) {

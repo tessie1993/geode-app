@@ -100,8 +100,13 @@ class NativeViz(
             handle,
             l.sceneId,
             paramFrame,
+            l.lfos,
+            l.adsrs,
             l.soundTuning?.toFloatArray(),
+            l.reactions,
             l.reducedMotion,
+            l.transitionId,
+            l.transitionMs,
         )
         // The picture is megabytes, so it crosses only as a new object, as the stores make one for a change.
         val u = l.underlay
@@ -117,6 +122,13 @@ class NativeViz(
         if (handle == 0L) return
         p.frameInto(paramFrame)
         VizNative.vizSetParams(handle, paramFrame)
+    }
+
+    fun setTransition(
+        id: String,
+        durationMs: Long,
+    ) {
+        if (handle != 0L) VizNative.vizSetTransition(handle, id, durationMs)
     }
 
     /** The director's new-section and drop decisions since the last call (one Auto mode). */

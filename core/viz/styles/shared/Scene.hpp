@@ -13,6 +13,10 @@
 #include "viz/styles/shared/ShapeGraph.hpp"
 #include "viz/input/TouchField.hpp"
 
+namespace geode::viz::fields {
+class FieldSet;
+}
+
 namespace geode::viz {
 
 enum class SceneFamily { Shader, Fluid };
@@ -38,11 +42,12 @@ public:
     virtual void resize(int width, int height) = 0;
     // sound: the renderer's sound frame with this scene's band trims applied (gainAdjusted).
     virtual void update(const GeodeSoundFrame& sound, float dt) = 0;
-    // How far the scene clock moves this frame, set before every update().
-    virtual void setClockStep(float step) { (void) step; }
+    // Clock control (viz/clock): this frame's signed move of the scene clock (a jump when a stutter loops) and its
+    // scale; set before every update().
+    virtual void setClockStep(float step, float rate) { (void) step; (void) rate; }
     // After update(), before the renderer binds the scene target: the scene's offscreen passes (a simulation's steps),
     // so the target's own pass holds only the picture. A scene that overrides it keeps draw() able to run it when the
-    // renderer did not (an outgoing scene).
+    // renderer did not (a layer, an outgoing scene).
     virtual void simulate() {}
     virtual void draw(float timeSeconds) = 0;
     // GL thread: the scene is not drawn for a while (the app hidden, a spare gone idle). Frees what its next step
@@ -59,6 +64,7 @@ public:
         (void) side;
         acceptPcm(mono, count);
     }
+    virtual void setPaletteLut(GLuint texture) { (void) texture; }
     virtual void setTouchField(const TouchField* field) { (void) field; }
     // The renderer's camera rig pose, stable for the scene's lifetime; stepped once per frame before draw.
     virtual void setCamera(const CameraPose* pose) { (void) pose; }
@@ -71,14 +77,17 @@ public:
     // A held scene (Renderer::holds) that draws the rig itself, when the rig moved since the frame it holds:
     // draw what it holds again from the new pose without stepping it, so the eye never freezes with the field.
     virtual void redrawHeld() {}
-    // GL thread: a part of the picture is still on its way (Marble Burst's body, built on a worker) and only drawing
-    // on brings it in, so the renderer does not leave the frame undrawn while the picture stands still.
+    virtual void setFragmentSource(const std::string& source) { (void) source; }
+    // GL thread: a part of the picture is still on its way (a live edit still compiling, or Marble Burst's body, built
+    // on a worker) and only drawing on brings it in, so the renderer does not leave the frame undrawn while the picture
+    // stands still.
     virtual bool owesPicture() const { return false; }
     // > 0 keeps the previous frame in the scene target (Curl Flow); 0 clears it.
     virtual float trailRetention(const SceneParams& params) const { (void) params; return 0.0f; }
     virtual GLuint velocityTexture() const { return 0; }
     // The fluid scene runs its own flow field.
     virtual bool isFluid() const { return false; }
+    virtual void setInjectionShaders(const std::string& forceSrc, const std::string& dyeSrc) { (void) forceSrc; (void) dyeSrc; }
 };
 
 struct SceneHost {
@@ -93,10 +102,16 @@ struct SceneHost {
     // Whether this renderer draws an export (geode_viz_set_offscreen): its frames are on the render clock,
     // so nothing in a scene may wait on the wall clock. Unset reads as live.
     std::function<bool()> offscreen;
+    // The look's palette stack as a kRampSize × 1 texture (viz/colour/Palette), 0 while the look keeps none and
+    // its old colour params draw.
+    std::function<GLuint()> paletteRamp;
     // The shape graph (viz/styles/shared/ShapeGraph) as this frame uploads it: the renderer ticks one graph once a frame after
-    // its params resolve, so every scene it draws (the style and the one leaving) melts in the same shapes,
+    // its params resolve, so every scene it draws (the style, the one leaving, the layer) melts in the same shapes,
     // and live and an export each draw their own renderer's. Unset reads as an empty graph.
     std::function<const shapes::Packed*()> shapeGraph;
+    // The live Fields (viz/fields/FieldSet), read only: the fluid takes each as a force on its flow and its
+    // particles. Unset reads as none.
+    std::function<const fields::FieldSet*()> fieldSet;
     // Settings > Performance's extra effects, which a scene's optional parts (sparks) keep to. Unset reads as on.
     std::function<bool()> extraEffects;
 };

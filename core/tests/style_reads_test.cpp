@@ -1,7 +1,7 @@
 // Shader truth: what the catalogue says about a shader style against what its shader reads.
 // ShaderScene treats a program with an active uCamBasis as flying the camera rig and spends the
 // Detail budget through uSteps, so the catalogue's two per-style facts must follow the source.
-// And every param that reaches a style (randomizer::reaches, by its meta row's label) moves it, but for the known
+// And every Customize control a style is shown (core/viz/panel/CustomizeMap) moves it, but for the known
 // gaps in core/tests/style_param_gaps.txt, which may only shrink.
 // Built and run by CI (.github/workflows/native-host-tests.yml, "Style reads host tests").
 //
@@ -29,7 +29,8 @@
 #include <vector>
 
 #include "viz/styles/catalogue/Catalogue.hpp"
-#include "viz/panel/ParamRandomizer.hpp"
+#include "viz/styles/catalogue/StyleKnobNames.inc"
+#include "viz/panel/CustomizeMap.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/gl/UniformId.hpp"
 #include "viz/liquid/WorldEcho.hpp"
@@ -448,11 +449,13 @@ void theCatalogueFollowsTheShaders(const std::string& assetsRoot, const std::str
     check(shaders > 0, "no shader style read under " + assetsRoot);
 }
 
-// A look's colours on a shader style are the style's own grade() and pal(): the composite leaves the shader
-// family ungraded (grade::gateFor), so a style that stops reading one of these uniforms leaves its param dead.
-void everyShaderStyleReadsTheLookParams(const std::string& assetsRoot) {
-    // uSceneGrade packs brightness, gamma, intensity and temperature.
-    static const char* const kLook[] = {"uPalBase", "uPalRange", "uColorShift", "uHueRange", "uSat", "uContrast", "uSceneGrade"};
+// Customize › Colour on a shader style is the style's own grade() and pal(): the composite leaves the shader
+// family ungraded (grade::gateFor), so a style that stops reading one of these uniforms leaves its control dead.
+void everyShaderStyleReadsTheLookControls(const std::string& assetsRoot) {
+    static const char* const kLook[] = {"uPalBase", "uPalRange",  "uPalLutMix", "uColorShift",  "uHueRange", "uSat", "uBright",
+                                        "uContrast", "uGamma", "uIntensity", "uTemperature"};
+    // The shared grade packs these four controls; a style may still spell the legacy uniform itself.
+    static const std::set<std::string> kPackedGrade = {"uBright", "uGamma", "uIntensity", "uTemperature"};
     AAssetManager assets{assetsRoot};
     const ShaderSource source(&assets);
     for (const std::string& id : catalogue::allIds()) {
@@ -461,7 +464,8 @@ void everyShaderStyleReadsTheLookParams(const std::string& assetsRoot) {
         if (!src) continue;
         const auto words = wordsReachedFromMain(*src);
         for (const char* u : kLook) {
-            check(words.count(u) != 0, id + ": never reads " + u + ", so its look param is dead");
+            const bool packed = words.count("uSceneGrade") != 0 && kPackedGrade.count(u) != 0;
+            check(words.count(u) != 0 || packed, id + ": never reads " + u + " or its packed scene term, so its Look control is dead");
         }
     }
 }
@@ -560,9 +564,9 @@ void theRetiredEffectsAreGone(const std::string& assetsRoot) {
     }
 }
 
-// What carries each SceneParams field that can reach a shader style. ShaderScene uploads the field
+// What carries each SceneParams field Customize can show on a shader style. ShaderScene uploads the field
 // as a uniform and the composite leaves a shader style's geometry and grade to the style (grade::gateFor),
-// so the style must read one of these or the param is dead on it.
+// so the style must read one of these or the control is dead on it.
 struct Carrier {
     const char* field;
     std::vector<const char*> anyOf;
@@ -573,14 +577,14 @@ const std::vector<Carrier>& shaderCarriers() {
         {"zoom", {"uZoom"}},
         {"rotation", {"uRotation", "uSceneRotation"}},
         {"sway", {"uSway", "uSceneRotation"}},
-        {"driftX", {"uSceneViewMotion"}},
-        {"driftY", {"uSceneViewMotion"}},
+        {"driftX", {"uDriftX", "uSceneViewMotion"}},
+        {"driftY", {"uDriftY", "uSceneViewMotion"}},
         {"turbulence", {"uTurbulence"}},
         {"warp", {"uWarp"}},
         {"ripple", {"uRipple"}},
         {"morph", {"uMorph", "uSceneView"}},
         {"twist", {"uTwist"}},
-        // Grow and layers, only on the family styles whose library draws them.
+        // Grow and layers (Customize › Shape › Grow), shown only on the family styles whose library draws them.
         {"spawn", {"uSpawn"}},
         {"fractal", {"uFractal"}},
         {"frontLayer", {"uFrontLayer"}},
@@ -617,12 +621,11 @@ const std::vector<Carrier>& shaderCarriers() {
         {"paletteStop6", {"uPalStops"}},
         {"paletteStop7", {"uPalStops"}},
         {"colorShift", {"uColorShift"}},
-        {"paletteShift", {"uColorShift"}},
         {"hueRange", {"uHueRange"}},
         {"saturation", {"uSat"}},
-        {"brightness", {"uSceneGrade"}},
+        {"brightness", {"uBright", "uSceneGrade"}},
         {"contrast", {"uContrast"}},
-        {"gamma", {"uSceneGrade"}},
+        {"gamma", {"uGamma", "uSceneGrade"}},
         {"intensity", {"uIntensity", "uSceneGrade"}},
         {"temperature", {"uTemperature", "uSceneGrade"}},
         {"posterize", {"uPosterize"}},
@@ -642,27 +645,28 @@ const std::vector<Carrier>& shaderCarriers() {
 }
 
 // Fields a shared stage applies to every shader style's finished picture, so no style has to read them:
-// the composite's lens, film and screen effects (chromaAb .. halftoneSize), Trails and Liquid (LiquidPass), the dive (DivePass),
+// the composite's lens, film and screen effects (chromaAb .. edgeHue), Trails and Liquid (LiquidPass), the dive (DivePass),
 // the flat camera (the composite's camFlat, or the rig on a style that flies it, which
 // theCatalogueFollowsTheShaders pins), and the reaction and glide settings that move other fields.
 const std::set<std::string>& sharedStageFields() {
     static const std::set<std::string> kShared = {
         "chromaAb", "vignette", "scanlines", "grain", "fisheye",
         // The screen effects (Effects › Stylise): the composite's frame stages, over every texture whatever its gate.
-        "edgeGlow", "edgeHue", "halftone", "halftoneSize",
-        // Glow and the finishing params: composite frame stages too.
+        "edgeGlow", "edgeHue",
+        // Glow and the finishing controls: composite frame stages too.
         "bloom", "exposure", "filmic", "sharpen",
+        // The flying particles (viz/flying): a pass over any style's picture.
+        "flyAmount", "flyMusic", "flySpeed", "flyRise", "flySwirl", "flyPush", "flyStreak", "flySize",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",
-        // The dive's tunnel: DivePass draws it over every style kind's finished picture.
+        // The dive's tunnel (Customize › Dive): DivePass draws it over every style kind's finished picture.
         "diveSpacing", "diveTwist", "diveAimX", "diveAimY", "diveShape", "diveBlend", "diveFog", "diveLens", "diveFollow",
         "camPath", "camFly", "camOrbit", "camFov", "camShake", "camPush", "camYaw", "camPitch", "camRoll", "camSmooth",
+        "camTouch", "camGyro",
         "reactAmount", "reactSeed", "paramFadeSec",
         // Camera shake (motionAmount) scales the camera rig's shake, which the rig applies to every style's view.
         "motionAmount",
-        // The physics layers (viz/physics): a stage over the finished picture.
-        "simFluid", "simParticles", "simForce", "simLayerOrder",
     };
     return kShared;
 }
@@ -692,13 +696,15 @@ const Carrier* carrierOf(const std::string& field) {
     return nullptr;
 }
 
-// Every live SceneParams field that reaches styleId, with its meta row's label.
-std::map<std::string, std::string> reachingFields(const std::string& styleId) {
+// Every SceneParams field Customize shows on styleId, with the control that shows it.
+std::map<std::string, std::string> shownFields(const std::string& styleId) {
     std::map<std::string, std::string> out;
-    for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
-        const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
-        if (!m.live || !randomizer::reaches(m.label, styleId)) continue;
-        out.emplace(SceneParams::fieldNames()[static_cast<size_t>(slot)], m.label);
+    for (const auto& section : customize::sections()) {
+        if (!customize::shows(section, styleId)) continue;
+        for (const char* control : section.controls) {
+            if (!customize::reaches(control, styleId)) continue;
+            for (const char* field : customize::fieldsOf(control)) out.emplace(field, control);
+        }
     }
     return out;
 }
@@ -833,10 +839,10 @@ bool kindReads(const grade::Gate& gate, const std::string& styleId, const std::s
     return false;
 }
 
-// Every param that reaches a style moves it: a shader style reads the uniform that carries
-// the field, a dedicated renderer's sources read the field or the composite applies it, or a shared
+// Every control Customize shows on a style moves it: a shader style reads the uniform that carries the
+// control's field, a dedicated renderer's sources read the field or the composite applies it, or a shared
 // stage applies it to every style. --matrix prints each style's unread fields, the gaps file's format.
-void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::string& coreRoot, const std::string& gapsPath,
+void everyShownControlReachesItsStyle(const std::string& assetsRoot, const std::string& coreRoot, const std::string& gapsPath,
                                       bool printMatrix) {
     static const std::set<std::string> kTrailFields = {"trails", "trailLength", "trailZoom", "trailWarp"};
     AAssetManager assets{assetsRoot};
@@ -884,17 +890,15 @@ void everyReachingParamMovesItsStyle(const std::string& assetsRoot, const std::s
             }
         }
         std::string missing;
-        for (const auto& [field, label] : reachingFields(id)) {
+        for (const auto& [field, control] : shownFields(id)) {
             if (sharedStageFields().count(field) != 0 && (shader || kTrailFields.count(field) == 0)) continue;
-            // Where along the palette: only a shader style's ramp takes it, and no look sets it.
-            if (!shader && field == "paletteShift") continue;
-            if (shader) check(carrierOf(field) != nullptr, id + ": " + field + " (" + label + ") has no carrier; classify it in style_reads_test");
+            if (shader) check(carrierOf(field) != nullptr, id + ": " + field + " (" + control + ") has no carrier; classify it in style_reads_test");
             ++cells;
             if (shader ? readsField(id, field, words, heard) : kindReads(compositeGate(kind, coreRoot), id, field, words)) continue;
             ++gaps;
             ++missingByField[field];
             missing += " " + field;
-            check(listed[id].erase(field) == 1, id + ": " + label + " reaches it but it never reads " + field);
+            check(listed[id].erase(field) == 1, id + ": shows " + control + " but never reads " + field);
         }
         if (printMatrix && !missing.empty()) std::printf("%s:%s\n", id.c_str(), missing.c_str());
     }
@@ -912,6 +916,15 @@ void everyWorldEchoIsAShaderStyle() {
     for (const auto& e : geode::viz::liquid::echo::kWorldEchoes) {
         check(catalogue::isShaderStyle(e.id), std::string(e.id) + " has an echo and is a shader style");
     }
+}
+
+// A knob named for one world (StyleKnobNames.inc) must be a knob, of a shader style, that the style reads.
+void everyNamedKnobIsRead() {
+#define GEODE_NAMED_KNOB(id, knob, label, note)                                                             \
+    check(catalogue::isShaderStyle(id) && catalogue::readsKnob(id, knob) && label[0] != 0 && note[0] != 0,  \
+          std::string(id) + " names knob " + std::to_string(knob) + " and reads it");
+    GEODE_STYLE_KNOB_NAMES(GEODE_NAMED_KNOB)
+#undef GEODE_NAMED_KNOB
 }
 
 }  // namespace
@@ -936,12 +949,13 @@ int main(int argc, char** argv) {
     theSceneTermsMatchTheSharedHelpers();
     tileGrowsOutOfTheUntiledPicture(root);
     theCatalogueFollowsTheShaders(root, core);
-    everyShaderStyleReadsTheLookParams(root);
+    everyShaderStyleReadsTheLookControls(root);
     thePrototypeReaderFindsOnlyPrototypes();
     noStyleDeclaresAFunctionAhead(root);
     theRetiredEffectsAreGone(root);
     everyWorldEchoIsAShaderStyle();
-    everyReachingParamMovesItsStyle(root, core, gaps, matrix);
+    everyNamedKnobIsRead();
+    everyShownControlReachesItsStyle(root, core, gaps, matrix);
     if (failures == 0) std::printf("style_reads_test: ok\n");
     return failures == 0 ? 0 : 1;
 }

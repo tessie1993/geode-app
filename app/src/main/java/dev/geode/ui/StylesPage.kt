@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
-import dev.geode.engine.bridge.CatalogueNative
+import dev.geode.engine.bridge.CustomizeNative
 import dev.geode.engine.bridge.SoundNative
 import dev.geode.geodeContainer
 import dev.geode.model.StyleCatalogue
@@ -140,7 +140,7 @@ internal fun familyName(name: String): String =
         StyleFamilies.EVERY -> stringResource(R.string.styles_all)
         StyleFamilies.YOURS -> stringResource(R.string.styles_yours)
         StyleFamilies.FREE -> stringResource(R.string.styles_free)
-        else -> CatalogueNative.styleFamilyLabel(name)
+        else -> CustomizeNative.styleFamilyLabel(name)
     }
 
 /**
@@ -167,7 +167,7 @@ internal fun StylesTab(
     val shelfStore = remember { context.geodeContainer.styleShelf }
     val shelf = rememberStyleShelf()
     val vizState = viewModel.vizState.collectAsStateWithLifecycle()
-    // The page shows only the style on screen; a param move (a pinch) does not recompose it.
+    // The page shows only the style on screen; a param move (pinch, macro) does not recompose it.
     val sceneId by remember { derivedStateOf { vizState.value.sceneId } }
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     val paywall: PaywallViewModel = geodeViewModel()
@@ -362,4 +362,4 @@ private object StylesFamilyMemory {
 }
 
 /** A style's name as people read it (core/viz/StyleNames). */
-internal fun sceneDisplayLabel(id: String): String = CatalogueNative.styleLabel(id)
+internal fun sceneDisplayLabel(id: String): String = CustomizeNative.styleLabel(id)

@@ -16,7 +16,7 @@
 // Auto visuals' decisions (geode_auto_*): when the playlist steps and to which entry, when the timed draw is
 // due, whether a director moment is the user's (they changed the look since Auto's last change) or Auto's,
 // and the pool a draw picks from. The shell lists its playlist, and saved looks, carries out the
-// change native names, and polls. Nothing playing holds every change. Host-tested in
+// change native names, and polls. Customize being open or nothing playing holds every change. Host-tested in
 // core/tests/auto_plan_test.cpp.
 namespace geode::viz::auto_plan {
 
@@ -28,7 +28,7 @@ inline int clampInterval(int seconds) { return std::clamp(seconds, kIntervalMinS
 // What a director moment brings.
 inline constexpr int kMomentNone = 0;
 inline constexpr int kMomentPlaylist = 1;  // the playlist's next entry
-inline constexpr int kMomentRandom = 2;    // a draw of a style, without a preset
+inline constexpr int kMomentRandom = 2;    // a draw that keeps the look (styles only)
 
 // A draw's sources, and the kinds of entry it names.
 inline constexpr int kDrawStyles = 1;
@@ -37,13 +37,14 @@ inline constexpr int kDrawKeepLook = 8;
 inline constexpr int kKindStyle = 0;
 inline constexpr int kKindPreset = 1;
 
-// The look as Auto left it: style and params frame. Frames compare bit for bit, NaN equal to NaN.
+// The look as Auto left it: style, params frame, saved palette id. Frames compare bit for bit, NaN equal to NaN.
 struct Look {
     std::string style;
     std::vector<float> frame;
+    std::string paletteId;
 
     bool operator==(const Look& o) const {
-        if (style != o.style || frame.size() != o.frame.size()) return false;
+        if (style != o.style || paletteId != o.paletteId || frame.size() != o.frame.size()) return false;
         for (size_t i = 0; i < frame.size(); ++i) {
             const float a = frame[i];
             const float b = o.frame[i];
@@ -60,15 +61,18 @@ struct Look {
 
 class Plan {
 public:
-    // A style or a look picked by hand: both waits start over.
-    void handPick(std::int64_t nowMs) {
-        auto_timer::restart(auto_timer::kPlaylist, nowMs);
-        auto_timer::restart(auto_timer::kRandom, nowMs);
+    // Customize opened or closed; closing starts both waits over.
+    void setEditing(bool on, std::int64_t nowMs) {
+        if (editing_ && !on) restartBoth(nowMs);
+        editing_ = on;
     }
 
-    // The playlist's entry to put up now, or -1. Runs while it is on, has two entries or more and the song plays.
+    // A style or a look picked by hand: both waits start over.
+    void handPick(std::int64_t nowMs) { restartBoth(nowMs); }
+
+    // The playlist's entry to put up now, or -1. Runs while it is on, has two entries or more and nothing holds.
     int playlistTick(int count, bool enabled, bool playing, int intervalS, std::int64_t nowMs) {
-        const bool running = enabled && count >= 2 && playing;
+        const bool running = enabled && count >= 2 && !holding(playing);
         if (!auto_timer::due(auto_timer::kPlaylist, nowMs, intervalS, running)) return -1;
         index_ = (index_ + 1) % count;
         return index_;
@@ -84,13 +88,13 @@ public:
 
     // Whether the timed draw is due now.
     bool randomTick(bool enabled, bool playing, int intervalS, std::int64_t nowMs) {
-        return auto_timer::due(auto_timer::kRandom, nowMs, intervalS, enabled && playing);
+        return auto_timer::due(auto_timer::kRandom, nowMs, intervalS, enabled && !holding(playing));
     }
 
     // A director moment on the look on screen. A look changed since Auto's last change is the user's: that
-    // moment is skipped.
+    // moment is skipped, and so is every one while they keep editing.
     int moment(Look now, bool playing, bool playlistEnabled) {
-        if (!playing) return kMomentNone;
+        if (holding(playing)) return kMomentNone;
         const bool touched = leftAs_ && !(*leftAs_ == now);
         leftAs_ = std::move(now);
         if (touched) return kMomentNone;
@@ -101,7 +105,15 @@ public:
     void leftAs(Look look) { leftAs_ = std::move(look); }
 
 private:
+    bool holding(bool playing) const { return editing_ || !playing; }
+
+    static void restartBoth(std::int64_t nowMs) {
+        auto_timer::restart(auto_timer::kPlaylist, nowMs);
+        auto_timer::restart(auto_timer::kRandom, nowMs);
+    }
+
     int index_ = 0;
+    bool editing_ = false;
     std::optional<Look> leftAs_;
 };
 
@@ -174,12 +186,16 @@ inline void markOff(const std::string& id) {
     s.ids.insert(id);
 }
 
-// What a draw refuses: the entitlement's `locked` and the styles off.
-inline std::set<std::string> refused(const std::vector<std::string>& locked) {
+// What a draw refuses: the entitlement's `locked` and the styles off, but for those the user's own shader draws
+// (`overridden`, viz/glsl/ShaderOverrides): a quarantined style with an override builds the override, not the shader
+// that crashed.
+inline std::set<std::string> refused(const std::vector<std::string>& locked, const std::set<std::string>& overridden = {}) {
     std::set<std::string> out(locked.begin(), locked.end());
     auto& s = detail::off();
     std::lock_guard<std::mutex> lock(s.lock);
-    out.insert(s.ids.begin(), s.ids.end());
+    for (const std::string& id : s.ids) {
+        if (overridden.count(id) == 0) out.insert(id);
+    }
     return out;
 }
 

@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** A screen the tour asks the shell to open. */
-enum class TourNav { LIBRARY, PLAYER, VISUALS, STUDIO }
+enum class TourNav { LIBRARY, PLAYER, VISUALS, CUSTOMIZE, STUDIO }
 
 /**
  * What the tour draws. [navigate] and [replayNote] are events kept as state: the host
@@ -266,6 +266,7 @@ class TourViewModel
                 when (this) {
                     TourChapter.START -> TourNav.PLAYER
                     TourChapter.VISUALS -> TourNav.VISUALS
+                    TourChapter.CUSTOMIZE -> TourNav.CUSTOMIZE
                     TourChapter.STUDIO -> TourNav.STUDIO
                 }
 

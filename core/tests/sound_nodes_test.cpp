@@ -477,7 +477,7 @@ struct Example {
 
 std::vector<Example> examples(const std::string& dir) {
     std::vector<Example> out;
-    for (const char* file : {"kick_punch.json", "bass_glow.json", "melody_drift.json"}) {
+    for (const char* file : {"kick_punch.json", "bass_glow.json", "melody_drift.json", "flying_particles.json"}) {
         Example e{file, readFile(dir + file), nullptr};
         const Loaded loaded = loadForParams(e.text);
         check(loaded.program != nullptr, std::string(file) + " loads: " + loaded.error.text());

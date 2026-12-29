@@ -10,7 +10,7 @@
 namespace geode::viz::composite {
 
 // What the renderer knows about one frame's composite: the params it resolved, the clock and the integrated
-// angle, the camera rig's pose, and for each texture (A, B) its scene's gate and whether the rig's
+// angle, the camera rig's pose, and for each texture (A, B, the layer) its scene's gate and whether the rig's
 // flat projection is the composite's to apply.
 struct Source {
     SceneParams fx;
@@ -24,10 +24,11 @@ struct Source {
     std::uint32_t twistSeed = 0u;
     grade::Gate gateA{false, false, false};
     grade::Gate gateB{false, false, false};
+    grade::Gate gateL{false, false, false};
     bool cameraA = false;
     bool cameraB = false;
+    bool cameraL = false;
     // The picture's sizes, for the screen effects: the output's height in pixels, width / height
-    float outputHeight = 0.0f;
     float ratio = 1.0f;
     // Settings › Performance's extra effects: off, Edge glow and Sharpen (four fetches a pixel) are left out.
     bool extraEffects = true;
@@ -39,6 +40,7 @@ struct Source {
 struct Descriptor {
     TextureTerms a;
     TextureTerms b;
+    TextureTerms l;
     FrameTerms frame;
     std::array<float, 4> camFlat{0.0f, 0.0f, 1.0f, 0.0f};
     float tile = 1.0f;
@@ -84,13 +86,10 @@ inline Descriptor describe(const Source& s) {
     look.hue = fx.colorShift;
     look.edgeGlow = s.extraEffects ? fx.edgeGlow : 0.0f;
     look.edgeHue = fx.edgeHue;
-    look.halftone = fx.halftone;
-    look.halftoneSize = fx.halftoneSize;
     look.exposure = fx.exposure;
     look.filmic = fx.filmic;
     look.sharpen = s.extraEffects ? fx.sharpen : 0.0f;
     look.glowReady = s.glowReady;
-    look.outputHeight = s.outputHeight;
     look.ratio = s.ratio;
     look.rotation = s.rotation;
     look.flowStrength = s.flowStrength;
@@ -101,6 +100,7 @@ inline Descriptor describe(const Source& s) {
     Descriptor d;
     d.a = textureTerms(look, s.gateA, s.cameraA);
     d.b = textureTerms(look, s.gateB, s.cameraB);
+    d.l = textureTerms(look, s.gateL, s.cameraL);
     d.frame = frameTerms(look);
     d.camFlat = s.camFlat;
     d.tile = fx.tile;

@@ -13,10 +13,10 @@ namespace geode::viz::composite {
 // test the shader used to make per pixel (the gate for that texture, then the param's own threshold), so a stage
 // runs exactly when it ran before; a stage whose params are neutral costs one uniform branch.
 //
-// Flags, not #defines: every one of these values can move (a motion wave, Auto Director), and a moving
+// Flags, not #defines: every one of these values can modulate (a wave, a knob, Auto Director), and a modulated
 // value must never compile a program on a frame.
 
-// Per texture (uFxA, uFxB): the stages its gate and the params ask for.
+// Per texture (uFxA, uFxB, uFxL): the stages its gate and the params ask for.
 inline constexpr int kCamera = 1 << 0;      // camFlat: the camera rig's flat projection, not at rest
 inline constexpr int kCameraFold = 1 << 1;  // the mirror fold after the camera (on whenever the camera applies)
 inline constexpr int kRotate = 1 << 2;      // rotation and sway
@@ -47,11 +47,11 @@ inline constexpr int kChroma = 1 << 2;
 inline constexpr int kScanlines = 1 << 3;
 inline constexpr int kGrain = 1 << 4;
 inline constexpr int kVignette = 1 << 5;
-// The screen effects: looks laid over every texture's picture whatever its gate,
+// The screen effects (Customize › Effects › Stylise): looks laid over every texture's picture whatever its gate,
 // since no style shader draws them. Each has a flag here, its rows of uPostScreen below (screenTerms) and one stage
 // in postFx behind the flag, so at 0 it costs a uniform branch. A new one appends all three.
 inline constexpr int kEdgeGlow = 1 << 6;
-inline constexpr int kHalftone = 1 << 7;
+// Bit 7 was Halftone's; it stays a gap.
 // The finishing controls, frame stages like the screen effects: every style, whatever its gate.
 inline constexpr int kSharpen = 1 << 8;
 inline constexpr int kTone = 1 << 9;      // Exposure and Filmic
@@ -61,21 +61,15 @@ inline constexpr int kGlowLift = 1 << 11; // Glow without that picture (extra ef
 // uPostScreen's rows.
 inline constexpr int kScreenEdge = 0;       // the taps' offset x, y in uv, the glow's strength, unused
 inline constexpr int kScreenEdgeHue = 1;    // cos, sin of the outline's hue turn, unused, unused
-inline constexpr int kScreenDots = 2;       // the dot grid: one output pixel's step in cells along x (x, y) and y (z, w)
-inline constexpr int kScreenDotRim = 3;     // 1 / a pixel in cells (the one-pixel rim), the halftone's amount, unused, unused
-inline constexpr int kScreenTone = 4;       // exposure as a gain on linear light, Filmic's amount, Sharpen's amount, unused
-inline constexpr int kScreenSharp = 5;      // Sharpen's tap offset x, y in uv, unused, unused
-inline constexpr int kScreenRows = 6;
+inline constexpr int kScreenTone = 2;       // exposure as a gain on linear light, Filmic's amount, Sharpen's amount, unused
+inline constexpr int kScreenSharp = 3;      // Sharpen's tap offset x, y in uv, unused, unused
+inline constexpr int kScreenRows = 4;
 // Sharpen's taps sit this share of the picture's height from the pixel (and as far across).
 inline constexpr float kSharpenReach = 0.0007f;
 
 // Edge glow's taps sit this share of the picture's height from the pixel (and as far across), so the line is as wide
 // at Saver's render scale, on a 4K export and on every phone.
 inline constexpr float kEdgeReach = 0.001f;
-// Halftone's dots across the output's height at Dot size 0 and 1, and the screen's angle (45 degrees, print's black).
-inline constexpr float kDotsFine = 140.0f;
-inline constexpr float kDotsCoarse = 30.0f;
-inline constexpr float kDotAngle = 0.78539816f;
 
 // Drift's travel that carries the picture once across the frame and back to where it was.
 inline constexpr float kDriftPeriod = 10.0f;
@@ -89,14 +83,13 @@ struct Look {
     float bloom = 0.0f, posterize = 0.0f, sway = 0.0f, temperature = 0.0f;
     bool solarize = false, mirror = false, invert = false;
     float zoom = 1.0f, life = 0.0f, saturation = 1.0f, brightness = 1.0f, contrast = 1.0f, gamma = 1.0f, hue = 0.0f;
-    // The screen effects: Edge glow and its hue, Halftone and its dot size
-    float edgeGlow = 0.0f, edgeHue = 0.0f, halftone = 0.0f, halftoneSize = 0.5f;
+    // The screen effect: Edge glow and its hue
+    float edgeGlow = 0.0f, edgeHue = 0.0f;
     // The finishing controls: Exposure in stops, Filmic and Sharpen 0..1
     float exposure = 0.0f, filmic = 0.0f, sharpen = 0.0f;
     // Whether this frame has the blurred bright parts for Glow to add (BloomPass ran)
     bool glowReady = false;
-    // The picture: the output's height in pixels, width / height
-    float outputHeight = 0.0f;
+    // The picture's width / height
     float ratio = 1.0f;
     // The renderer's: the integrated rotation angle, the flow smear's strength, the clock
     float rotation = 0.0f;
@@ -186,7 +179,7 @@ inline TextureTerms textureTerms(const Look& l, const grade::Gate& g, bool camer
     return t;
 }
 
-// The screen effects' rows: what Edge glow and Halftone read, worked out once a frame.
+// The screen effects' rows: what Edge glow reads, worked out once a frame.
 inline std::array<std::array<float, 4>, kScreenRows> screenTerms(const Look& l) {
     std::array<std::array<float, 4>, kScreenRows> rows{};
     const float hueAngle = l.edgeHue * grade::kTau;
@@ -194,14 +187,6 @@ inline std::array<std::array<float, 4>, kScreenRows> screenTerms(const Look& l) 
     const float ratio = l.ratio > 0.0f ? l.ratio : 1.0f;
     rows[kScreenEdge] = {kEdgeReach / ratio, kEdgeReach, std::clamp(l.edgeGlow, 0.0f, 1.0f), 0.0f};
     rows[kScreenEdgeHue] = {std::cos(hueAngle), std::sin(hueAngle), 0.0f, 0.0f};
-    // The grid is laid on the output's own pixels (gl_FragCoord), so both textures of a transition share it:
-    // a pixel is cells / height cells, turned by the screen's angle (an unknown height reads as a thousand pixels).
-    const float cells = mix(kDotsFine, kDotsCoarse, std::clamp(l.halftoneSize, 0.0f, 1.0f));
-    const float pixel = cells / (l.outputHeight > 0.0f ? l.outputHeight : 1000.0f);
-    const float c = std::cos(kDotAngle) * pixel;
-    const float s = std::sin(kDotAngle) * pixel;
-    rows[kScreenDots] = {c, s, -s, c};
-    rows[kScreenDotRim] = {1.0f / pixel, std::clamp(l.halftone, 0.0f, 1.0f), 0.0f, 0.0f};
     rows[kScreenTone] = {std::exp2(l.exposure), std::clamp(l.filmic, 0.0f, 1.0f), std::clamp(l.sharpen, 0.0f, 1.0f), 0.0f};
     rows[kScreenSharp] = {kSharpenReach / ratio, kSharpenReach, 0.0f, 0.0f};
     return rows;
@@ -218,7 +203,6 @@ inline FrameTerms frameTerms(const Look& l) {
     if (l.grain > 0.001f) f |= kGrain;
     if (l.vignette > 0.001f) f |= kVignette;
     if (l.edgeGlow > 0.001f) f |= kEdgeGlow;
-    if (l.halftone > 0.001f) f |= kHalftone;
     if (l.sharpen > 0.001f) f |= kSharpen;
     if (l.exposure != 0.0f || l.filmic > 0.001f) f |= kTone;
     if (l.bloom > 0.001f) f |= l.glowReady ? kGlow : kGlowLift;

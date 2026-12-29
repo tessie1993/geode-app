@@ -10,10 +10,12 @@
 namespace geode::viz {
 
 const std::array<SceneParams::Palette, 21>& SceneParams::palettes() {
-    // The rows of viz/colour/PaletteTable.inc, in `palette` index order.
+    // The classic rows of the palette library (viz/colour/PaletteTable.inc), so the two cannot drift.
     static const std::array<Palette, 21> kPalettes = {{
 #define GEODE_CLASSIC(id, name, base, range) {name, base, range},
+#define GEODE_COLOURS(...)
 #include "viz/colour/PaletteTable.inc"
+#undef GEODE_COLOURS
 #undef GEODE_CLASSIC
     }};
     return kPalettes;
@@ -31,7 +33,7 @@ int SceneParams::paletteStopCount() const {
     return colour::count(stops.data(), static_cast<int>(stops.size()));
 }
 
-// A look's own colours win over a saved hue gradient and the built-in: the first stop's hue, the stops' span.
+// Your colours win over a saved hue gradient and the built-in: the first stop's hue, the stops' span.
 float SceneParams::paletteBase() const {
     const auto stops = paletteStops();
     if (paletteStopCount() > 0) return colour::baseHue(stops.data(), static_cast<int>(stops.size()));
@@ -46,7 +48,7 @@ float SceneParams::paletteRange() const {
 // The wire's float count. The shell's SceneParams reads the slots from the schema text, so it follows on its own,
 // but core/tests/params_schema.txt, the JVM tests' copy, needs rewriting (params_schema_test --write):
 // a row added to viz/params/ParamTable.inc fails here first, on purpose.
-static_assert(SceneParams::kFieldCount == 216, "a ParamTable.inc row was added or removed: update params_schema.txt too");
+static_assert(SceneParams::kFieldCount == 224, "a ParamTable.inc row was added or removed: update params_schema.txt too");
 
 namespace {
 

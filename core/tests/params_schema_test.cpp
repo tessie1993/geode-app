@@ -44,7 +44,7 @@ void check(bool ok, const std::string& what) {
 }
 // The geode_viz_set_params frame size. Kotlin's SceneParams.FIELDS counts the schema text's rows; a row
 // added to the table changes both, never one.
-constexpr int kWireFloats = 216;
+constexpr int kWireFloats = 224;
 
 bool integral(float v) { return std::floor(v) == v; }
 
@@ -89,23 +89,25 @@ void theTableIsTheWire() {
     check(static_cast<int>(ParamSlot::escapeColor) == 198, "escapeColor keeps its slot");
     check(static_cast<int>(ParamSlot::life) == 199, "life keeps its slot");
     check(static_cast<int>(ParamSlot::paletteStop5) == 200 && static_cast<int>(ParamSlot::paletteStop7) == 202,
-          "the look's own sixth to eighth stops are appended after life");
+          "your colours' sixth to eighth stops are appended after life");
     check(static_cast<int>(ParamSlot::paletteStop7) == 202, "paletteStop7 keeps its slot");
     check(static_cast<int>(ParamSlot::knobPulse) == 203 && static_cast<int>(ParamSlot::knobTexture) == 204 &&
               static_cast<int>(ParamSlot::knobFlow) == 205 && static_cast<int>(ParamSlot::knobTone) == 206 &&
               static_cast<int>(ParamSlot::knobBuild) == 207 && static_cast<int>(ParamSlot::knobSpace) == 208,
-          "the style knobs are appended after the stops, k0 Pulse .. k5 Space");
+          "the style knobs are appended after your colours' stops, k0 Pulse .. k5 Space");
     check(static_cast<int>(ParamSlot::knobSpace) == 208, "knobSpace keeps its slot");
     check(static_cast<int>(ParamSlot::edgeGlow) == 209 && static_cast<int>(ParamSlot::edgeHue) == 210 &&
               static_cast<int>(ParamSlot::halftone) == 211 && static_cast<int>(ParamSlot::halftoneSize) == 212,
           "the screen effects are appended after the style knobs");
     check(static_cast<int>(ParamSlot::exposure) == 213 && static_cast<int>(ParamSlot::filmic) == 214 && static_cast<int>(ParamSlot::sharpen) == 215,
           "the finishing controls are appended after the screen effects");
-    check(static_cast<int>(ParamSlot::sharpen) == kWireFloats - 1, "sharpen is the wire's last float");
+    check(static_cast<int>(ParamSlot::flyAmount) == 216 && static_cast<int>(ParamSlot::flyMusic) == kWireFloats - 1,
+          "the flying particles' eight end the wire");
 }
 
-// The screen effects: Edge glow and Halftone off at 0, each with one detail, every
-// one a Universal target held to the flash rate, never rolled. A look saved before them loads both effects off.
+// The screen effects (Customize › Effects › Stylise): Edge glow off at 0 with one detail, each
+// a Universal target held to the flash rate, never rolled. A look saved before them loads it off. Halftone and its Dot
+// size, the print dots, are retired in place.
 void theScreenEffectsStartOff() {
     struct Row {
         const char* field;
@@ -114,10 +116,8 @@ void theScreenEffectsStartOff() {
         float def;
     };
     const Row rows[] = {{"edgeGlow", "Edge glow", ParamKind::Float, 0.0f},
-                        {"edgeHue", "Edge hue", ParamKind::Circular, 0.0f},
-                        {"halftone", "Halftone", ParamKind::Float, 0.0f},
-                        {"halftoneSize", "Dot size", ParamKind::Float, 0.5f}};
-    for (int k = 0; k < 4; ++k) {
+                        {"edgeHue", "Edge hue", ParamKind::Circular, 0.0f}};
+    for (int k = 0; k < 2; ++k) {
         const std::string field = rows[k].field;
         const int slot = SceneParams::slotOf(field);
         check(slot == 209 + k, field + " sits in its slot");
@@ -132,7 +132,11 @@ void theScreenEffectsStartOff() {
         check((kParamMods[static_cast<size_t>(slot)].flags & kModLight) != 0, field + ": held to the flash rate");
         check(SceneParams{}.getSlot(slot) == rows[k].def, field + ": SceneParams{} holds its default");
     }
-    check(SceneParams{}.edgeGlow == 0.0f && SceneParams{}.halftone == 0.0f, "both effects are off by default");
+    check(SceneParams{}.edgeGlow == 0.0f, "off by default");
+    for (const ParamSlot slot : {ParamSlot::halftone, ParamSlot::halftoneSize}) {
+        check(SceneParams::retired(slot) && !SceneParams::meta(slot).live && !kParamMods[static_cast<size_t>(slot)].on,
+              std::string(SceneParams::spec(slot).name) + " is retired, with no control and no modulation");
+    }
 }
 
 // The style knobs (lib_scene_uniforms' uKnob): 0..1 about the 0.5 every style was tuned around, a target on their own
@@ -224,7 +228,7 @@ void anOldLookWithRetiredNamesStillLoads() {
         {"speed", 1.4f},     {"pulse", 0.6f},       {"shake", 0.4f},  {"flash", 0.6f},        {"strobe", 0.5f},
         {"glitch", 0.75f},   {"formDrive", 0.2f},   {"bloom", 0.5f},  {"motionOrbit", 0.9f},  {"beatFlash", 0.5f},
         {"motionDrift", 0.8f},  {"waterDamping", 0.95f}, {"rippleOverlayEnabled", 1.0f},
-        {"beatResponse", 1.9f}, {"symmetry", 8.0f},  {"kaleidoscope", 1.0f}, {"kaleidoFolds", 8.0f}, {"paletteAmount1", 0.4f}, {"layerMix", 0.3f},
+        {"beatResponse", 1.9f}, {"symmetry", 8.0f},  {"kaleidoscope", 1.0f}, {"kaleidoFolds", 8.0f},
     };
     const SceneParams fresh;
     SceneParams p;
@@ -354,7 +358,7 @@ constexpr OldClamp kOldClamps[] = {
     {LfoTarget::Ripple, "ripple", 0.0f, 1.0f},          {LfoTarget::Morph, "morph", 0.0f, 1.0f},
     {LfoTarget::Twist, "twist", -1.0f, 1.0f},           {LfoTarget::Tile, "tile", 1.0f, 6.0f},
     {LfoTarget::Posterize, "posterize", 0.0f, 1.0f},
-    {LfoTarget::Saturation, "saturation", 0.0f, 1.5f},
+    {LfoTarget::PaletteMix, "paletteAmount1", 0.0f, 1.0f},  {LfoTarget::Saturation, "saturation", 0.0f, 1.5f},
     {LfoTarget::Brightness, "brightness", 0.2f, 2.0f},  {LfoTarget::Intensity, "intensity", 0.2f, 2.0f},
     {LfoTarget::Bloom, "bloom", 0.0f, 1.0f},            {LfoTarget::Temperature, "temperature", -1.0f, 1.0f},
     {LfoTarget::Turbulence, "turbulence", 0.0f, 1.5f},  {LfoTarget::ChromaAb, "chromaAb", 0.0f, 1.0f},
@@ -403,7 +407,10 @@ void theLfoClampsAreTheTablesRanges() {
             if (up.getSlot(slot) != base.getSlot(slot)) check(false, name + "'s LFO moved " + SceneParams::schema()[static_cast<size_t>(slot)].name);
         }
     }
-    // The palette's position is Circular, like the hue.
+    // The palette stack's amounts stop at 0..1; its position is Circular, like the hue.
+    check(lfoMoved(base, LfoTarget::PaletteAmount1, 1000.0f).paletteAmount0 == 1.0f &&
+              lfoMoved(base, LfoTarget::PaletteAmount8, -1000.0f).paletteAmount7 == 0.0f,
+          "a palette amount stops at its range");
     check(SceneParams::spec(ParamSlot::paletteShift).kind == ParamKind::Circular &&
               lfoMoved(base, LfoTarget::PaletteShift, 3.0f).paletteShift == base.paletteShift + 1.5f,
           "the palette position is never clamped");
@@ -426,7 +433,7 @@ void theLfoClampsAreTheTablesRanges() {
     std::vector<float> after(kWireFloats);
     base.toWire(before.data());
     for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38, LfoTarget::Lfo1Rate,
-                        LfoTarget::Lfo3Depth, LfoTarget::Retired13, LfoTarget::PaletteMix, LfoTarget::PaletteAmount1, LfoTarget::Retired68, LfoTarget::LayerMix}) {
+                        LfoTarget::Lfo3Depth, LfoTarget::Retired13, LfoTarget::Retired68}) {
         lfoMoved(base, t, 1.0f).toWire(after.data());
         check(after == before, "a target with no scene field changes nothing");
     }
@@ -470,7 +477,7 @@ void everyPickerLabelsItsRange() {
     for (size_t i = 0; i < tiers.size() && i < fluid::quality::kTiers.size(); ++i) {
         check(tiers[i] == fluid::quality::kTiers[i].label, "fluid quality " + std::to_string(i) + " is its tier's label");
     }
-    check(SceneParams::choices(ParamSlot::speed).empty() && SceneParams::choices(ParamSlot::kCount).empty(), "a number or no slot has none");
+    check(SceneParams::choices(ParamSlot::speed).empty() && SceneParams::choices(ParamSlot::kCount).empty(), "a slider or no slot has none");
 }
 
 // Kaleidoscope is gone: its first switch and count and the amount that replaced them keep their slots, and no
@@ -646,24 +653,38 @@ void everyLiveRowHasOneMeta() {
             ++shared;
             check(o.scope == m.scope, field + ": the fields of " + m.label + " share its scope");
         }
-        // A control is rolled as one RolledKey.
-        check(shared <= static_cast<int>(randomizer::kMaxRollFields),
+        // A panel piece ("@song_events") is drawn as a block and rolls nothing; a slider or a picker is rolled
+        // as one RolledKey, which carries three fields at most.
+        check(m.label[0] == '@' || shared <= static_cast<int>(randomizer::kMaxRollFields),
               std::string(m.label) + ": no more fields per control than a roll's RolledKey holds");
     }
     check(std::string(SceneParams::meta(ParamSlot::speed).label) == "Speed", "speed's control is Speed");
     check(SceneParams::meta(ParamSlot::speed).scope == catalogue::Scope::SceneClock, "Speed paces the scene clock");
     check(std::string(SceneParams::meta(ParamSlot::paletteBaseOverride).label) == "Palette", "a hue override belongs to Palette");
-    check(std::string(SceneParams::meta(ParamSlot::paletteStop4).label) == "Palette", "the look's own stops belong to Palette");
+    check(std::string(SceneParams::meta(ParamSlot::paletteStop4).label) == "Palette", "your colours' stops belong to Palette");
     check(!SceneParams::meta(ParamSlot::beatResponse).live, "beatResponse is retired: no meta, no control");
-    check((SceneParams::meta(ParamSlot::camYaw).flags & kMod) != 0 && (SceneParams::meta(ParamSlot::endlessZoom).flags & kMod) == 0,
+    check((SceneParams::meta(ParamSlot::camYaw).flags & kMod) != 0 && (SceneParams::meta(ParamSlot::camTouch).flags & kMod) == 0,
           "a modulation target is flagged, a switch is not");
-    const ParamMeta& shift = SceneParams::meta(ParamSlot::paletteShift);
-    check(std::string(shift.label) == "Palette position" && shift.scope == catalogue::Scope::Universal && shift.rollLo == 0.0f &&
-              shift.rollHi == 0.0f && (shift.flags & kMod) != 0,
-          "the palette's position: a target on every style, never dealt by the param roll");
-    for (const char* name : {"paletteMix", "palette2", "paletteLut", "paletteAmount0", "paletteAmount1", "paletteAmount2", "paletteAmount3",
-                             "paletteAmount4", "paletteAmount5", "paletteAmount6", "paletteAmount7", "layerMix", "camTouch", "camGyro"}) {
-        check(!SceneParams::meta(static_cast<ParamSlot>(SceneParams::slotOf(name))).live, std::string(name) + " is retired: nothing sets it any more");
+    check(std::string(SceneParams::meta(ParamSlot::paletteAmount0).label) == "Palette 1 amount" &&
+              std::string(SceneParams::meta(ParamSlot::paletteAmount7).label) == "Palette 8 amount" &&
+              std::string(SceneParams::meta(ParamSlot::paletteShift).label) == "Palette position",
+          "each palette amount and the position is a control of its own");
+    for (int slot = static_cast<int>(ParamSlot::paletteAmount0); slot <= static_cast<int>(ParamSlot::paletteShift); ++slot) {
+        const ParamMeta& m = SceneParams::meta(static_cast<ParamSlot>(slot));
+        // Palette 2's amount is what PaletteMix writes: on shader styles until every style kind draws the stack.
+        const auto scope = slot == static_cast<int>(ParamSlot::paletteAmount1) ? catalogue::Scope::ShaderLook : catalogue::Scope::Universal;
+        check(m.scope == scope && m.rollLo == 0.0f && m.rollHi == 0.0f && (m.flags & kMod) != 0,
+              std::string(SceneParams::spec(static_cast<ParamSlot>(slot)).name) + ": a target, never dealt by the param roll");
+    }
+    check(!SceneParams::meta(ParamSlot::paletteMix).live && !SceneParams::meta(ParamSlot::palette2).live &&
+              !SceneParams::meta(ParamSlot::paletteLut).live,
+          "Palette blend, Palette 2 and Colour map are retired: the stack draws more than one palette and the colour maps");
+    {
+        const ParamMeta& m = SceneParams::meta(ParamSlot::layerMix);
+        const ParamSpec& s = SceneParams::spec(ParamSlot::layerMix);
+        check(std::string(m.label) == "Layer mix" && m.scope == catalogue::Scope::Universal && (m.flags & kMod) != 0 &&
+                  m.rollLo == 0.0f && m.rollHi == 0.0f && s.defaultValue == 0.0f && s.min == -1.0f && s.max == 1.0f,
+              "the layer's mix is an offset a target writes on every style, 0 in every look, never rolled");
     }
     // The physics layers (viz/physics): targets on every style, off (0) in every look, never rolled.
     for (const auto& [slot, label, def, hi] : {std::tuple{ParamSlot::simFluid, "Fluid layer", 0.0f, 1.0f},
@@ -713,6 +734,44 @@ void everyLiveRowHasOneMeta() {
           "Life: a universal target, 0 by default, never dealt by the param roll");
 }
 
+// A look (a preset, a template, Reset all) replaces the live params but not the input preferences: a row whose meta
+// flags hold kInput keeps the live value through SceneParams::keepInputs, every other row takes the look's.
+void aLookKeepsTheInputPreferences() {
+    check((SceneParams::meta(ParamSlot::camGyro).flags & kInput) != 0, "Tilt phone to look is an input preference");
+    check((SceneParams::meta(ParamSlot::camTouch).flags & kInput) != 0, "Drag to look is an input preference");
+    check((SceneParams::meta(ParamSlot::speed).flags & kInput) == 0, "Speed belongs to the look");
+    constexpr int n = SceneParams::kFieldCount;
+    float current[n];
+    float incoming[n];
+    float out[n];
+    for (int i = 0; i < n; ++i) {
+        current[i] = 1000.0f + static_cast<float>(i);
+        incoming[i] = 5000.0f + static_cast<float>(i);
+    }
+    SceneParams::keepInputs(current, incoming, out);
+    for (int i = 0; i < n; ++i) {
+        const bool input = (SceneParams::meta(static_cast<ParamSlot>(i)).flags & kInput) != 0;
+        const std::string name = SceneParams::fieldNames()[static_cast<size_t>(i)];
+        check(out[i] == (input ? current[i] : incoming[i]), name + (input ? " keeps the live value" : " takes the look's value"));
+    }
+    SceneParams::keepInputs(current, incoming, incoming);
+    check(std::equal(out, out + n, incoming), "out may be the incoming frame");
+
+    // Tilt and drag on, then a look built over the defaults (as every built-in one is): both stay on, the rest is the look's.
+    SceneParams live;
+    live.camGyro = true;
+    live.camTouch = true;
+    live.speed = 3.0f;
+    float liveWire[n];
+    float lookWire[n];
+    live.toWire(liveWire);
+    SceneParams{}.toWire(lookWire);
+    SceneParams::keepInputs(liveWire, lookWire, lookWire);
+    const SceneParams applied = SceneParams::fromWire(lookWire);
+    check(applied.camGyro && applied.camTouch, "a look leaves Tilt phone to look and Drag to look as the user set them");
+    check(applied.speed == SceneParams{}.speed, "a look still sets everything else");
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--write") == 0) {
         std::ofstream(argv[2], std::ios::binary) << SceneParams::schemaText();
@@ -735,6 +794,7 @@ int main(int argc, char** argv) {
     theTextIsTheTable();
     palettesAreTheShellsOldTable();
     everyLiveRowHasOneMeta();
+    aLookKeepsTheInputPreferences();
     textEqualsTheFixture(argc > 1 ? argv[1] : "core/tests/params_schema.txt");
     if (failures == 0) std::printf("params_schema_test: all checks passed\n");
     return failures;

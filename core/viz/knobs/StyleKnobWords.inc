@@ -7,7 +7,7 @@
     X("", "colour", Look, "Turns every colour to another one.") \
     X("", "distance", Look, "From far off to close up.") \
     X("", "spread", Look, "From one colour to the whole palette.") \
-    X("", "hits", Sound, "How hard the picture pulses on each kick.") \
+    X("", "hits", Sound, "How far the picture swells on each kick.") \
     X("six_knobs", "detail", Look, "") \
     X("six_knobs", "movement", Look, "") \
     X("six_knobs", "amount", Look, "") \

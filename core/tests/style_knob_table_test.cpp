@@ -237,6 +237,25 @@ bool share(const std::set<int>& a, const std::set<int>& b) {
     return std::any_of(a.begin(), a.end(), [&](int slot) { return b.contains(slot); });
 }
 
+// The owner's rule: nothing lights the whole picture on a drum hit. So no file that hears one has an out on the picture's light,
+// but for a knob's own steady one.
+void noDrumFlashes(const std::string& root) {
+    const auto look = [](const std::string& path) {
+        std::istringstream in(readFile(path));
+        bool drum = false;
+        std::vector<std::string> lights;
+        for (std::string line; std::getline(in, line);) {
+            for (const char* source : {"kick", "snare", "hat", "transient", "onset"}) drum = drum || line.find("\"source\": \"" + std::string(source)) != std::string::npos;
+            for (const char* light : {"intensity", "brightness", "bloom", "exposure"}) {
+                if (line.find("\"target\": \"" + std::string(light) + "\"") != std::string::npos && line.find("steady") == std::string::npos) lights.push_back(light);
+            }
+        }
+        check(!drum || lights.empty(), path + ": a drum does not light the picture");
+    };
+    for (const std::string_view name : knobs::graphNames()) look(root + std::string(name) + ".json");
+    for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json");
+}
+
 // The table: 333 styles, eight places each, and every word a person reads.
 void everyStyleHasItsEight(const knobs::KnobGraphs& graphs) {
     std::map<std::string, std::string> longNames;
@@ -577,6 +596,7 @@ int main(int argc, char** argv) {
     const std::string gaps = argc > 2 ? argv[2] : "core/tests/style_param_gaps.txt";
     const Files files = loadFiles(root);
     const knobs::KnobGraphs graphs = graphsIn(root);
+    noDrumFlashes(root);
     everyStyleHasItsEight(graphs);
     everyTargetReachesItsStyle(graphs, gaps);
     everyOutBelongsToAKnob(graphs);

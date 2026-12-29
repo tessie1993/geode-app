@@ -167,6 +167,8 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
         ownUnpumped_ = 0;
         soundReader_.restart();
         soundGraphRestart_ = true;
+        // Before its first sample, so an export's graph hears the whole of it, the pre-roll too.
+        askGraphDetail();
     }
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kOwnRingRunway);
@@ -190,6 +192,7 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
     soundReader_.restart();
     soundGraphRestart_ = true;
+    askGraphDetail();
     heardTo_ = -1;
     if (!sharedSound_) return;
     // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
@@ -394,11 +397,29 @@ void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kR
     reactionRoutesDirty_ = true;
 }
 
-void Renderer::setSoundGraph(std::shared_ptr<const nodes::Program> graph) {
+void Renderer::setSoundGraph(nodes::Setup setup) {
     std::lock_guard<std::mutex> lock(soundLock_);
-    soundGraphOn_.store(graph != nullptr, std::memory_order_release);
-    soundGraphNext_ = std::move(graph);
+    soundGraphOn_.store(setup.program != nullptr, std::memory_order_release);
+    soundGraphSet_ = std::move(setup);
     soundGraphDirty_ = true;
+    askGraphDetail();
+}
+
+void Renderer::askGraphDetail() {
+    const std::uint32_t needs = soundGraphSet_.program ? soundGraphSet_.program->needs : 0u;
+    graphAsking_ = sound::SharedAnalysis::Asking(sharedSound_ ? sharedSound_ : ownSound_, needs);
+}
+
+bool Renderer::setSoundKnob(std::string_view id, float value) {
+    std::lock_guard<std::mutex> lock(soundLock_);
+    if (!soundGraphSet_.turn(id, value)) return false;
+    soundKnobsDirty_ = true;
+    return true;
+}
+
+nodes::Setup Renderer::soundGraph() const {
+    std::lock_guard<std::mutex> lock(soundLock_);
+    return soundGraphSet_;
 }
 
 void Renderer::setResponses(const responder::Config& config) {

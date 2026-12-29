@@ -32,7 +32,7 @@ constexpr double kMostBuildMs = 32000.0;
 
 constexpr char kMagic[4] = {'G', 'S', 'M', 'P'};
 // Raised whenever the bytes or what the builder reads change: an older file is then analysed again.
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 constexpr size_t kHeaderBytes = 16;
 constexpr size_t kMaxSections = 1024;
 constexpr size_t kMaxFileBytes = size_t{1} << 20;

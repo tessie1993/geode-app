@@ -69,6 +69,43 @@ public:
         std::shared_ptr<SharedAnalysis> shared_;
     };
 
+    // A surface whose sound graph hears more than the frame (AnalysisThread::askDetail), while this lives. Movable, one per
+    // surface. ring() is null when nothing was asked, or there was no memory for it.
+    class Asking {
+    public:
+        Asking() = default;
+        Asking(std::shared_ptr<SharedAnalysis> shared, uint32_t needs) : needs_(needs) {
+            if (!shared || needs == 0) return;
+            ring_ = shared->thread_.askDetail(needs);
+            if (ring_) shared_ = std::move(shared);
+        }
+        Asking(Asking&& other) noexcept
+            : shared_(std::move(other.shared_)), ring_(std::move(other.ring_)), needs_(other.needs_) {}
+        Asking& operator=(Asking&& other) noexcept {
+            if (this != &other) {
+                release();
+                shared_ = std::move(other.shared_);
+                ring_ = std::move(other.ring_);
+                needs_ = other.needs_;
+            }
+            return *this;
+        }
+        Asking(const Asking&) = delete;
+        Asking& operator=(const Asking&) = delete;
+        ~Asking() { release(); }
+        const DetailRing* ring() const { return ring_.get(); }
+
+    private:
+        void release() {
+            ring_.reset();
+            if (shared_) shared_->thread_.dropDetail(needs_);
+            shared_.reset();
+        }
+        std::shared_ptr<SharedAnalysis> shared_;
+        std::shared_ptr<const DetailRing> ring_;
+        uint32_t needs_ = 0;
+    };
+
     // The player's track boundary `epoch`, sent to the engine once, by whichever surface sees it first.
     void trackBoundary(uint64_t epoch) {
         uint64_t seen = boundary_.load(std::memory_order_relaxed);

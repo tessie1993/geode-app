@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include "viz/modulation/Slew.hpp"
 #include "viz/modulation/VisualSafety.hpp"
@@ -110,6 +111,20 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         displayed_.knobSpace = requested.knobSpace;
     }
 
+    // The graph's knobs, on the glide's step and not the sound's: into the look and into what was asked, so the director
+    // finds a turned knob where it would find a moved slider. Never into displayed_, which the next frame fades from.
+    const SceneParams* look = &displayed_;
+    const SceneParams* lookAsked = &requested;
+    std::optional<SceneParams> steadyLook;
+    std::optional<SceneParams> steadyAsked;
+    if (soundGraph_.steady()) {
+        soundGraph_.settle(glide);
+        soundGraph_.applySteady(steadyLook.emplace(displayed_));
+        soundGraph_.applySteady(steadyAsked.emplace(requested));
+        look = &*steadyLook;
+        lookAsked = &*steadyAsked;
+    }
+
     // The auto-director hears the frame first: its look lies under the user's knobs, so the macro bank,
     // the LFOs, the reactions and the safety clamp all still act on top of it.
     // With its settings and the style on screen, which a section remembers and a style moment steps on from.
@@ -137,7 +152,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         in.commit = director_.moment();
         in.energy = director_.target().energy;
         in.wallDt = glide;
-        directorReach_.step(requested, sound, dt, in);
+        directorReach_.step(*lookAsked, sound, dt, in);
     }
     // The reaction matrix hears the frame before the modulators, so an LFO or an envelope triggered by a source
     // restarts or fires on this frame's hit; its routes still land after them. It hears
@@ -159,7 +174,7 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         reachStyle_ = styleId;
         reachKnown_ = true;
     }
-    const SceneParams shuffled = directorReach_.applyShuffle(displayed_);
+    const SceneParams shuffled = directorReach_.applyShuffle(*look);
     // A control the user keeps is not the director's to turn, by any of its hands.
     SceneParams p = directorReach_.holdKept(director_.applyAxes(director_.apply(shuffled)), shuffled);
     p = directorReach_.applyModulation(p);
@@ -179,8 +194,9 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
         p.rotation = std::clamp(p.rotation + kSpinRadPerSecond * style.spin * std::clamp(p.motionDrift, 0.0f, 1.0f) * p.speed, -3.0f, 3.0f);
     }
     p = viz::safety::apply(p, settings.reducedMotion);
-    // The screen effects move at most their flash-safe depth from the look the user set (the glided request).
-    p = viz::safety::limitSwing(p, displayed_);
+    // The screen effects move at most their flash-safe depth from the look the user set (the glided request, the graph's
+    // knobs in).
+    p = viz::safety::limitSwing(p, *look);
     frame_.params = p;
     frame_.cameraMoves = directorReach_.holdKept(director_.moves());
     return frame_;

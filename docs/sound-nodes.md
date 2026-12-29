@@ -6,7 +6,7 @@ A sound graph is a small file that says how the music moves the picture. Nodes a
 kick -> trigger -> multiply -> out (zoom)
 ```
 
-It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Three examples are in `app/src/main/assets/sound_nodes`. No style uses a graph yet, and there is no editor yet. The flying particles (Customize › Effects, `core/viz/flying`) do: `flying_particles.json` moves them, as far as their "Follow the music" slider lets it.
+It works the way Houdini's channel nodes do. The engine is in `core/viz/nodes`. Four examples are in `app/src/main/assets/sound_nodes`. No style uses a graph yet, and there is no editor yet. The flying particles (Customize › Effects, `core/viz/flying`) do: `flying_particles.json` moves them, as far as their "Follow the music" slider lets it.
 
 ## The file
 
@@ -36,8 +36,9 @@ Times are in seconds. The default is in brackets. For a choice, the first word i
 
 | Type | Inputs | What it does | Settings |
 |---|---|---|---|
-| `source` | 0 | One value the sound engine hears | `source`: a field name in `core/sound/SoundFrame.h`, such as `kick`, `bassAtt`, `pitchHeight`, `drive`. `index` (0) for `eq`, `spectrum` and the `chroma` lists |
-| `band` | 0 | How loud a range of the spectrum is, 0 to 1. Every octave counts the same | `low` (20), `high` (20000) in Hz. `detect`: `peak`, `rms` |
+| `source` | 0 | One value the sound engine hears | `source`: a field name in `core/sound/SoundFrame.h`, such as `kick`, `bassAtt`, `pitchHeight`, `drive`. Also `drums` and `notes`, see below. `index` (0) for `eq`, `spectrum`, `chroma`, `chromaFast` and `chromaSlow`, or `all` (false) for the whole list as a set |
+| `band` | 0 | How loud a range of the spectrum is, 0 to 1, or where it sits between left and right | `low` (20), `high` (20000) in Hz. `detect`: `peak`, `rms`, `pan`. `level`: `relative`, `absolute`. `part`: `all`, `drums`, `notes`. See below |
+| `bands` | 0 | A set of bands side by side, evenly spaced in pitch, the lowest first | `count` (16, up to 64), and the settings of `band`: `low` and `high` are the ends of them all |
 | `constant` | 0 | A fixed number | `value` (0) |
 | `math` | 1 to 8 | Combines its inputs in order, then adds, multiplies and adds | `op`: `add`, `subtract`, `multiply`, `divide`, `min`, `max`, `average`. `preAdd` (0), `multiply` (1), `postAdd` (0). Dividing by 0 gives 0 |
 | `remap` | 1 | Moves one range onto another | `fromLow` (0), `fromHigh` (1), `toLow` (0), `toHigh` (1), `clamp` (false) |
@@ -50,9 +51,74 @@ Times are in seconds. The default is in brackets. For a choice, the first word i
 | `filter` | 1 | Smooths, from the past only | `shape`: `gaussian`, `box`. `width` (0.2, up to 1), `effect` (1) |
 | `limit` | 1 | Keeps a value in a range, then snaps it to steps | `mode`: `off`, `clamp` (default), `loop`, `zigzag`. `min` (0), `max` (1). `step` (0 = off), `offset` (0), `rounding`: `floor`, `round` (default), `ceil` |
 | `hold` | 2 | Keeps the first input's value each time the second one triggers | `threshold` (0), `releaseThreshold` (same as threshold) |
-| `spring` | 1 | Follows like a weight on a spring | `frequency` (2 Hz), `damping` (0.3; 1 does not swing) |
-| `noise` | 0 | Random movement, -1 to 1, the same every time for the same play | `shape`: `smooth`, `step`. `period` (1), `seed` (0), `amplitude` (1) |
-| `out` | 1 | Moves a control | `target`, `amount` (1, from -2 to 2), `mode`: `add`, `multiply` |
+| `spring` | 1 | Follows like a weight on a spring, or is pushed by its input | `frequency` (2 Hz), `damping` (0.3; 1 does not swing). `mode`: `follow`, `push`. See below |
+| `noise` | 0 | Random movement, -1 to 1, the same every time for the same play | `shape`: `smooth`, `step`. `period` (1), `seed` (0), `amplitude` (1), `count` (1, up to 64): how many channels, each with its own pattern |
+| `area` | 1 or 2 | Adds its input up over time, so loudness becomes speed | `speed` (1): how much an input of 1 adds in a second. `wrap` (0 = off): goes round from 0 up to this |
+| `count` | 1 or 2 | Counts triggers | `threshold` (0), `releaseThreshold` (same as threshold), `step` (1), `wrap` (0 = off): 3 counts 0, 1, 2, 0 |
+| `delay` | 1 | Its input as it was a set time ago, 0 before there was any | `time` (0.25, up to 2) |
+| `echo` | 1 | Its input with repeats that fade | `time` (0.25, from 0.02 to 2), `feedback` (0.5, up to 0.9): how much of each repeat the next one keeps |
+| `wave` | 0 or 1 | A steady wave | `shape`: `sine`, `triangle`, `ramp`, `square`, `pulse`. `timing`: `seconds`, `beats`. `frequency` (1 Hz), `beats` (1), `phase` (0, in turns), `width` (0.5). See below |
+| `switch` | 3 to 8 | One of its inputs. The first input is the index, the rest are the values | An index of 0 to just under 1 is the first value, 1 the second. Past the ends it takes the end one |
+| `blend` | 3 to 8 | Mixes neighbouring values by the index, laid out as for `switch` | 0.5 is half the first value and half the second |
+| `logic` | 1 to 8 | On or off: 1 or 0 | `op`: `and`, `or`, `xor` (an odd number are on), `not` (1 input), `greater`, `less` (2 inputs: is the first above, or below, the second). An input is on above `threshold` (0.5) and off again at `releaseThreshold` (same as threshold). `greater` and `less` use neither. For a hit such as `kick`, set `threshold` to 0 |
+| `spread` | 1 | One channel to a set, each channel later than the one before, for ripples | `count` (8, up to 64), `delay` (0.05): how much later. The last may be 2 s late at most |
+| `merge` | 1 to 8 | Puts its inputs end to end as one set | |
+| `select` | 1 | Some channels of a set | `first` (0): the place of the first one, counted from 0. `count` (1) |
+| `combine` | 1 | A set to one channel | `op`: `max`, `min`, `average`, `sum`, `length` (the square root of the squares added up) |
+| `knob` | 0 | A value a person turns | `label`, `min` (0), `max` (1), `default` (the same as min). See below |
+| `out` | 1 | Moves a control | `target`, `amount` (1, from -2 to 2), `mode`: `add`, `multiply`. `level`: `sound`, `steady`. See below |
+
+### Sets of channels
+
+A wire carries one value or a set of them, up to 64. Each value is a channel. `bands`, `spread`, `merge`, a `noise` with a `count` and a `source` with `all` give a set. How many channels a wire has is fixed when the file is loaded.
+
+- A node that reads a set works on each channel by itself and gives a set of the same size. A `lag`, `trigger` or `count` on 16 bands is 16 of them, each with its own memory.
+- A node with more inputs pairs them up by place: channel 3 with channel 3. One channel goes to all of them.
+- Any other mix is an error that names both sizes: `node "sum": sizes must match, or be 1: "eq" gives 16 channels and "chroma" gives 12 channels`.
+- `spread` and `out` take one channel. Put a `combine` or a `select` before them.
+- All channels share a node's settings. To treat them differently, `merge` a few `constant` nodes into a set and use it in a `math`.
+
+A worked example: a glow that grows with how much of the music hits at once.
+
+```json
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Busy glow",
+  "nodes": [
+    {"id": "bands", "type": "bands", "low": 60, "high": 10000, "count": 12},
+    {"id": "hits", "type": "trigger", "in": "bands", "threshold": 0.6, "releaseThreshold": 0.4, "decay": 0.5},
+    {"id": "share", "type": "combine", "in": "hits", "op": "average"},
+    {"id": "glow", "type": "out", "in": "share", "target": "bloom", "amount": 0.4}
+  ]
+}
+```
+
+1. `bands` gives 12 channels, from 60 Hz to 10 kHz.
+2. `hits` is 12 triggers. Each fires when its own band gets loud and fades over half a second. A hi-hat does not start the bass's again.
+3. `share` is their average. One band's hit gives a twelfth, all of them at once give 1.
+4. `glow` takes that one channel to the bloom.
+
+### Band
+
+Two bass notes read apart: a band around 45 Hz stays low while only 75 Hz plays.
+
+- `level` at `relative`: against the loudest part of the spectrum in the last seconds, so a quiet song still moves the picture. A loud sound elsewhere makes the band smaller. `peak` takes the loudest point, `rms` the average with every octave counted the same.
+- `level` at `absolute`: the band's own loudness, whatever the rest of the music does. 0 is 60 dB under full scale or less, 1 is a full-scale tone. `peak` takes the loudest point, `rms` adds up all the sound in the range. A microphone's automatic gain still moves it.
+- `part`: only the drums, or only the held notes, in the range.
+- `detect` at `pan`: -1 is all left, 1 is all right. 0 is the middle, a mono sound or silence. `level` does nothing here. It can jump from step to step, so put a `lag` after it.
+
+A band under about 400 Hz rises some 10 ms later than a higher one.
+
+### Drums and notes
+
+`drums` and `notes` are how loud the drums and the held notes are, 0 to 1, against the loudest of the last seconds. A sound that is short and wide counts as drums, one that stays on its pitch counts as notes. Only sound that has already played is used.
+
+It is a guess from the shape of the sound, not the real drum track:
+
+- The start of a new note counts as drums for a moment. Held music with no drums reads about 0.15 to 0.2 on `drums`, not 0.
+- A kick and a short bass note look much alike. The split works best from about 120 Hz to 7 kHz.
+- Use `drums` for a level that swells with the drumming. For single hits, `kick`, `snare`, `hat` and `transient` are as good or better.
 
 ### Trigger
 
@@ -66,6 +132,39 @@ It fires when the input rises above `threshold` (0). It can fire again once the 
 
 A second hit starts from where the first one stands, so the picture never jumps down first.
 
+### Reset
+
+The last input of `area`, `count` and `wave` is a reset, and may be left out. While it is above 0, `area` and `count` give 0 and `wave` stands at its start. A hit that comes on the same step as a reset is not counted.
+
+Use `wrap` for anything that runs for a whole song. Without it the value stops at 1,000,000, and a large one moves in coarse steps. When a wrapped value goes round, a hue moves on without a seam and so does the `sin` function. Any other control would run back to the start in one step.
+
+### Delay and echo
+
+Both work in whole analysis steps, so a hit comes back as one hit, up to half a step (about 6 ms) off its time. An input that stays at 1 makes an echo grow to 1 / (1 - `feedback`), at most 10.
+
+### Wave
+
+`sine`, `triangle` and `square` go from -1 to 1. `ramp` goes from 0 to 1. `pulse` is 1 for one step as each cycle starts, and 0 otherwise. `width` is the part of a cycle that `square` is up.
+
+With `timing` at `seconds`, `frequency` sets the speed. With `beats`, one cycle lasts `beats` beats (0.25 to 256) of the song's own beat clock, `beatPhase`:
+
+- A wave of 1 beat starts on each beat. A longer one starts at the beat it began on. To start it on the bar, connect a `source` of `downbeat` to its reset.
+- While no beat is found, the engine counts each hit as one beat. The wave then moves on with each hit, and stands still when there are none. No tempo is made up.
+- When the clock corrects itself, the wave waits for it or hurries after it, at up to 10 beats a second. It never runs backward.
+
+### A pushed spring
+
+With `mode` at `push` the input kicks the spring instead of being its target. Only a rise away from 0 pushes. A hit of 1 swings it out to 1, whatever the damping, and then it settles at 0. Holding the input or letting it go does nothing.
+
+### Knob
+
+A knob is known by the node's `id`, so keep that the same when the graph is edited. `label` is what a person reads, one line of up to 80 bytes. Without one it is the id. A turn eases in over about 0.1 s. A knob stays where it is over a seek and a new play. A new graph starts at its defaults.
+
+There are two ways to use one:
+
+- How much a sound moves something: multiply the two, and send them to an ordinary `out`.
+- A plain slider for a control: send the knob to an `out` with `level` at `steady`. An ordinary `out` is scaled by how loud the music is, also when a knob is all that feeds it.
+
 ### Out
 
 `target` is a scene control by its field name in `core/viz/params/ParamTable.inc`: any that has a `GEODE_PARAM_MOD` row.
@@ -73,11 +172,29 @@ A second hit starts from where the first one stands, so the picture never jumps 
 - `add`: control + amount × value × the control's step.
 - `multiply`: control × value when amount is 1. Half the amount goes half the way. A hue can only be added to.
 
-Every out is also scaled by Reaction strength and by how loud the music is, as the built-in reactions are. A hue is not, because a full turn has to stay a full turn: only Reaction strength 0 stops it. The result is kept inside the control's range. Then the flash and motion limits run, after the graph, so no graph can pass them. An out on a control that changes light also eases in and out (0.08 s up, 0.35 s down at least).
+Every out, unless it is steady (below), is also scaled by Reaction strength and by how loud the music is, as the built-in reactions are. A hue is not, because a full turn has to stay a full turn: only Reaction strength 0 stops it. The result is kept inside the control's range. Then the flash and motion limits run, after the graph, so no graph can pass them. An out on a control that changes light also eases in and out (0.08 s up, 0.35 s down at least).
+
+### Steady
+
+With `level` at `steady`, an out is a setting and not a reaction:
+
+- It has its full reach in silence, in quiet and in loud music, and before the first sound. Reaction strength does not scale it.
+- It moves on every drawn frame, at the knob's own easing, the same at 30, 60 and 120 frames a second. A seek or a new play does not disturb it.
+- It goes into the look before the auto-director and the reactions. So a knob on `reactAmount` sets Reaction strength for that same frame.
+- The flash and motion limits still run last. The slow easing that other outs on light have does not apply: the knob's own is all there is.
+
+Nothing that hears or keeps time may feed it, however far back: no sound, no movement. It takes `knob`, `constant`, `math`, `remap`, `function`, `curve`, `limit`, `switch`, `blend`, `merge`, `select`, `combine`, and `logic` with one threshold. Anything else is an error that names the node, such as `node "size": a steady out takes only knobs, constants and maths that remembers nothing, and "kick" (source) feeds it`.
+
+One graph may have both kinds of out, and one knob may feed both.
+
+```json
+{"id": "size", "type": "knob", "label": "Size", "min": -0.5, "max": 0.5, "default": 0},
+{"id": "zoom", "type": "out", "in": "size", "target": "zoom", "level": "steady"}
+```
 
 ## Time
 
-A graph moves one step for each step of the sound analysis, 512 samples or about 11 ms, not for each drawn frame. The drawn frame shows the value between the last two steps. So 30, 60 and 120 frames a second show exactly the same value at the same sample, on screen and in a video.
+A graph, its steady outs apart, moves one step for each step of the sound analysis, 512 samples or about 11 ms, not for each drawn frame. The drawn frame shows the value between the last two steps. So 30, 60 and 120 frames a second show exactly the same value at the same sample, on screen and in a video.
 
 What to know:
 
@@ -85,11 +202,23 @@ What to know:
 - A graph starts from rest on a new play, a seek, a new sound source and at the first frame of a video. A video that starts in the middle of a song therefore differs from live playing at first, until the longest lag, spring or envelope has settled. Noise differs for as long as it plays.
 - Analysis steps fall on different samples in two different runs, by up to one step.
 - While live playback is paused the graph keeps hearing silence. A video has no pauses.
-- The Bass, Mid and Treble gains change the named sources (`bass`, `low`, `fluxLow` and so on), as they do for reactions. They do not change `band`, `eq` or `spectrum`.
+- `band`, `bands`, `drums` and `notes` need extra sound analysis, which runs only while a graph uses them. Such a graph, set while a song plays, starts when the first step analysed for it is heard, up to about a second later. Until then the controls stand still, but for the steady ones.
+- The drums/notes split takes a few seconds to settle after a seek and at the start of a video.
+- The Bass, Mid and Treble gains change the named sources (`bass`, `low`, `fluxLow` and so on), as they do for reactions. They do not change `band`, `bands`, `drums`, `notes`, `eq` or `spectrum`.
 
 ## Limits
 
-64 nodes, 8 inputs a node, 16 outs, 16 points a curve, 16 envelopes and filters together, 64 KB of text. Loading allocates memory (about 29 KB for the running graph). Running does not, and takes no lock. With no graph loaded nothing runs.
+64 nodes, 8 inputs a node, 16 outs, 16 points a curve, 16 envelopes and filters together, 8 delays and echoes together, 8 knobs, 64 KB of text.
+
+Channels count too:
+
+- 64 channels on a wire.
+- 1024 channels in a graph, those of every node added up.
+- 192 KB of remembered sound in a graph, for `envelope`, `filter`, `delay`, `echo` and `spread`. More channels and longer times take more: 64 channels delayed by 2 seconds take half of it.
+
+Loading allocates memory: about 1 KB for a small graph, up to about 260 KB for the largest. Running does not, and takes no lock. With no graph loaded nothing runs. A graph with a `band`, `bands`, `drums` or `notes` also keeps about 450 KB of extra analysis while it is loaded.
+
+A set costs less than a node for each channel: 16 bands with a `lag` and a `spring` each take about two thirds of the time, and 5 nodes instead of 52.
 
 ## In code
 
@@ -99,4 +228,14 @@ if (loaded.program) renderer.setSoundGraph(loaded.program);  // null takes it aw
 else show(loaded.error.text());
 ```
 
-`parse()` and `write()` in `NodeGraph.hpp` are for an editor, and `nodeTypes()` in `NodeTypes.hpp` lists every node and setting with its range. Tests: `bash tools/host-tests.sh --only sound_nodes_test`.
+Knobs, from any thread:
+
+```cpp
+for (const auto& knob : loaded.program->knobs) list(knob.id, knob.label, knob.min, knob.max, knob.fallback);
+renderer.setSoundKnob("speed", 0.7f);             // a finger, later a MIDI knob
+exporter.setSoundGraph(renderer.soundGraph());    // the same graph, its knobs where the screen has them
+```
+
+An app that keeps the text and the knobs itself fills a `nodes::Setup` with the program, calls `turn(id, value)` for each knob it kept, and hands it to `setSoundGraph()`. Set an export's before its first frame.
+
+`parse()`, `check()` and `write()` in `NodeGraph.hpp` are for an editor. `compile()` refuses a document that no file could hold, with the same messages. `write()` gives an empty string for one. `nodeTypes()` in `NodeTypes.hpp` lists every node and setting with its range. Tests: `bash tools/host-tests.sh --only sound_nodes_test`, and `sound_detail_test` for `band`, `drums` and `notes`.

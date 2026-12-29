@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "api/geode_api.h"
@@ -216,7 +217,14 @@ public:
     void setSongOrigin(double seconds) { songOrigin_.store(seconds, std::memory_order_relaxed); }
     void setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kRoutes>& routes);
     // The sound graph (viz/nodes/ParamTargets, loadForParams), from the next frame's sound on; null takes it away. Any thread.
-    void setSoundGraph(std::shared_ptr<const nodes::Program> graph);
+    // Its knobs start at their defaults, or where the setup has them: an export is handed the screen's soundGraph().
+    void setSoundGraph(std::shared_ptr<const nodes::Program> graph) { setSoundGraph(nodes::Setup(std::move(graph))); }
+    void setSoundGraph(nodes::Setup setup);
+    // Turns one of its knobs, by its node's id, from the next frame's sound on, eased. False when the graph set last has
+    // no such knob or the value is not a number. Any thread.
+    bool setSoundKnob(std::string_view id, float value);
+    // The graph set last and where its knobs were turned to. Any thread.
+    nodes::Setup soundGraph() const;
     // The Event Responder's rows and responses (viz/modulation/Responder), latched for the next frame like the routes.
     void setResponses(const responder::Config& config);
     // Plays one response once on the next frame, as its event would (the picker's preview). Any thread.
@@ -326,6 +334,8 @@ private:
     void updatePcmWanted();
     // Under soundLock_: what writeAudio hears without a shared analysis (an export, a layered live feed).
     void hearOwn(const float* interleaved, int frames, int channels, int sampleRateHz);
+    // Under soundLock_: asks the analysis heard now for what the sound graph set last needs beyond the frame.
+    void askGraphDetail();
     void latchTuning();
     // Under soundLock_, once a frame: the frame at this renderer's sample, its triggers, feeling and waveform.
     void readSound(const sound::SharedAnalysis& heard, float dt, float fadeGain);
@@ -503,6 +513,7 @@ private:
     std::shared_ptr<audio::ingest::PcmRing> ownRing_;
     std::shared_ptr<sound::SharedAnalysis> ownSound_;
     sound::SharedAnalysis::Listening ownListening_;  // after ownSound_: it lets go first
+    sound::SharedAnalysis::Asking graphAsking_;      // what the sound graph hears beyond the frame, and so is this
     int64_t ownUnpumped_ = 0;     // export: frames written since the last pump
     int64_t listenPosition_ = -1;
     int64_t lastListen_ = -1;     // and how long it has stood still, for a paused speaker
@@ -511,10 +522,11 @@ private:
     bool sectionChangeOwed_ = false;  // a boundary: the next frame fires sectionChange, as the engine's step did
     sound::interp::FrameReader soundReader_;
     sound::interp::Hits soundHits_;
-    // setSoundGraph's latest, and a break in the sound the graph starts over at; the resolver's graph takes both on the
-    // GL thread before the frame's hops.
-    std::shared_ptr<const nodes::Program> soundGraphNext_;
+    // setSoundGraph's latest with setSoundKnob's turns, and a break in the sound the graph starts over at; the resolver's
+    // graph takes them on the GL thread before the frame's hops.
+    nodes::Setup soundGraphSet_;
     bool soundGraphDirty_ = false;
+    bool soundKnobsDirty_ = false;
     bool soundGraphRestart_ = false;
     // Whether a graph was set, so a frame without one takes no lock for it; and the look its hops are heard through.
     std::atomic<bool> soundGraphOn_{false};

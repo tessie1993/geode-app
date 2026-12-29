@@ -87,6 +87,23 @@ colour::Rgb rampAt(const std::vector<std::uint8_t>& bytes, float u) {
     return {texel(i0, 0) + (texel(i1, 0) - texel(i0, 0)) * f, texel(i0, 1) + (texel(i1, 1) - texel(i0, 1)) * f,
             texel(i0, 2) + (texel(i1, 2) - texel(i0, 2)) * f};
 }
+
+// Each hop to the ones that may want it, null for one that does not.
+class HopShare final : public sound::interp::HopListener {
+public:
+    explicit HopShare(std::array<sound::interp::HopListener*, 2> to) : to_(to) {}
+    bool any() const {
+        return std::ranges::any_of(to_, [](const auto* one) { return one != nullptr; });
+    }
+    void hop(const sound::AnalysisThread::Heard& heard) override {
+        for (sound::interp::HopListener* one : to_) {
+            if (one != nullptr) one->hop(heard);
+        }
+    }
+
+private:
+    std::array<sound::interp::HopListener*, 2> to_;
+};
 }  // namespace
 
 float Renderer::beginFrame(double timeSeconds) {
@@ -154,9 +171,12 @@ float Renderer::beginFrame(double timeSeconds) {
             ownUnpumped_ = 0;
         }
         if (soundGraphDirty_) {
-            resolver_.soundGraph().set(std::move(soundGraphNext_));
+            resolver_.soundGraph().set(soundGraphSet_);
             soundGraphDirty_ = false;
+        } else if (soundKnobsDirty_) {
+            resolver_.soundGraph().setKnobs(soundGraphSet_.knobs);
         }
+        soundKnobsDirty_ = false;
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
             resolver_.flyingGraph().restart();
@@ -250,8 +270,10 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
         graph.oweSectionChange();
         flyingGraph.oweSectionChange();
     }
-    nodes::HopFeed feed(graph, soundGraphLook_, &flyingGraph);
-    nodes::HopFeed* const hops = graph.loaded() || flyingGraph.loaded() ? &feed : nullptr;
+    nodes::HopFeed feed(graph, soundGraphLook_, graphAsking_.ring());
+    nodes::HopFeed flyingFeed(flyingGraph, soundGraphLook_);
+    HopShare share({graph.loaded() ? &feed : nullptr, flyingGraph.loaded() ? &flyingFeed : nullptr});
+    HopShare* const hops = share.any() ? &share : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);
     graph.at(position);

@@ -58,6 +58,7 @@ void Resolver::reset() {
     directorReach_.reset();
     momentWatch_.reset();
     soundGraph_.restart();
+    flyingGraph_.restart();
 }
 
 void Resolver::newPlay() {
@@ -169,6 +170,8 @@ const Resolver::Frame& Resolver::step(const viz::SceneParams& asked, const Geode
     reactions_.apply(p);
     // The sound graph, stepped by the hops the frame's sound was read from. Ahead of the clamp, like the matrix.
     if (soundGraph_.loaded()) soundGraph_.apply(p);
+    // It only shapes particles that are there: none fly until the user, a knob or a route asks for some.
+    if (flyingGraph_.loaded() && p.flyAmount > 0.0f) flyingGraph_.apply(p, std::clamp(p.flyMusic, 0.0f, 1.0f));
     // No stage follows the matrix with routes of its own: the director plays none (owner's rule).
     // Spin: Rotation is a rate the scenes integrate, so a style that turns gets a constant one added, scaled by
     // its own rate, the user's Spin dial and Speed. Nothing in the sound sets it. Reduced motion scales it next.

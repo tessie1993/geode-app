@@ -27,6 +27,14 @@
     <string name="customize_knob_build">On most styles, the glow, haze and light around it.</string>
     <string name="customize_knob_space">On most styles, its depth, reach and fog.</string>
     <string name="customize_edge_glow">Outlines the picture with a glow in its own colours. Off when Extra effects is off.</string>
+    <string name="customize_fly_amount">Sparks that fly through the picture, in its own colours. Off when Extra effects is off.</string>
+    <string name="customize_fly_music">How far the song moves them: bass throws them out, the melody lifts them, a fuller sound brings more. At 0 they drift on their own.</string>
+    <string name="customize_fly_speed">Right of the middle they come at you, left of it they fly away.</string>
+    <string name="customize_fly_rise">Right of the middle they rise like embers, left of it they fall like snow.</string>
+    <string name="customize_fly_swirl">How hard the wind bends their paths.</string>
+    <string name="customize_fly_push">Pushes them out from the middle and holds them there.</string>
+    <string name="customize_fly_streak">How long a line each one draws as it moves.</string>
+    <string name="customize_fly_size">From fine dust to large lights.</string>
     <string name="customize_edge_hue">Turns the outlines round the colour wheel. At 0 they keep their own colours.</string>
     <string name="customize_reaction_summary">When %1$s → %2$s · %3$s %4$s</string>
     <string name="customize_target_inert">%1$s does nothing on this style.</string>

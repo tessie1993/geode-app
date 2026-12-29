@@ -137,6 +137,15 @@ const std::vector<Control>& table() {
         {"Solarize", W::Check, "solarize", nullptr, kOwn, R::Always, false},
         {"Invert", W::Check, "invert", "Invert colours", kOwn, R::Always, false},
         // The screen effects (Stylise): off at 0 on every style.
+        // The flying particles (viz/flying): off at 0 on every style.
+        {"Flying particles", W::Slider, "flyAmount", "Amount", kOwn, R::Always, false, "customize_fly_amount"},
+        {"Flying music", W::Slider, "flyMusic", "Follow the music", kOwn, R::Flying, false, "customize_fly_music"},
+        {"Flying speed", W::Slider, "flySpeed", "Toward you", kOwn, R::Flying, false, "customize_fly_speed"},
+        {"Flying rise", W::Slider, "flyRise", "Rise or fall", kOwn, R::Flying, false, "customize_fly_rise"},
+        {"Flying swirl", W::Slider, "flySwirl", "Wind swirl", kOwn, R::Flying, false, "customize_fly_swirl"},
+        {"Flying burst", W::Slider, "flyPush", "Burst", kOwn, R::Flying, false, "customize_fly_push"},
+        {"Flying streaks", W::Slider, "flyStreak", "Streaks", kOwn, R::Flying, false, "customize_fly_streak"},
+        {"Flying size", W::Slider, "flySize", "Size", kOwn, R::Flying, false, "customize_fly_size"},
         {"Edge glow", W::Slider, "edgeGlow", nullptr, kOwn, R::Always, false, "customize_edge_glow"},
         {"Edge hue", W::Slider, "edgeHue", "Edge colour", kOwn, R::Always, false, "customize_edge_hue"},
         {"Glide time", W::Slider, "paramFadeSec", nullptr, kSeconds, R::Always, false},

@@ -55,6 +55,10 @@ SceneParams apply(const SceneParams& p, bool reducedMotion) {
         out.endlessZoomSpeed *= kReducedMotionScale;
         // The physics layers' stir (viz/physics): the fluid's push and the particles' drift.
         out.simForce *= kReducedMotionScale;
+        // The flying particles (viz/flying).
+        out.flySpeed *= kReducedMotionScale;
+        out.flyRise *= kReducedMotionScale;
+        out.flyPush *= kReducedMotionScale;
     }
     return out;
 }

@@ -109,6 +109,14 @@ const std::vector<std::pair<const char*, const char*>> kOldTargets = {
     {"diveShape", "ENDLESS_ZOOM"}, {"diveBlend", "ENDLESS_ZOOM"}, {"diveFog", "ENDLESS_ZOOM"},
     {"diveLens", "ENDLESS_ZOOM"}, {"diveFollow", "ENDLESS_ZOOM"}, {"exposure", "UNIVERSAL"}, {"filmic", "UNIVERSAL"},
     {"sharpen", "UNIVERSAL"},
+    {"flyAmount", "UNIVERSAL"},
+    {"flySize", "UNIVERSAL"},
+    {"flySpeed", "UNIVERSAL"},
+    {"flyRise", "UNIVERSAL"},
+    {"flySwirl", "UNIVERSAL"},
+    {"flyStreak", "UNIVERSAL"},
+    {"flyPush", "UNIVERSAL"},
+    {"flyMusic", "UNIVERSAL"},
 };
 
 void everyTargetKeepsItsNameAndScope() {
@@ -127,7 +135,7 @@ void everyTargetKeepsItsNameAndScope() {
               static_cast<int>(LfoTarget::Spawn) == 74 && static_cast<int>(LfoTarget::BackLayer) == 77 &&
               static_cast<int>(LfoTarget::Formula) == 78 && static_cast<int>(LfoTarget::Shapes) == 79 &&
               static_cast<int>(LfoTarget::Shadow) == 80 && static_cast<int>(LfoTarget::EscapeColor) == 81 &&
-              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 141,
+              static_cast<int>(LfoTarget::Life) == 82 && static_cast<int>(kLastLfoTarget) == 149,
           "wire ordinals");
     check(paramSlotOf(LfoTarget::Spawn) == static_cast<int>(ParamSlot::spawn) &&
               paramSlotOf(LfoTarget::Fractal) == static_cast<int>(ParamSlot::fractal) &&
@@ -392,7 +400,7 @@ void theStyleKnobsAreTargets() {
 void theScreenEffectsAreTargets() {
     const char* const fields[] = {"edgeGlow", "edgeHue"};
     const float scales[] = {1.0f, 0.5f};
-    check(modtargets::kTargetCount == modtable::kLegacyCount + 59, "the slider targets, then the three finishing controls");
+    check(modtargets::kTargetCount == modtable::kLegacyCount + 67, "the slider targets, the three finishing controls, then the flying particles' eight");
     for (int k = 0; k < 3; ++k) {
         const char* const last[] = {"exposure", "filmic", "sharpen"};
         const auto t = static_cast<LfoTarget>(139 + k);

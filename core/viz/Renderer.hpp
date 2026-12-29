@@ -81,6 +81,7 @@
 #include "viz/liquid/LiquidPass.hpp"
 #include "viz/liquid/WorldEcho.hpp"
 #include "viz/physics/PhysicsLayers.hpp"
+#include "viz/flying/FlyPass.hpp"
 #include "viz/gl/ProgramLoader.hpp"
 
 namespace geode::viz {
@@ -387,6 +388,8 @@ private:
     // `shown` untouched when no layer is on (0 = the scene target), else the layered picture; with a transition
     // running it also lays them over the outgoing style (physicsOutgoingTex_), so they hold across the fade.
     GLuint drawPhysics(const SceneParams& p, float dt, float wallDt, GLuint shown);
+    // The flying particles (viz/flying) over that, the same way.
+    GLuint drawFlying(const SceneParams& p, float dt, float wallDt, GLuint shown);
     bool liquidOn() const { return liveLiquid_ != liquid::Mode::Off; }
     // This frame builds or blends a style (a staged build, a transition), until a moment after the last such frame.
     // GL thread.
@@ -665,6 +668,8 @@ private:
     unsigned fieldsSeen_ = 0;
     // The physics layers (viz/physics): nothing made until a layer's param turns it on.
     physics::PhysicsLayers physicsLayers_{loader_, stagedPrograms_};
+    flying::FlyPass flyPass_{loader_, stagedPrograms_};
+    bool flyingGraphAsked_ = false;  // its sound graph was read, or could not be
     // The outgoing style with this frame's physics layers over it; 0 when the composite reads fboB_ as it is.
     GLuint physicsOutgoingTex_ = 0;
     endless::Follow diveFollow_;

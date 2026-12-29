@@ -293,6 +293,7 @@ add_library(geode_core STATIC
     viz/liquid/LiquidMath.cpp
     viz/liquid/LiquidPass.cpp
     viz/physics/PhysicsLayers.cpp
+    viz/flying/FlyPass.cpp
     viz/physics/PhysicsPlan.cpp
     viz/styles/shader/WorldGenome.cpp
     viz/styles/shader/MorphDriver.cpp

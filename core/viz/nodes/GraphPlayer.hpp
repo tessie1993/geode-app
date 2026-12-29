@@ -41,8 +41,8 @@ public:
     // An out's value where the frame is, by its place in Program::outs; 0 before the first hop.
     float out(int i) const;
     // Adds or multiplies each out into its param, held to the param's range, scaled as a reaction route is: by
-    // reactAmount and the music's drive (sound/DriveGain). Ahead of safety::apply.
-    void apply(SceneParams& p) const;
+    // reactAmount, the music's drive (sound/DriveGain) and `amount`. Ahead of safety::apply.
+    void apply(SceneParams& p, float amount = 1.0f) const;
 
 private:
     std::shared_ptr<const Program> program_;

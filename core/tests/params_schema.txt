@@ -1,4 +1,4 @@
-params|4|216
+params|4|224
 param|0|speed|FLOAT|1|0.05|4|FADE|LIVE
 param|1|zoom|FLOAT|1|0.3|3|FADE|LIVE
 param|2|rotation|FLOAT|0|-3|3|FADE|LIVE
@@ -215,6 +215,14 @@ param|212|halftoneSize|FLOAT|0.5|0|1|FADE|RETIRED
 param|213|exposure|FLOAT|0|-1|0.5|FADE|LIVE
 param|214|filmic|FLOAT|0|0|1|FADE|LIVE
 param|215|sharpen|FLOAT|0|0|1|FADE|LIVE
+param|216|flyAmount|FLOAT|0|0|1|FADE|LIVE
+param|217|flySize|FLOAT|0.35|0|1|FADE|LIVE
+param|218|flySpeed|FLOAT|0.25|-1|1|FADE|LIVE
+param|219|flyRise|FLOAT|0.1|-1|1|FADE|LIVE
+param|220|flySwirl|FLOAT|0.45|0|1|FADE|LIVE
+param|221|flyStreak|FLOAT|0.4|0|1|FADE|LIVE
+param|222|flyPush|FLOAT|0|0|1|FADE|LIVE
+param|223|flyMusic|FLOAT|0.7|0|1|FADE|LIVE
 palette|0|Spectrum
 palette|1|Neon
 palette|2|Fire

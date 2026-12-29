@@ -34,6 +34,7 @@ section|MOTION|basics|BASICS|ALWAYS|Speed,Zoom,Rotation|Basics|
 section|MOTION|drift|FOLD|ALWAYS|Sway,Drift X,Drift Y|Drift|Sway, sideways, up and down
 section|MOTION|inner_motion|FOLD|ALWAYS|Camera shake,Spin|Shake & spin|How the music shakes it, and its spin
 section|EFFECTS|basics|BASICS|ALWAYS|Trails,Vignette,@transition_style|Basics|
+section|EFFECTS|flying|FOLD|ALWAYS|Flying particles,Flying music,Flying speed,Flying rise,Flying swirl,Flying burst,Flying streaks,Flying size|Flying particles|Sparks that fly through the picture
 section|EFFECTS|trail_detail|FOLD|ALWAYS|Trail length,Trail zoom (echo in/out),Trail warp (liquid echo)|Trail detail|Length, zoom and ripple
 section|EFFECTS|lens|FOLD|ALWAYS|Sharpen,Chromatic aberration,Fisheye|Lens|Sharpen, colour fringe and bulge
 section|EFFECTS|film|FOLD|ALWAYS|Film grain,Scanlines,Posterize,Duotone,Solarize,Invert|Film|Grain, scanlines and colour tricks

@@ -109,6 +109,9 @@ liquid_test | stub | core/tests/liquid_test.cpp core/viz/liquid/LiquidMath.cpp |
 # The physics layers' pure maths: off in every look, the plan, back fluid | style | front particles, the music clock, the params.
 physics_layers_test | stub-mt | core/tests/physics_layers_test.cpp core/viz/physics/PhysicsPlan.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
+# The flying particles over any style (core/viz/flying): off by default, held by a pause, a burst that eases, their sound graph.
+flying_test | stub-mt | core/tests/flying_test.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/viz/params/Params.cpp \
+    core/viz/params/ParamsFields.cpp core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp | app/src/main/assets/
 # The Pool style's surface: caustics within one safety step, nothing past 3 Hz, true derivatives, still in silence, 30/60/120 fps, wakes.
 pool_test | stub | core/tests/pool_test.cpp core/viz/styles/shader/PoolMath.cpp |
 # The shape graph (core/viz/styles/shared/ShapeGraph, lib_shapes' maths): one seed one film, Shapes 0 untouched, no trace of a shape that left, glides land, 0.9 s crossfades, no turn, the colour's blend, 1-Lipschitz, the reach.

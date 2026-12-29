@@ -44,7 +44,7 @@ void check(bool ok, const std::string& what) {
 }
 // The geode_viz_set_params frame size. Kotlin's SceneParams.FIELDS counts the schema text's rows; a row
 // added to the table changes both, never one.
-constexpr int kWireFloats = 216;
+constexpr int kWireFloats = 224;
 
 bool integral(float v) { return std::floor(v) == v; }
 
@@ -101,7 +101,8 @@ void theTableIsTheWire() {
           "the screen effects are appended after the style knobs");
     check(static_cast<int>(ParamSlot::exposure) == 213 && static_cast<int>(ParamSlot::filmic) == 214 && static_cast<int>(ParamSlot::sharpen) == 215,
           "the finishing controls are appended after the screen effects");
-    check(static_cast<int>(ParamSlot::sharpen) == kWireFloats - 1, "sharpen is the wire's last float");
+    check(static_cast<int>(ParamSlot::flyAmount) == 216 && static_cast<int>(ParamSlot::flyMusic) == kWireFloats - 1,
+          "the flying particles' eight end the wire");
 }
 
 // The screen effects (Customize › Effects › Stylise): Edge glow off at 0 with one detail, each

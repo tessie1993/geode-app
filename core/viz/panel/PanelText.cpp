@@ -38,6 +38,14 @@ constexpr Word kWords[] = {
     {"customize_knob_space", 0},
     // The screen effects' tips (Effects › Stylise).
     {"customize_edge_glow", 0},
+    {"customize_fly_amount", 0},
+    {"customize_fly_music", 0},
+    {"customize_fly_speed", 0},
+    {"customize_fly_rise", 0},
+    {"customize_fly_swirl", 0},
+    {"customize_fly_push", 0},
+    {"customize_fly_streak", 0},
+    {"customize_fly_size", 0},
     {"customize_edge_hue", 0},
     // A reaction's one-line summary: source, target, mode, amount.
     {"customize_reaction_summary", 4},

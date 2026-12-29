@@ -810,6 +810,36 @@ GEODE_PARAM(Float, sharpen, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(sharpen, "Sharpen", Universal, kMod, 0.2f, 0.6f)
 GEODE_PARAM_MOD(sharpen, 1.0f, kModLight)
 
+// Flying particles (viz/flying, Customize > Effects): sparks in depth in front of any style. How many (0, the default, is
+// off), how large, how fast they come toward the viewer (below 0 they leave), rise or fall, how hard the wind bends their
+// paths, how long a trace each leaves, and Burst, which shoves them out from the middle. The music moves them through the
+// sound graph sound_nodes/flying_particles.json, as far as flyMusic lets it; waves, routes and knobs move them as well.
+// No roll deals them. Appended at wire slots 216..223. Off without Performance's extra effects.
+GEODE_PARAM(Float, flyAmount, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyAmount, "Flying particles", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyAmount, 1.0f, kModLight)
+GEODE_PARAM(Float, flySize, 0.35f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySize, "Flying size", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySize, 1.0f, kModLight)
+GEODE_PARAM(Float, flySpeed, 0.25f, -1.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySpeed, "Flying speed", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySpeed, 1.0f, 0)
+GEODE_PARAM(Float, flyRise, 0.1f, -1.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyRise, "Flying rise", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyRise, 1.0f, 0)
+GEODE_PARAM(Float, flySwirl, 0.45f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flySwirl, "Flying swirl", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flySwirl, 1.0f, 0)
+GEODE_PARAM(Float, flyStreak, 0.4f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyStreak, "Flying streaks", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyStreak, 1.0f, 0)
+GEODE_PARAM(Float, flyPush, 0.0f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyPush, "Flying burst", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyPush, 1.0f, 0)
+GEODE_PARAM(Float, flyMusic, 0.7f, 0.0f, 1.0f, Fade)
+GEODE_PARAM_META(flyMusic, "Flying music", Universal, kMod, 0, 0)
+GEODE_PARAM_MOD(flyMusic, 1.0f, 0)
+
 #ifdef GEODE_PARAM_TABLE_OWN_PARAM
 #undef GEODE_PARAM
 #undef GEODE_PARAM_TABLE_OWN_PARAM

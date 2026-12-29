@@ -652,6 +652,8 @@ const std::set<std::string>& sharedStageFields() {
         "edgeGlow", "edgeHue",
         // Glow and the finishing controls: composite frame stages too.
         "bloom", "exposure", "filmic", "sharpen",
+        // The flying particles (viz/flying): a pass over any style's picture.
+        "flyAmount", "flyMusic", "flySpeed", "flyRise", "flySwirl", "flyPush", "flyStreak", "flySize",
         "trails", "trailLength", "trailZoom", "trailWarp",
         "flowEnabled", "flowStrength", "flowForce", "flowCurl", "liquidBorn", "liquidAge", "liquidSurface",
         "endlessZoom", "endlessZoomSpeed", "camFlat",

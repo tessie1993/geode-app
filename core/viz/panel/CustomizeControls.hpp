@@ -35,6 +35,7 @@ enum class Rule {
     Follow,        // while anything travels that Music follow shapes: Tunnel, or Liquid
     Unsearched,    // while the search box is empty: a whole page, no one row to match
     Transition,    // while a style transition is chosen
+    Flying,        // with any flying particles
 };
 
 struct Control {

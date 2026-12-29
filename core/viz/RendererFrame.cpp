@@ -17,7 +17,9 @@
 #include "viz/passes/CompositeGrade.hpp"
 #include "viz/passes/EndlessZoom.hpp"
 #include "viz/FrameStep.hpp"
+#include "util/Log.hpp"
 #include "viz/nodes/HopFeed.hpp"
+#include "viz/nodes/ParamTargets.hpp"
 #include "viz/clock/TimeBase.hpp"
 #include "viz/passes/TwistShape.hpp"
 #include "viz/panel/ParamRandomizer.hpp"
@@ -88,7 +90,7 @@ float Renderer::beginFrame(double timeSeconds) {
     const float dt = frameStepSeconds(fixedFps_.load(std::memory_order_relaxed), lastTimeS_, timeSeconds);
     lastTimeS_ = timeSeconds;
     if (settleHoldSeconds_ > 0.0f) settleHoldSeconds_ -= dt;
-    if (soundGraphOn_.load(std::memory_order_acquire)) {
+    if (soundGraphOn_.load(std::memory_order_acquire) || resolver_.flyingGraph().loaded()) {
         // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
         // export's first hops are trimmed like the rest, at any frame rate.
         std::lock_guard<std::mutex> lock(stateLock_);
@@ -143,6 +145,7 @@ float Renderer::beginFrame(double timeSeconds) {
         }
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
+            resolver_.flyingGraph().restart();
             soundGraphRestart_ = false;
         }
         if (heard) {
@@ -152,6 +155,7 @@ float Renderer::beginFrame(double timeSeconds) {
             // keep the picture moving (the clock runs on its presence) or its reactions fed.
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             resolver_.soundGraph().restart();
+            resolver_.flyingGraph().restart();
             soundHeard_ = false;
             frameInputGain_ = 1.0f;
             trimmedValid_ = false;
@@ -226,12 +230,18 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     // A sound graph is stepped by the very hops this read delivers, so it stands the same at a sample at any frame rate.
     nodes::GraphPlayer& graph = resolver_.soundGraph();
     graph.play(static_cast<std::uint32_t>(frameSettings_.director.seed));
-    if (sectionChangeOwed_) graph.oweSectionChange();
-    nodes::HopFeed feed(graph, soundGraphLook_);
-    nodes::HopFeed* const hops = graph.loaded() ? &feed : nullptr;
+    nodes::GraphPlayer& flyingGraph = resolver_.flyingGraph();
+    flyingGraph.play(static_cast<std::uint32_t>(frameSettings_.director.seed));
+    if (sectionChangeOwed_) {
+        graph.oweSectionChange();
+        flyingGraph.oweSectionChange();
+    }
+    nodes::HopFeed feed(graph, soundGraphLook_, &flyingGraph);
+    nodes::HopFeed* const hops = graph.loaded() || flyingGraph.loaded() ? &feed : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);
     graph.at(position);
+    flyingGraph.at(position);
     if (heardNow) soundHeard_ = true;
     // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
     // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
@@ -1004,6 +1014,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     GLuint shown = trails ? drawTrails(*scene, p, dt, wallDt) : drawLiquid(*scene, p, dt);
     shown = drawDive(*scene, p, wallDt, shown);
     shown = drawPhysics(p, dt, wallDt, shown);
+    shown = drawFlying(p, dt, wallDt, shown);
     uiBlurPass_.releaseIdle(wallDt, kUiBlurIdleSeconds - kStepSumSlack);
     bloomPass_.releaseIdle(wallDt, kEffectIdleSeconds - kStepSumSlack);
     // With a blur running the frame is drawn into the blur's own image, which draw() then copies to the
@@ -1045,7 +1056,7 @@ bool Renderer::stillRepeats(const Scene& scene, const SceneParams& p, float wall
                        scene.family() == SceneFamily::Shader && !requestedPending_ && stager_.idle() &&
                        layerScene_ == nullptr && outgoingScene_ == nullptr && !trails && !liquidOn() &&
                        diveMix_ == 0.0f && !p.endlessZoom && CameraRig::flatDive(p) == 0.0f &&
-                       !physics::planFor(p).any() && smearWarp_ == 0.0f && !smearLinger_.live() &&
+                       !physics::planFor(p).any() && p.flyAmount < flying::kOn && smearWarp_ == 0.0f && !smearLinger_.live() &&
                        !uiBlurOn_.load(std::memory_order_relaxed) &&
                        !offscreen_.load(std::memory_order_relaxed) && targetFbo == 0;
     stillSeconds_ = quiet ? stillSeconds_ + wallDt : 0.0f;
@@ -1381,6 +1392,30 @@ GLuint Renderer::drawPhysics(const SceneParams& p, float dt, float wallDt, GLuin
     if (layered == f.styleTex) return shown;
     if (outgoingScene_) physicsOutgoingTex_ = physicsLayers_.over(fboB_.tex());
     return layered;
+}
+
+GLuint Renderer::drawFlying(const SceneParams& p, float dt, float wallDt, GLuint shown) {
+    const flying::Plan plan = flying::planFor(p, userPostFx_.load(std::memory_order_relaxed));
+    if (plan.any() && !flyingGraphAsked_) {
+        // Read when the effect is first drawn. Without its graph the particles fly, but not with the music.
+        flyingGraphAsked_ = true;
+        const auto text = assets_.readAsset(flying::kGraphAsset);
+        nodes::Loaded loaded = nodes::loadForParams(text ? *text : std::string());
+        if (loaded.program == nullptr) GEODE_LOGW("Renderer", "%s: %s", flying::kGraphAsset, loaded.error.text().c_str());
+        resolver_.flyingGraph().set(std::move(loaded.program));
+    }
+    flying::FlyPass::Frame f;
+    f.picture = shown != 0 ? shown : sceneShown_;
+    f.width = renderWidth_;
+    f.height = renderHeight_;
+    f.dt = dt;
+    f.wallDt = wallDt;
+    f.quadVao = quadVao_.get();
+    const GLuint flown = flyPass_.run(plan, f);
+    if (flown == f.picture) return shown;
+    // The outgoing style of a transition carries the same particles, over the physics layers' version when there is one.
+    if (outgoingScene_) physicsOutgoingTex_ = flyPass_.over(physicsOutgoingTex_ != 0 ? physicsOutgoingTex_ : fboB_.tex());
+    return flown;
 }
 
 GLuint Renderer::drawLiquid(Scene& scene, const SceneParams& p, float dt) {

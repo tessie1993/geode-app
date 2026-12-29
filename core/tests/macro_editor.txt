@@ -162,6 +162,14 @@ target|diveFollow|1|Music follow
 target|exposure|1|Exposure
 target|filmic|1|Filmic
 target|sharpen|1|Sharpen
+target|flyAmount|1|Flying particles
+target|flySize|1|Flying size
+target|flySpeed|1|Flying speed
+target|flyRise|1|Flying rise
+target|flySwirl|1|Flying swirl
+target|flyStreak|1|Flying streaks
+target|flyPush|1|Flying burst
+target|flyMusic|1|Flying music
 target|marchDetail|0|Detail
 target|bassGain|1|Bass gain
 target|midGain|1|Mid gain

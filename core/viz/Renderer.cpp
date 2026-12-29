@@ -505,6 +505,7 @@ void Renderer::onSurfaceCreated() {
     thingPass_.release();
     fieldPass_.release();
     physicsLayers_.release();
+    flyPass_.release();
     overlays_.release();
     paletteLutTex_.reset();
     paletteRampTex_.reset();
@@ -748,6 +749,7 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
         trailPass_.releaseTargets();
         uiBlurPass_.releaseTargets();
         physicsLayers_.releaseTargets();
+        flyPass_.releaseTargets();
         bornFbo_.release();
     }
     if (shed.sceneTargets) {

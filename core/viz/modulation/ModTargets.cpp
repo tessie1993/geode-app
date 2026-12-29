@@ -112,8 +112,10 @@ bool reaches(LfoTarget target, const std::string& styleId) {
 }
 
 bool droppedByTier(LfoTarget target) {
-    // Edge glow's four fetches a pixel are one of Performance's extra effects (composite::describe leaves it out).
-    return !frame::extraEffects() && paramSlotOf(target) == static_cast<int>(ParamSlot::edgeGlow);
+    // Performance's extra effects: Edge glow (composite::describe leaves it out) and the flying particles (viz/flying).
+    const int slot = paramSlotOf(target);
+    return !frame::extraEffects() && (slot == static_cast<int>(ParamSlot::edgeGlow) ||
+                                      (slot >= static_cast<int>(ParamSlot::flyAmount) && slot <= static_cast<int>(ParamSlot::flyMusic)));
 }
 
 bool offeredTo(LfoTarget target, const std::string& styleId, int picker) {

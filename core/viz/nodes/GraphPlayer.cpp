@@ -65,9 +65,9 @@ float GraphPlayer::out(int i) const {
     return from + (runner_->out(i) - from) * part_;
 }
 
-void GraphPlayer::apply(SceneParams& p) const {
+void GraphPlayer::apply(SceneParams& p, float amount) const {
     if (program_ == nullptr || !heard_) return;
-    const float scale = std::clamp(p.reactAmount, 0.0f, 2.0f) * (gainBefore_ + (gain_ - gainBefore_) * part_);
+    const float scale = amount * std::clamp(p.reactAmount, 0.0f, 2.0f) * (gainBefore_ + (gain_ - gainBefore_) * part_);
     if (!(scale > 0.0f)) return;
     for (size_t i = 0; i < program_->outs.size(); ++i) {
         const Program::Out& out = program_->outs[i];

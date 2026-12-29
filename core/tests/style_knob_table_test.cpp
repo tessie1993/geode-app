@@ -261,6 +261,20 @@ void noDrumFlashes(const std::string& root) {
     for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json");
 }
 
+// Extra effects (Settings > Performance) is a switch of its own, on or off for every style. What it turns off is no style's to
+// turn: a knob there would do nothing. Silk's trails are its own, not the pass this is about.
+void noKnobOnExtraEffects(const std::string& root) {
+    const auto look = [](const std::string& path, bool trailsToo) {
+        const std::string text = readFile(path);
+        for (const std::string extra : {"sharpen", "edgeGlow", "edgeHue", "fluidBloom", "trailZoom", "trailWarp", "trailLength", "trails"}) {
+            if (!trailsToo && extra == "trailLength") continue;
+            check(text.find("\"target\": \"" + extra + "\"") == std::string::npos, path + ": " + extra + " belongs to Extra effects");
+        }
+    };
+    for (const std::string_view name : knobs::graphNames()) look(root + std::string(name) + ".json", false);
+    for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json", true);
+}
+
 // The table: 333 styles, eight places each, and every word a person reads.
 void everyStyleHasItsEight(const knobs::KnobGraphs& graphs) {
     std::map<std::string, std::string> longNames;
@@ -488,7 +502,6 @@ void theEndsAreThePlans(const Files& files) {
         {"moving_speed", "moving_speed", "speed", 0.2f, 2.8f},
         {"endless_dive", "endless_dive", "camFlat", 0.0f, 1.0f},
         {"old_film", "old_film", "scanlines", 0.0f, 0.8f},
-        {"light_trails", "light_trails", "trailLength", 0.05f, 0.98f},
         {"other_shape", "other_shape", "formula", 0.0f, 1.0f},
     };
     const SceneParams built;
@@ -602,6 +615,7 @@ int main(int argc, char** argv) {
     const Files files = loadFiles(root);
     const knobs::KnobGraphs graphs = graphsIn(root);
     noDrumFlashes(root);
+    noKnobOnExtraEffects(root);
     everyStyleHasItsEight(graphs);
     everyTargetReachesItsStyle(graphs, gaps);
     everyOutBelongsToAKnob(graphs);

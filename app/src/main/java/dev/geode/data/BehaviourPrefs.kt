@@ -167,7 +167,7 @@ enum class GestureAction {
 
     /**
      * The eight knobs of the style on screen (Looks › Knobs). Only the app's own: native's gesture map does not list it, so
-     * Settings offers it by itself and only to the swipe down, which used to open them ([dev.geode.ui.gestureChoices]).
+     * Settings offers it by itself and only to the swipe down, which used to open them (`gestureChoices`).
      */
     OPEN_KNOBS,
 }

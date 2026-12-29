@@ -238,19 +238,24 @@ bool share(const std::set<int>& a, const std::set<int>& b) {
 }
 
 // The owner's rule: nothing lights the whole picture on a drum hit. So no file that hears one has an out on the picture's light,
-// but for a knob's own steady one.
+// but for a knob's own steady one. A drum is in the level of its band too: a light that follows one rises over half a second.
 void noDrumFlashes(const std::string& root) {
     const auto look = [](const std::string& path) {
         std::istringstream in(readFile(path));
         bool drum = false;
+        bool band = false;
+        bool eased = false;
         std::vector<std::string> lights;
         for (std::string line; std::getline(in, line);) {
             for (const char* source : {"kick", "snare", "hat", "transient", "onset"}) drum = drum || line.find("\"source\": \"" + std::string(source)) != std::string::npos;
+            for (const char* source : {"bass", "mid", "treble", "vol", "low", "middle", "high", "level", "rms", "loudness"}) band = band || line.find("\"source\": \"" + std::string(source)) != std::string::npos;
+            eased = eased || (line.find("\"type\": \"lag\"") != std::string::npos && line.find("\"rise\": 0.5,") != std::string::npos);
             for (const char* light : {"intensity", "brightness", "bloom", "exposure"}) {
                 if (line.find("\"target\": \"" + std::string(light) + "\"") != std::string::npos && line.find("steady") == std::string::npos) lights.push_back(light);
             }
         }
         check(!drum || lights.empty(), path + ": a drum does not light the picture");
+        check(!band || lights.empty() || eased, path + ": a light that follows a band's level rises slowly");
     };
     for (const std::string_view name : knobs::graphNames()) look(root + std::string(name) + ".json");
     for (const std::string_view name : knobs::partNames()) look(root + "parts/" + std::string(name) + ".json");

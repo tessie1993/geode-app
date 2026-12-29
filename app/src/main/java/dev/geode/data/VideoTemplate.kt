@@ -71,12 +71,13 @@ data class VideoTemplate(
     val origin: TemplateOrigin = TemplateOrigin.SAVED,
 )
 
-/** The visual identity: exactly what a [Preset] carries, minus the preset's name. */
+/** The visual identity: exactly what a [Preset] carries, minus the preset's name. [knobs]: those off their rest ([PresetKnobs]). */
 data class TemplateLook(
     val sceneId: String,
     val attack: Float,
     val decay: Float,
     val params: SceneParams,
+    val knobs: Map<String, Float> = emptyMap(),
 ) {
     /** Bridges into the existing preset machinery so applying a template reuses it. */
     fun toPreset(name: String): Preset =
@@ -86,6 +87,7 @@ data class TemplateLook(
             attack = attack,
             decay = decay,
             params = params,
+            knobs = knobs,
         )
 }
 
@@ -135,7 +137,11 @@ internal object TemplateCodec {
         name: String,
         look: TemplateLook,
         atMs: Long,
-    ): VideoTemplate = written(LooksNative.templateCreate(name, atMs, look.sceneId, look.attack, look.decay, look.params.frame()))
+    ): VideoTemplate {
+        val text = LooksNative.templateCreate(name, atMs, look.sceneId, look.attack, look.decay, look.params.frame())
+        // Beside the keys native writes, which it carries through a rename, a copy and a share.
+        return written(text?.let { PresetKnobs.write(it, look.knobs) })
+    }
 
     fun renamed(
         template: VideoTemplate,
@@ -181,6 +187,7 @@ internal object TemplateCodec {
                                     attack = envelope[0],
                                     decay = envelope[1],
                                     params = SceneParams.read(frame),
+                                    knobs = PresetKnobs.read(strings[0].orEmpty()),
                                 ),
                             document = strings[0].orEmpty(),
                         ),

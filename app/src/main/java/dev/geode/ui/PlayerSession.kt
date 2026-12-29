@@ -173,6 +173,7 @@ class PlayerSession internal constructor(
         TemplateController(
             application,
             templateRepository,
+            container.styleKnobs,
             container.mediaStore,
             scope,
             storeScope,
@@ -636,7 +637,8 @@ class PlayerSession internal constructor(
      * Random look, the two-circle gesture and the dice: a new style and a preset for it. Native picks both from one seed
      * (core/viz/RandomizeAll): the style among those [allowsStyle] lets the user keep (Auto's rule, so the paywall never
      * opens) and a saved or bundled preset made for it. This only lists what the shell knows and applies the pick
-     * through [applyPreset] or [selectScene]. The knobs are the user's: the dice turns none of them.
+     * through [applyPreset] or [selectScene]. The dice turns no knob itself: only a preset saved with
+     * turned knobs brings its own.
      *
      * The app then names the new style and offers Undo, which puts the whole look back.
      */

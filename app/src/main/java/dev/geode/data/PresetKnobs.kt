@@ -3,10 +3,10 @@ package dev.geode.data
 import org.json.JSONObject
 
 /**
- * The knobs in a preset's text: an object `knobs`, by knob id, beside the keys native writes ([PresetStore.toJson]). Only
- * those off their rest are there, so a preset that turned none is the text it always was. A build that does not know the key
- * skips it, and a text without it has every knob at rest. What a value means and how far it may go is native's when the
- * preset goes up ([LookKnobs.put]).
+ * The knobs in the text of a preset or a video template: an object `knobs`, by knob id, beside the keys native writes
+ * ([PresetStore.toJson], [TemplateCodec.create]). Only those off their rest are there, so a look that turned none is the
+ * text it always was. A build that does not know the key skips it, and a text without it has every knob at rest. What a
+ * value means and how far it may go is native's when the look goes up ([LookKnobs.put]).
  */
 internal object PresetKnobs {
     private const val KEY = "knobs"

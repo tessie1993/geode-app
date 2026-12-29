@@ -3,6 +3,7 @@ package dev.geode.ui
 import android.app.Application
 import android.net.Uri
 import androidx.annotation.WorkerThread
+import dev.geode.data.LookKnobs
 import dev.geode.data.MediaStoreSource
 import dev.geode.data.TemplateId
 import dev.geode.data.TemplateImport
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 internal class TemplateController(
     private val application: Application,
     private val templates: TemplateRepository,
+    private val knobs: LookKnobs,
     private val mediaStore: MediaStoreSource,
     private val scope: CoroutineScope,
     private val storeScope: CoroutineScope,
@@ -65,7 +67,7 @@ internal class TemplateController(
         val cleaned = LooksNative.presetCleanName(name, application.getString(dev.geode.R.string.template_untitled))
         val s = host.vizState.value
         storeScope.launch {
-            val look = TemplateLook(s.sceneId, s.attack, s.decay, s.params)
+            val look = TemplateLook(s.sceneId, s.attack, s.decay, s.params, knobs.turned(s.styleKnobs, s.sceneId))
             val result = templates.save(templates.create(cleaned, look))
             withContext(Dispatchers.Main.immediate) { onResult(result) }
         }

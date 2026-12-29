@@ -1,3 +1,9 @@
+// Before the includes, since the code it is about is std's, instantiated for DefaultNetwork.inc: GCC 15 loses track of which
+// value a copied Setting's variant holds, and calls a string that was never made unset.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+
 #include "sound/network/DefaultAnalysis.hpp"
 
 #include <array>

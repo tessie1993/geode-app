@@ -163,7 +163,7 @@ internal class AutoVisualsController(
      */
     fun onDirectorMoment() {
         val s = host.vizState.value
-        when (AutoNative.autoMoment(s.sceneId, s.params.frame(), host.soundPlaying, s.vizPlaylistEnabled)) {
+        when (AutoNative.autoMoment(s.styleAndKnobs(), s.params.frame(), host.soundPlaying, s.vizPlaylistEnabled)) {
             AutoNative.AUTO_MOMENT_PLAYLIST -> stepVizPlaylist(moment = true)
             AutoNative.AUTO_MOMENT_RANDOM -> randomStepNow(keepLook = true)
         }
@@ -239,6 +239,12 @@ internal class AutoVisualsController(
                 ?.let { host.applyPreset(it) }
         }
         // Auto's own change (a moment, the timer, the playlist) is not the user's hand.
-        host.vizState.value.let { AutoNative.autoLeftAs(it.sceneId, it.params.frame()) }
+        host.vizState.value.let { AutoNative.autoLeftAs(it.styleAndKnobs(), it.params.frame()) }
     }
 }
+
+/**
+ * What Auto tells the look it left by, beside the params: a turned knob is the user's hand as a pinch is, and the next
+ * moment leaves the style alone. Native only compares it.
+ */
+internal fun VizUiState.styleAndKnobs(): String = "$sceneId\n$styleKnobs"

@@ -49,7 +49,7 @@
     X("mandel", "melody_shapes", "Melody shapes", "High notes bend the wheels into other shapes.", "pale_vivid", "Pale to vivid", "From nearly grey metal to strong colour.") \
     X("kaleido", "snare_fringes", "Snare rainbow", "The snare splits every edge into rainbow colours.", "moving_speed", "Tumble speed", "How fast the glass tumbles in the tube.") \
     X("plasma", "melody_colours", "Melody colours", "The plasma changes hue as the tune goes up and down.", "print_dots", "Print dots", "Turns the plasma into the dots of a printed poster.") \
-    X("bars", "loud_colours", "Loud colours", "Louder music brings more colours into the towers.", "lens_bulge", "Lens bulge", "From a flat skyline to one bulging in a round lens.") \
+    X("bars", "loud_colours", "Loud colours", "Louder music brings more colours into the towers.", "lens_bulge", "Lens bulge", "Bends the skyline inward or outward like a round lens.") \
     X("ring", "loud_colours", "Loud colours", "Louder music brings more colours into the blades.", "warm_cold", "Cold to warm", "From cold blue air to a warm glow.") \
     X("scope", "snare_fringes", "Snare fringes", "Each snare tears the traces into coloured edges.", "old_film", "Old film look", "Adds scan lines, grain and dark corners like an old tube set.") \
     X("liss", "chord_colours", "Chord colours", "Each new chord gives the line another colour.", "repeat_grid", "Repeats", "From one knot to a wall of knots.") \
@@ -59,7 +59,7 @@
     X("metaballs", "bass_swell", "Bass swell", "Deep bass makes the drops and threads swell.", "repeat_grid", "Repeats", "From one net of drops to a grid of copies.") \
     X("ripples", "melody_colours", "Melody colours", "The water changes hue as the tune goes up and down.", "lens_bulge", "Fish-eye lens", "Bends the sea inward or outward like a round lens.") \
     X("starfield", "snare_sparks", "Snare sparks", "Each snare lights a cloud of drifting sparks.", "view_width", "View width", "From a narrow look into space to a very wide one.") \
-    X("waves", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "lens_bulge", "Lens bulge", "From flat lanes to lanes that bulge in a round lens.") \
+    X("waves", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "lens_bulge", "Lens bulge", "Bends the lanes inward or outward like a round lens.") \
     X("hexgrid", "snare_rings", "Snare rings", "Each snare sends a ring of bent light over the tiles.", "colour_range", "More colours", "From tiles of one colour to the whole palette.") \
     X("spiral", "bass_wobble", "Bass wobble", "Deep bass makes the cords shiver out of line.", "colour_fringes", "Colour fringes", "Splits the edges of the cords into red and blue.") \
     X("aurora", "chord_colours", "Chord colours", "Each new chord gives the sky another colour.", "soft_glow", "Glow", "How far light spills out of the curtains.") \
@@ -225,7 +225,7 @@
     X("foam_ink", "kick_copies", "Kick extra ink", "Each kick makes more ink flowers appear.", "flat_steps", "Flat colours", "From soft shading to a few flat inks.") \
     X("foam_coral", "snare_sparks", "Snare plankton", "Each snare lights a cloud of drifting plankton.", "pale_vivid", "Pale to vivid", "From bleached coral to strong colour.") \
     X("foam_ghost", "kick_layer", "Kick ghost layer", "Each kick pushes another ghost in front.", "light_trails", "Light trails", "From clear slices to long pale trails behind them.") \
-    X("foam_show", "melody_colours", "Melody colours", "The cells change hue with the tune.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
+    X("foam_show", "melody_colours", "Melody colours", "The cells change hue with the tune.", "lens_bulge", "Lens bulge", "Bends the cells inward or outward like a round lens.") \
     X("flame_veil", "bass_swell", "Bass swell", "Deep bass makes the cloth swell towards you.", "pale_vivid", "Pale to vivid", "From pale silk to blazing colour.") \
     X("flame_spiral", "voice_glow", "Voice glow", "Voices and lead sounds make the balls glow.", "light_trails", "Light trails", "From clear balls to long trails of light behind them.") \
     X("flame_orb", "chord_colours", "Chord colours", "Each new chord gives the ball another colour.", "soft_glow", "Glow", "Light spills out of the bright parts of the ball.") \
@@ -337,14 +337,14 @@
     X("acid_mirror", "snare_sparks", "Snare sparks", "Each snare lights a cloud of drifting sparks.", "repeat_grid", "Repeats", "From one picture to a wall of them.") \
     X("acid_smear", "bass_smoke", "Bass smoke", "Deep bass stirs coloured smoke through the paint.", "print_dots", "Print dots", "Turns the paint into printed dots.") \
     X("myco_polycephalum", "snare_rings", "Snare ripples", "Each snare sends a ring through the web.", "moving_speed", "Growing speed", "How fast the web creeps and grows.") \
-    X("myco_rivals", "chord_colours", "Chord colours", "Each new chord gives the colonies another colour.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
+    X("myco_rivals", "chord_colours", "Chord colours", "Each new chord gives the colonies another colour.", "lens_bulge", "Lens bulge", "Bends the colonies inward or outward like a round lens.") \
     X("myco_symbiosis", "melody_colours", "Melody colours", "The web changes hue with the tune.", "side_twist", "Twist", "Winds the web round, one way or the other.") \
     X("myco_predator", "snare_fringes", "Snare fringes", "Each snare tears the web into red and blue.", "moving_speed", "Hunting speed", "How fast the hunters move.") \
     X("myco_ghosts", "bass_smoke", "Bass mist", "Deep bass stirs pale mist behind the web.", "old_film", "Old film look", "Adds grain, lines and dark corners like an old film.") \
     X("myco_circuit", "hat_glitter", "Hi-hat static", "Each hi-hat crackles over the lines.", "repeat_grid", "Repeats", "From one circuit to a wall of them.") \
     X("myco_silkroad", "kick_bulge", "Kick bulge", "Each kick makes the roads bulge out at you.", "endless_dive", "Endless dive", "From staying put to diving into the roads without end.") \
     X("myco_sporestorm", "snare_sparks", "Snare spores", "Each snare lights a cloud of floating spores.", "lens_bulge", "Lens bulge", "Bulges the storm out at you or sucks it in.") \
-    X("myco_capillary", "snare_dots", "Snare dots", "Each snare breaks the veins into printed dots.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
+    X("myco_capillary", "snare_dots", "Snare dots", "Each snare breaks the veins into printed dots.", "lens_bulge", "Lens bulge", "Bends the veins inward or outward like a round lens.") \
     X("myco_frostvein", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the frost glitter.", "warm_cold", "Cold to warm", "From deep blue ice to warm light.") \
     X("cymatics", "kick_bulge", "Kick bulge", "Each kick makes the plate bulge out at you.", "flat_steps", "Flat colours", "From smooth shades to a few flat steps of colour.") \
     X("chladni_sand", "hat_glitter", "Hi-hat sand", "Each hi-hat shakes loose grains over the plate.", "warm_cold", "Cold to warm", "From cold steel to warm sand.") \

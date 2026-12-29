@@ -41,4 +41,11 @@ class TemplateStyleGateTest {
         val free = lookOn(FreeTier.FALLBACK_STYLE_ID).toPreset("Free look")
         assertTrue(FeatureGate.FREE.allowsStyle(free.sceneId))
     }
+
+    @Test
+    fun `a template puts up the knobs it was saved with`() {
+        val turned = mapOf("glow" to 0.4f)
+        assertEquals(turned, lookOn(StyleCatalogue.DEFAULT_ID).copy(knobs = turned).toPreset("Look").knobs)
+        assertTrue(lookOn(StyleCatalogue.DEFAULT_ID).toPreset("Look").knobs.isEmpty())
+    }
 }

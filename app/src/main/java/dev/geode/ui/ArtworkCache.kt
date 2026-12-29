@@ -46,8 +46,7 @@ object ArtworkCache {
     private val decodeDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     // An eighth of the app's heap, as the Android bitmap-cache guide suggests, but never past 12 MB: some sixty row
-    // covers at the size they are drawn, more than the 24 MB before it held at up to twice that size. The visual needs
-    // the rest (#854). Counted in bytes.
+    // covers at the size they are drawn, several screens of them. The visual needs the rest (#854). Counted in bytes.
     private const val MAX_CACHE_BYTES = 12L * 1024 * 1024
 
     private val cache =

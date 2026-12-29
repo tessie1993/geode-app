@@ -160,6 +160,7 @@ class VideoExporter(
     ): Result.Failed = Result.Failed(context.getString(resId, *args), resId, args.toList())
 
     /** [onProgress] takes the bar and whether it is steady (the frames; the audio's transcode before them is not). */
+    @Suppress("TooGenericExceptionCaught")
     suspend fun export(
         audioUri: Uri,
         sceneFactory: SceneFactory,
@@ -209,7 +210,7 @@ class VideoExporter(
                 } else {
                     failed(R.string.export_error_library_publish)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 bestEffort(TAG, "resolver.delete(outUri, null, null)") { resolver.delete(outUri, null, null) }
                 throw e
             }
@@ -228,6 +229,7 @@ class VideoExporter(
         val watermark: WatermarkChoice,
     )
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun exportToDestination(
         destination: Uri,
         fileName: String,
@@ -253,7 +255,7 @@ class VideoExporter(
                 val advice = measureLoudness(output.written, loudnessTarget)
                 Result.Saved(output.commit(fileName), advice)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             output.discard()
             throw e
         }

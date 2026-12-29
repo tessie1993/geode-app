@@ -29,6 +29,9 @@
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
+#include "viz/styles/acid/AcidScene.hpp"
+#include "viz/styles/life/LifeScene.hpp"
+#include "viz/styles/mycelium/MycoScene.hpp"
 
 using namespace geode::viz;
 
@@ -80,6 +83,8 @@ struct Context {
     std::string refused;  // a program with a shader holding this text does not link
     bool noTargets = false;  // the driver has no memory for another framebuffer
     GLuint target = 0;       // the framebuffer bound
+    GLuint bound = 0;        // the texture bound last
+    std::set<GLuint> wrapping;  // the textures that repeat past their edges
     int draws = 0;
     int drawsNowhere = 0;  // draws with no framebuffer of the scene's own bound: they land on the screen
     std::map<GLuint, std::string> source;
@@ -128,7 +133,10 @@ void glGetProgramiv(GLuint program, GLenum pname, GLint* params) {
     }
 }
 void glGenTextures(GLsizei n, GLuint* names) { fake::gen(fake::gl.textures, n, names); }
-void glDeleteTextures(GLsizei n, const GLuint* names) { fake::del(fake::gl.textures, n, names); }
+void glDeleteTextures(GLsizei n, const GLuint* names) {
+    fake::del(fake::gl.textures, n, names);
+    fake::del(fake::gl.wrapping, n, names);
+}
 void glGenFramebuffers(GLsizei n, GLuint* names) { fake::gen(fake::gl.framebuffers, n, names); }
 void glDeleteFramebuffers(GLsizei n, const GLuint* names) { fake::del(fake::gl.framebuffers, n, names); }
 void glGenBuffers(GLsizei n, GLuint* names) { fake::gen(fake::gl.buffers, n, names); }
@@ -194,8 +202,15 @@ void glPixelStorei(GLenum, GLint) {}
 void glBindSampler(GLuint, GLuint) {}
 void glSamplerParameteri(GLuint, GLenum, GLint) {}
 void glActiveTexture(GLenum) {}
-void glBindTexture(GLenum, GLuint) {}
-void glTexParameteri(GLenum, GLenum, GLint) {}
+void glBindTexture(GLenum, GLuint name) { fake::gl.bound = name; }
+void glTexParameteri(GLenum, GLenum pname, GLint value) {
+    if (pname != GL_TEXTURE_WRAP_S) return;
+    if (value == GL_REPEAT) {
+        fake::gl.wrapping.insert(fake::gl.bound);
+    } else {
+        fake::gl.wrapping.erase(fake::gl.bound);
+    }
+}
 void glTexImage2D(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
 void glTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*) {}
 void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint) {}
@@ -204,6 +219,15 @@ void glClear(GLbitfield) {}
 void glInvalidateFramebuffer(GLenum, GLsizei, const GLenum*) {}
 void glDrawBuffers(GLsizei, const GLenum*) {}
 void glGenerateMipmap(GLenum) {}
+void glTexImage3D(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) {}
+// Life's census of its own field: never read back, so it changes nothing here.
+void glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) {}
+void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr, GLbitfield) { return nullptr; }
+GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
+GLsync glFenceSync(GLenum, GLbitfield) { return nullptr; }
+void glDeleteSync(GLsync) {}
+GLenum glClientWaitSync(GLsync, GLbitfield, GLuint64) { return GL_TIMEOUT_EXPIRED; }
+EGLContext eglGetCurrentContext(void) { return EGL_NO_CONTEXT; }
 }  // extern "C"
 
 // ---- the checks -----------------------------------------------------------------------------------------
@@ -426,6 +450,7 @@ void aRestingFluidKeepsOnlyItsPicture(const std::string& name, const Make& make)
     frame();
     frame();
     const size_t playing = fake::gl.textures.size();
+    const size_t wrapping = fake::gl.wrapping.size();
     const int links = fake::gl.links;
     scene->shedScratch();
     const size_t resting = fake::gl.textures.size();
@@ -434,6 +459,7 @@ void aRestingFluidKeepsOnlyItsPicture(const std::string& name, const Make& make)
     check(fake::gl.textures.size() == resting, name + ": resting twice gives back nothing more");
     frame();
     check(fake::gl.textures.size() == playing && fake::gl.links == links, name + " has them again on its next frame and links nothing");
+    check(fake::gl.wrapping.size() == wrapping, name + ": and they meet their edges as they did");
 
     // A resize copies the picture into the new grids: as many copies after a rest as without one.
     const auto resizeDraws = [&](int height) {
@@ -543,11 +569,14 @@ int main() {
     thePhysicsLayersNeverHoldAFrameUp();
     anInjectionEditNeverHoldsAFrameUp();
     SceneHost host;
-    host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
+    host.onShaderError = [](const std::string& error) { check(error.empty(), "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

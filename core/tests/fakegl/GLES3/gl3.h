@@ -23,6 +23,8 @@ typedef char GLchar;
 typedef unsigned char GLboolean;
 typedef unsigned int GLbitfield;
 typedef unsigned char GLubyte;
+typedef unsigned long long GLuint64;
+typedef struct __GLsync* GLsync;
 
 #define GL_ZERO 0
 #define GL_ONE 1
@@ -54,6 +56,12 @@ typedef unsigned char GLubyte;
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_STATIC_DRAW 0x88E4
 #define GL_PIXEL_PACK_BUFFER 0x88EB
+#define GL_STREAM_READ 0x88E1
+#define GL_READ_FRAMEBUFFER 0x8CA8
+#define GL_MAP_READ_BIT 0x0001
+#define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#define GL_TIMEOUT_EXPIRED 0x911B
+#define GL_WAIT_FAILED 0x911D
 #define GL_PIXEL_UNPACK_BUFFER 0x88EC
 #define GL_COLOR_BUFFER_BIT 0x00004000
 #define GL_UNSIGNED_BYTE 0x1401
@@ -112,6 +120,7 @@ typedef unsigned char GLubyte;
 #define GL_PROGRAM_BINARY_FORMATS 0x87FF
 
 typedef ptrdiff_t GLsizeiptr;
+typedef ptrdiff_t GLintptr;
 
 #ifdef __cplusplus
 extern "C" {
@@ -196,6 +205,12 @@ void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, 
 GLenum glCheckFramebufferStatus(GLenum target);
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 void glClear(GLbitfield mask);
+void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels);
+void* glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access);
+GLboolean glUnmapBuffer(GLenum target);
+GLsync glFenceSync(GLenum condition, GLbitfield flags);
+void glDeleteSync(GLsync sync);
+GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout);
 void glInvalidateFramebuffer(GLenum target, GLsizei numAttachments, const GLenum* attachments);
 void glDrawBuffers(GLsizei n, const GLenum* bufs);
 void glGetIntegerv(GLenum pname, GLint* data);

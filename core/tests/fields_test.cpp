@@ -290,6 +290,24 @@ void lifeIsCappedAndCallsAreCounted() {
     check(f.revision() == 2, "a clear is");
 }
 
+// A slot is reused, a Field's id is not: how a follower knows the Field in its slot is still its own.
+void anIdNamesOneFieldForGood() {
+    FieldSet f;
+    check(f.id(0) == 0u && f.id(-1) == 0u && f.id(kMaxFields) == 0u, "no Field, no id");
+    const int first = f.spawn(field(Kind::Repel, 1.0f, 0.5f));
+    const unsigned a = f.id(first);
+    f.setStrength(first, 0.5f);
+    f.step(0.1f);
+    check(a != 0u && f.id(first) == a, "a Field keeps its id while it lives");
+    f.step(0.6f);
+    check(f.id(first) == 0u, "an ended one has none");
+    const int second = f.spawn(field(Kind::Repel, 1.0f, 0.5f));
+    const unsigned b = f.id(second);
+    check(second == first && b != 0u && b != a, "the next in its slot has another");
+    f.clear();
+    check(f.spawn(field(Kind::Repel, 1.0f, 0.5f)) == first && f.id(first) != a && f.id(first) != b, "so has the first after a clear");
+}
+
 void thingsAndFieldsShareOneEnvelope() {
     check(envelope(0.3, 2.0, 0.5f, 0.5f) == th::envelope(0.3, 2.0, 0.5f, 0.5f), "one fade for both");
     check(kSoftening == th::kSoftening, "and one softening");
@@ -311,6 +329,7 @@ int main() {
     packsAndCompacts();
     idleAsksForNoPass();
     lifeIsCappedAndCallsAreCounted();
+    anIdNamesOneFieldForGood();
     thingsAndFieldsShareOneEnvelope();
     if (failures == 0) std::printf("fields_test: ok\n");
     return failures == 0 ? 0 : 1;

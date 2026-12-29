@@ -177,7 +177,7 @@ void AcidScene::simulate() {
     resetFrameState();
     simulated_ = true;
     fluid::DoubleFbo* loop = ensureState();
-    if (!loop) return;
+    if (!loop || !loop->ensureWrite()) return;
     const SceneParams& p = params_;
     const float dt = std::clamp(lastDt_, 0.0f, 1.0f / 15.0f);
     const LoopStep turn = loopStep(dt, !stepped_);

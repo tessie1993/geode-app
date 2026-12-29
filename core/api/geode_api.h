@@ -595,6 +595,11 @@ GEODE_API void        geode_lyrics_place(int frame_w, int frame_h, int tile_w, i
 GEODE_API int         geode_playlist_parse(const char* file_name, const unsigned char* data, int len, char* out,
                                            int capacity);
 
+/* Frees the calling thread's last large text or list answered by a play history, smart playlist, playlist, session,
+ * track library or backup call, once the caller has copied it; its pointer is then no longer valid. Without it that
+ * answer's memory is held until the thread's next call of the same function. Does nothing when there is none. */
+GEODE_API void        geode_answer_release(void);
+
 /* The play history (core/library/History). The shell holds history.json's text as the state, hands it to each call
  * and keeps what comes back; it does the file, the lock, the quarantine and the write queue. Text out is valid until
  * the calling thread's next call of the same function; NULL arguments read as "". Pure, any thread.

@@ -42,10 +42,17 @@ using State = std::array<std::string, kFields>;
 std::string floats(const std::vector<float>& values);
 std::vector<float> floats(const std::string& bytes);
 
+// Only what changed is held, as in the file: a whole look is a few kilobytes, and a dragged slider is an event of one
+// field up to twenty times a second.
 struct Event {
     int64_t ms = 0;  // on the video's time
     uint32_t changed = 0;  // 1 << Field
-    State state;     // the whole look from here on
+    std::vector<std::string> values;  // those fields from here on, in Field order
+
+    // The field's new value; empty when this event leaves it as it was.
+    const std::string& value(Field field) const;
+    // Brings the look before this event to the one from here on.
+    void apply(State* state) const;
 };
 
 struct Take {
@@ -80,14 +87,16 @@ public:
 
     // A frame the video keeps at `ptsNs`, `version` naming the look it is drawn with. True when that look is to be add()ed.
     bool due(int64_t ptsNs, const Place& place, uint64_t version);
-    void add(const State& state);
+    void add(State state);
 
-    // The take of a video this long and large; null for one that cannot be rendered again.
-    std::shared_ptr<const Take> take(int64_t durationMs, int width, int height, int fps) const;
+    // The take of a video this long and large; null for one that cannot be rendered again. The events are handed over,
+    // not copied: the log is over, and a second call gives null.
+    std::shared_ptr<const Take> take(int64_t durationMs, int width, int height, int fps);
 
 private:
-    mutable std::mutex lock_;
+    std::mutex lock_;
     Take take_;
+    State state_;  // the look as last logged
     double startMs_ = 0.0;
     int64_t atMs_ = 0;
     uint64_t version_ = 0;
@@ -100,11 +109,12 @@ class Player {
 public:
     explicit Player(std::shared_ptr<const Take> take) : take_(std::move(take)) {}
     // The look at `ms` of the video when it is another than the last one given, with everything that changed since; else
-    // null. The first call gives the first look, all of it.
+    // null. The first call gives the first look, all of it. Good until the next call.
     const State* at(int64_t ms, uint32_t* changed);
 
 private:
     std::shared_ptr<const Take> take_;
+    State state_;
     size_t next_ = 0;
 };
 

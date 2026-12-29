@@ -63,7 +63,7 @@ public:
         job_ = geode_export_job_create(viz_, fd, setup_.trackOffset, setup_.trackLength, scene.fps,
                                        setup_.rangeStartMs);
         if (!job_) return "export job not created";
-        const std::string& sceneId = setup_.take ? setup_.take->events.front().state[take::kScene] : setup_.sceneId;
+        const std::string& sceneId = setup_.take ? setup_.take->events.front().value(take::kScene) : setup_.sceneId;
         const int64_t handMask =
             geode_export_job_begin(job_, setup_.width, setup_.height, sceneId.c_str(),
                                    setup_.entitled ? 1 : 0,
@@ -183,12 +183,8 @@ private:
             look.transition_ms = setup_.transitionMs;
             geode_viz_set_look(viz_, &look);
         }
-        if (setup_.underlay.empty()) {
-            geode_viz_set_underlay_rgba(viz_, nullptr, 0, 0, setup_.underlayBlend, setup_.underlayAmount);
-        } else {
-            geode_viz_set_underlay_rgba(viz_, setup_.underlay.data(), setup_.underlayWidth, setup_.underlayHeight,
-                                        setup_.underlayBlend, setup_.underlayAmount);
-        }
+        geode::api::vizShareUnderlay(viz_, setup_.underlay, setup_.underlayWidth, setup_.underlayHeight, setup_.underlayBlend,
+                                     setup_.underlayAmount);
     }
 
     const Setup& setup_;

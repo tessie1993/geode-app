@@ -84,7 +84,7 @@ void MycoScene::simulate() {
     if (!programOk_) return;
     resetFrameState();
     simulated_ = true;
-    if (!ensureBuffers()) return;
+    if (!ensureBuffers() || !agents_->ensureWrite() || !trail_->ensureWrite()) return;
     fluid::DoubleFbo& colony = *agents_;
     fluid::DoubleFbo& field = *trail_;
     const SceneParams& p = params_;

@@ -1,5 +1,6 @@
 #include "util/Json.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <charconv>
@@ -15,9 +16,9 @@
 namespace geode::json {
 
 const Value* Value::get(const std::string& key) const {
-    if (kind_ != Kind::Object) return nullptr;
-    const auto it = object_.find(key);
-    return it == object_.end() ? nullptr : &it->second;
+    const auto& values = object();
+    const auto it = values.find(key);
+    return it == values.end() ? nullptr : &it->second;
 }
 
 std::string Value::optString(const std::string& key, const std::string& fallback) const {
@@ -172,7 +173,22 @@ private:
 
     std::optional<std::string> string() {
         if (!consume('"')) return std::nullopt;
+        // Sized once by the text up to the closing quote, which no escape decodes to more than; growing by doubling
+        // would keep the slack for as long as the value.
+        size_t end = pos_;
+        bool escaped = false;
+        while (end < text_.size() && text_[end] != '"') {
+            const bool escape = text_[end] == '\\';
+            escaped = escaped || escape;
+            end += escape ? 2 : 1;
+        }
         std::string out;
+        if (!escaped && end < text_.size()) {
+            out.assign(text_, pos_, end - pos_);
+            pos_ = end + 1;
+            return out;
+        }
+        out.reserve(std::min(end, text_.size()) - pos_);
         while (pos_ < text_.size()) {
             const char c = text_[pos_++];
             if (c == '"') return out;
@@ -247,10 +263,14 @@ private:
             skipSpace();
             auto v = value();
             if (!v) return std::nullopt;
-            if (members.count(*key) == 0) keys.push_back(*key);
-            members[*key] = std::move(*v);
+            const auto [member, first] = members.try_emplace(std::move(*key));
+            if (first) keys.push_back(member->first);
+            member->second = std::move(*v);
             skipSpace();
-            if (consume('}')) return Value::object(std::move(members), std::move(keys));
+            if (consume('}')) {
+                keys.shrink_to_fit();
+                return Value::object(std::move(members), std::move(keys));
+            }
             if (!consume(',')) return std::nullopt;
         }
     }

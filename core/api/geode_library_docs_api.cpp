@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/held_answer.hpp"
 #include "library/History.hpp"
 #include "library/PlaylistRules.hpp"
 #include "library/SessionDoc.hpp"
@@ -13,6 +14,7 @@
 
 namespace {
 
+using geode::api::hold;
 using geode::library::PlaylistEditKind;
 static_assert(static_cast<int>(PlaylistEditKind::Create) == GEODE_MUSIC_PLAYLIST_CREATE);
 static_assert(static_cast<int>(PlaylistEditKind::Import) == GEODE_MUSIC_PLAYLIST_IMPORT);
@@ -25,11 +27,6 @@ static_assert(static_cast<int>(PlaylistEditKind::Rename) == GEODE_MUSIC_PLAYLIST
 std::string playlistStem(const std::string& name) { return geode::viz::files::safeFileName(name); }
 
 std::string textOf(const char* s) { return s ? s : ""; }
-
-const char* hold(std::string& slot, std::string value) {
-    slot = std::move(value);
-    return slot.c_str();
-}
 
 std::vector<std::string> textsOf(const char* const* texts, int count) {
     std::vector<std::string> out;

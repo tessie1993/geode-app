@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,9 +45,9 @@ object ArtworkCache {
     /** At most two cover decodes at once, so a fling can't open a retriever per visible row. */
     private val decodeDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-    // An eighth of the app's heap, as the Android bitmap-cache guide suggests, but never past the
-    // 24 MB the count cache used to reach (#854): the visual needs the rest. Counted in bytes.
-    private const val MAX_CACHE_BYTES = 24L * 1024 * 1024
+    // An eighth of the app's heap, as the Android bitmap-cache guide suggests, but never past 12 MB: some sixty row
+    // covers at the size they are drawn, several screens of them. The visual needs the rest (#854). Counted in bytes.
+    private const val MAX_CACHE_BYTES = 12L * 1024 * 1024
 
     private val cache =
         ByteBudgetCache<String, ImageBitmap>(minOf(Runtime.getRuntime().maxMemory() / 8, MAX_CACHE_BYTES), MAX_MISSES) {
@@ -70,13 +71,39 @@ object ArtworkCache {
         // A decode that threw (lost grant, I/O error, out of memory) is not cached as "no picture", so it is tried again.
         try {
             cache.get(key(uri, px)) {
-                withContext(decodeDispatcher) { MediaArtwork.decodeEmbeddedOrThrow(context, uri, px)?.asImageBitmap() }
+                withContext(decodeDispatcher) {
+                    MediaArtwork.decodeEmbeddedOrThrow(context, uri, px)?.let { fitted(it, px).asImageBitmap() }
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
             null
         }
+
+    /**
+     * A row's cover at the size it is drawn: the decoder only halves, so a cover comes out at up to twice [px] a side,
+     * nearly three times the bytes. The shorter side meets [px], since the cover is cropped to a square. The large art
+     * is left as decoded, because a view may draw it above [LARGE_PX].
+     */
+    private fun fitted(
+        cover: Bitmap,
+        px: Int,
+    ): Bitmap {
+        val (width, height) = fittedSize(cover.width, cover.height, px) ?: return cover
+        return Bitmap.createScaledBitmap(cover, width, height, true).also { if (it !== cover) cover.recycle() }
+    }
+
+    /** The size [fitted] scales a [width] x [height] cover to, or null to keep it as it is. */
+    internal fun fittedSize(
+        width: Int,
+        height: Int,
+        px: Int,
+    ): Pair<Int, Int>? {
+        val shorter = minOf(width, height)
+        if (px >= LARGE_PX || shorter <= px) return null
+        return (width.toLong() * px / shorter).toInt() to (height.toLong() * px / shorter).toInt()
+    }
 
     fun peek(
         uri: String,

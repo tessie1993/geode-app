@@ -48,6 +48,10 @@ public:
     void setCount(int particleCount, const Formats& formats);
     // Frees the state and its vertices and keeps the programs, for the next setCount().
     void releaseState();
+    // Frees the state's write side, which the next step() makes again, for particles not drawn for a while.
+    void shedScratch() {
+        if (state_) state_->shedWrite();
+    }
     void setChoreography(const float* spawns, int spawnPoints, const float* catches, int catchPoints);
     void step(float dt, GLuint velocityTex, float aspect, float flowScale, float timeSeconds = 0.0f);
     void draw(float aspect, int viewportWidth, int viewportHeight, float pointScale, float hueBase, float hueSpan, float brightness, float shape = 0.0f, float glow = 0.85f,

@@ -308,6 +308,10 @@ void Renderer::setUnderlayRgba(const uint32_t* pixels, int width, int height, in
         underlay::toRgbaBytes(pixels, count, bytes->data());
         rgba = std::move(bytes);
     }
+    shareUnderlay(std::move(rgba), width, height, blend, amount);
+}
+
+void Renderer::shareUnderlay(std::shared_ptr<const std::vector<uint8_t>> rgba, int width, int height, int blend, float amount) {
     std::lock_guard<std::mutex> lock(stateLock_);
     // Traded, so the old buffer goes with `rgba` after the lock: a frame waiting for the lock never waits for megabytes
     // to be freed.
@@ -763,6 +767,22 @@ void Renderer::trimScenes(const std::string& keepId, TrimShed shed) {
             break;
         }
         appliedShaders_.erase(victim);
+    }
+    if (shed.sceneScratch) {
+        for (auto& entry : scenes_) entry.second->shedScratch();
+    }
+}
+
+void Renderer::restSpares(float wallDt) {
+    const auto drawn = [&](const std::string& id) {
+        // The style warmed for a drop keeps what its first frame needs, however long the build before it. One that was
+        // already at rest when it was foreseen makes its scratch again on that frame, as any returning spare does.
+        if (id == dropWarm_.id()) return true;
+        const Scene* s = builtScene(id);
+        return s != nullptr && (s == activeScene_ || s == outgoingScene_ || s == layerScene_);
+    };
+    for (const std::string& id : residency_.rested(drawn, wallDt)) {
+        if (Scene* s = builtScene(id)) s->shedScratch();
     }
 }
 

@@ -49,7 +49,7 @@ std::u32string decode(std::string_view s) {
 }
 
 using Field = SearchIndex::Field;
-using Entry = SearchIndex::Entry;
+using Folded = SearchIndex::Folded;
 
 struct FoldRow {
     char32_t from;
@@ -258,7 +258,7 @@ int rankOf(const Query& query, const Fields& fields, bool typos, int* tierOut = 
     return (typo ? 32 : 0) | (inner ? 16 : 0) | (tier << 2) | (leading ? 0 : 2) | (allWhole ? 0 : 1);
 }
 
-Fields trackFields(const Entry& e) { return Fields{{&e.title, &e.artist, &e.album}, 3}; }
+Fields trackFields(const Folded& lib, size_t row) { return Fields{{&lib.title(row), &lib.artist(row), &lib.album(row)}, 3}; }
 
 struct Scored {
     int rank;
@@ -277,23 +277,22 @@ std::vector<int> sortedRows(std::vector<Scored>& scored, size_t limit) {
 }
 
 // Every row the query finds, best first; `tie` is each row's place among equals (null: library order).
-std::vector<int> rankTracks(const std::vector<Entry>& entries, const Query& query, bool typos,
+std::vector<int> rankTracks(const Folded& lib, const Query& query, bool typos,
                             const std::vector<int>* tie) {
     std::vector<Scored> scored;
-    for (size_t i = 0; i < entries.size(); ++i) {
-        const int rank = rankOf(query, trackFields(entries[i]), typos);
+    for (size_t i = 0; i < lib.size(); ++i) {
+        const int rank = rankOf(query, trackFields(lib, i), typos);
         if (rank >= 0) scored.push_back({rank, tie ? (*tie)[i] : static_cast<int>(i), static_cast<int>(i)});
     }
     return sortedRows(scored, scored.size());
 }
 
-std::vector<Entry> foldRows(const std::vector<SearchRow>& rows) {
-    std::vector<Entry> entries;
-    entries.reserve(rows.size());
-    for (const auto& row : rows) {
-        entries.push_back({foldField(row.title), foldField(row.artist), foldField(row.album)});
-    }
-    return entries;
+// A field an index keeps, without the room it grew while it was folded.
+Field keptField(std::string_view text) {
+    Field field = foldField(text);
+    field.key.shrink_to_fit();
+    field.words.shrink_to_fit();
+    return field;
 }
 
 enum class Focus { None, Artist, Album, Title };
@@ -311,7 +310,7 @@ bool lands(const Query& query, const Field& field, bool typos) {
     return rankOf(query, Fields{{&field}, 1}, typos) >= 0;
 }
 
-std::vector<int> byFocus(const std::vector<Entry>& rows, const SearchRequest& r, bool typos) {
+std::vector<int> byFocus(const Folded& lib, const SearchRequest& r, bool typos) {
     const Focus focus = focusOf(r.focus);
     if (focus == Focus::None) return {};
     const Query artist = queryOf(r.artist);
@@ -320,13 +319,12 @@ std::vector<int> byFocus(const std::vector<Entry>& rows, const SearchRequest& r,
     const Query& key = focus == Focus::Artist ? artist : focus == Focus::Album ? album : title;
     if (key.terms.empty()) return {};
     std::vector<int> out;
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const Entry& row = rows[i];
-        bool ok = focus == Focus::Artist  ? lands(artist, row.artist, typos)
-                  : focus == Focus::Album ? lands(album, row.album, typos)
-                                          : lands(title, row.title, typos);
+    for (size_t i = 0; i < lib.size(); ++i) {
+        bool ok = focus == Focus::Artist  ? lands(artist, lib.artist(i), typos)
+                  : focus == Focus::Album ? lands(album, lib.album(i), typos)
+                                          : lands(title, lib.title(i), typos);
         // An album or song named with its artist narrows to that artist's.
-        if (ok && focus != Focus::Artist && !artist.terms.empty()) ok = lands(artist, row.artist, typos);
+        if (ok && focus != Focus::Artist && !artist.terms.empty()) ok = lands(artist, lib.artist(i), typos);
         if (ok) out.push_back(static_cast<int>(i));
     }
     return out;
@@ -334,9 +332,32 @@ std::vector<int> byFocus(const std::vector<Entry>& rows, const SearchRequest& r,
 
 }  // namespace
 
+SearchIndex::Folded::Folded(const std::vector<SearchRow>& rows) {
+    titles.reserve(rows.size());
+    artistOf.reserve(rows.size());
+    albumOf.reserve(rows.size());
+    std::unordered_map<std::string_view, int> artistAt;
+    std::unordered_map<std::string_view, int> albumAt;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        titles.push_back(keptField(rows[i].title));
+        const auto artist = artistAt.try_emplace(rows[i].artist, static_cast<int>(artists.size()));
+        if (artist.second) {
+            artists.push_back(keptField(rows[i].artist));
+            artistFirst.push_back(static_cast<int>(i));
+        }
+        artistOf.push_back(artist.first->second);
+        const auto album = albumAt.try_emplace(rows[i].album, static_cast<int>(albums.size()));
+        if (album.second) {
+            albums.push_back(keptField(rows[i].album));
+            albumFirst.push_back(static_cast<int>(i));
+        }
+        albumOf.push_back(album.first->second);
+    }
+}
+
 SearchIndex::SearchIndex(const std::vector<SearchRow>& rows, const std::vector<long long>& durationsMs,
                          const std::vector<long long>& addedSec)
-    : entries_(foldRows(rows)), durationsMs_(durationsMs), addedSec_(addedSec) {
+    : names_(rows), durationsMs_(durationsMs), addedSec_(addedSec) {
     durationsMs_.resize(rows.size(), 0);
     addedSec_.resize(rows.size(), 0);
     const std::vector<int> byTitle = order(Sort::Title);
@@ -344,36 +365,23 @@ SearchIndex::SearchIndex(const std::vector<SearchRow>& rows, const std::vector<l
     for (size_t place = 0; place < byTitle.size(); ++place) {
         titleRank_[static_cast<size_t>(byTitle[place])] = static_cast<int>(place);
     }
-    // Groups by the tag as written, the way the Albums and Artists tabs group.
-    std::unordered_map<std::string_view, int> albums;
-    std::unordered_map<std::string_view, int> artists;
-    albumOf_.reserve(rows.size());
-    artistOf_.reserve(rows.size());
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const auto album = albums.try_emplace(rows[i].album, static_cast<int>(albumFirst_.size()));
-        if (album.second) albumFirst_.push_back(static_cast<int>(i));
-        albumOf_.push_back(album.first->second);
-        const auto artist = artists.try_emplace(rows[i].artist, static_cast<int>(artistFirst_.size()));
-        if (artist.second) artistFirst_.push_back(static_cast<int>(i));
-        artistOf_.push_back(artist.first->second);
-    }
 }
 
 std::vector<int> SearchIndex::order(Sort sort) const {
-    std::vector<int> rows(entries_.size());
+    std::vector<int> rows(names_.size());
     std::iota(rows.begin(), rows.end(), 0);
-    const auto text = [this](const Field Entry::* first) {
+    const auto text = [this](const Field& (Folded::*first)(size_t) const) {
         return [this, first](int a, int b) {
-            const Entry& x = entries_[static_cast<size_t>(a)];
-            const Entry& y = entries_[static_cast<size_t>(b)];
-            const int byFirst = (x.*first).key.compare((y.*first).key);
-            return byFirst != 0 ? byFirst < 0 : x.title.key < y.title.key;
+            const size_t x = static_cast<size_t>(a);
+            const size_t y = static_cast<size_t>(b);
+            const int byFirst = (names_.*first)(x).key.compare((names_.*first)(y).key);
+            return byFirst != 0 ? byFirst < 0 : names_.title(x).key < names_.title(y).key;
         };
     };
     switch (sort) {
-        case Sort::Title: std::stable_sort(rows.begin(), rows.end(), text(&Entry::title)); break;
-        case Sort::Artist: std::stable_sort(rows.begin(), rows.end(), text(&Entry::artist)); break;
-        case Sort::Album: std::stable_sort(rows.begin(), rows.end(), text(&Entry::album)); break;
+        case Sort::Title: std::stable_sort(rows.begin(), rows.end(), text(&Folded::title)); break;
+        case Sort::Artist: std::stable_sort(rows.begin(), rows.end(), text(&Folded::artist)); break;
+        case Sort::Album: std::stable_sort(rows.begin(), rows.end(), text(&Folded::album)); break;
         case Sort::Duration:
             std::stable_sort(rows.begin(), rows.end(), [this](int a, int b) {
                 return durationsMs_[static_cast<size_t>(a)] < durationsMs_[static_cast<size_t>(b)];
@@ -393,33 +401,33 @@ SearchHits SearchIndex::search(std::string_view text) const {
     SearchHits hits;
     if (query.terms.empty()) return hits;
     for (const bool typos : {false, true}) {
-        hits.tracks = rankTracks(entries_, query, typos, &titleRank_);
+        hits.tracks = rankTracks(names_, query, typos, &titleRank_);
 
         std::vector<Scored> artists;
-        for (size_t g = 0; g < artistFirst_.size(); ++g) {
-            const int row = artistFirst_[g];
-            const int rank = rankOf(query, Fields{{&entries_[static_cast<size_t>(row)].artist}, 1}, typos);
+        for (size_t g = 0; g < names_.artists.size(); ++g) {
+            const int row = names_.artistFirst[g];
+            const int rank = rankOf(query, Fields{{&names_.artists[g]}, 1}, typos);
             if (rank >= 0) artists.push_back({rank, titleRank_[static_cast<size_t>(row)], row});
         }
         hits.artists = sortedRows(artists, static_cast<size_t>(kMaxArtistHits));
 
         // An album by its name, or its name and artist ("pink floyd wall"); the artist alone is the
         // Artists row's, not every album they made.
-        std::vector<int> best(albumFirst_.size(), -1);
-        for (size_t i = 0; i < entries_.size(); ++i) {
-            const Entry& e = entries_[i];
+        std::vector<int> best(names_.albums.size(), -1);
+        for (size_t i = 0; i < names_.size(); ++i) {
+            const Field& album = names_.album(i);
             int tier = 0;
-            const int rank = rankOf(query, Fields{{&e.album, &e.artist}, 2}, typos, &tier);
+            const int rank = rankOf(query, Fields{{&album, &names_.artist(i)}, 2}, typos, &tier);
             if (rank < 0) continue;
             const bool named = tier == 0 || std::any_of(query.terms.begin(), query.terms.end(), [&](const auto& term) {
-                return landing(term, e.album, typos) != kNone;
+                return landing(term, album, typos) != kNone;
             });
-            int& kept = best[static_cast<size_t>(albumOf_[i])];
+            int& kept = best[static_cast<size_t>(names_.albumOf[i])];
             if (named && (kept < 0 || rank < kept)) kept = rank;
         }
         std::vector<Scored> albums;
         for (size_t g = 0; g < best.size(); ++g) {
-            const int row = albumFirst_[g];
+            const int row = names_.albumFirst[g];
             if (best[g] >= 0) albums.push_back({best[g], titleRank_[static_cast<size_t>(row)], row});
         }
         hits.albums = sortedRows(albums, static_cast<size_t>(kMaxAlbumHits));
@@ -446,7 +454,7 @@ bool termMatches(std::string_view term, const std::vector<std::string_view>& fie
 }
 
 std::vector<int> searchTracks(const std::vector<SearchRow>& rows, const SearchRequest& request) {
-    const std::vector<Entry> lib = foldRows(rows);
+    const Folded lib(rows);
 
     for (const bool typos : {false, true}) {
         std::vector<int> hits = byFocus(lib, request, typos);
@@ -498,12 +506,6 @@ SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<s
     const Query query = queryOf(text);
     SheetHits hits;
     if (query.terms.empty()) return hits;
-    std::vector<std::array<Field, 4>> folded;
-    folded.reserve(tracks.size());
-    for (const SheetTrack& t : tracks) {
-        folded.push_back(std::array<Field, 4>{foldField(t.tags.title), foldField(t.tags.artist),
-                                              foldField(t.tags.album), foldField(t.extra)});
-    }
     const std::vector<Field> playlistNames = foldNames(playlists);
     const std::vector<Field> presetNames = foldNames(presets);
     std::vector<std::array<Field, 2>> styleNames;
@@ -514,7 +516,9 @@ SheetHits searchSheet(const std::vector<SheetTrack>& tracks, const std::vector<s
         std::vector<Scored> found;
         std::unordered_map<std::string_view, size_t> byKey;
         for (size_t i = 0; i < tracks.size(); ++i) {
-            const std::array<Field, 4>& f = folded[i];
+            // Folded a track at a time: the whole library folded at once was megabytes for every pause in typing.
+            const SheetTrack& t = tracks[i];
+            const std::array<Field, 4> f{foldField(t.tags.title), foldField(t.tags.artist), foldField(t.tags.album), foldField(t.extra)};
             const int rank = rankOf(query, Fields{{&f[0], &f[1], &f[2], &f[3]}, 4}, typos);
             if (rank < 0) continue;
             const int row = static_cast<int>(i);

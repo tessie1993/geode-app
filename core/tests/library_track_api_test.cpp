@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "api/geode_api.h"
+#include "api/held_answer.hpp"
 
 namespace {
 
@@ -61,6 +62,28 @@ void addAndRead() {
     check(bad.size() == 1 && bad[0][0] == "0" && bad[0][1] == "1", "garbage reads as corrupt with no tracks");
     const auto blank = records(geode_track_library_read(""));
     check(blank.size() == 1 && blank[0][1] == "0", "blank text is an empty library, not corrupt");
+}
+
+void largeAnswer() {
+    // A large answer reads until it is given back; giving back again, or with none out, does nothing.
+    const std::string held = "[{\"uri\":\"u\",\"title\":\"" + std::string(200'000, 'x') + "\"}]";
+    const char* first = geode_track_library_read(held.c_str());
+    const std::string before = first ? first : "";
+    geode_track_library_remove_under_tree("", "t");
+    check(first && before.size() > 200'000 && before == first, "another function's answer leaves it alone");
+    geode_answer_release();
+    geode_answer_release();
+    const char* again = geode_track_library_read(held.c_str());
+    check(again && before == again, "the next call answers the same");
+
+    // Given back means its memory, not only its text; a small one stays for the next call.
+    std::string slot;
+    geode::api::hold(slot, std::string(200'000, 'x'));
+    geode_answer_release();
+    check(slot.capacity() < 100, "a large answer's memory is given back");
+    geode::api::hold(slot, std::string(1'000, 'x'));
+    geode_answer_release();
+    check(slot.size() == 1'000, "a small answer stays in its slot");
 }
 
 void infoAndFresh() {
@@ -162,6 +185,7 @@ void removingATree() {
 
 int main() {
     addAndRead();
+    largeAnswer();
     infoAndFresh();
     fallbacks();
     walking();

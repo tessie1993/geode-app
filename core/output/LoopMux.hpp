@@ -91,7 +91,7 @@ public:
 
 class Job {
 public:
-    Job(const Request& request, Host& host);
+    Job(Request request, Host& host);
     Job(const Job&) = delete;
     Job& operator=(const Job&) = delete;
 

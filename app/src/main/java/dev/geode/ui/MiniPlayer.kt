@@ -110,7 +110,7 @@ internal fun MiniPlayer(
             },
         )
         Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(artworkUri, Modifier.size(ROW), corner = 0.dp, image = artwork)
+            TrackArtwork(artworkUri, Modifier.size(ROW), corner = 0.dp, decodeSize = ROW, image = artwork)
             Column(Modifier.weight(1f).padding(horizontal = GeodeSpacing.M)) {
                 Text(
                     title ?: stringResource(R.string.mini_player_idle),

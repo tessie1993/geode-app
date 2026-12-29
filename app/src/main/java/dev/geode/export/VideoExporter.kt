@@ -196,6 +196,7 @@ class VideoExporter(
     ): Result.Failed = Result.Failed(context.getString(resId, *args), resId, args.toList())
 
     /** [onProgress] takes the bar and whether it is steady (the frames; the audio's transcode before them is not). */
+    @Suppress("TooGenericExceptionCaught")
     suspend fun export(
         audioUri: Uri,
         sceneFactory: SceneFactory,
@@ -217,11 +218,8 @@ class VideoExporter(
         lyrics: Boolean = false,
     ): Result =
         withContext(Dispatchers.Default) {
-            // Decoded once, at the export's own pixel size, and reused for whichever destination
-            // path below runs - see BackgroundImage for why this never touches Main.
-            val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
             val sung = if (lyrics) withContext(Dispatchers.IO) { LyricsLoader.load(context, audioUri) }?.takeIf { it.synced } else null
-            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark, sung)
+            val render = Render(audioUri, sceneFactory, aspect, look, background, requestedFps, range, codec, watermark, sung)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -251,7 +249,7 @@ class VideoExporter(
                 } else {
                     failed(R.string.export_error_library_publish)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 bestEffort(TAG, "resolver.delete(outUri, null, null)") { resolver.delete(outUri, null, null) }
                 throw e
             }
@@ -263,6 +261,7 @@ class VideoExporter(
         val sceneFactory: SceneFactory,
         val aspect: ExportAspect,
         val look: LookSnapshot,
+        val background: BackgroundExportSpec?,
         val requestedFps: Int,
         val range: ExportRange?,
         val codec: ExportCodec,
@@ -270,6 +269,7 @@ class VideoExporter(
         val lyrics: Lyrics?,
     )
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun exportToDestination(
         destination: Uri,
         fileName: String,
@@ -295,7 +295,7 @@ class VideoExporter(
                 val advice = measureLoudness(output.written, loudnessTarget)
                 Result.Saved(output.commit(fileName), advice)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             output.discard()
             throw e
         }
@@ -317,6 +317,7 @@ class VideoExporter(
      * swallowed to "no advice" rather than left to propagate into the caller's `catch`, which would
      * delete the file that was just saved.
      */
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun measureLoudness(
         uri: Uri,
         target: LoudnessTarget,
@@ -338,7 +339,7 @@ class VideoExporter(
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             android.util.Log.w(TAG, "Post-export loudness measurement failed", e)
             null
         }
@@ -383,6 +384,7 @@ class VideoExporter(
                 VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect))
             }
             setScene(job, render)
+            BackgroundImage.handToExport(context, job, render.background, aspect.width, aspect.height)
             setTrack(job, render)
             setMark(job, render)
             render.lyrics?.let { VideoExportNative.videoExportSetLyrics(job, it.timesMs, render.range?.startMs ?: 0L) }
@@ -427,8 +429,6 @@ class VideoExporter(
             look.transitionId,
             look.transitionMs,
         )
-        val u = look.underlay
-        VideoExportNative.videoExportSetUnderlay(job, u?.pixels, u?.width ?: 0, u?.height ?: 0, u?.blend ?: 0, u?.amount ?: 0f)
     }
 
     // What MediaExtractor and the AIFF reader were each handed for a content URI: the declared span, or the whole

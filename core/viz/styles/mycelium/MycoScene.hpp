@@ -29,6 +29,10 @@ public:
     void update(const GeodeSoundFrame& features, float dt) override;
     void simulate() override;
     void draw(float timeSeconds) override;
+    void shedScratch() override {
+        if (agents_) agents_->shedWrite();
+        if (trail_) trail_->shedWrite();
+    }
     void release() override;
     void acceptPcm(const float* samples, int count) override { pcmPulse_.accept(samples, count); }
     bool readsPcm() const override { return true; }

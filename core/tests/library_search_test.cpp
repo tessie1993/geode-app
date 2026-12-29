@@ -187,6 +187,16 @@ void misspellingsOnlyWhenNothingMatches() {
     check(tracksFor("xlondie").empty(), "a misspelling keeps its first letter");
 }
 
+// Kills a group named by its own number instead of its first track's row.
+void aGroupIsNamedByItsFirstRow() {
+    const std::vector<SearchRow> rows = {{"One", "Alpha", "First"}, {"Two", "Alpha", "First"}, {"Three", "Alpha", "First"},
+                                         {"Four", "Beta", "Second"}, {"Five", "Beta", "Second"}};
+    const std::vector<long long> none(rows.size(), 0);
+    const SearchIndex index(rows, none, none);
+    check(index.search("beta").artists == std::vector<int>({3}), "the second artist is the fourth row");
+    check(index.search("second").albums == std::vector<int>({3}), "and so is the second album");
+}
+
 void aQueryFindsItsArtistsAndAlbums() {
     const SearchIndex index = shelf();
     SearchHits hits = index.search("pink floyd");
@@ -402,6 +412,7 @@ int main() {
     shortQueriesOnlyStartWords();
     accentsCaseAndPunctuationNeverMatter();
     misspellingsOnlyWhenNothingMatches();
+    aGroupIsNamedByItsFirstRow();
     aQueryFindsItsArtistsAndAlbums();
     orderListsTheLibrary();
     voiceAndTheLibraryAgree();

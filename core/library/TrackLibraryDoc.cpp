@@ -108,7 +108,7 @@ void sortByTitle(std::vector<LibraryTrack>& tracks) {
     tracks = std::move(sorted);
 }
 
-std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, const std::vector<LibraryTrack>& incoming) {
+std::vector<LibraryTrack> mergeAdds(std::vector<LibraryTrack> existing, const std::vector<LibraryTrack>& incoming) {
     std::unordered_map<std::string, const LibraryTrack*> identityByUri;  // associateBy: the last one wins
     for (const auto& t : incoming) {
         if (!isBlank(t.fileName) && t.sizeBytes > 0) identityByUri[t.uri] = &t;
@@ -118,16 +118,15 @@ std::vector<LibraryTrack> mergeAdds(const std::vector<LibraryTrack>& existing, c
     auto keep = [&](LibraryTrack t) {
         if (seen.insert(identityKey(t)).second) merged.push_back(std::move(t));
     };
-    for (const auto& t : existing) {
-        LibraryTrack held = t;
+    for (auto& t : existing) {
         if (isBlank(t.fileName)) {
             const auto id = identityByUri.find(t.uri);
             if (id != identityByUri.end()) {
-                held.fileName = id->second->fileName;
-                held.sizeBytes = id->second->sizeBytes;
+                t.fileName = id->second->fileName;
+                t.sizeBytes = id->second->sizeBytes;
             }
         }
-        keep(std::move(held));
+        keep(std::move(t));
     }
     for (const auto& t : incoming) keep(t);
     sortByTitle(merged);
@@ -205,10 +204,12 @@ bool titleArtist(std::vector<LibraryTrack>& tracks, const std::string& uri, cons
 LibraryRead readLibrary(std::string_view text) {
     LibraryRead r;
     if (isBlank(text)) return r;
-    const std::string trimmed = trimKotlin(text);
+    std::string trimmed = trimKotlin(text);
+    const bool bareArray = trimmed.front() == '[';
     const auto root = json::parseLeading(trimmed, jsonread::kStoreLimits);
+    std::string().swap(trimmed);  // parsed: not held as well while the tracks are read out
     const json::Value* array = nullptr;
-    if (root && trimmed.front() == '[') {
+    if (root && bareArray) {
         if (root->kind() == json::Value::Kind::Array) array = &*root;
     } else if (root && root->kind() == json::Value::Kind::Object) {
         const json::Value* tracks = root->get("tracks");
@@ -236,9 +237,12 @@ std::string writeLibrary(const std::vector<LibraryTrack>& tracks) {
 }
 
 LibraryEdit addTracks(std::string_view libraryText, std::string_view addedText) {
-    const LibraryRead cur = readLibrary(libraryText);
-    const LibraryRead added = readLibrary(addedText);
-    return finish(mergeAdds(cur.tracks, added.tracks), true, cur.corrupt);
+    return addTracks(libraryText, readLibrary(addedText).tracks);
+}
+
+LibraryEdit addTracks(std::string_view libraryText, const std::vector<LibraryTrack>& added) {
+    LibraryRead cur = readLibrary(libraryText);
+    return finish(mergeAdds(std::move(cur.tracks), added), true, cur.corrupt);
 }
 
 LibraryEdit saveTrackInfo(std::string_view libraryText, const std::string& uri, const TrackInfo& info) {

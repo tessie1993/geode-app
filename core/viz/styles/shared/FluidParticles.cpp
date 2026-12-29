@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include "util/Log.hpp"
@@ -56,21 +57,26 @@ void Particles::setCount(int particleCount, const Formats& formats) {
         releaseState();
         return;
     }
-    std::vector<float> texels(static_cast<size_t>(count_) * 2);
+    // Each particle's texel centre, as normalised shorts: it only addresses a NEAREST state texture, whose half texel
+    // is far wider than a short's rounding, and as floats it was 8 MiB of the million-particle tier.
+    std::vector<uint16_t> texels(static_cast<size_t>(count_) * 2);
+    const auto centre = [&](int i) {
+        return static_cast<uint16_t>(std::lround((static_cast<double>(i) + 0.5) / static_cast<double>(side_) * 65535.0));
+    };
     size_t k = 0;
     for (int y = 0; y < side_; ++y) {
         for (int x = 0; x < side_; ++x) {
-            texels[k++] = (static_cast<float>(x) + 0.5f) / static_cast<float>(side_);
-            texels[k++] = (static_cast<float>(y) + 0.5f) / static_cast<float>(side_);
+            texels[k++] = centre(x);
+            texels[k++] = centre(y);
         }
     }
     glGenVertexArrays(1, &pointsVao_);
     glGenBuffers(1, &pointsVbo_);
     glBindVertexArray(pointsVao_);
     glBindBuffer(GL_ARRAY_BUFFER, pointsVbo_);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(texels.size() * sizeof(float)), texels.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(texels.size() * sizeof(uint16_t)), texels.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glVertexAttribPointer(0, 2, GL_UNSIGNED_SHORT, GL_TRUE, 0, nullptr);
     glBindVertexArray(0);
     if (streak_.program() != 0) {
         // Same texel buffer, read once per INSTANCE, plus a four-corner strip per vertex.
@@ -80,7 +86,7 @@ void Particles::setCount(int particleCount, const Formats& formats) {
         glBindVertexArray(streakVao_);
         glBindBuffer(GL_ARRAY_BUFFER, pointsVbo_);
         glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glVertexAttribPointer(0, 2, GL_UNSIGNED_SHORT, GL_TRUE, 0, nullptr);
         glVertexAttribDivisor(0, 1);
         glBindBuffer(GL_ARRAY_BUFFER, cornerVbo_);
         glBufferData(GL_ARRAY_BUFFER, sizeof(kCorners), kCorners, GL_STATIC_DRAW);
@@ -101,7 +107,7 @@ void Particles::setChoreography(const float* spawns, int spawnPoints, const floa
 }
 
 void Particles::step(float dt, GLuint velocityTex, float aspect, float flowScale, float timeSeconds) {
-    if (!state_) return;
+    if (!state_ || !state_->ensureWrite()) return;
     DoubleMrt& st = *state_;
     glDisable(GL_BLEND);
     quad_.bind();

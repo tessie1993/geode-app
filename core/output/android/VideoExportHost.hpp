@@ -57,7 +57,7 @@ struct Setup {
     bool reducedMotion = false;
     std::string transitionId;
     int64_t transitionMs = 0;
-    std::vector<uint32_t> underlay;
+    std::shared_ptr<const std::vector<uint8_t>> underlay;  // RGBA8, shared with the renderer; null for none
     int underlayWidth = 0;
     int underlayHeight = 0;
     int underlayBlend = 0;

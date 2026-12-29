@@ -10,11 +10,13 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "output/LoopRender.hpp"
 #include "output/android/LoopRenderHost.hpp"
 #include "viz/looks/LookSnapshot.hpp"
+#include "viz/passes/Underlay.hpp"
 #include "util/ThreadName.hpp"
 
 namespace lr = geode::output::looprender;
@@ -198,8 +200,13 @@ void geode_loop_job_set_underlay(geode_loop_job* h, const uint32_t* pixels, int 
         h->setup.underlayAmount = amount;
         const int64_t needed = static_cast<int64_t>(width) * static_cast<int64_t>(height);
         const bool whole = pixels && width > 0 && height > 0 && needed <= count;
-        h->setup.underlay.clear();
-        if (whole) h->setup.underlay.assign(pixels, pixels + needed);
+        h->setup.underlay.reset();
+        if (whole) {
+            const size_t total = static_cast<size_t>(needed);
+            auto rgba = std::make_shared<std::vector<uint8_t>>(total * 4);
+            geode::viz::underlay::toRgbaBytes(pixels, total, rgba->data());
+            h->setup.underlay = std::move(rgba);
+        }
         h->setup.underlayWidth = whole ? width : 0;
         h->setup.underlayHeight = whole ? height : 0;
     } catch (...) {

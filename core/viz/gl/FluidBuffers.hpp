@@ -80,6 +80,13 @@ public:
      * cannot land in either; it lands in a scratch target, which this then rotates in.
      */
     void adoptRead(Fbo& other) { std::swap(*readPtr(), other); }
+    // The write side holds nothing between steps: a field at rest can do without it, and the next step makes it
+    // again (false when the driver refuses it).
+    void shedWrite() { writePtr()->release(); }
+    bool ensureWrite() {
+        if (!writePtr()->ok()) writePtr()->create();
+        return writePtr()->ok();
+    }
     void release() {
         read_.release();
         write_.release();
@@ -142,6 +149,12 @@ public:
         write_.create();
     }
     void swap() { flipped_ = !flipped_; }
+    // As DoubleFbo's.
+    void shedWrite() { write().release(); }
+    bool ensureWrite() {
+        if (!write().ok()) write().create();
+        return write().ok();
+    }
     void release() {
         read_.release();
         write_.release();

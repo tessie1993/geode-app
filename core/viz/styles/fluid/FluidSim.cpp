@@ -125,19 +125,19 @@ void FluidSim::allocGrids(bool preserve) {
 
     velocity_.emplace(sw, sh, formats_.rg, false);
     velocity_->create();
-    if (preserve && oldVelocity && velocity_->ok() && oldVelocity->ok()) copyInto(oldVelocity->read(), velocity_->read());
+    if (preserve && oldVelocity && velocity_->ok() && oldVelocity->read().ok()) copyInto(oldVelocity->read(), velocity_->read());
     if (oldVelocity) oldVelocity->release();
     if (!velocityOnly_) {
         dye_.emplace(dw, dh, formats_.rgba, true);
         dye_->create();
-        if (preserve && oldDye && dye_->ok() && oldDye->ok()) copyInto(oldDye->read(), dye_->read());
+        if (preserve && oldDye && dye_->ok() && oldDye->read().ok()) copyInto(oldDye->read(), dye_->read());
     }
     if (oldDye) oldDye->release();
     if (temperatureOn_) {
         // Linear: the display samples it at screen resolution. R16F is filterable in core ES 3.0.
         temperature_.emplace(sw, sh, formats_.r, true);
         temperature_->create();
-        if (preserve && oldTemperature && temperature_->ok() && oldTemperature->ok()) copyInto(oldTemperature->read(), temperature_->read());
+        if (preserve && oldTemperature && temperature_->ok() && oldTemperature->read().ok()) copyInto(oldTemperature->read(), temperature_->read());
     }
     if (oldTemperature) oldTemperature->release();
     pressure_.emplace(sw, sh, formats_.r, false);
@@ -259,7 +259,7 @@ void FluidSim::queueSplat(const Splat& s) {
 
 void FluidSim::applyField(Field field, UniformCache& program, const std::function<void(UniformCache&)>& uniforms) {
     std::optional<DoubleFbo>& grid = field == Field::Velocity ? velocity_ : dye_;
-    if (!available_ || !grid || !grid->ok() || program.program() == 0) return;
+    if (!available_ || !grid || !grid->read().ok() || program.program() == 0 || !grid->ensureWrite()) return;
     DoubleFbo& target = *grid;
     glDisable(GL_BLEND);
     quad_.bind();
@@ -287,7 +287,7 @@ void FluidSim::step(float dtRaw) {
 
 void FluidSim::stepOnce(float dtStep) {
     if (!available_) return;
-    if (!velocity_ || !pressure_ || !divergence_ || !curl_) {
+    if (!velocity_ || !pressure_ || !divergence_ || !curl_ || !ensureWriteSides()) {
         pending_.clear();
         return;
     }
@@ -358,6 +358,13 @@ void FluidSim::stepOnce(float dtStep) {
     }
     pending_.clear();
     quad_.unbind();
+}
+
+bool FluidSim::ensureWriteSides() {
+    bool ok = velocity_->ensureWrite() && pressure_->ensureWrite();
+    if (dye_ && dyeOn) ok = dye_->ensureWrite() && ok;
+    if (temperature_) ok = temperature_->ensureWrite() && ok;
+    return ok;
 }
 
 bool FluidSim::ensureScratch(std::optional<Fbo>& scratch, const DoubleFbo& like, TexFormat fmt, bool linear) {
@@ -592,6 +599,16 @@ void FluidSim::releaseGrids() {
     // No size: the next resize() makes them again.
     width_ = 1;
     height_ = 1;
+}
+
+void FluidSim::shedScratch() {
+    for (std::optional<Fbo>* scratch : {&velocityScratch_, &dyeScratch_}) {
+        if (*scratch) (*scratch)->release();
+        scratch->reset();
+    }
+    for (std::optional<DoubleFbo>* grid : {&velocity_, &dye_, &pressure_, &temperature_}) {
+        if (*grid) (*grid)->shedWrite();
+    }
 }
 
 void FluidSim::release() {

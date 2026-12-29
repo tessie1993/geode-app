@@ -16,54 +16,42 @@ namespace {
 
 constexpr char32_t kReplacement = 0xFFFD;
 
-// Decodes UTF-8; a malformed byte reads as U+FFFD (what a JVM decoder hands the app for it).
+// The code point at `i`, which moves past it; a malformed byte reads as U+FFFD (what a JVM decoder hands the app for it).
+char32_t decodeNext(std::string_view s, size_t& i) {
+    const size_t at = i++;
+    const unsigned char b = static_cast<unsigned char>(s[at]);
+    int extra = 0;
+    char32_t cp = 0;
+    if (b < 0x80) {
+        return b;
+    } else if (b >= 0xC2 && b < 0xE0) {
+        extra = 1;
+        cp = b & 0x1F;
+    } else if (b >= 0xE0 && b < 0xF0) {
+        extra = 2;
+        cp = b & 0x0F;
+    } else if (b >= 0xF0 && b < 0xF5) {
+        extra = 3;
+        cp = b & 0x07;
+    } else {
+        return kReplacement;
+    }
+    if (at + static_cast<size_t>(extra) >= s.size()) return kReplacement;
+    for (int k = 1; k <= extra; ++k) {
+        const unsigned char c = static_cast<unsigned char>(s[at + static_cast<size_t>(k)]);
+        if ((c & 0xC0) != 0x80) return kReplacement;
+        cp = (cp << 6) | (c & 0x3F);
+    }
+    const bool overlong = (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000);
+    if (overlong || cp > 0x10FFFF || (cp >= 0xD800 && cp < 0xE000)) return kReplacement;
+    i = at + static_cast<size_t>(extra) + 1;
+    return cp;
+}
+
 std::u32string decode(std::string_view s) {
     std::u32string out;
     out.reserve(s.size());
-    size_t i = 0;
-    while (i < s.size()) {
-        const unsigned char b = static_cast<unsigned char>(s[i]);
-        int extra = 0;
-        char32_t cp = 0;
-        if (b < 0x80) {
-            cp = b;
-        } else if (b >= 0xC2 && b < 0xE0) {
-            extra = 1;
-            cp = b & 0x1F;
-        } else if (b >= 0xE0 && b < 0xF0) {
-            extra = 2;
-            cp = b & 0x0F;
-        } else if (b >= 0xF0 && b < 0xF5) {
-            extra = 3;
-            cp = b & 0x07;
-        } else {
-            out.push_back(kReplacement);
-            ++i;
-            continue;
-        }
-        if (i + static_cast<size_t>(extra) >= s.size()) {
-            out.push_back(kReplacement);
-            ++i;
-            continue;
-        }
-        bool ok = true;
-        for (int k = 1; k <= extra; ++k) {
-            const unsigned char c = static_cast<unsigned char>(s[i + k]);
-            if ((c & 0xC0) != 0x80) {
-                ok = false;
-                break;
-            }
-            cp = (cp << 6) | (c & 0x3F);
-        }
-        const bool overlong = (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000);
-        if (!ok || overlong || cp > 0x10FFFF || (cp >= 0xD800 && cp < 0xE000)) {
-            out.push_back(kReplacement);
-            ++i;
-            continue;
-        }
-        out.push_back(cp);
-        i += static_cast<size_t>(extra) + 1;
-    }
+    for (size_t i = 0; i < s.size();) out.push_back(decodeNext(s, i));
     return out;
 }
 
@@ -111,14 +99,21 @@ bool isKotlinSpace(char32_t c) {
     }
 }
 
-// String.trim(): drops Kotlin white space at both ends.
+// String.trim(): drops Kotlin white space at both ends. One code point at a time: this is also handed the whole of
+// library.json, which as code points is four times its size.
 std::string trimText(std::string_view s) {
-    std::u32string cps = decode(s);
-    size_t a = 0;
-    size_t b = cps.size();
-    while (a < b && isKotlinSpace(cps[a])) ++a;
-    while (b > a && isKotlinSpace(cps[b - 1])) --b;
-    return encodeAll(cps.substr(a, b - a));
+    std::string out;
+    out.reserve(s.size());
+    size_t end = 0;  // of `out`, past its last character that is not white space
+    for (size_t i = 0; i < s.size();) {
+        const char32_t c = decodeNext(s, i);
+        const bool space = isKotlinSpace(c);
+        if (space && end == 0) continue;
+        encode(c, out);
+        if (!space) end = out.size();
+    }
+    out.resize(end);
+    return out;
 }
 
 // The zero of each decimal-digit run (general category Nd) in the Basic Multilingual Plane, as Character.digit
@@ -301,8 +296,8 @@ std::string trimKotlin(std::string_view utf8) { return trimText(utf8); }
 
 // CharSequence.isBlank(): every character is Kotlin white space (an empty string is blank).
 bool isBlank(std::string_view utf8) {
-    for (const char32_t c : decode(utf8)) {
-        if (!isKotlinSpace(c)) return false;
+    for (size_t i = 0; i < utf8.size();) {
+        if (!isKotlinSpace(decodeNext(utf8, i))) return false;
     }
     return true;
 }

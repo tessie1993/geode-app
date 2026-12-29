@@ -37,6 +37,7 @@ struct LibraryEdit {
 // an added track with its uri; the result is sorted by lower-case title (stable). Always `changed`. An
 // `addedText` that is not a library adds nothing.
 LibraryEdit addTracks(std::string_view libraryText, std::string_view addedText);
+LibraryEdit addTracks(std::string_view libraryText, const std::vector<LibraryTrack>& added);
 
 // The edited fields of one track (everything but its duration and file facts).
 struct TrackInfo {

@@ -213,12 +213,13 @@ void trimShedsByWhetherTheSurfaceDraws() {
         check(drawing.spares, "a drawing renderer sheds its spares");
         check(!drawing.passTargets, "a drawing renderer keeps Liquid, Trails and the dive: no pop on screen or in an export");
         check(!drawing.sceneTargets, "a drawing renderer keeps its scene targets");
+        check(!drawing.sceneScratch, "and its scene's scratch: the next step writes it at once");
         const TrimShed stopped = SceneResidency::shedFor(trim, false);
-        check(stopped.spares && stopped.passTargets && stopped.sceneTargets, "a surface that stops drawing gives back every target");
+        check(stopped.spares && stopped.passTargets && stopped.sceneTargets && stopped.sceneScratch, "a surface that stops drawing gives back every target");
     }
     for (bool drawing : {true, false}) {
         const TrimShed none = SceneResidency::shedFor(MemoryTrim::None, drawing);
-        check(!none.spares && !none.passTargets && !none.sceneTargets, "no trim sheds nothing");
+        check(!none.spares && !none.passTargets && !none.sceneTargets && !none.sceneScratch, "no trim sheds nothing");
     }
 }
 
@@ -270,9 +271,46 @@ void budgetCountsWeightAndPins() {
     }
 }
 
+// A spare fluid holds its scratch for as long as it is kept, some 80 MiB at Ultra; two looks cut on the beat must still never
+// allocate.
+void aSpareRestsOnceItStandsUndrawn() {
+    constexpr float kFrame = 0.5f;
+    SceneResidency r;
+    r.insert("a", true, 0);
+    r.insert("b", true, 0);
+    std::string drawn = "a";
+    const auto isDrawn = [&](const std::string& id) { return id == drawn; };
+    // A cut every four seconds for two minutes.
+    size_t rested = 0;
+    for (int i = 0; i < 240; ++i) {
+        if (i % 8 == 0) drawn = drawn == "a" ? "b" : "a";
+        rested += r.rested(isDrawn, kFrame).size();
+    }
+    check(rested == 0, "looks cut on the beat never rest");
+    drawn = "a";
+    int named = 0;
+    float after = 0.0f;
+    for (int i = 0; i < 240; ++i) {
+        const auto ids = r.rested(isDrawn, kFrame);
+        if (ids.empty()) continue;
+        named += static_cast<int>(ids.size());
+        after = static_cast<float>(i + 1) * kFrame;
+        check(ids.size() == 1 && ids[0] == "b", "only the spare rests, never what is drawn");
+    }
+    check(named == 1, "a spare is named once, not every frame");
+    check(after >= SceneResidency::kSpareRestSeconds - 4.0f && after <= SceneResidency::kSpareRestSeconds, "once it has stood undrawn long enough");
+    drawn = "b";
+    check(r.rested(isDrawn, kFrame).empty(), "drawn again, it is no longer at rest");
+    drawn = "a";
+    named = 0;
+    for (int i = 0; i < 240; ++i) named += static_cast<int>(r.rested(isDrawn, kFrame).size());
+    check(named == 1, "and rests again the next time");
+}
+
 }  // namespace
 
 int main() {
+    aSpareRestsOnceItStandsUndrawn();
     trimShedsByWhetherTheSurfaceDraws();
     budgetCountsWeightAndPins();
     memoryTrimShedsSparesNotPinned();

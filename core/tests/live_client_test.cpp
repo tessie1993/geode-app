@@ -5,7 +5,8 @@
 // until polled (an error text only when it differs, director moments summed,
 // the liquid mode, a still, asked for again when it could not be read); a transition's warm-up waits for a
 // context; a tee opens on the stage thread, fails without a context, and closes exactly once, on its stop or on
-// the stage's release, and is held for as long as a stage destroyed inside a frame may still close it; nothing is queued after the release, and a renderer released is no longer handed to other
+// the stage's release, and is held for as long as a stage destroyed inside a frame may still close it; its mark is
+// deleted in the context that made it, never in another; nothing is queued after the release, and a renderer released is no longer handed to other
 // threads. A look's parts: core/tests/look_snapshot_test.cpp.
 #include <chrono>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -32,6 +34,8 @@ void check(bool ok, const char* what) {
     }
 }
 
+constexpr int kMarkName = 7;
+
 struct Seen {
     std::vector<std::string> log;
     std::vector<const void*> rings;
@@ -43,6 +47,9 @@ struct Seen {
     int stillRequests = 0;
     bool teeOpens = true;
     int starts = 0, fails = 0, stops = 0;
+    bool current = false;     // a context is current, as the stage has it when it calls
+    std::set<int> glNames;    // the GL objects alive in the context
+    int mark = 0;             // the mark's object, 0 for none held
     bool freed = false;
     std::function<void()> during;  // runs inside a frame, as another thread's call would
     std::function<void()> whenFreed;
@@ -52,6 +59,7 @@ class Viz final : public LiveViz {
 public:
     explicit Viz(Seen& seen) : s_(seen) {}
     ~Viz() override {
+        dropMark();
         if (s_.whenFreed) s_.whenFreed();
         s_.freed = true;
     }
@@ -68,7 +76,15 @@ public:
     void warmTransition(const std::string& id) override { s_.log.push_back("warm " + id); }
     bool recordStart(const RecordAsk&) override {
         s_.starts++;
+        dropMark();
+        s_.mark = kMarkName;
+        s_.glNames.insert(s_.mark);
         return s_.teeOpens;
+    }
+    // As GL has it: a delete with no context current does nothing, and the name is forgotten either way.
+    void dropMark() override {
+        if (s_.current) s_.glNames.erase(s_.mark);
+        s_.mark = 0;
     }
     void recordFailed(const RecordAsk&) override { s_.fails++; }
     void recordStop(const RecordAsk& ask) override {
@@ -241,6 +257,58 @@ void aLostContextEndsTheRecording() {
     check(r.seen.fails == 1 && r.seen.stops == 1, "with no recording a lost context does nothing");
 }
 
+// A recording left running as the app goes away: the surface goes first, and the context stays without being current.
+struct MarkRig : Rig {
+    MarkRig() {
+        seen.current = true;
+        client.surfaceChanged(1080, 2400);
+        client.recordStart(RecordAsk{});
+        client.service(true);
+    }
+    void stopWithNoContext() {
+        seen.current = false;
+        client.recordStop();
+        client.service(false);
+        check(seen.stops == 1 && client.recordClosed(), "the tee still closes with no context");
+    }
+};
+
+// Red against: a stop with no context current that forgot the mark's names there, its objects left in the context.
+void aMarkIsDeletedOnlyInItsOwnContext() {
+    MarkRig normal;
+    normal.client.surfaceChanged(2400, 1080);
+    check(normal.seen.mark == kMarkName, "a surface resized mid-recording keeps the mark the tee draws");
+    normal.client.recordStop();
+    normal.client.service(true);
+    check(normal.seen.mark == 0 && normal.seen.glNames.empty(), "a stop with the context current deletes the mark");
+
+    MarkRig back;
+    back.stopWithNoContext();
+    back.seen.current = true;
+    back.client.surfaceChanged(1080, 2400);
+    check(back.seen.mark == 0 && back.seen.glNames.empty(), "a stop without one leaves the mark until the surface is back, then deletes it");
+    back.client.recordStart(RecordAsk{});
+    back.client.service(true);
+    check(back.seen.mark == kMarkName, "and the next recording has its own");
+
+    MarkRig quit;
+    quit.stopWithNoContext();
+    quit.seen.current = true;  // the stage makes the context current without a surface to quit
+    quit.client.release(true);
+    check(quit.seen.glNames.empty(), "or until the stage quits");
+
+    // Red against: a lost context that told the renderer nothing when no recording was open.
+    MarkRig lost;
+    lost.stopWithNoContext();
+    lost.client.contextLost();
+    lost.seen.glNames = {kMarkName};  // the next context gives the same number to an object of the renderer's
+    lost.seen.current = true;
+    lost.client.surfaceCreated();
+    lost.client.surfaceChanged(1080, 2400);
+    check(lost.seen.glNames.count(kMarkName) == 1, "a mark whose context was lost is never deleted in the next one");
+    check(lost.seen.fails == 0, "and a recording already over does not fail for it");
+}
+
 void releases() {
     Rig r;
     r.seen.teeOpens = true;
@@ -327,6 +395,7 @@ int main() {
     warmUps();
     recordTee();
     aLostContextEndsTheRecording();
+    aMarkIsDeletedOnlyInItsOwnContext();
     releases();
     aCallIsNotMadeToWaitForTheRelease();
     aStageDestroyedInsideAFrameStillHoldsItsRecording();

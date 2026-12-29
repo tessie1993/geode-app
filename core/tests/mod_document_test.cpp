@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "api/geode_modulation_api.h"
+#include "util/NumberText.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/panel/CustomizeControls.hpp"
 #include "viz/frame/ExtraEffects.hpp"
@@ -170,6 +171,22 @@ void forgivingWaves() {
     const LfoConfig& c = odd.lfos[2];
     check(c.rateSeconds == LfoConfig::kDefaultRateSeconds && c.depth == 0.3f && c.beats == 0.0f && c.knob == 0 && c.moment == -1,
           "text that is no number is the default");
+}
+
+// A preset's text comes from anyone: a quoted number too long to read in time is none, and a list of more values than
+// any look has is no list.
+void hostileWaves() {
+    const std::string longest = "0." + std::string(geode::kMaxNumberChars - 2, '7');
+    ModDocument numbers;
+    numbers.readLfos("[{\"depth\":\"" + longest + "\"},{\"depth\":\"" + longest + "7\"}]");
+    check(numbers.lfos[0].depth == 7.0f / 9.0f, "a quoted number at the limit reads");
+    check(numbers.lfos[1].depth == 0.3f, "a quoted number past it is the default");
+
+    std::string flood = "[{\"enabled\":true,\"target\":\"ZOOM\"}";
+    for (int i = 0; i < 200'000; ++i) flood += ",0";
+    ModDocument waves;
+    waves.readLfos(flood + "]");
+    check(waves.lfosText() == defaultLfos(), "a flood of values reads as the defaults");
 }
 
 void savedEnvelopesRead() {
@@ -560,6 +577,7 @@ int main(int argc, char** argv) {
     savedWavesRead();
     olderWavesRead();
     forgivingWaves();
+    hostileWaves();
     savedEnvelopesRead();
     forgivingEnvelopes();
     savedReactionsRead();

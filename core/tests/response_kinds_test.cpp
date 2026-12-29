@@ -456,6 +456,107 @@ void followKeepsOneFieldAtTheLevel() {
           "it is handed on before it ends, never piling up, and the level carries on");
 }
 
+// A followed Field and Fields of others share eight slots, so a follower drives the Field it made and never the one
+// that came to its slot. Played directly, a frame at a time: a level per follower, then the set's step.
+struct Followers {
+    FieldSet fields;
+    FieldKind kind{fields};
+    std::array<resp::Response, 2> response{make(resp::kField), make(resp::kField)};
+    Followers() {
+        response[0].params[FieldKind::kKind] = 0.0f;  // Attract
+        response[1].params[FieldKind::kKind] = 1.0f;  // Repel
+    }
+    void run(int n, float a, float b = 0.0f) {
+        for (int i = 0; i < n; ++i) {
+            kind.follow(0, response[0], a);
+            kind.follow(1, response[1], b);
+            fields.step(kDt);
+        }
+    }
+    // Another response's Fields: full, longer than anything here runs, and of a kind no follower makes.
+    void burst(int n) {
+        fields::Spawn s;
+        s.kind = fields::Kind::Swirl;
+        s.strength = fields::kMaxStrength;
+        s.life_s = 30.0f;
+        s.attack_s = s.release_s = 0.0f;
+        for (int i = 0; i < n; ++i) fields.spawn(s);
+    }
+    // The Fields of a kind that are at full strength, and at any.
+    int full(fields::Kind k) const { return count(k, fields::kMaxStrength); }
+    int live(fields::Kind k) const { return count(k, 0.0f); }
+    int count(fields::Kind k, float least) const {
+        int n = 0;
+        for (int i = 0; i < fields::kMaxFields; ++i) {
+            const fields::View v = fields.view(i);
+            n += v.alive && v.kind == k && v.strength >= least ? 1 : 0;
+        }
+        return n;
+    }
+};
+
+void aFollowerNeverDrivesAnothersField() {
+    using fields::Kind;
+    {
+        Followers f;
+        f.run(60, 1.0f);
+        f.run(180, 0.0f);
+        check(f.fields.count() == 0, "(the follower's Field has ended)");
+        f.burst(1);
+        f.run(3, 0.0f);
+        check(f.full(Kind::Swirl) == 1, "a Field in the slot a follower's ended in keeps its strength");
+        f.run(3, 0.5f);
+        check(f.full(Kind::Swirl) == 1 && f.live(Kind::Attract) == 1, "and the level coming back makes the follower its own");
+    }
+    {
+        Followers f;
+        f.run(30, 1.0f);
+        f.burst(fields::kMaxFields);
+        check(f.live(Kind::Attract) == 0, "(the burst took every slot)");
+        f.run(1, 0.0f);
+        check(f.full(Kind::Swirl) == fields::kMaxFields, "a level of 0 leaves a burst that pushed the follower's Field out alone");
+        f.run(60, 1.0f);
+        check(f.full(Kind::Attract) == 1 && f.full(Kind::Swirl) == fields::kMaxFields - 1, "a level above it takes one slot back");
+    }
+    {
+        Followers f;
+        // The one at rest is followed second, so it has the last word on a slot the two share.
+        f.run(60, 0.0f, 1.0f);
+        f.run(180, 0.0f);
+        f.run(60, 1.0f, 0.0f);
+        check(f.full(Kind::Attract) == 1 && f.fields.count() == 1, "a follower at rest leaves the one that took its slot alone");
+        f.run(30, 1.0f, 1.0f);
+        check(f.full(Kind::Repel) == 1 && f.full(Kind::Attract) == 1, "two at once hold one each");
+    }
+    {
+        Followers f;
+        f.run(30, 1.0f);
+        f.fields.clear();
+        f.burst(1);
+        f.run(1, 0.0f);
+        check(f.full(Kind::Swirl) == 1, "a clear leaves the follower nothing to drive");
+    }
+}
+
+// More followers than slots: the ones without wait, rather than push each other out every frame.
+void moreFollowersThanSlotsSettle() {
+    FieldSet fs;
+    FieldKind kind{fs};
+    const resp::Response r = make(resp::kField);
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            for (int k = 0; k < fields::kMaxFields + 2; ++k) kind.follow(k, r, 1.0f);
+            fs.step(kDt);
+        }
+    };
+    run(5);
+    const unsigned made = fs.revision();
+    run(60);
+    check(fs.count() == fields::kMaxFields && fs.revision() == made, "every slot is held and none is made again");
+    run(600);
+    check(fs.count() == fields::kMaxFields && fs.revision() - made <= 8u * fields::kMaxFields, "a hand-on settles too");
+}
+
 // ── The clock ────────────────────────────────────────────────────────────────────────────────────────────
 
 // One of each, moving, and the clock stepped as the renderer does: the scene step, then the simulations by sim().
@@ -724,6 +825,8 @@ int main() {
     seededPlacesMatchAcrossTwoRuns();
     followSpawnsAtTheLevelsRateUpToTheCap();
     followKeepsOneFieldAtTheLevel();
+    aFollowerNeverDrivesAnothersField();
+    moreFollowersThanSlotsSettle();
     aFreezeHoldsThingsFrontsAndFields();
     aReverseNeverRunsThemBackwards();
     theFlowClocksFollowTheSceneStep();

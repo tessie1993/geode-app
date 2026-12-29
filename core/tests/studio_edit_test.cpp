@@ -195,6 +195,14 @@ void textFieldsReadLikeTheOldFiles() {
     check(lane.clips[0].label == "null", "a null label reads as the text null, as it always did");
     const auto* audio = std::get_if<AudioContent>(&lane.clips[0].content);
     check(audio && audio->gainDb == -1.5f, "a gain written as text");
+
+    const auto startingAt = [](const std::string& ms) {
+        return readEdit(withTimeline(R"([{"id":"a","kind":"audio","clips":[{"id":"c","startMs":")" + ms +
+                                     R"(","durationMs":1,"content":{"type":"audio","uri":"u"}}]}])"));
+    };
+    const auto longest = startingAt(std::string(1096, '0') + "1500");
+    check(longest && longest->lanes[0].clips[0].startMs == 1500, "a number of 1,100 characters written as text reads");
+    check(!startingAt(std::string(1097, '0') + "1500"), "a longer one is refused: Android's strtod would take seconds on it");
 }
 
 void tracksAreOnePerParameterAndScope() {

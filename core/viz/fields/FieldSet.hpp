@@ -113,7 +113,7 @@ public:
         q.vy = std::clamp(in.vy, -4.0f, 4.0f);
         s.x = static_cast<double>(q.x);
         s.y = static_cast<double>(q.y);
-        ++revision_;
+        s.id = ++revision_;
         return slot;
     }
 
@@ -195,6 +195,9 @@ public:
     // False: nothing to draw or feel, and the frame skips the pass.
     bool live() const { return count() > 0; }
     bool alive(int slot) const { return slot >= 0 && slot < kMaxFields && slots_[static_cast<size_t>(slot)].alive; }
+    // Which spawn the Field in `slot` came from, never 0 for a live one; 0 for a free slot. A slot is reused when its
+    // Field ends or gives way to a newer one, so whoever keeps a slot keeps this too.
+    unsigned id(int slot) const { return alive(slot) ? slots_[static_cast<size_t>(slot)].id : 0u; }
     // Seconds since the Field in `slot` was spawned; 0 for a free slot.
     float age(int slot) const { return alive(slot) ? static_cast<float>(slots_[static_cast<size_t>(slot)].age) : 0.0f; }
 
@@ -233,6 +236,7 @@ public:
 private:
     struct Slot {
         bool alive = false;
+        unsigned id = 0;  // revision_ as its spawn left it
         double age = 0.0;
         double x = 0.0;
         double y = 0.0;

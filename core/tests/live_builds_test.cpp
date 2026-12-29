@@ -1,7 +1,8 @@
 // Host-side checks that no feature a user switches on compiles its programs on the frame that needs them: Liquid mode's
 // and Smear's flow field (core/viz/passes/Overlays.hpp), the physics layers (core/viz/physics/PhysicsLayers.hpp) and a
 // fluid style's quality and injection shaders (core/viz/styles/fluid). A link the frame waits for is the longest thing a
-// frame can do, and a slider, a macro or a wave can ask for one at any moment.
+// frame can do, and a slider, a macro or a wave can ask for one at any moment. Also the time Curl Flow gives a frame,
+// read from the uniforms it uploads.
 //
 // The real shaders, StagedPrograms, ProgramStager, solver and scenes run; GL is a small context model of the names
 // alive, the links, and the link results waited for. The binary cache is a link seam that holds nothing, the slowest
@@ -10,6 +11,7 @@
 #include <android/asset_manager.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -18,6 +20,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "viz/gl/BlueNoise.hpp"
 #include "viz/gl/GlProber.hpp"
@@ -80,6 +83,8 @@ struct Context {
     std::string refused;  // a program with a shader holding this text does not link
     std::map<GLuint, std::string> source;
     std::map<GLuint, std::set<GLuint>> attached;
+    std::vector<std::string> uniforms;  // by location
+    std::map<std::string, std::vector<float>> floats;  // every glUniform1f, by name, in order
 
     size_t alive() const {
         return programs.size() + shaders.size() + textures.size() + framebuffers.size() + buffers.size() + arrays.size() + samplers.size();
@@ -145,7 +150,13 @@ void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
 void glGetProgramInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
     if (length) *length = 0;
 }
-GLint glGetUniformLocation(GLuint, const GLchar*) { return 0; }
+GLint glGetUniformLocation(GLuint, const GLchar* name) {
+    std::vector<std::string>& known = fake::gl.uniforms;
+    const auto at = std::find(known.begin(), known.end(), name);
+    if (at != known.end()) return static_cast<GLint>(at - known.begin());
+    known.emplace_back(name);
+    return static_cast<GLint>(known.size()) - 1;
+}
 void glGetUniformIndices(GLuint, GLsizei count, const GLchar* const*, GLuint* indices) {
     for (GLsizei i = 0; i < count; ++i) indices[i] = GL_INVALID_INDEX;
 }
@@ -153,7 +164,9 @@ void glGetActiveUniformsiv(GLuint, GLsizei, const GLuint*, GLenum, GLint* params
 void glCompileShader(GLuint) {}
 void glDetachShader(GLuint, GLuint) {}
 void glUseProgram(GLuint) {}
-void glUniform1f(GLint, GLfloat) {}
+void glUniform1f(GLint location, GLfloat value) {
+    if (location >= 0 && location < static_cast<GLint>(fake::gl.uniforms.size())) fake::gl.floats[fake::gl.uniforms[static_cast<size_t>(location)]].push_back(value);
+}
 void glUniform1i(GLint, GLint) {}
 void glUniform2f(GLint, GLfloat, GLfloat) {}
 void glUniform2i(GLint, GLint, GLint) {}
@@ -470,6 +483,54 @@ void anInjectionEditNeverHoldsAFrameUp() {
     check(fake::gl.alive() == 0, "nor does it once it is gone");
 }
 
+// Kills Curl Flow's old cut of every frame to 1/30 s, which ran a 24 fps export at 80 %.
+void curlFlowRunsAtTheMusicsPaceAtAnyFrameRate() {
+    struct Clocks {
+        double particles = 0.0;  // the particles' steps, summed
+        double wall = 0.0;
+        double noise = 0.0;
+    };
+    const auto play = [](int fps, bool exporting) {
+        fake::gl = {};
+        SceneHost host;
+        host.onShaderError = [](const std::string& error) { check(false, "Curl Flow reported: " + error); };
+        host.offscreen = [exporting] { return exporting; };
+        CurlFlowScene scene(loader, host);
+        scene.setParams(SceneParams{});
+        scene.init();
+        scene.resize(kWidth, kHeight);
+        scene.prepare();
+        Clocks out;
+        for (int i = 0; i < 10 * fps; ++i) {
+            fake::gl.floats.clear();
+            scene.update(GeodeSoundFrame{}, 1.0f / static_cast<float>(fps));
+            scene.simulate();
+            const std::vector<float>& times = fake::gl.floats["uTime"];  // the field's, then the particles'
+            const std::vector<float>& steps = fake::gl.floats["uDt"];
+            if (times.size() < 2 || steps.size() != 1) {
+                check(false, "Curl Flow uploads its clocks");
+                break;
+            }
+            out.particles += static_cast<double>(steps.front());
+            out.noise = static_cast<double>(times.front());
+            out.wall = static_cast<double>(times.back());
+        }
+        return out;
+    };
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 0.01; };
+    const double noise = play(60, true).noise;
+    check(noise > 0.1, "the field churns");
+    for (const bool exporting : {true, false}) {
+        for (const int fps : {24, 25, 30, 60}) {
+            const Clocks c = play(fps, exporting);
+            check(near(c.particles, 10.0) && near(c.wall, 10.0) && near(c.noise, noise),
+                  std::string(exporting ? "an export" : "a live frame") + " at " + std::to_string(fps) + " fps moves Curl Flow ten seconds in ten, it moved " +
+                      std::to_string(c.particles));
+        }
+    }
+    check(near(play(10, false).particles, 100.0 / 15.0), "a slow phone's frame steps it 1/15 s at most");
+}
+
 }  // namespace
 
 int main() {
@@ -483,6 +544,7 @@ int main() {
     host.onShaderError = [](const std::string& error) { check(false, "a style reported: " + error); };
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
+    curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -25,6 +25,8 @@ namespace geode::viz::files {
 
 inline constexpr const char* kTemplateFormat = "geode.template";
 inline constexpr int kTemplateFormatVersion = 1;
+// The longest template file the shell reads back (StoreFile.TEMPLATE, in bytes): a longer one saved is never listed.
+inline constexpr size_t kMaxTemplateBytes = 4 * 1024 * 1024;
 
 // The keys a section carries for a newer build, in the order the file named them.
 using Carried = std::vector<std::pair<std::string, json::Value>>;

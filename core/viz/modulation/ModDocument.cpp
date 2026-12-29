@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "util/Json.hpp"
+#include "util/NumberText.hpp"
 #include "viz/params/ConfigMath.hpp"
+#include "viz/params/ParamsJson.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModTargets.hpp"
 #include "viz/modulation/ReactionText.hpp"
@@ -34,7 +36,7 @@ float narrow(double d) {
 std::optional<double> numberOf(const Value* v) {
     if (!v) return std::nullopt;
     if (v->kind() == Value::Kind::Number) return v->number();
-    if (v->kind() != Value::Kind::String || v->string().empty()) return std::nullopt;
+    if (v->kind() != Value::Kind::String || v->string().empty() || !numberFits(v->string())) return std::nullopt;
     const char* begin = v->string().c_str();
     char* end = nullptr;
     const double d = std::strtod(begin, &end);
@@ -101,7 +103,7 @@ int ordinalOf(float value, int count) {
 
 // The parsed text's slots: empty unless the text is a JSON array.
 std::vector<Value> slotsOf(std::string_view text) {
-    const std::optional<Value> doc = json::parse(std::string(text));
+    const std::optional<Value> doc = json::parse(std::string(text), kLookLimits);
     if (!doc || doc->kind() != Value::Kind::Array) return {};
     return doc->array();
 }

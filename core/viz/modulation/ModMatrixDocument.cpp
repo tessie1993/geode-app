@@ -8,6 +8,7 @@
 #include "util/TableNumber.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModTargets.hpp"
+#include "viz/params/ParamsJson.hpp"
 
 namespace geode::viz::modmatrix {
 
@@ -303,7 +304,7 @@ Source sourceOfCode(int code) {
 
 Document readMatrix(std::string_view text) {
     Document doc;
-    const std::optional<Value> root = json::parse(std::string(text));
+    const std::optional<Value> root = json::parse(std::string(text), kLookLimits);
     if (!root || root->kind() != Value::Kind::Object || !root->get("matrix")) return doc;
     const Value& o = *root;
     if (const double seed = numberOf(o, "seed"); seed >= 0.0 && seed <= 4294967295.0) doc.seed = static_cast<std::uint32_t>(seed);

@@ -61,8 +61,11 @@ public:
     virtual bool recordStart(const RecordAsk& ask) = 0;
     // The recording ends as failed.
     virtual void recordFailed(const RecordAsk& ask) = 0;
-    // Closes the tee (safe when none opened), frees the mark and tells the session its tee is closed.
+    // Closes the tee (safe when none opened) and tells the session its tee is closed. The mark stays until dropMark.
     virtual void recordStop(const RecordAsk& ask) = 0;
+    // Frees a closed tee's mark, if one is held: with a context current its GL objects are deleted, with none current
+    // only their names are forgotten, so without one it is called only for a context that is gone.
+    virtual void dropMark() {}
     virtual std::string error() = 0;
     virtual int takeDirectorMoments() = 0;
     virtual int liquidMode() = 0;
@@ -119,7 +122,7 @@ private:
 
     bool queue(Job job);
     void runJobs(bool ready);
-    void closeRecord();
+    void closeRecord(bool glCurrent);
 
     std::unique_ptr<LiveViz> viz_;  // written under vizLock_, on the stage thread
     std::shared_mutex vizLock_;

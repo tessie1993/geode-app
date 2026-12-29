@@ -271,12 +271,21 @@ int geode_template_read(const char* text, float* out_frame, int n, const char** 
     if (!out_frame || n < SceneParams::kFieldCount || !out_text || !out_envelope) return -1;
     thread_local files::TemplateRead read;
     thread_local std::string document;
-    read = files::readTemplate(textOf(text));
+    const std::string given = textOf(text);
+    read = files::readTemplate(given);
     if (read.status != files::TemplateStatus::Parsed) {
         out_text[0] = read.why.c_str();
         return read.status == files::TemplateStatus::NotATemplate ? 0 : -1;
     }
-    document = files::writeTemplate(read.value);
+    std::string written = files::writeTemplate(read.value);
+    // The indent makes a small file of deep nesting tens of MB, which would be saved and never read back. Text already
+    // that long is the shell reading what geode_template_renamed or _new_copy wrote, where it has no refusal to show.
+    if (written.size() > files::kMaxTemplateBytes && written.size() > given.size()) {
+        read.why = "the template is too large";
+        out_text[0] = read.why.c_str();
+        return -1;
+    }
+    document = std::move(written);
     const files::TemplateLook& look = read.value.look;
     look.params.toWire(out_frame);
     out_text[0] = document.c_str();

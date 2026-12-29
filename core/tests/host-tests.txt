@@ -365,7 +365,7 @@ live_builds_test | fakegl | core/tests/live_builds_test.cpp core/viz/passes/Over
 # on a later step with nothing else to do, and a program taken or cleared first is never stored dead.
 program_stager_test | fakegl | core/tests/program_stager_test.cpp core/viz/gl/ProgramStager.cpp |
 # ProgramBinaryCache over a faked GL and a real folder: a stored binary loads byte for byte in a later run, a damaged
-# entry is refused and deleted.
+# entry is refused and deleted, and a full cache drops its oldest on one reading of each.
 program_binary_cache_test | fakegl-mt | core/tests/program_binary_cache_test.cpp core/viz/gl/ProgramBinaryCache.cpp core/util/Sha256.cpp |
 # The uniform value cache: an unchanged upload is skipped, a changed one sent, a rebuilt program starts empty.
 uniform_memo_test | fakegl | core/tests/uniform_memo_test.cpp |

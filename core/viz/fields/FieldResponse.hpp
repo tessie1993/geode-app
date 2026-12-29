@@ -25,7 +25,8 @@ namespace geode::viz::fields {
 //
 // Drive Follow holds one Field per response whose strength tracks the level (setStrength every frame): it is made
 // when the level first rises, lives kFollowLife seconds and is replaced a moment before it ends. When the response
-// stops being followed it ends at most kFollowLife seconds later, at the strength it last had.
+// stops being followed it ends at most kFollowLife seconds later, at the strength it last had. One that a burst
+// pushed out is made again at once.
 class FieldKind final : public responder::ResponseKindHandler {
 public:
     enum Param { kKind = 0, kTurn = 1, kOrigin = 2, kDrift = 3, kRadius = 4, kCount = 5 };
@@ -68,27 +69,37 @@ public:
         if (instance < 0 || instance > responder::kMaxResponses) return;
         State& st = follow_[static_cast<size_t>(instance)];
         const float strength = signedStrength(r, level);
-        const bool held = fields_.alive(st.slot) && fields_.age(st.slot) < kFollowLife - kFollowHandoff;
-        if (held) {
+        const bool own = owns(st);
+        if (own && fields_.age(st.slot) < kFollowLife - kFollowHandoff) {
             fields_.setStrength(st.slot, strength);
             return;
         }
         if (!(level > 0.0f)) return;
-        // The one that is ending lets go as its successor takes the level.
-        if (fields_.alive(st.slot)) fields_.setStrength(st.slot, 0.0f);
+        if (own) {
+            // The one that is ending lets go as its successor takes the level.
+            fields_.setStrength(st.slot, 0.0f);
+        } else if (std::count_if(follow_.begin(), follow_.end(), [this](const State& s) { return owns(s); }) >= kMaxFields) {
+            // Every slot is another follower's: it waits, or they would push each other out every frame.
+            return;
+        }
         Spawn s = make(r, responder::placeOf(r, kOrigin), st.rng);
         s.life_s = kFollowLife;
         s.attack_s = 0.0f;
         s.release_s = 0.0f;
         s.strength = strength;
         st.slot = fields_.spawn(s);
+        st.id = fields_.id(st.slot);
     }
 
 private:
     struct State {
         std::uint32_t rng = 1;
         int slot = -1;
+        unsigned id = 0;
     };
+
+    // Whether the Field a follower made is still the one in its slot.
+    bool owns(const State& st) const { return fields_.alive(st.slot) && fields_.id(st.slot) == st.id; }
 
     // The positive size a level or a strength gives, with a Swirl's sign from P1.
     static float signedStrength(const responder::Response& r, float strength) {

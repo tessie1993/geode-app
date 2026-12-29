@@ -10,6 +10,8 @@
 #include <initializer_list>
 #include <limits>
 
+#include "util/NumberText.hpp"
+
 namespace geode::json {
 
 const Value* Value::get(const std::string& key) const {
@@ -115,6 +117,7 @@ private:
     }
 
     std::optional<Value> number() {
+        if (!leadingNumberFits(std::string_view(text_).substr(pos_))) return std::nullopt;
         const char* start = text_.c_str() + pos_;
         const size_t standard = standard_ ? standardLength(start) : 0;
         if (standard_ && standard == 0) return std::nullopt;
@@ -395,28 +398,43 @@ std::optional<std::string> orgJsonText(const Value& v) {
     return std::nullopt;
 }
 
-std::optional<std::string> orgJsonIndented(const Value& v, int indent, int level) {
+namespace {
+
+// orgJsonIndented onto the end of `out`, false for its nullopt: one text for every level, as a level that returned
+// its own would be copied again by each level above it.
+bool appendIndented(std::string& out, const Value& v, int indent, int level) {
     const bool object = v.kind() == Value::Kind::Object;
-    if (!object && v.kind() != Value::Kind::Array) return orgJsonText(v);
     const size_t count = object ? v.keys().size() : v.array().size();
-    if (count == 0) return std::string(object ? "{}" : "[]");
+    if (count == 0) {
+        const auto text = orgJsonText(v);
+        if (text) out += *text;
+        return text.has_value();
+    }
     const std::string inner(static_cast<size_t>(indent) * static_cast<size_t>(level + 1), ' ');
-    std::string out = object ? "{" : "[";
+    out += object ? '{' : '[';
     for (size_t i = 0; i < count; ++i) {
         const Value& item = object ? v.object().at(v.keys()[i]) : v.array()[i];
-        const auto text = orgJsonIndented(item, indent, level + 1);
-        if (!text) return std::nullopt;
         out += (i == 0 ? "\n" : ",\n") + inner;
         if (object) out += quoted(v.keys()[i]) + ": ";
-        out += *text;
+        if (!appendIndented(out, item, indent, level + 1)) return false;
     }
     out += "\n" + std::string(static_cast<size_t>(indent) * static_cast<size_t>(level), ' ');
-    return out + (object ? "}" : "]");
+    out += object ? '}' : ']';
+    return true;
+}
+
+}  // namespace
+
+std::optional<std::string> orgJsonIndented(const Value& v, int indent, int level) {
+    std::string out;
+    if (!appendIndented(out, v, indent, level)) return std::nullopt;
+    return out;
 }
 
 std::optional<double> javaParseDouble(std::string_view text) {
     while (!text.empty() && static_cast<unsigned char>(text.front()) <= ' ') text.remove_prefix(1);
     while (!text.empty() && static_cast<unsigned char>(text.back()) <= ' ') text.remove_suffix(1);
+    if (!numberFits(text)) return std::nullopt;
     std::string_view body = text;
     bool negative = false;
     if (!body.empty() && (body.front() == '+' || body.front() == '-')) {

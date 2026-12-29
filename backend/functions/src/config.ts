@@ -4,7 +4,8 @@ export const params = {
   packageName: defineString("PACKAGE_NAME", { default: "com.beatrealms3d.app" }),
   productId: defineString("PRODUCT_ID", { default: "beatrealms3d_pro" }),
   rtdnTopic: defineString("RTDN_TOPIC", { default: "play-rtdn" }),
-  region: defineString("FUNCTION_REGION", { default: "us-central1" }),
+  // Not FUNCTION_REGION: the Firebase CLI keeps that name for itself and refuses to deploy with it.
+  region: defineString("DEPLOY_REGION", { default: "us-central1" }),
   // Requires the Firebase App Check SDK (Play Integrity provider) in the Android app, which must
   // then send its token in the X-Firebase-AppCheck header. Turning this on before the app ships
   // that makes every request fail with 401.

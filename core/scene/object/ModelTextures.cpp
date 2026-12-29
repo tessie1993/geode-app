@@ -70,6 +70,7 @@ bool jpegSize(const uint8_t* b, std::size_t size, uint32_t& w, uint32_t& h) {
             ++pos;  // fill byte
             continue;
         }
+        if (marker == 0x00) return false;  // not a marker: the decoder reads on past it, to a frame not seen here
         if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
             pos += 2;
             continue;
@@ -221,8 +222,17 @@ bool decodePng(const uint8_t* b, std::size_t size, Image& out) {
     return fromMalloc(px, w, h, out);
 }
 
-bool decodeJpeg(const uint8_t* b, std::size_t size, Image& out) {
-    if (size > INT32_MAX) return false;
+// The decoder's own reading of the frame is the planned size, which is what the limits were judged on. The
+// header alone is read, before anything the size of the image is allocated.
+bool jpegIsSized(const uint8_t* b, std::size_t size, uint32_t w, uint32_t h) {
+    jpgd::jpeg_decoder_mem_stream stream(b, static_cast<uint32_t>(size));
+    const jpgd::jpeg_decoder header(&stream);
+    return header.get_error_code() == jpgd::JPGD_SUCCESS && header.get_width() == static_cast<int>(w) &&
+           header.get_height() == static_cast<int>(h);
+}
+
+bool decodeJpeg(const uint8_t* b, std::size_t size, uint32_t planW, uint32_t planH, Image& out) {
+    if (size > INT32_MAX || !jpegIsSized(b, size, planW, planH)) return false;
     int w = 0, h = 0, comps = 0;
     unsigned char* px = jpgd::decompress_jpeg_image_from_memory(b, static_cast<int>(size), &w, &h, &comps, 4);
     return fromMalloc(px, static_cast<uint32_t>(std::max(w, 0)), static_cast<uint32_t>(std::max(h, 0)), out);
@@ -458,7 +468,7 @@ TextureBuild buildTextures(const std::vector<TextureSource>& sources, const Text
         bool decoded = false;
         switch (p.codec) {
             case ImageCodec::Png: decoded = decodePng(s.bytes, s.size, img); break;
-            case ImageCodec::Jpeg: decoded = decodeJpeg(s.bytes, s.size, img); break;
+            case ImageCodec::Jpeg: decoded = decodeJpeg(s.bytes, s.size, p.srcW, p.srcH, img); break;
             case ImageCodec::Ktx2: decoded = decodeKtx2(s.bytes, s.size, p.topW, p.topH, limits.maxSourcePixels, img, why); break;
             case ImageCodec::Unknown: break;
         }

@@ -44,6 +44,7 @@ void Equalizer::recompute() {
         for (auto& f : bass_) f.reset();
     }
     bassActive_ = boostDb > 0.0f;
+    filtering_ = bassActive_ || std::find(active_.begin(), active_.end(), true) != active_.end();
     const auto shelf = Biquad::lowShelf(sampleRate_, kBassCornerHz, 1.0f, boostDb);
     for (auto& f : bass_) f.set(shelf);
 }

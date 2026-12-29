@@ -38,6 +38,9 @@
 //                                                 # the visual quality gate's input: every style through
 //                                                 # the sound engine's golden song, judged by
 //                                                 # core/tests/visual_gate.cpp (README, "Stills gate")
+//   node check.mjs --clips out/clips --shader plasma [--size 216 --height 384] [--fps 30] [--from 9.5] [--seconds 7]
+//                                                 # a video per style through the same song (runClips), which
+//                                                 # tools/flash_check measures for flashing; needs ffmpeg
 //   node check.mjs --composite plasma --composite kifs --out out/comp [--fx edgeGlow=0.5,halftone=1]
 //                  [--transition slide --outgoing kifs] [--layer julia] [--composite-frag other/composite_frag.glsl]
 //                                                 # the style, then composite_frag.glsl over its picture as
@@ -49,6 +52,8 @@
 // style can be looked at on a kick, in a drop or in silence. --set overrides
 // any other uniform by name (a comma list for a vector).
 
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -919,12 +924,86 @@ async function runStills(args, registry) {
   console.log(`wrote ${ids.length} styles to ${args.stills}`);
 }
 
+// ---- Clips (--clips <dir>) ----------------------------------------------------
+//
+// One <style>.mp4 per --shader: the style drawn at --fps through the golden song from --from for --seconds. The default
+// stretch is the end of the build, the whole drop (four on the floor at 141 BPM) and the start of the silence.
+// The song's rows are 60 fps, so --fps is 60 or a whole division of it. A coarser clip skips rows, which loses a
+// one-frame trigger; no style reads those (they read envelopes, clocks and the held events, stepped on every row).
+//
+// It is the style's own picture with every setting at its default. Not in it: the app's composite, modulation, feedback,
+// transitions and camera moves, and a spectrum texture made from the song (uploadSoundLive is a stand-in).
+async function runClips(args, registry) {
+  const W = args.size, H = args.height ?? args.size, fps = args.fps;
+  if (!args.shaders.length) throw new Error('--clips needs --shader <id>');
+  if (!(fps >= 1 && Number.isInteger(60 / fps))) throw new Error(`--fps ${fps}: want 60 or a whole division of it`);
+  if (W % 2 || H % 2) throw new Error(`--clips: ${W} x ${H} is not even, which the video format needs`);
+  const song = goldenSong();
+  const first = Math.max(0, Math.round(args.from * 60) - 1);
+  const rows = song.slice(first, first + Math.round(args.seconds * 60)).filter((_, i) => i % (60 / fps) === 0);
+  if (!rows.length) throw new Error(`--from ${args.from}: the song is ${song.at(-1).t} s long`);
+  const textures = { ...SHADER_TEXTURES, uSoundTex: 'soundLive' };
+  fs.mkdirSync(args.clips, { recursive: true });
+  const browser = await launch();
+  let allOk = true;
+  try {
+    const page = await browser.openPage(pathToFileURL(path.join(HERE, 'page.html')).href);
+    for (const id of args.shaders) {
+      const started = Date.now();
+      const file = path.join(SHADERS, `${id}_frag.glsl`);
+      const dest = path.join(args.clips, `${id}.mp4`);
+      fs.rmSync(dest, { force: true });
+      let enc = null;
+      try {
+        if (!fs.existsSync(file)) throw new Error('no such fragment style (only the SHADER kind draws here)');
+        const frag = resolveIncludes(fs.readFileSync(file, 'utf8'), registry);
+        const uniforms = parseUniforms(frag);
+        const assets = uniforms.some((u) => SHADER_TEXTURES[u.name]?.startsWith('world_')) ? worldAssets() : undefined;
+        const opened = await page.call('__clipOpen', { vert: vertexFor(id, registry), frag, assets, width: W, height: H });
+        if (opened.error) throw new Error(opened.error);
+        enc = spawn('ffmpeg', [
+          '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb0', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
+          '-vf', 'vflip', '-c:v', 'libx264', '-threads', '2', '-crf', '8', '-pix_fmt', 'yuv420p', dest,
+        ], { stdio: ['pipe', 'inherit', 'inherit'] });
+        const ended = once(enc, 'close');
+        ended.catch(() => {});
+        // A dead encoder is reported by its exit code below, not by the broken pipe.
+        enc.stdin.on('error', () => {});
+        for (const row of rows) {
+          const r = await page.call('__clipFrame', {
+            soundGain: Math.min(1.5, Math.max(0, row.snd('vol'))),
+            roll: row.t * 7.0,
+            uniforms: plan(uniforms, songValues(row), textures, W, H),
+          });
+          if (r.glError) throw new Error(`glError ${r.glError}`);
+          if (enc.exitCode !== null) break;
+          if (!enc.stdin.write(Buffer.from(r.rgba, 'base64'))) await Promise.race([once(enc.stdin, 'drain'), ended]);
+        }
+        enc.stdin.end();
+        const [code] = await ended;
+        if (code !== 0) throw new Error(`ffmpeg ended with ${code}`);
+        console.log(`ok   ${id.padEnd(28)} ${rows.length} frames ${Date.now() - started} ms ${dest}`);
+      } catch (e) {
+        allOk = false;
+        enc?.kill();
+        fs.rmSync(dest, { force: true });
+        console.log(`FAIL ${id.padEnd(28)} ${e.message}`);
+      }
+      await page.call('__clipClose');
+    }
+    for (const line of page.drainConsole()) console.log(`  [page] ${line}`);
+  } finally {
+    await browser.close();
+  }
+  process.exit(allOk ? 0 : 1);
+}
+
 function parseArgs(argv) {
   const a = {
     size: 240, height: null, shaders: [], all: false, list: false, fluidDisplay: false, out: null, time: null,
     liquid: null, dive: null, diveLook: [], speed: null, frames: 240, born: 1, bornStyle: null, age: 0, surface: 0, liquidity: 0.35, seed: 1, threeD: false,
     sound: [], set: [], stills: null, shard: null, stillSize: 96, runSize: 32, composite: [], compositeFrag: null, fx: [], transition: null, progress: 0.5, outgoing: null, layer: null,
-    layerMix: 0.5, blend: 1, flash: false,
+    layerMix: 0.5, blend: 1, flash: false, clips: null, fps: 30, from: 9.5, seconds: 7,
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -964,6 +1043,10 @@ function parseArgs(argv) {
     else if (v === '--layer-mix') a.layerMix = Number(argv[++i]);
     else if (v === '--blend') a.blend = Number(argv[++i]);
     else if (v === '--flash') a.flash = true;
+    else if (v === '--clips') a.clips = argv[++i];
+    else if (v === '--fps') a.fps = Number(argv[++i]);
+    else if (v === '--from') a.from = Number(argv[++i]);
+    else if (v === '--seconds') a.seconds = Number(argv[++i]);
     else throw new Error(`unknown flag ${v}`);
   }
   return a;
@@ -1012,6 +1095,10 @@ async function main() {
   }
   if (args.stills) {
     await runStills(args, registry);
+    return;
+  }
+  if (args.clips) {
+    await runClips(args, registry);
     return;
   }
   if (args.dive) {

@@ -44,6 +44,10 @@ struct FrameSize {
 // shrink together when the long side passes kMaxAvcDim, and each is rounded up to even.
 FrameSize frameSize(int shortSide, int wRatio, int hRatio);
 
+// The AV1 level a frame size, rate and bit rate need (AV1 specification, Annex A, Main tier), as
+// MediaCodecInfo.CodecProfileLevel numbers it. Past the last one an export can reach, the last one.
+int av1Level(int width, int height, int fps, int bitRate);
+
 // A requested rate clamped into what the export offers.
 int clampFps(int requestedFps);
 

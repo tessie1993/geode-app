@@ -41,6 +41,14 @@
     <string name="my_videos_delete">Delete</string>
     <string name="my_videos_thumbnail_unavailable">Video unavailable</string>
 
+    <!-- The app's own player for a finished video -->
+    <string name="video_player_title">Video</string>
+    <string name="video_player_show_controls">Show controls</string>
+    <string name="video_player_hide_controls">Hide controls</string>
+    <string name="video_player_missing">This video is not on your device any more.</string>
+    <string name="video_player_unplayable">BeatRealms cannot play this video. Another app may be able to.</string>
+    <string name="video_open_elsewhere">Open in another app</string>
+
     <!-- My videos: a card's ⋮ menu. -->
     <string name="edit_home_more_for">More options for %1$s</string>
 </resources>

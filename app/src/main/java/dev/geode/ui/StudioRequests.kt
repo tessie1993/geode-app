@@ -6,20 +6,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import dev.geode.export.RenderEndNotice
 
-/** Where a finished render's "Open" goes. */
+/** Where a finished render's "Open" goes, and a tap in My videos. */
 internal sealed interface StudioRequest {
     data object MyVideos : StudioRequest
 
     /** Studio › Render, where a failed render is explained and started again. */
     data object Render : StudioRequest
 
-    /** The file itself, for a video My videos does not list. Only the app's own render, never one an intent names. */
+    /** The file itself, played in the app ([VideoPlayerDialog]). Only the app's own render, never one an intent names. */
     data class Play(
         val video: Uri,
+        val title: String? = null,
     ) : StudioRequest
 }
 
@@ -28,19 +29,26 @@ internal object StudioInbox {
     var request by mutableStateOf<StudioRequest?>(null)
 }
 
-/** Opens what [StudioInbox] holds, once. */
+/** Opens what [StudioInbox] holds, once. A video asked for plays here, over whatever is on screen. */
 @Composable
 internal fun StudioRequested(appState: GeodeAppState) {
-    val request = StudioInbox.request ?: return
-    val context = LocalContext.current
+    var video by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var title by rememberSaveable { mutableStateOf<String?>(null) }
+    val request = StudioInbox.request
     LaunchedEffect(request) {
+        if (request == null) return@LaunchedEffect
         StudioInbox.request = null
         when (request) {
             StudioRequest.MyVideos -> appState.openMyVideos()
             StudioRequest.Render -> appState.openStudioRender()
-            is StudioRequest.Play -> context.viewVideo(request.video)
+            is StudioRequest.Play -> {
+                video = request.video
+                title = request.title
+            }
         }
     }
+    val studio: StudioViewModel = geodeViewModel()
+    video?.let { VideoPlayerDialog(it, title, onPlaying = studio::pauseMusic, onClose = { video = null }) }
 }
 
 /**

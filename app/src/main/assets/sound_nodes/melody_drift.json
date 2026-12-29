@@ -1,0 +1,16 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Melody drift",
+  "nodes": [
+    {"id": "pitch", "type": "source", "source": "pitchHeight", "pos": [0, 0]},
+    {"id": "smooth", "type": "filter", "in": "pitch", "width": 0.4, "pos": [200, 0]},
+    {"id": "centred", "type": "remap", "in": "smooth", "toLow": -1, "toHigh": 1, "clamp": true, "pos": [400, 0]},
+    {"id": "float", "type": "spring", "in": "centred", "frequency": 0.4, "damping": 0.7, "pos": [600, 0]},
+    {"id": "side", "type": "out", "in": "float", "target": "driftX", "amount": 0.2, "pos": [800, 0]},
+    {"id": "wander", "type": "noise", "period": 6, "seed": 7, "pos": [0, 200]},
+    {"id": "drive", "type": "source", "source": "drive", "pos": [0, 320]},
+    {"id": "moved", "type": "math", "in": ["wander", "drive"], "op": "multiply", "pos": [400, 240]},
+    {"id": "rise", "type": "out", "in": "moved", "target": "driftY", "amount": 0.15, "pos": [800, 240]}
+  ]
+}

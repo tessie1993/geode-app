@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <iterator>
 
 namespace geode::output::encode {
 
@@ -34,6 +35,25 @@ FrameSize frameSize(int shortSide, int wRatio, int hRatio) {
         longSide = kMaxAvcDim;
     }
     return landscape ? FrameSize{even(longSide), even(shortOut)} : FrameSize{even(shortOut), even(longSide)};
+}
+
+int av1Level(int width, int height, int fps, int bitRate) {
+    struct Level {
+        int64_t picture;  // MaxPicSize
+        int64_t rate;     // MaxDisplayRate
+        int bitRate;      // MainMbps
+        int id;           // AV1Level31, 4, 41, 5, 51, 52
+    };
+    constexpr Level kLevels[] = {
+        {1'065'024, 31'950'720, 10'000'000, 0x20},      {2'359'296, 70'778'880, 12'000'000, 0x100},
+        {2'359'296, 141'557'760, 20'000'000, 0x200},    {8'912'896, 267'386'880, 30'000'000, 0x1000},
+        {8'912'896, 534'773'760, 40'000'000, 0x2000},   {8'912'896, 1'069'547'520, 60'000'000, 0x4000},
+    };
+    const int64_t picture = static_cast<int64_t>(width) * height;
+    for (const Level& level : kLevels) {
+        if (picture <= level.picture && picture * fps <= level.rate && bitRate <= level.bitRate) return level.id;
+    }
+    return std::end(kLevels)[-1].id;
 }
 
 int clampFps(int requestedFps) { return std::clamp(requestedFps, kMinFps, kMaxFps); }

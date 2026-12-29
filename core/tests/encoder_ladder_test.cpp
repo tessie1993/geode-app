@@ -137,8 +137,10 @@ void attemptsWalkEachCodecsLadder() {
     check(a[0].codec == 0 && a[0].rung.fps == 30 && a[1].codec == 1 && a[1].rung.fps == 60, "the ceiling skips");
     check(out::encoderAttempts(60, 12'000'000, both, 1, a) == 2, "one codec, its ladder alone");
     check(out::encoderAttempts(60, 12'000'000, both, 0, a) == 0, "no codecs, no attempts");
-    const int three[3] = {0, 0, 0};
-    check(out::encoderAttempts(60, 12'000'000, three, 3, a) == out::kAttemptMaxCount, "at most two codecs");
+    const int four[4] = {0, 0, 0, 0};
+    check(out::encoderAttempts(60, 12'000'000, four, 3, a) == 6, "AV1, HEVC and H.264, two rungs each");
+    check(a[4].codec == 2 && a[4].rung.fps == 60 && a[4].rung.bitRate == 12'000'000, "the last codec at the request");
+    check(out::encoderAttempts(60, 12'000'000, four, 4, a) == out::kAttemptMaxCount, "at most three codecs");
 }
 
 void cAbiMatchesTheHeader() {

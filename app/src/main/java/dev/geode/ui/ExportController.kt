@@ -10,6 +10,7 @@ import dev.geode.data.ExportDefaults
 import dev.geode.data.ExportPrefsStore
 import dev.geode.data.LookSnapshot
 import dev.geode.data.LookSource
+import dev.geode.data.StudioPrefsStore
 import dev.geode.engine.bridge.RenderPlanNative
 import dev.geode.engine.bridge.StudioNative
 import dev.geode.export.ExportAspect
@@ -305,6 +306,7 @@ internal class ExportController(
                 onProgress = { p, _ -> publish(p) },
                 isCancelled = { exportCancelled || ExportRun.cancelRequested },
                 watermark = watermark,
+                lyrics = defaultLyrics(),
             )
         return when (result) {
             is VideoExporter.Result.Saved -> BatchOutcome.Saved(result.uri.toString(), name)
@@ -421,6 +423,7 @@ internal class ExportController(
                 onProgress = onProgress,
                 isCancelled = isCancelled,
                 watermark = spec.watermark,
+                lyrics = defaultLyrics(),
             )
         return when (result) {
             is VideoExporter.Result.Saved -> RenderResult.Saved(result.uri, result.loudnessAdvice)
@@ -439,6 +442,9 @@ internal class ExportController(
         LoudnessTarget.byId(
             ExportPrefsStore(application.geodeContainer.prefsFiles.general).load().loudnessTargetId,
         )
+
+    // And the lyrics over the picture (Studio › Render).
+    private fun defaultLyrics(): Boolean = StudioPrefsStore(application.geodeContainer.prefsFiles.general).renderLyrics()
 
     // Same "no per-render option wired through startExport's callers" situation as
     // defaultLoudnessTarget() above: the background image rides along as the persisted default.

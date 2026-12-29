@@ -18,6 +18,8 @@
 #include <vector>
 
 #include "api/AacJobTrack.hpp"
+#include "library/LyricsShow.hpp"
+#include "output/LyricsFeed.hpp"
 #include "output/VideoExport.hpp"
 #include "output/android/VideoExportHost.hpp"
 #include "util/ThreadName.hpp"
@@ -39,6 +41,11 @@ struct geode_video_export {
     bool cancelRequested = false;
     // run() could not start the job, or the job threw: reported as a failure with no text.
     std::atomic<bool> broken{false};
+
+    // Whoever waits for a lyric line, or to draw one, waits no more.
+    void endLyrics() {
+        if (setup.lyrics) setup.lyrics->close();
+    }
 };
 
 static_assert(static_cast<int>(ve::State::Idle) == GEODE_VIDEO_EXPORT_IDLE);
@@ -200,6 +207,38 @@ void geode_video_export_set_mark(geode_video_export* h, const uint8_t* rgba, int
     }
 }
 
+void geode_video_export_set_lyrics(geode_video_export* h, const long long* times_ms, int count, int64_t start_ms) {
+    if (!h) return;
+    try {
+        h->setup.lyrics.reset();
+        if (!times_ms || count <= 0) return;
+        const auto cue = geode::library::lyricsCueAt(times_ms, count, start_ms, true);
+        const int first = cue.previous >= 0 ? cue.previous : cue.line;
+        h->setup.lyrics = std::make_shared<geode::output::LyricsFeed>(std::vector<long long>(times_ms, times_ms + count), first);
+    } catch (...) {
+    }
+}
+
+int geode_video_export_next_lyric(geode_video_export* h) { return h && h->setup.lyrics ? h->setup.lyrics->next() : -1; }
+
+void geode_video_export_put_lyric(geode_video_export* h, int line, const uint8_t* rgba, int tile_w, int tile_h) {
+    if (!h || !h->setup.lyrics) return;
+    try {
+        geode::output::LyricsFeed::Tile tile;
+        tile.line = line;
+        if (rgba && tile_w > 0 && tile_h > 0) {
+            tile.width = tile_w;
+            tile.height = tile_h;
+            tile.rgba.assign(rgba, rgba + static_cast<int64_t>(tile_w) * tile_h * 4);
+        }
+        h->setup.lyrics->put(std::move(tile));
+    } catch (...) {
+        // Out of memory: a video with a line missing is not the one asked for.
+        h->broken.store(true, std::memory_order_release);
+        geode_video_export_cancel(h);
+    }
+}
+
 int geode_video_export_set_audio(geode_video_export* h, const geode_aac_job* job, const char* scratch_path) {
     if (!h || !job || !scratch_path) return 0;
     try {
@@ -221,6 +260,11 @@ int geode_video_export_set_audio(geode_video_export* h, const geode_aac_job* job
 void geode_video_export_run(geode_video_export* h) {
     if (!h) return;
     const geode::util::ScopedThreadName name(geode::util::kExportThreadName);
+    // However the run ends, the shell's worker is let go.
+    const struct LyricsEnd {
+        geode_video_export* h;
+        ~LyricsEnd() { h->endLyrics(); }
+    } lyricsEnd{h};
     ve::Job* job = nullptr;
     try {
         std::lock_guard<std::mutex> lock(h->lock);
@@ -247,6 +291,7 @@ void geode_video_export_cancel(geode_video_export* h) {
     std::lock_guard<std::mutex> lock(h->lock);
     h->cancelRequested = true;
     if (h->job) h->job->cancel();
+    h->endLyrics();
 }
 
 float geode_video_export_progress(geode_video_export* h) {

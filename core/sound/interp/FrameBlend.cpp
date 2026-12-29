@@ -81,7 +81,7 @@ void blendSteps(const Heard& a, const Heard* b, int64_t position, GeodeSoundFram
 }
 
 bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSoundFrame& out, Emotion::State& emotion,
-                       Hits& hits) {
+                       Hits& hits, HopListener* listener) {
     hits.clear();
     Heard a;
     if (position < 0 || !analysis.hopAt(position, a)) {
@@ -115,6 +115,7 @@ bool FrameReader::read(const AnalysisThread& analysis, int64_t position, GeodeSo
         // Heard while the speaker stood (readStill): not again.
         if (h.position == stillAt_ && index > stillFirst_ && index <= stillTo_) return;
         fire(h, out, emotion, hits);
+        if (listener != nullptr) listener->hop(h);
     });
     return true;
 }
@@ -132,7 +133,8 @@ void FrameReader::fire(const Heard& hop, GeodeSoundFrame& out, Emotion::State& e
     emotion.degreeAccent = std::max(emotion.degreeAccent, hop.emotion.degreeAccent);
 }
 
-bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits) {
+bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits,
+                            HopListener* listener) {
     hits.clear();
     const int64_t newest = analysis.newestPosition();
     Heard a;
@@ -164,6 +166,7 @@ bool FrameReader::readStill(const AnalysisThread& analysis, GeodeSoundFrame& out
         if (index <= stillTo_) return;
         stillTo_ = index;
         fire(h, out, emotion, hits);
+        if (listener != nullptr) listener->hop(h);
     });
     return true;
 }

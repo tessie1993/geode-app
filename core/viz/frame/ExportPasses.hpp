@@ -5,13 +5,14 @@
 #include <string>
 #include <vector>
 
+#include "library/LyricsShow.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/gl/Quad.hpp"
 #include "viz/glsl/ShaderSource.hpp"
 #include "viz/gl/Texture.hpp"
 #include "viz/frame/Pass.hpp"
 
-// The export post-passes (#442): the non-Pro watermark and a loop render's seam. They were Kotlin GL
+// The export post-passes (#442): the non-Pro watermark, a video's lyrics and a loop render's seam. They were Kotlin GL
 // (export/WatermarkOverlay.kt, LoopRender's SeamStash); now each is a frame::Pass on Surface::Export,
 // driven through geode_export_* in core/api/geode_api.h, and Kotlin keeps only what has to be Android: the
 // wordmark's Bitmap raster, MediaCodec and EGL. (A Studio render's GL Transition and its capture pass went
@@ -60,6 +61,46 @@ private:
     float tilesV_ = 0.0f;
     float clip_ = 0.0f;
     float opacity_ = 1.0f;
+};
+
+// A video's lyrics (library/LyricsShow): the line at the frame's place in the song over the finished scene, under the
+// wordmark. A tile is one line as the shell drew it, premultiplied RGBA8, top row first; it is uploaded when its line is
+// first shown and laid down pixel for pixel. Two textures at most, whatever the song: the line and the one it fades
+// over. WatermarkPass's shader, one draw a line.
+class LyricsPass final : public Pass {
+public:
+    ~LyricsPass() override { release(); }
+
+    bool create(const ShaderSource& assets, std::string* error);
+
+    // Whether `line` is here to be drawn, and its tile when it is not: it takes the place of the line that is not
+    // `keep`. No size: a line with nothing to see.
+    bool has(int line) const;
+    void put(int line, int keep, const void* rgba, int tileWidth, int tileHeight);
+    // What the next draw shows.
+    void stage(const library::LyricsCue& cue) { cue_ = cue; }
+
+    bool wants(const FrameCtx& ctx) const override;
+    void prepare(const FrameCtx& ctx) override;
+    void draw(const PassInputs& inputs, const PassTarget& target) override;
+    void release() override;
+
+private:
+    struct Slot {
+        int line = -1;
+        Texture tile;
+        float originU = 0.0f;
+        float originV = 0.0f;
+        float tilesU = 0.0f;
+        float tilesV = 0.0f;
+    };
+    Slot* slotOf(int line);
+
+    GLuint program_ = 0;
+    UniformCache uniforms_;
+    FullscreenTriangle triangle_;
+    Slot slots_[2];
+    library::LyricsCue cue_;
 };
 
 // A loop render's seam: the loop's opening frames copied straight off the encoder surface into textures,

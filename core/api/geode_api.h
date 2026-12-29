@@ -455,8 +455,18 @@ GEODE_API void       geode_dsp_process_pcm16(geode_dsp*, int16_t* interleaved, s
  * Any other encoding, or no channels, returns all of `bytes` untouched; a NULL dsp or pcm runs nothing but
  * still answers (capacity then unused). 0 for bytes <= 0. */
 GEODE_API int        geode_dsp_process_bytes(geode_dsp*, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels);
+/* What the player runs: geode_dsp_process_bytes with the peak limiter (audio/dsp/Limiter) as the last stage, so
+ * a boost turns loud peaks down where the calls above clip them. While an effect or gain that can pass full
+ * scale is on, the limiter looks 4 ms ahead by holding frames back: this then returns fewer bytes than it took
+ * (never more), and what it holds comes out with later blocks or, once the stream's input has ended, through
+ * geode_dsp_drain_bytes. No frame is lost, added or moved; a flush drops the held ones. */
+GEODE_API int        geode_dsp_stream_bytes(geode_dsp*, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels);
+/* Playback thread, at the end of a stream: the bytes still held, and a call that writes them, whole frames and
+ * at most capacity_bytes, to `out` and returns how many (0 when nothing is held). `encoding` is the stream's. */
+GEODE_API int        geode_dsp_held_bytes(const geode_dsp*, int encoding);
+GEODE_API int        geode_dsp_drain_bytes(geode_dsp*, void* out, size_t capacity_bytes, int encoding);
 /* The shell's queued block: copies `in_bytes` of `in` (held to out_capacity) into `out`, then runs it there as
- * geode_dsp_process_bytes does and returns the bytes to pass on. NULL in or out copies nothing and returns 0. */
+ * geode_dsp_stream_bytes does and returns the bytes to pass on. NULL in or out copies nothing and returns 0. */
 GEODE_API int        geode_dsp_process_into(geode_dsp*, const void* in, int in_bytes, void* out, size_t out_capacity,
                                             int encoding, int channels);
 /* Bit-perfect USB (#353): whether the platform takes the next AudioTrack bit-perfect, from any thread. From the
@@ -548,6 +558,30 @@ GEODE_API int         geode_search_sheet(const char* const* tracks, const unsign
 #define GEODE_LYRICS_MAX_BYTES (1 << 20)
 GEODE_API int         geode_lyrics_parse(const char* text, int len, char* out, int capacity);
 GEODE_API int         geode_lyrics_index_at(const long long* times_ms, int count, long long position_ms);
+/* The lyrics over the picture (core/library/LyricsShow), live and in a video alike. _cue_at: the line shown at
+ * `position_ms` and the one it fades over (-1: none), each with its strength; fades 0: no fade. _paint: how a line is
+ * written on a frame that size, its text at the first of sizes_px that fits. _place: the top left corner of its tile,
+ * above `foot` px that something else takes at the frame's bottom. Pure, any thread. */
+#define GEODE_LYRICS_SIZES 3
+typedef struct geode_lyrics_cue {
+    int   line;
+    float alpha;
+    int   previous;
+    float previous_alpha;
+} geode_lyrics_cue;
+typedef struct geode_lyrics_paint {
+    float sizes_px[GEODE_LYRICS_SIZES];
+    int   max_width;
+    int   max_height;
+    int   max_lines;
+    float outline_em;
+    float shadow_em;
+    float pad_em;
+} geode_lyrics_paint;
+GEODE_API void        geode_lyrics_cue_at(const long long* times_ms, int count, long long position_ms, int fades,
+                                          geode_lyrics_cue* out);
+GEODE_API void        geode_lyrics_paint_for(int frame_w, int frame_h, geode_lyrics_paint* out);
+GEODE_API void        geode_lyrics_place(int frame_w, int frame_h, int tile_w, int tile_h, int foot, int* out_x, int* out_y);
 
 /* A playlist file the user picked (core/library/Playlist): M3U, PLS or XSPF as UTF-8 bytes, `file_name` its name
  * (a hint for the format, and the playlist's name when the file has none). Text goes into `out`, NUL-terminated;
@@ -1331,13 +1365,13 @@ GEODE_API void            geode_loudness_finish(geode_loudness*, geode_loudness_
 /* Encoder fallback ladder (output/EncoderLadder, #607): every attempt an export makes at opening the video
  * encoder, in order, until configure accepts one: each candidate codec's ladder in turn. ceilings[i] is codec
  * i's upper rate for the size from its capability table (MediaCodecInfo.VideoCapabilities), 0 or less when
- * unknown; at most 2 codecs are read. Writes up to capacity attempts (4 at most) as the codec's index, frame
+ * unknown; at most 3 codecs are read. Writes up to capacity attempts (6 at most) as the codec's index, frame
  * rate and bit rate, and returns how many; 0 for NULL arrays. Pure, any thread. */
 GEODE_API int             geode_encoder_attempts(int requested_fps, int bit_rate, const int* ceilings,
                                                  int codec_count, int* out_codec, int* out_fps,
                                                  int* out_bit_rate, int capacity);
 
-/* Export post-passes (viz/frame/ExportPasses, #442): the non-Pro watermark and a loop render's seam, each a
+/* Export post-passes (viz/frame/ExportPasses, #442): the non-Pro watermark, a video's lyrics and a loop render's seam, each a
  * frame::Pass on the export surface. The pure
  * calls (text_px, tile_*, seam_weight) run anywhere; every other call needs the export's GL context current
  * on the calling thread, destroy included (it deletes GL names). A create always returns a handle (NULL only
@@ -1392,6 +1426,14 @@ GEODE_API geode_export_pass*  geode_export_watermark_create(AAssetManager*, cons
 /* Over the default framebuffer (the encoder surface), frame_w x frame_h pixels, after the scene; time_ms is the
  * frame's time in the video. */
 GEODE_API void                geode_export_watermark_draw(geode_export_pass*, int frame_w, int frame_h, int64_t time_ms);
+/* A video's lyrics, drawn before the watermark. A line's tile goes in once, when _has says it is not there: it takes the
+ * place of the line that is not `keep` (two are held at most). tile_w or tile_h 0: a line with nothing to see. */
+GEODE_API geode_export_pass*  geode_export_lyrics_create(AAssetManager*);
+GEODE_API int                 geode_export_lyrics_has(const geode_export_pass*, int line);
+GEODE_API void                geode_export_lyrics_put(geode_export_pass*, int line, int keep, const uint8_t* rgba,
+                                                      int tile_w, int tile_h);
+GEODE_API void                geode_export_lyrics_draw(geode_export_pass*, int frame_w, int frame_h,
+                                                       const geode_lyrics_cue* cue);
 /* Loop seam: up to `requested` full-frame textures of stash (returns how many fitted), filled by capture from
  * the default framebuffer and laid back over it by blend at closing frame `tail` of `seam_frames`. */
 GEODE_API geode_export_pass*  geode_export_seam_create(AAssetManager*, int width, int height);

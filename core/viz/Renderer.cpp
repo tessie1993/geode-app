@@ -165,6 +165,7 @@ void Renderer::hearOwn(const float* interleaved, int frames, int channels, int s
         }
         ownUnpumped_ = 0;
         soundReader_.restart();
+        soundGraphRestart_ = true;
     }
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kOwnRingRunway);
@@ -187,6 +188,7 @@ void Renderer::hearAnalysis(std::shared_ptr<sound::SharedAnalysis> analysis) {
     sharedSound_ = std::move(analysis);
     sharedHeard_.store(sharedSound_ != nullptr, std::memory_order_release);
     soundReader_.restart();
+    soundGraphRestart_ = true;
     heardTo_ = -1;
     if (!sharedSound_) return;
     // Nothing of the last source stays if this analysis has no hop to read yet (the mic off, and nothing played).
@@ -202,6 +204,7 @@ void Renderer::resetAudio(int64_t from) {
     {
         std::lock_guard<std::mutex> lock(soundLock_);
         soundWave_.reset();
+        soundGraphRestart_ = true;
         // A seek drops what the sink still held, which the shared analysis, ahead of the speaker, already heard: its
         // hits are never played, so the next read must not fire them.
         if (sharedSound_ && heardTo_ >= 0 && from > heardTo_) soundReader_.heardThrough(sharedSound_->thread(), from - 1);
@@ -384,6 +387,13 @@ void Renderer::setReactionRoutes(const std::array<ReactRoute, ReactionEngine::kR
     std::lock_guard<std::mutex> lock(stateLock_);
     reactionRoutes_ = routes;
     reactionRoutesDirty_ = true;
+}
+
+void Renderer::setSoundGraph(std::shared_ptr<const nodes::Program> graph) {
+    std::lock_guard<std::mutex> lock(soundLock_);
+    soundGraphOn_.store(graph != nullptr, std::memory_order_release);
+    soundGraphNext_ = std::move(graph);
+    soundGraphDirty_ = true;
 }
 
 void Renderer::setResponses(const responder::Config& config) {

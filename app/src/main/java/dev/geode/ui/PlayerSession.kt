@@ -125,7 +125,7 @@ class PlayerSession internal constructor(
             playback.sampleRing,
             playback.micRing,
             object : CaptureController.Host {
-                override fun pausePlayback() = player.pause()
+                override fun pausePlayback() = this@PlayerSession.pausePlayback()
 
                 override fun resetSound(playerOwnsRing: Boolean) {
                     // The tap first: once this returns it writes nothing while another source has the ring.
@@ -570,6 +570,9 @@ class PlayerSession internal constructor(
             Util.handlePlayButtonAction(player)
         }
     }
+
+    /** Pauses the music for something else with sound of its own. Nothing starts it again but the user. */
+    fun pausePlayback() = player.pause()
 
     private fun onTrackChanged() {
         clearAbLoop()

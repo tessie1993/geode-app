@@ -128,6 +128,39 @@ ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
+Signalsmith DSP, Signalsmith Basics
+-----------------------------------
+The playback chain's peak limiter (core/audio/dsp/Limiter.hpp) is built on the
+envelope tools of the Signalsmith DSP library
+(https://github.com/Signalsmith-Audio/dsp), commit ca390d2, its envelopes.h and
+common.h copied unmodified into third_party/signalsmith-dsp and compiled into
+the native core (libgeode.so). Its gain envelope is adapted from the limiter of
+Signalsmith Basics (https://github.com/Signalsmith-Audio/basics), commit
+369e906.
+
+MIT License
+
+Copyright (c) 2021 Geraint Luff / Signalsmith Audio Ltd.
+Copyright 2022-2025 Signalsmith Audio / Geraint Luff
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 libdatachannel and libjuice (Show on a computer over WebRTC)
 -------------------------------------------------------------
 "Show on a computer" sends the picture and sound to a browser over WebRTC
@@ -378,6 +411,13 @@ License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 Kotlin Standard Library and kotlinx.coroutines
 ----------------------------------------------
 Copyright JetBrains s.r.o. Licensed under the Apache License, Version 2.0.
+
+Reorderable
+-----------
+Dragging songs in Up next uses Reorderable
+(https://github.com/Calvin-LL/Reorderable). Copyright 2023 Calvin Liang.
+Licensed under the Apache License, Version 2.0 (full text at the end of this
+file).
 
 Dagger and Hilt
 ---------------

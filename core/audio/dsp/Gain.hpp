@@ -13,8 +13,12 @@ public:
     void setTargetDb(float db) { targetDb_.store(db, std::memory_order_relaxed); }
     void reset() { current_ = std::pow(10.0f, targetDb_.load(std::memory_order_relaxed) / 20.0f); }
 
+    // Whether the last process() raised any sample. Audio thread.
+    bool boosting() const { return boosting_; }
+
     void process(float* interleaved, size_t frames, int channels) {
         const float target = std::pow(10.0f, targetDb_.load(std::memory_order_relaxed) / 20.0f);
+        boosting_ = target > 1.0f || current_ > 1.0f;
         if (target == current_ && target == 1.0f) return;
         for (size_t i = 0; i < frames; ++i) {
             current_ += (target - current_) * coefficient_;
@@ -32,6 +36,7 @@ private:
     float coefficient_;
     std::atomic<float> targetDb_{0.0f};
     float current_ = 1.0f;
+    bool boosting_ = false;
 };
 
 }  // namespace geode::audio

@@ -18,6 +18,8 @@ public:
 
     // Stereo only; anything else passes through untouched.
     void process(float* interleaved, size_t frames, int channels);
+    // Whether the last process() fed. Audio thread.
+    bool running() const { return running_; }
 
 private:
     static constexpr float kCutoffHz = 700.0f;

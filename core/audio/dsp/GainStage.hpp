@@ -75,6 +75,8 @@ public:
 
     // The level of the last processed frame, in dB, the four lanes summed (for tests).
     double lastDb() const { return lastDb_; }
+    // Whether the last block had a frame above 0 dB (a ReplayGain tag or preamp). Playback thread.
+    bool boosting() const { return boosting_; }
 
 private:
     // One ramp command from the shell: a single-writer seqlock, read by the audio thread without blocking.
@@ -128,6 +130,7 @@ private:
     bool followedOn_ = false;
     double lastDb_ = 0.0;
     float lastGain_ = 1.0f;
+    bool boosting_ = false;
 };
 
 }  // namespace geode::audio

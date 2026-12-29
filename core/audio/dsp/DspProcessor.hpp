@@ -78,6 +78,16 @@ public:
     static size_t wholeFrameBytes(size_t bytes, int encoding, int channels);
     size_t processBytes(void* pcm, size_t capacityBytes, size_t bytes, int encoding, int channels);
 
+    // What the player runs: processBytes with the limiter (Limiter.hpp) as the last stage, before the 16-bit
+    // clip. The limiter looks ahead by holding frames back, so this returns the bytes to pass on, at most
+    // those it was given; the calls above keep a block's length, so they have no limiter and clip. heldBytes is
+    // what the stream still has to hand out, in `encoding`, once its input has ended, and drainBytes hands it
+    // out, in whole frames, as much as fits (0: nothing held). Every frame comes out once and in its place; a
+    // flush drops the held ones, as it does all audio not played. Playback thread, RT-safe.
+    size_t streamBytes(void* pcm, size_t capacityBytes, size_t bytes, int encoding, int channels);
+    size_t heldBytes(int encoding) const;
+    size_t drainBytes(void* pcm, size_t capacityBytes, int encoding);
+
     // Any thread. Whether the platform takes the next AudioTrack bit-perfect; applies from the next flush().
     void setBitPerfect(bool on);
 
@@ -121,6 +131,10 @@ private:
 
     // The chain process() may run on a block of `channels`, or null for pass-through.
     DspChain* runnable(int channels) const;
+
+    // One block through the gain and `chain`, in place; the frames to pass on, fewer than `frames` only with `limit`.
+    size_t runFloat(DspChain& chain, float* interleaved, size_t frames, bool limit);
+    size_t runPcm16(DspChain& chain, int16_t* interleaved, size_t frames, bool limit);
 };
 
 }  // namespace geode::audio

@@ -135,6 +135,7 @@ internal fun FullScreenControls(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .marksStageFoot(awake = shown, layout = flat)
                 .shadedBehind(OverVisualDark, SHADE_END) { alpha.value }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .then(if (flat) Modifier else Modifier.wrapContentWidth().widthIn(max = COLUMN_MAX)),

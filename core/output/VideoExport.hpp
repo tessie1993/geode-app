@@ -61,7 +61,7 @@ struct AudioSample {
 // How long the audio runs: one AAC frame past its last sample at the rate its format names; 0 with no sample.
 int64_t audioDurationUs(const std::vector<AudioSample>& samples, const std::vector<sink::FormatEntry>& format);
 
-// What the shell asks for. The codecs are the ones to try in order (the requested one, then H.264) with the top
+// What the shell asks for. The codecs are the ones to try in order (the requested one first, H.264 last) with the top
 // frame rate the device lists for each at this size (<= 0: it did not say). The audio is the transcoder's
 // output: its samples, its format as the encoder named it and the bytes its scratch holds.
 struct Request {
@@ -103,11 +103,11 @@ public:
     virtual const char* openSurface(void* window) = 0;
     // The renderer, its scene, the look and a warm sound engine.
     virtual const char* prepareScene(const Scene& scene) = 0;
-    // The wordmark's pass, when these frames carry one.
+    // The passes over the finished frames, the lyrics' and the wordmark's, when these frames carry them.
     virtual const char* prepareMark(int64_t lengthMs) = 0;
     // Draws frame `frame` of the range; false when the track's audio could not be decoded.
     virtual bool renderFrame(int64_t frame) = 0;
-    // The wordmark over the frame at timeMs, its presentation time, then the swap into the encoder.
+    // The lyrics and the wordmark over the frame at timeMs, its presentation time, then the swap into the encoder.
     virtual const char* present(int64_t ptsNs, int64_t timeMs) = 0;
     // Frees the mark and the renderer; then, after the encoder is gone, the surface.
     virtual void closeScene() = 0;
@@ -138,8 +138,14 @@ private:
 
     class Writer;
 
-    End render(Writer& writer);
+    End renderFrom(int firstCodec);
+    End render(Writer& writer, int firstCodec);
+    // The codec to start the file over with after this failure, or -1 when it stands.
+    int retryCodec() const;
     End fail(Failure failure, const char* detail = nullptr);
+    // A failure that is the encoder's doing, not the picture's, the sound's or the disk's.
+    End failEncoder(Failure failure, const char* detail = nullptr);
+    End failDrain(const Writer& writer, Failure failure);
 
     const Request request_;
     Host& host_;
@@ -148,6 +154,8 @@ private:
     std::atomic<State> state_{State::Idle};
     Failure failure_ = Failure::None;
     std::string detail_;
+    int codec_ = -1;  // the codec whose encoder opened, -1 while none has
+    bool encoderFailed_ = false;
     int fps_ = 0;
     int bitRate_ = 0;
     int64_t frames_ = 0;

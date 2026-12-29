@@ -238,7 +238,7 @@ class LoopRender(
             longFormMs,
         )
         LoopJobNative.loopJobSetDrift(job, drift.hueTurns, drift.warmth, drift.stops)
-        codec.candidates().forEach { LoopJobNative.loopJobAddCodec(job, it.mimeType, it.topFps(aspect)) }
+        codec.candidates(aspect, spec.fps).forEach { LoopJobNative.loopJobAddCodec(job, it.mimeType, it.topFps(aspect)) }
     }
 
     /** The renderer's inputs and the pinned look, each part in the frame the live renderer takes it in. */

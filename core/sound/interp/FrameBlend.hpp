@@ -126,6 +126,16 @@ constexpr FieldKind kindOf(int index) {
 // published yet), each field by its kind. Triggers and the waveform come out 0, fadeGain as `a` carries it.
 void blendSteps(const AnalysisThread::Heard& a, const AnalysisThread::Heard* b, int64_t position, GeodeSoundFrame& out);
 
+// Hears every hop a FrameReader delivers, once and in order, on the reader's thread: what steps a state hop by hop,
+// so that it stands the same at a sample whatever the frame rate (viz/nodes/HopFeed).
+class HopListener {
+public:
+    virtual void hop(const AnalysisThread::Heard& heard) = 0;
+
+protected:
+    ~HopListener() = default;
+};
+
 // One surface's reads of an AnalysisThread, frame by frame: the frame at the sample the surface draws (blendSteps),
 // with every trigger of every hop at or before that sample that no earlier read delivered, at its strongest, and
 // where it fired (Hits); the feeling is the earlier hop's, its degree accent collected the same way. Lock-free and
@@ -138,13 +148,15 @@ void blendSteps(const AnalysisThread::Heard& a, const AnalysisThread::Heard* b, 
 class FrameReader {
 public:
     // False when no hop is readable yet or `position` is below 0: then only the triggers (and the accent) clear.
+    // `listener`, when given, hears each hop whose triggers this read delivers.
     bool read(const AnalysisThread& analysis, int64_t position, GeodeSoundFrame& out, Emotion::State& emotion,
-              Hits& hits);
+              Hits& hits, HopListener* listener = nullptr);
     // A paused speaker's frame: where the analysis stands now (its newest hop), firing only the hops a starved engine
     // ran on silence. Those repeat the position the writer stopped at and no speaker ever plays them, so each fires
     // here once and read() never fires it again. The hops the speaker has not played yet are left for read(): they
     // fire when it plays them, and so does their epoch. False as read().
-    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits);
+    bool readStill(const AnalysisThread& analysis, GeodeSoundFrame& out, Emotion::State& emotion, Hits& hits,
+                   HopListener* listener = nullptr);
     // The next read delivers no trigger of a hop at or before `position` (an export's pre-roll).
     void heardThrough(const AnalysisThread& analysis, int64_t position);
     // The next read delivers triggers from its own position on, not from history (a new ring, a new surface), and

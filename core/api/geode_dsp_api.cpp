@@ -226,7 +226,23 @@ int geode_dsp_process_into(geode_dsp* d, const void* in, int in_bytes, void* out
     if (!in || !out || in_bytes <= 0) return 0;
     const size_t n = std::min(static_cast<size_t>(in_bytes), out_capacity);
     std::memcpy(out, in, n);
-    return geode_dsp_process_bytes(d, out, out_capacity, static_cast<int>(n), encoding, channels);
+    return geode_dsp_stream_bytes(d, out, out_capacity, static_cast<int>(n), encoding, channels);
+}
+
+int geode_dsp_stream_bytes(geode_dsp* d, void* pcm, size_t capacity_bytes, int bytes, int encoding, int channels) {
+    if (bytes <= 0) return 0;
+    const auto n = static_cast<size_t>(bytes);
+    using geode::audio::DspProcessor;
+    return static_cast<int>(d && pcm ? d->processor.streamBytes(pcm, capacity_bytes, n, encoding, channels)
+                                     : DspProcessor::wholeFrameBytes(n, encoding, channels));
+}
+
+int geode_dsp_held_bytes(const geode_dsp* d, int encoding) {
+    return d ? static_cast<int>(d->processor.heldBytes(encoding)) : 0;
+}
+
+int geode_dsp_drain_bytes(geode_dsp* d, void* out, size_t capacity_bytes, int encoding) {
+    return d ? static_cast<int>(d->processor.drainBytes(out, capacity_bytes, encoding)) : 0;
 }
 
 void geode_dsp_set_bit_perfect(geode_dsp* d, int on) {

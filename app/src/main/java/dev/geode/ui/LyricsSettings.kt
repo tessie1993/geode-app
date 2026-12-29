@@ -24,7 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
 
 /**
- * Settings › Lyrics: the playing song's lyrics (timed ones follow the music, a tap on a line
+ * Settings › Lyrics: whether the line sung now shows over the visuals, the playing song's lyrics (timed ones follow the music, a tap on a line
  * seeks there), a web search for them, and a way to load an .lrc file for this song. They used to
  * be a panel of the fullscreen live view, which is now for watching.
  *
@@ -46,7 +46,15 @@ internal fun LyricsSection(viewModel: PlayerViewModel) {
     val song = listOfNotNull(state.title, state.artist?.takeIf { it.isNotBlank() }).joinToString(" ")
     val query = stringResource(R.string.lyrics_search_query, song)
     val noBrowser = stringResource(R.string.lyrics_no_browser)
+    val settings: SettingsViewModel = geodeViewModel()
+    val visuals by settings.visuals.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.lyrics_on_picture),
+            summary = stringResource(R.string.lyrics_on_picture_summary),
+            checked = visuals.lyrics,
+            onCheckedChange = { on -> settings.updateVisuals { it.copy(lyrics = on) } },
+        )
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!state.hasMedia) {
                 Text(

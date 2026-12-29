@@ -71,7 +71,11 @@ internal val SettingNames: Map<SettingsRowKey, List<SettingName>> =
                 SettingName(R.string.folders_min_track_label, R.string.folders_min_track_explainer),
             ),
         SettingsRowKey.LYRICS to
-            listOf(SettingName(R.string.lyrics_search_web, R.string.lyrics_search_hint), SettingName(R.string.lyrics_load_lrc)),
+            listOf(
+                SettingName(R.string.lyrics_on_picture, R.string.lyrics_on_picture_summary),
+                SettingName(R.string.lyrics_search_web, R.string.lyrics_search_hint),
+                SettingName(R.string.lyrics_load_lrc),
+            ),
         SettingsRowKey.PRESET_FOLDER to
             listOf(
                 SettingName(R.string.folders_group_preset, R.string.folders_preset_explainer),

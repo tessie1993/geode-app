@@ -147,7 +147,7 @@ private fun RenderResult(
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CrystalButton(compact = true, onClick = { context.viewVideo(phase.resultUri) }) {
+        CrystalButton(compact = true, onClick = { StudioInbox.request = StudioRequest.Play(phase.resultUri, export.fileName) }) {
             Text(stringResource(R.string.render_open))
         }
         CrystalButton(compact = true, filled = false, onClick = {
@@ -239,7 +239,7 @@ internal fun android.content.Context.shareVideo(
     runCatching { startActivity(Intent.createChooser(send, chooserTitle)) }
 }
 
-// Plays a finished video in the user's player: the Render bar's Open and a tap in My videos.
+// Plays a finished video in another app: "Open in another app" in My videos and in the app's own player.
 internal fun android.content.Context.viewVideo(uri: Uri) {
     val view =
         Intent(Intent.ACTION_VIEW)

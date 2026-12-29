@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.geode.R
 import dev.geode.data.ExportPrefsStore
+import dev.geode.data.StudioPrefsStore
 import dev.geode.export.ExportAspect
 import dev.geode.export.LoopSpec
 import dev.geode.export.TimeOfDayDrift
@@ -207,6 +208,9 @@ private fun LoopRenderControls(
     onStartToDestination: () -> Unit,
 ) {
     Text(stringResource(R.string.export_loop_source_hint), style = MaterialTheme.typography.bodySmall)
+    val context = LocalContext.current
+    val lyricsWanted = remember { StudioPrefsStore(context.geodeContainer.prefsFiles.general).renderLyrics() }
+    if (lyricsWanted) Text(stringResource(R.string.export_loop_no_lyrics), style = MaterialTheme.typography.bodySmall)
     CrystalSlider(
         label = stringResource(R.string.export_loop_length, loopSeconds.roundToInt()),
         value = loopSeconds,

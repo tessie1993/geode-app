@@ -7,6 +7,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.annotation.StringRes
@@ -14,6 +15,8 @@ import dev.geode.R
 import dev.geode.RingLog
 import dev.geode.billing.ProSnapshot
 import dev.geode.data.LookSnapshot
+import dev.geode.data.Lyrics
+import dev.geode.data.LyricsLoader
 import dev.geode.data.pendingRows
 import dev.geode.data.publishPending
 import dev.geode.engine.bridge.ExportAudioNative
@@ -23,24 +26,40 @@ import dev.geode.model.LoudnessAdvice
 import dev.geode.model.LoudnessTarget
 import dev.geode.model.WatermarkChoice
 import dev.geode.pro.ProFeature
+import dev.geode.stage.LyricsArt
 import dev.geode.util.bestEffort
 import dev.geode.viz.BackgroundExportSpec
 import dev.geode.viz.BackgroundImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The codecs a render can be encoded with, each falling back to the ones above it. */
 enum class ExportCodec(
     val mimeType: String,
 ) {
     H264(MediaFormat.MIMETYPE_VIDEO_AVC),
     HEVC(MediaFormat.MIMETYPE_VIDEO_HEVC),
+    AV1(MediaFormat.MIMETYPE_VIDEO_AV1),
     ;
 
-    /** This codec when the device has an encoder for it, otherwise H.264, which every device has. */
-    fun available(): ExportCodec = if (this == H264 || hasEncoder(mimeType)) this else H264
+    /** The codecs to try for a render, in order: this one and those it falls back to that the device has, H.264 always. */
+    fun candidates(
+        aspect: ExportAspect,
+        fps: Int,
+    ): List<ExportCodec> = entries.take(ordinal + 1).asReversed().filter { it.canEncode(aspect, fps) }
 
-    /** The codecs to try, in order: this one if the device has it, then H.264. */
-    fun candidates(): List<ExportCodec> = listOf(available(), H264).distinct()
+    /** Whether the device can be asked for this codec. Only AV1 looks at the size and rate: its fallback keeps both. */
+    fun canEncode(
+        aspect: ExportAspect,
+        fps: Int,
+    ): Boolean =
+        when (this) {
+            H264 -> true
+            HEVC -> hasEncoder(mimeType)
+            AV1 -> av1Caps()?.areSizeAndRateSupported(aspect.width, aspect.height, fps.toDouble()) == true
+        }
 
     /** The top frame rate the device lists for this codec at [aspect]'s size, 0 when it does not say. */
     fun topFps(aspect: ExportAspect): Int =
@@ -49,13 +68,30 @@ enum class ExportCodec(
     companion object {
         fun hasEncoder(mimeType: String): Boolean = videoCaps(mimeType) != null
 
+        /** The codecs to show: AV1 only on a device that has it, or when it is already [chosen] (a restored backup). */
+        fun offered(chosen: ExportCodec): List<ExportCodec> = entries.filter { it != AV1 || it == chosen || av1Caps() != null }
+
+        /**
+         * AV1's encoder, when a video file can be made with it: MediaMuxer takes AV1 in an MP4 from Android 14
+         * (MediaMuxer.addTrack's codec table), and Android's own encoder on the CPU would take hours. The device's
+         * first encoder is the one asked, as it is the one the render gets.
+         */
+        private fun av1Caps(): MediaCodecInfo.VideoCapabilities? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && encoder(AV1.mimeType)?.isHardwareAccelerated == true) {
+                videoCaps(AV1.mimeType)
+            } else {
+                null
+            }
+
         private fun videoCaps(mimeType: String): MediaCodecInfo.VideoCapabilities? =
+            encoder(mimeType)?.getCapabilitiesForType(mimeType)?.videoCapabilities
+
+        private fun encoder(mimeType: String): MediaCodecInfo? =
             MediaCodecList(MediaCodecList.REGULAR_CODECS)
                 .codecInfos
                 .firstOrNull { info ->
                     info.isEncoder && info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
-                }?.getCapabilitiesForType(mimeType)
-                ?.videoCapabilities
+                }
     }
 }
 
@@ -177,12 +213,15 @@ class VideoExporter(
         isCancelled: () -> Boolean,
         // The wordmark, as the render pinned it at its start; see WatermarkOverlay.
         watermark: WatermarkChoice = WatermarkChoice.NONE,
+        // The song's timed lyrics over the picture; a song without any renders as if this were off.
+        lyrics: Boolean = false,
     ): Result =
         withContext(Dispatchers.Default) {
             // Decoded once, at the export's own pixel size, and reused for whichever destination
             // path below runs - see BackgroundImage for why this never touches Main.
             val decoded = background?.let { BackgroundImage.decodeForExport(context, it, aspect.width, aspect.height) }
-            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark)
+            val sung = if (lyrics) withContext(Dispatchers.IO) { LyricsLoader.load(context, audioUri) }?.takeIf { it.synced } else null
+            val render = Render(audioUri, sceneFactory, aspect, look.copy(underlay = decoded), requestedFps, range, codec, watermark, sung)
             if (destination != null) {
                 return@withContext exportToDestination(destination, fileName, render, loudnessTarget, onProgress, isCancelled)
             }
@@ -228,6 +267,7 @@ class VideoExporter(
         val range: ExportRange?,
         val codec: ExportCodec,
         val watermark: WatermarkChoice,
+        val lyrics: Lyrics?,
     )
 
     private suspend fun exportToDestination(
@@ -339,15 +379,22 @@ class VideoExporter(
                 aspect.bitRate,
                 render.requestedFps,
             )
-            render.codec.candidates().forEach { VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect)) }
+            render.codec.candidates(aspect, render.requestedFps).forEach {
+                VideoExportNative.videoExportAddCodec(job, it.mimeType, it.topFps(aspect))
+            }
             setScene(job, render)
             setTrack(job, render)
             setMark(job, render)
-            runPolled(
-                cancelJob = { VideoExportNative.videoExportCancel(job) },
-                isCancelled = isCancelled,
-                onPoll = { onProgress(VideoExportNative.videoExportProgress(job), true) },
-            ) { VideoExportNative.videoExportRun(job) }
+            render.lyrics?.let { VideoExportNative.videoExportSetLyrics(job, it.timesMs, render.range?.startMs ?: 0L) }
+            coroutineScope {
+                // Ends with the run: native lets the drawing go however the render ends.
+                render.lyrics?.let { launch(Dispatchers.IO) { drawLyrics(job, it, aspect) } }
+                runPolled(
+                    cancelJob = { VideoExportNative.videoExportCancel(job) },
+                    isCancelled = isCancelled,
+                    onPoll = { onProgress(VideoExportNative.videoExportProgress(job), true) },
+                ) { VideoExportNative.videoExportRun(job) }
+            }
             return keptOrThrow(job, aspect, isCancelled)
         } finally {
             VideoExportNative.videoExportDestroy(job)
@@ -407,6 +454,17 @@ class VideoExporter(
             "watermark pass failed: out of memory"
         }
     }
+
+    /** Draws the lyric lines the running job asks for. */
+    private fun drawLyrics(
+        job: Long,
+        lyrics: Lyrics,
+        aspect: ExportAspect,
+    ) = LyricsArt(aspect.width, aspect.height).answer(
+        lyrics.lines,
+        next = { VideoExportNative.videoExportNextLyric(job) },
+        put = { line, rgba, width, height -> VideoExportNative.videoExportPutLyric(job, line, rgba, width, height) },
+    )
 
     /** What the finished job says: kept, cancelled, or a failure thrown in the shell's words. */
     private fun keptOrThrow(

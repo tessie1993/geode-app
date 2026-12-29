@@ -112,4 +112,34 @@ object TagsNative {
         timesMs: LongArray,
         positionMs: Long,
     ): Int
+
+    /**
+     * The line shown over the picture at [positionMs], as [lyricsIndexAt] picks it; [out] takes how strongly, the line
+     * it fades over (-1 none) and how strongly that one still shows. [fades] false: each line is there at once.
+     */
+    external fun lyricsCueAt(
+        timesMs: LongArray,
+        positionMs: Long,
+        fades: Boolean,
+        out: FloatArray,
+    ): Int
+
+    /**
+     * How a line is written on a frame that size: [out] takes the width and height its text may take, its lines, then in
+     * ems the outline, the shadow and the room around it, then three sizes in px, largest first.
+     */
+    external fun lyricsPaint(
+        frameWidth: Int,
+        frameHeight: Int,
+        out: FloatArray,
+    )
+
+    /** The top left corner of a line's tile, x in the high half and y in the low, above [foot] px of controls. */
+    external fun lyricsPlace(
+        frameWidth: Int,
+        frameHeight: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+        foot: Int,
+    ): Long
 }

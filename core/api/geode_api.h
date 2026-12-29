@@ -908,7 +908,8 @@ GEODE_API int         geode_template_is_starter(const char* id);
 /* The template file (viz/looks/TemplateFile): the shell hands the text in and keeps the text out. read: 1 when `text` is a
  * template, out_text[6] = the file text this build writes for it, id, name, scene id, custom shader
  * (NULL when absent), saved palette id, the params into out_frame (n at least geode_viz_param_count) and attack and
- * decay into out_envelope[2]; 0 when it is JSON but no template and -1 when it cannot be read, out_text[0] the reason
+ * decay into out_envelope[2]; 0 when it is JSON but no template and -1 when it cannot be read, or grows past
+ * files::kMaxTemplateBytes as this build writes it, out_text[0] the reason
  * either way. create: a new template's text (fresh id, every other section at its default) for the look given;
  * NULL for a short frame. renamed: the text with `name`; new_copy: with a fresh id, `name`, no author and
  * created_at_ms (NULL when `text` is no template). link_in: the geode://template link in `text` as the

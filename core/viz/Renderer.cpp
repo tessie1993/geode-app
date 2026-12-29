@@ -45,7 +45,8 @@ Renderer::Renderer(AAssetManager* assets, std::string cacheDir)
                           [this] { return marchScale_.load(std::memory_order_relaxed); },
                           [this] { return settingsLatch_.directorSeed(); },
                           [this] { return offscreen_.load(std::memory_order_relaxed); },
-                          [this] { return &shapeGraph_.packed(); }}),
+                          [this] { return &shapeGraph_.packed(); },
+                          [this] { return userPostFx_.load(std::memory_order_relaxed); }}),
       compositePass_(assets_, &programCache_),
       links_([this](const std::string& path) { return assets_.readAsset(path); },
              [this](const std::string& id) {

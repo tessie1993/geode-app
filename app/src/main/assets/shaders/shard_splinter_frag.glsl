@@ -13,6 +13,7 @@ out vec4 fragColor;
 //#include lib_palette
 //#include lib_scene_grade
 //#include lib_neon
+//#include lib_depth
 
 // Shard Splinter: a block of glass that is broken, and broken again, with the light living in its cracks, before a great
 // mirror that has broken by the same rule and shows one running pattern in a thousand pieces that no longer fit.
@@ -379,6 +380,7 @@ void main() {
 
     vec3 col = vec3(0.0), thr = vec3(1.0);
     vec3 look1 = rd, tint1 = vec3(0.0);      // what the first face throws back
+    float seen = DEPTH_FAR;                  // and how far along the ray it is
     float reach = 1.9 + 1.2 * drop;
     float b = dot(ro, rd), disc = b * b - dot(ro, ro) + reach * reach;
     float t = 1.0e3, end = 0.0;
@@ -473,6 +475,7 @@ void main() {
                 vec3 wn = n;
                 for (int j = SP_GENS - 1; j >= 0; j--) wn = about(wn, gBack[j].xyz, -gBack[j].w);
                 look1 = reflect(rd, spun(wn, -gTileTurn));
+                seen = t * uCamFocal / length(vec3(uv, uCamFocal));
                 tint1 = vec3(0.12 + 0.9 * f) * fog * mix(vec3(1.0), ink(gTone + 0.4), 0.3);
             }
             thr *= stain * (0.34 + 0.30 * gClear) * (1.0 - 0.45 * gIn) * (1.0 - f) * (1.0 - 0.7 * line);
@@ -506,4 +509,5 @@ void main() {
     col = col * col * 1.9 / (col + 0.42);
     col = col / (1.0 + 0.30 * max(col.r, max(col.g, col.b)));
     fragColor = vec4(neonFinish(col, 1.5), 1.0);
+    gl_FragDepth = sceneDepth(seen);
 }

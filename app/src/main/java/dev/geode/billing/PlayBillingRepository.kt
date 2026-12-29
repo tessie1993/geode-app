@@ -114,15 +114,13 @@ class PlayBillingRepository(
     override suspend fun restorePurchases(): RestoreResult {
         val connected = connect()
         if (connected != BillingResponseCode.OK) return RestoreResult.Failed(billingErrorFor(connected))
-        return when (val owned = queryOwned()) {
-            null -> RestoreResult.Failed(BillingError.UNKNOWN)
-            else ->
-                when {
-                    owned.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } && isPro.value -> RestoreResult.Restored
-                    owned.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> RestoreResult.PendingFound
-                    else -> RestoreResult.NothingToRestore
-                }
-        }
+        val owned = queryOwned() ?: return RestoreResult.Failed(BillingError.UNKNOWN)
+        val cache = store.load()
+        return restoreResultFor(
+            isPro = isPro.value,
+            paid = owned.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && !cache.refuses(it.purchaseToken) },
+            pending = owned.any { it.purchaseState == Purchase.PurchaseState.PENDING },
+        )
     }
 
     override suspend fun launchPurchase() {
@@ -422,6 +420,23 @@ internal fun PurchaseStatus.settled(isPro: Boolean): PurchaseStatus =
         this != PurchaseStatus.InProgress -> this
         isPro -> PurchaseStatus.Purchased
         else -> PurchaseStatus.Failed(BillingError.UNKNOWN)
+    }
+
+/**
+ * What a restore tells the user, from what Play lists: [paid] a paid Pro that was not refunded,
+ * [pending] one awaiting payment. A paid one that did not make the user Pro failed its signature
+ * check; that is an error on our side, and a buyer must not read that they never bought it.
+ */
+internal fun restoreResultFor(
+    isPro: Boolean,
+    paid: Boolean,
+    pending: Boolean,
+): RestoreResult =
+    when {
+        paid && isPro -> RestoreResult.Restored
+        pending -> RestoreResult.PendingFound
+        paid -> RestoreResult.Failed(BillingError.UNKNOWN)
+        else -> RestoreResult.NothingToRestore
     }
 
 /**

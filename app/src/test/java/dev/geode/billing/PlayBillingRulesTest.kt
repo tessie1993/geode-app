@@ -4,6 +4,7 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import dev.geode.pro.BillingError
 import dev.geode.pro.PurchaseStatus
+import dev.geode.pro.RestoreResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -66,6 +67,15 @@ class PlayBillingRulesTest {
     @Test
     fun `a purchase query never ends an attempt whose sheet may still be up`() {
         assertEquals(PurchaseStatus.InProgress, PurchaseStatus.InProgress.afterQuery())
+    }
+
+    @Test
+    fun `a restore never tells a buyer there is no purchase`() {
+        assertEquals(RestoreResult.Restored, restoreResultFor(isPro = true, paid = true, pending = false))
+        assertEquals(RestoreResult.PendingFound, restoreResultFor(isPro = false, paid = false, pending = true))
+        val unverified = restoreResultFor(isPro = false, paid = true, pending = false)
+        assertEquals("a paid purchase this build cannot verify", RestoreResult.Failed(BillingError.UNKNOWN), unverified)
+        assertEquals(RestoreResult.NothingToRestore, restoreResultFor(isPro = false, paid = false, pending = false))
     }
 
     @Test

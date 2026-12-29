@@ -2,10 +2,9 @@
 // faked GL (core/tests/fakegl): a live scene never waits for a variant's link in draw() while the driver compiles
 // in the background, the every-part stock program draws until the variant is whole, an export and a driver without
 // parallel compile still draw the variant on the frame that asked, a variant that fails is asked for once, only the
-// opening world's variant goes to the binary cache, and every program and shader is deleted. The same for a user's
-// edit of the style's shader (compilePendingIfAny): the program on screen draws until the edit is whole, and stays
-// when it is broken. Then the silk's drift clock (SilkScene::stepDrift) late in a session, and the wave engine
-// (LfoEngine) given a step, a rate or a period that is not a number.
+// opening world's variant goes to the binary cache, and every program and shader is deleted. Then the silk's drift
+// clock (SilkScene::stepDrift) late in a session, and the wave engine (LfoEngine) given a step or a period that is not
+// a number.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -51,14 +50,11 @@ constexpr const char* kPartsDefine = "#define WG_PARTS ";
 struct Context {
     bool parallel = true;
     bool variantsBreak = false;
-    std::string refused;  // a program with a shader holding this text does not link
     GLuint nextName = 1;
     std::set<GLuint> shaders, programs, textures, vaos;
     std::map<GLuint, std::string> shaderSource;
     std::map<GLuint, std::set<GLuint>> attached;
     std::map<GLuint, bool> variant;
-    // Every shader source a program was given, kept once its shaders are gone.
-    std::map<GLuint, std::string> text;
     // Linked and still compiling in the driver's background (the parallel extension): done when the test says.
     std::set<GLuint> compiling;
     std::map<GLuint, std::vector<std::string>> locations;
@@ -76,10 +72,6 @@ void finishCompiles() { gl.compiling.clear(); }
 
 bool brokenShader(GLuint shader) {
     return gl.variantsBreak && gl.shaderSource[shader].find(kPartsDefine) != std::string::npos;
-}
-
-bool refusedProgram(GLuint program) {
-    return !gl.refused.empty() && gl.text[program].find(gl.refused) != std::string::npos;
 }
 
 }  // namespace fake
@@ -115,7 +107,6 @@ void glGetShaderInfoLog(GLuint, GLsizei, GLsizei* length, GLchar*) {
 }
 void glAttachShader(GLuint program, GLuint shader) {
     fake::gl.attached[program].insert(shader);
-    fake::gl.text[program] += fake::gl.shaderSource[shader];
     if (fake::gl.shaderSource[shader].find(fake::kPartsDefine) != std::string::npos) fake::gl.variant[program] = true;
 }
 void glDetachShader(GLuint program, GLuint shader) { fake::gl.attached[program].erase(shader); }
@@ -130,7 +121,7 @@ void glGetProgramiv(GLuint program, GLenum pname, GLint* params) {
     }
     if (pname == GL_LINK_STATUS) {
         if (fake::gl.compiling.erase(program) != 0) ++fake::gl.waits;
-        *params = (fake::gl.variantsBreak && fake::gl.variant[program]) || fake::refusedProgram(program) ? 0 : 1;
+        *params = fake::gl.variantsBreak && fake::gl.variant[program] ? 0 : 1;
         return;
     }
     *params = 1;
@@ -209,9 +200,6 @@ void check(bool ok, const std::string& what) {
 constexpr float kDt = 1.0f / 60.0f;
 const char* const kVert = "#version 300 es\nvoid main() {}\n";
 const char* const kFrag = "#version 300 es\n// morph world\nvoid main() {}\n";
-const char* const kMine = "#version 300 es\n// mine\nvoid main() {}\n";
-const char* const kNewer = "#version 300 es\n// newer\nvoid main() {}\n";
-const char* const kBroken = "#version 300 es\n// broken\nvoid main() {}\n";
 
 struct Stage {
     bool offscreen = false;
@@ -239,20 +227,11 @@ struct Stage {
         f.intensity = 0.9f;
         f.presence = 1.0f;
         f.drop = drop ? 1.0f : 0.0f;
-        scene->setClockStep(kDt, 1.0f);
+        scene->setClockStep(kDt);
         scene->update(f, kDt);
         scene->draw(0.0f);
     }
 
-    // An edit, its compile finished and the frame that takes it.
-    void land(const char* source) {
-        scene->setFragmentSource(source);
-        frame();
-        fake::finishCompiles();
-        frame();
-    }
-
-    bool drew(const char* source) const { return fake::gl.text[fake::gl.drawn].find(source) != std::string::npos; }
     bool drewVariant() const { return fake::gl.variant[fake::gl.drawn]; }
     bool drewWhole() const { return fake::gl.drawn != 0 && fake::gl.compiling.count(fake::gl.drawn) == 0; }
 };
@@ -314,80 +293,7 @@ void releaseWhileAVariantCompiles() {
     check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes the variant still compiling and its shaders");
 }
 
-void anOverrideDropsTheVariant() {
-    Stage s(true);
-    s.frame();
-    fake::finishCompiles();
-    s.frame();
-    check(s.drewVariant(), "the variant draws");
-    s.scene->setFragmentSource(kMine);
-    const int links = fake::gl.links;
-    for (int i = 0; i < 3; ++i) s.frame(i == 0);
-    fake::finishCompiles();
-    s.frame();
-    check(s.drew(kMine), "the override draws once it is whole");
-    check(!s.drewVariant() && fake::gl.programs.size() == 1, "a shader override draws alone: the variant and the stock program are deleted");
-    check(fake::gl.links == links + 1, "an override is never specialized");
-    s.scene->release();
-    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes it");
-}
-
-// Kills an edit compiled and linked inside the frame that takes it.
-void aLiveEditNeverWaitsForItsLink() {
-    Stage s(true);
-    s.land(kMine);
-    check(s.drew(kMine), "the first edit draws");
-    const GLuint old = fake::gl.drawn;
-    const int links = fake::gl.links;
-    s.scene->setFragmentSource(kNewer);
-    bool oldDrew = true;
-    for (int i = 0; i < 5; ++i) {
-        s.frame();
-        oldDrew = oldDrew && fake::gl.drawn == old && s.drewWhole();
-    }
-    check(oldDrew, "the old program draws while the edit compiles");
-    check(fake::gl.links == links + 1, "an edit still compiling is not asked for again (links " + std::to_string(fake::gl.links - links) + ")");
-    fake::finishCompiles();
-    s.frame();
-    check(s.drew(kNewer) && s.drewWhole(), "the edit draws on the first frame after the driver finished it");
-    check(fake::gl.waits == 0, "no frame waited for a link (waits " + std::to_string(fake::gl.waits) + ")");
-    check(fake::gl.programs.size() == 1 && fake::gl.shaders.empty(), "the old program is deleted");
-    s.scene->release();
-    check(fake::gl.programs.empty(), "release deletes the edit");
-}
-
-void aNewerEditReplacesOneStillBuilding() {
-    Stage s(true);
-    s.scene->setFragmentSource(kMine);
-    s.frame();
-    s.scene->setFragmentSource(kNewer);
-    s.frame();
-    check(!s.drew(kMine) && !s.drew(kNewer), "the built-in style draws while they compile");
-    check(s.scene->owesPicture(), "a still picture is drawn on until the edit is in");
-    fake::finishCompiles();
-    s.frame();
-    check(s.drew(kNewer), "the newer edit is the one that lands");
-    check(!s.scene->owesPicture(), "and may stand still again");
-    check(fake::gl.programs.size() == 1 && fake::gl.shaders.empty(), "the edit it replaced is deleted");
-    check(fake::gl.waits == 0, "neither held a frame up");
-}
-
-void aBrokenEditKeepsTheOldProgram() {
-    Stage s(true);
-    s.land(kMine);
-    const GLuint old = fake::gl.drawn;
-    fake::gl.refused = kBroken;
-    const int links = fake::gl.links;
-    s.land(kBroken);
-    check(s.shaderError.find("Link failed") == 0, "a broken edit is reported (" + s.shaderError + ")");
-    for (int i = 0; i < 5; ++i) s.frame();
-    check(fake::gl.drawn == old, "the old program keeps drawing");
-    check(fake::gl.links == links + 1 && fake::gl.programs.size() == 1, "a broken edit is built once and deleted");
-    s.land(kNewer);
-    check(s.drew(kNewer) && s.shaderError.empty(), "an edit that builds clears the error");
-}
-
-// Kills an edit given up as stalled because the picture was held, not because the driver was slow.
+// Kills a build given up as stalled because the picture was held, not because the driver was slow.
 void onlyTimeSpentDrawingCountsAsAStall() {
     fake::gl = fake::Context{};
     fake::gl.parallel = true;
@@ -396,7 +302,7 @@ void onlyTimeSpentDrawingCountsAsAStall() {
     GLuint made = 0;
     std::string error;
     const auto turn = [&](double nowS) {
-        return build.turn(nowS, [&] { made = program::build(kVert, kMine, nullptr, &error); },
+        return build.turn(nowS, [&] { made = program::build(kVert, kFrag, nullptr, &error); },
                           [&] {
                               glDeleteProgram(made);
                               made = 0;
@@ -410,23 +316,6 @@ void onlyTimeSpentDrawingCountsAsAStall() {
     for (int i = 0; i < 80 && last == LiveBuild::Turn::Waiting; ++i) last = turn(nowS += 0.5);
     check(last == LiveBuild::Turn::Stalled, "a driver that never finishes while frames are drawn is");
     check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "and nothing it was given is left");
-}
-
-void anExportTakesAnEditAtOnce() {
-    Stage s(true, true);
-    s.scene->setFragmentSource(kMine);
-    s.frame();
-    check(s.drew(kMine) && s.drewWhole(), "an export draws an edit on the frame that asked for it");
-}
-
-void releaseWhileAnEditCompiles() {
-    Stage s(true);
-    s.land(kMine);
-    s.scene->setFragmentSource(kNewer);
-    s.frame();
-    check(!fake::gl.compiling.empty(), "an edit is compiling");
-    s.scene->release();
-    check(fake::gl.programs.empty() && fake::gl.shaders.empty(), "release deletes the edit still compiling and its shaders");
 }
 
 void anExportBuildsOnTheFrame() {
@@ -501,7 +390,6 @@ void theSilkDriftKeepsMovingLate() {
 void aBadStepDoesNotStayInAWave() {
     const float nan = std::nanf("");
     const float inf = std::numeric_limits<float>::infinity();
-    const GeodeSoundFrame quiet{};
     auto engine = [](LfoWave wave) {
         LfoEngine e;
         e.configs[0].enabled = true;
@@ -514,59 +402,56 @@ void aBadStepDoesNotStayInAWave() {
     for (const float huge : {1e30f, -1e30f, 3e9f}) {
         LfoEngine sine = engine(LfoWave::Sine);
         LfoEngine glide = engine(LfoWave::RandomGlide);
-        sine.tick(kDt, quiet);
-        glide.tick(kDt, quiet);
-        bool finite = std::isfinite(sine.tick(huge, quiet)[0]) && std::isfinite(glide.tick(huge, quiet)[0]);
-        for (int i = 0; i < 30; ++i) finite = finite && std::isfinite(sine.tick(kDt, quiet)[0]) && std::isfinite(glide.tick(kDt, quiet)[0]);
+        sine.tick(kDt);
+        glide.tick(kDt);
+        bool finite = std::isfinite(sine.tick(huge)[0]) && std::isfinite(glide.tick(huge)[0]);
+        for (int i = 0; i < 30; ++i) finite = finite && std::isfinite(sine.tick(kDt)[0]) && std::isfinite(glide.tick(kDt)[0]);
         check(finite, "a wave stepped by " + std::to_string(huge) + " stays a number");
     }
     for (const float bad : {nan, inf, -inf}) {
         LfoEngine sine = engine(LfoWave::Sine);
         LfoEngine control = engine(LfoWave::Sine);
-        LfoEngine random = engine(LfoWave::Random);
-        LfoEngine randomControl = engine(LfoWave::Random);
+        LfoEngine random = engine(LfoWave::RandomGlide);
+        LfoEngine randomControl = engine(LfoWave::RandomGlide);
         for (int i = 0; i < 30; ++i) {
-            sine.tick(kDt, quiet);
-            control.tick(kDt, quiet);
-            random.tick(kDt, quiet);
-            randomControl.tick(kDt, quiet);
+            sine.tick(kDt);
+            control.tick(kDt);
+            random.tick(kDt);
+            randomControl.tick(kDt);
         }
-        const float held = random.tick(kDt, quiet)[0];
-        randomControl.tick(kDt, quiet);
-        const float atBad = sine.tick(bad, quiet)[0];
-        random.tick(bad, quiet);
-        control.tick(0.0f, quiet);
-        randomControl.tick(0.0f, quiet);
+        const float held = random.tick(kDt)[0];
+        randomControl.tick(kDt);
+        const float atBad = sine.tick(bad)[0];
+        random.tick(bad);
+        control.tick(0.0f);
+        randomControl.tick(0.0f);
         const std::string name = std::to_string(bad);
         check(std::isfinite(atBad), "a wave stepped by " + name + " gives a number");
         bool same = true;
         bool sameRandom = true;
         for (int i = 0; i < 30; ++i) {
-            same = same && sine.tick(kDt, quiet)[0] == control.tick(kDt, quiet)[0];
-            sameRandom = sameRandom && random.tick(kDt, quiet)[0] == randomControl.tick(kDt, quiet)[0];
+            same = same && sine.tick(kDt)[0] == control.tick(kDt)[0];
+            sameRandom = sameRandom && random.tick(kDt)[0] == randomControl.tick(kDt)[0];
         }
         check(same, "a step of " + name + " is a stopped step: the wave carries on from where it was");
         check(sameRandom && std::isfinite(held), "a step of " + name + " draws no new random value");
     }
     for (const float bad : {nan, inf, -inf}) {
         LfoEngine wave = engine(LfoWave::Sine);
-        for (int i = 0; i < 30; ++i) wave.tick(kDt, quiet);
-        const float rateAdd[LfoEngine::kSlots] = {bad, bad, bad};
-        const float depthAdd[LfoEngine::kSlots] = {bad, bad, bad};
-        wave.tick(kDt, quiet, rateAdd, depthAdd);
+        for (int i = 0; i < 30; ++i) wave.tick(kDt);
         wave.configs[0].rateSeconds = bad;
-        wave.tick(kDt, quiet);
+        wave.tick(kDt);
         wave.configs[0].rateSeconds = 4.0f;
         bool finite = true;
         bool moves = false;
-        float last = wave.tick(kDt, quiet)[0];
+        float last = wave.tick(kDt)[0];
         for (int i = 0; i < 30; ++i) {
-            const float v = wave.tick(kDt, quiet)[0];
+            const float v = wave.tick(kDt)[0];
             finite = finite && std::isfinite(v);
             moves = moves || v != last;
             last = v;
         }
-        check(finite && moves, "a rate, a depth or a period of " + std::to_string(bad) + " does not stay in the wave");
+        check(finite && moves, "a period of " + std::to_string(bad) + " does not stay in the wave");
     }
 }
 
@@ -575,13 +460,7 @@ void aBadStepDoesNotStayInAWave() {
 int main() {
     liveNeverWaitsForAVariant();
     releaseWhileAVariantCompiles();
-    anOverrideDropsTheVariant();
-    aLiveEditNeverWaitsForItsLink();
-    aNewerEditReplacesOneStillBuilding();
-    aBrokenEditKeepsTheOldProgram();
     onlyTimeSpentDrawingCountsAsAStall();
-    anExportTakesAnEditAtOnce();
-    releaseWhileAnEditCompiles();
     anExportBuildsOnTheFrame();
     withoutParallelCompileTheVariantStillLands();
     aVariantThatFailsIsAskedOnce();

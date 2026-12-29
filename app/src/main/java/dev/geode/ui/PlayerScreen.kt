@@ -111,7 +111,6 @@ internal fun PlayerScreen(
             recordLocked = !gate.allows(ProFeature.STUDIO),
             parts = rememberSongOutline(state.trackUri.takeUnless { external.active })?.parts.orEmpty(),
         )
-    val basicsOnly = { !viewModel.gate.value.allows(ProFeature.ADVANCED_CUSTOMIZATION) }
     val trackUri = state.trackUri
     val recording = record.recording
     val actions =
@@ -127,7 +126,7 @@ internal fun PlayerScreen(
                 onPlayPause = viewModel::togglePlayPause,
                 onNext = viewModel::next,
                 onRepeat = viewModel::cycleRepeatMode,
-                onRandomLook = { visuals.randomizeEverything(basicsOnly = basicsOnly()) },
+                onRandomLook = visuals::randomizeEverything,
                 onRecord = { if (recording) studio.stopRecording() else studio.startRecording() },
                 onDirector = director::setEnabled,
             )

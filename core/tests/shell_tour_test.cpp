@@ -73,13 +73,10 @@ void everyChapterHasSteps() {
 
 void missingControlIsPassedOver() {
     TourFacts facts = visualsShown();
-    facts.shown = tourSpotBit(TourSpot::CustomizeKnobs) | tourSpotBit(TourSpot::CustomizeRandomize);
-    const TourRun run = run1(TourChapter::Customize);
-    const auto first = tourStep(run, facts);
-    check(first && first->spot == TourSpot::CustomizeKnobs && first->index == 1 && first->count == 2, "first of two pointers");
-    if (!first) return;
-    const auto second = tourStep(tourPass(run, first->spot), facts);
-    check(second && second->spot == TourSpot::CustomizeRandomize && second->last(), "second is last");
+    facts.shown = tourSpotBit(TourSpot::StudioMyVideos);
+    const auto step = tourStep(run1(TourChapter::Studio), facts);
+    check(step && step->spot == TourSpot::StudioMyVideos && step->index == 1 && step->count == 1 && step->last(),
+          "the one shown is the first and the last");
 }
 
 void chapterWithNoControlHasNoStep() {
@@ -152,11 +149,11 @@ void aPointerIsNeverReachedByItself() {
 }
 
 void stepCountStaysPut() {
-    TourRun run = run1(TourChapter::Customize);
+    TourRun run = run1(TourChapter::Studio);
     TourFacts f = visualsShown();
-    f.shown = chapterMask(TourChapter::Customize);
+    f.shown = chapterMask(TourChapter::Studio);
     std::vector<std::pair<int, int>> counts;
-    for (size_t i = 0; i < tourChapterSpots(TourChapter::Customize).size(); ++i) {
+    for (size_t i = 0; i < tourChapterSpots(TourChapter::Studio).size(); ++i) {
         const auto step = tourStep(run, f);
         if (!step) {
             check(false, "step expected");
@@ -165,7 +162,7 @@ void stepCountStaysPut() {
         run = tourPass(run, step->spot);
         counts.emplace_back(step->index, step->count);
     }
-    check(counts == std::vector<std::pair<int, int>>{{1, 3}, {2, 3}, {3, 3}}, "1/3 .. 3/3");
+    check(counts == std::vector<std::pair<int, int>>{{1, 2}, {2, 2}}, "1/2, 2/2");
     check(!tourStep(run, f), "nothing left");
 }
 
@@ -180,9 +177,9 @@ void dueOrder() {
 
 void resumePicksUp() {
     TourProgress left = progressDone({TourChapter::Start});
-    left.resume = TourSpot::CustomizeRandomize;
-    check(tourResume(TourChapter::Customize, left).at == 2, "customize resumes at 2");
-    check(tourResume(TourChapter::Studio, left).at == 0, "studio from the top");
+    left.resume = TourSpot::StudioMyVideos;
+    check(tourResume(TourChapter::Studio, left).at == 1, "studio resumes at 1");
+    check(tourResume(TourChapter::Visuals, left).at == 0, "visuals from the top");
 }
 
 void finishingAndSkipping() {
@@ -214,7 +211,7 @@ void proOffer() {
     check(tourOffersPro(run1(TourChapter::Visuals), false), "after visuals");
     check(tourOffersPro(run1(TourChapter::Start), true), "after skipped start");
     check(!tourOffersPro(run1(TourChapter::Start), false), "not after start");
-    check(!tourOffersPro(run1(TourChapter::Customize), false), "not after customize");
+    check(!tourOffersPro(run1(TourChapter::Studio), false), "not after studio");
     TourRun replay = run1(TourChapter::Visuals);
     replay.replay = true;
     check(!tourOffersPro(replay, false), "never after a replay");
@@ -223,7 +220,7 @@ void proOffer() {
 void roundTripAndUnknownNames() {
     TourProgress progress;
     progress.done = {TourChapter::Start, TourChapter::Studio};
-    progress.resume = TourSpot::CustomizeList;
+    progress.resume = TourSpot::StudioMyVideos;
     progress.tips = {GestureTip::SwipeStyles};
     const std::string done = tourEncodeDone(progress);
     const auto resume = tourEncodeResume(progress);
@@ -240,7 +237,7 @@ void oldTourMapsOntoNewChapters() {
     const TourFacts vs = visualsShown();
     const TourProgress old =
         tourDecode(std::string("WELCOME,PLAYER,LIBRARY,CUSTOMIZE,LIVE_VIEW,PRO"), std::string("CUSTOMIZE:3"), std::nullopt);
-    check(old == progressDone({TourChapter::Start, TourChapter::Customize}), "WELCOME is START, CUSTOMIZE stays");
+    check(old == progressDone({TourChapter::Start}), "WELCOME is START, the chapters gone are dropped");
     check(!old.resume, "old resume dropped");
     check(tourDue(old, vs) == TourChapter::Visuals, "visuals is due");
     check(tourResume(TourChapter::Visuals, old).at == 0, "from the top");
@@ -249,7 +246,7 @@ void oldTourMapsOntoNewChapters() {
 
 // The steps the tour no longer has: someone stopped on one starts its chapter from the top.
 void droppedStepsAreForgotten() {
-    for (const char* gone : {"NAV_VISUALS", "STAGE_ARROWS", "STAGE_TOOLS", "STAGE_RECORD"})
+    for (const char* gone : {"NAV_VISUALS", "STAGE_ARROWS", "STAGE_TOOLS", "STAGE_RECORD", "CUSTOMIZE_LIST"})
         check(!tourDecode(std::string("START"), std::string(gone), std::nullopt).resume, gone);
 }
 

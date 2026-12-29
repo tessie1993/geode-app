@@ -68,13 +68,11 @@ the Performance mode if it stuttered or got hot.
 
 ### 4. Make it yours (days 5 to 7)
 
-1. In Looks, open **Customize** and move the **Quick knobs**.
-2. Open other tabs, such as **Colour** and **Shape**, and change something. Tap **Shuffle** on a tab, then undo it.
-3. Open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
+1. In Looks, open **Presets**, tap **Save as preset** and give it a name. Close the app, open it again and load your
    look from **Mine**.
-4. In ⋮ › Settings › **Appearance**, try the six themes and keep the one you like.
+2. In ⋮ › Settings › **Appearance**, try the six themes and keep the one you like.
 
-*Tell us:* did you find what you wanted to change? Was a name or control unclear? Which theme did you keep, and was
+*Tell us:* did your saved look come back as you left it? Which theme did you keep, and was
 anything hard to read in it?
 
 ### 5. Pro for one hour (one evening in week 2)
@@ -82,7 +80,7 @@ anything hard to read in it?
 The trial runs **once, for one hour**, so start it when you have time.
 
 1. Tap a style with a PRO badge. On the page that opens, tap **Try everything free for 1 hour**.
-2. Try some Pro styles and Pro controls in Customize.
+2. Try some Pro styles.
 3. In **Studio**, pick a song and tap **Render**. Leave the app while it works. The video
    should be in **My videos** afterwards. Trial videos are one minute long and carry a watermark.
    Render the same song again with **Visuals** set to **New each time** and compare the two.

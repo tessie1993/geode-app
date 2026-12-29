@@ -135,12 +135,12 @@
 #define GLASS_ENVS 127
 #endif
 
-// ---- the Customize macros ---------------------------------------------------
+// ---- the shared controls ----------------------------------------------------
 //
 // At their defaults each is the identity: Speed (1) scales animation
-// time, Complexity (uMorph 0) adds pieces or detail per style, Chaos (uWarp,
+// time, Morph (0) adds pieces or detail per style, Chaos (uWarp,
 // uTurbulence 0) wobbles surfaces as if the glass were poured and not yet set,
-// Energy (uIntensity 1) scales how far the music moves a style. Colour is pal();
+// Intensity (1) scales how far the music moves a style. Colour is pal();
 // Space is the rig.
 //
 // The style knobs reach each style through the normalization shell below, read
@@ -279,12 +279,12 @@ float glassSpread(float spread) {
     return spread * gGlassDisperse;
 }
 
-/** Animation time under the Speed macro. */
+/** Animation time under Speed. */
 float glassTime() {
     return uTime;  // already integrates Speed (ShaderScene::update)
 }
 
-/** The Energy macro as a gain on in-shader audio reaction, clamped so a high setting cannot fling a shape out of frame. */
+/** Intensity as a gain on in-shader audio reaction, clamped so a high setting cannot fling a shape out of frame. */
 float glassEnergy() {
     return clamp(uIntensity, 0.0, 2.0);
 }
@@ -295,12 +295,12 @@ float glassEnergy() {
  */
 float gGlassFlow = 0.0;
 
-/** The Chaos macro, 0 at default, up to 2: FLOW adds to Warp's share, never below none. */
+/** Chaos, 0 at default, up to 2: FLOW adds to Warp's share, never below none. */
 float glassChaos() {
     return 0.6 * max(2.0 * gGlassIn.warp + 0.5 * gGlassFlow, 0.0) + 0.4 * (2.0 * gGlassIn.chaos);
 }
 
-/** The Complexity macro, 0..1 (the shell's detail input). */
+/** Morph, 0..1 (the shell's detail input). */
 float glassComplexity() {
     return gGlassIn.detail;
 }
@@ -524,7 +524,7 @@ vec3 glassGrain(vec3 n, vec3 p, float amount) {
     return normalize(n + amount * 0.1 * g);
 }
 
-/** Chaos on a marched surface: a distance offset to add to the field. 0 at the default macro. Divide the field by glassSurfaceLip(). */
+/** Chaos on a marched surface: a distance offset to add to the field. 0 at the defaults. Divide the field by glassSurfaceLip(). */
 float glassSurfaceWarp(vec3 p) {
     float amp = 0.035 * glassChaos();
     if (amp <= 1e-4) return 0.0;
@@ -846,7 +846,7 @@ vec3 glassVoid(vec3 d, GlassLook l) {
  * The neon push: the references this family is drawn toward are blacklight art,
  * saturated colour on near black. This lifts a palette colour's saturation
  * (pushing it away from its own grey) without changing its hue, so any palette
- * the user picks still reads, just louder.
+ * still reads, just louder.
  */
 vec3 glassVivid(vec3 c, float amount) {
     float g = dot(c, vec3(0.299, 0.587, 0.114));
@@ -1108,7 +1108,7 @@ vec3 glassSphereTrace(vec3 p, vec3 n, vec3 rd, vec3 c, float r, float ior, float
 
 // ---- marching ------------------------------------------------------------------
 
-/** Interior march budget: under half the user's Detail budget, never past GLASS_MAX_INNER. */
+/** Interior march budget: under half the look's Detail budget, never past GLASS_MAX_INNER. */
 float glassInnerSteps() {
     return min(uSteps * 0.4, float(GLASS_MAX_INNER));
 }

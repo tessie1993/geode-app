@@ -118,7 +118,7 @@ void theSameSeedReplaysTheSameGraph() {
     ShapeGraph c;
     for (int f = 0; f < 600; ++f) {
         const float t = static_cast<float>(f) * kFrame;
-        // Every input wanders, as a reaction route, a wave or a macro knob would move it.
+        // Every input wanders, as a reaction route would move it.
         Inputs in = inputs(0x5EEDull, 0.5f + 0.5f * std::sin(0.7f * t), 0.5f + 0.5f * std::sin(1.3f * t),
                            0.5f + 0.5f * std::sin(0.29f * t), 0.5f + 0.5f * std::sin(0.53f * t), 0.6f + 0.3f * std::sin(0.41f * t));
         in.speed = 1.0f + 0.5f * std::sin(t);

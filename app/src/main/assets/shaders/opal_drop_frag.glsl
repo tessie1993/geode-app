@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   BUILD    Weight        thin threads with beads, clear shells .. heavy drops full of fire
 //   SPACE    Nearness      far off over a wide pool .. close to the drop
 //
-// Complexity (Morph) runs on through the words, Warp and Turbulence bend the stars and stir the pool, Fractal makes the fire
+// Morph runs on through the words, Warp and Turbulence bend the stars and stir the pool, Fractal makes the fire
 // burn brighter, Front layer makes the drop larger, Back layer opens the sky, Life hangs small worlds in it.
 //
 // Written from the mathematics; no code was taken from any published shader.

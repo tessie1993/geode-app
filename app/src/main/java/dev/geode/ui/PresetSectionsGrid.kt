@@ -275,7 +275,7 @@ internal fun PresetNameCell(
             ink,
             style = MaterialTheme.typography.labelLarge,
         )
-        // The app's one ♛ (shared with Styles and Customize), so Pro reads the same on every page.
+        // The app's one ♛ ([ProCrown]), so Pro reads the same on every page.
         if (entry.locked) ProCrown()
         if (entry.name in picks.queued) QueuedMark(ink, Modifier.padding(start = GeodeSpacing.XS))
     }

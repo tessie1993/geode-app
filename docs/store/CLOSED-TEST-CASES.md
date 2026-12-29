@@ -66,7 +66,7 @@ If it shows a real one, stop. The test cards are Google's
 | D7 | Record live for a minute | The video has picture and sound in step | yes |
 | D8 | Cast to a TV; share to a computer on the same Wi-Fi | Picture and sound arrive; both stop when told to | |
 | D9 | Turn on "Remove animations" in Android's settings | The app's own effects calm down | yes |
-| D10 | With a Bluetooth keyboard or a TV remote, move to a locked Pro control and press Enter | The Pro page opens; the control does not change | |
+| D10 | With a Bluetooth keyboard or a TV remote, move to a locked Pro style and press Enter | The Pro page opens; the style does not change | |
 
 ## E. What the policies promise
 

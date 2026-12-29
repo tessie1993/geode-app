@@ -48,7 +48,7 @@ out vec4 fragColor;
 //   4 BUILD    Unstack       one solid rod .. slices flung wide and tilted
 //   5 SPACE    Lean          from the side .. straight down the middle
 //
-// Complexity (uMorph) and Fractal add rounds of holes; Chaos (uWarp, uTurbulence) wrings the rod and folds the melt;
+// Morph and Fractal add rounds of holes; Chaos (uWarp, uTurbulence) wrings the rod and folds the melt;
 // Energy (uIntensity) scales the reactions; Spawn brings more small marbles, Front layer opens the ribbons, Back layer
 // the melt, Life sets small worlds of the same in the air. No clock runs without sound.
 //

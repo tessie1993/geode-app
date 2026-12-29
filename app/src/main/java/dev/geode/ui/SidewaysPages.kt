@@ -23,7 +23,7 @@ import dev.geode.ui.theme.LocalTelevision
  * [selected] is the page asked for. [onSettled] is told of a page the finger brought in once it has come to rest, never
  * half way, so what follows the open page changes once.
  *
- * A slider, a knob or a strip of chips on a page keeps its own sideways drag, to its very end: only a drag that starts
+ * A strip of chips on a page keeps its own sideways drag, to its very end: only a drag that starts
  * on nothing of the kind turns the page. A TV's remote picks pages by name, and without animations they change at once.
  */
 @Composable

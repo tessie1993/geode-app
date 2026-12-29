@@ -149,7 +149,7 @@ void main() {
         float t = float(i) / float(CF_INKS);
         vec3 c = 0.5 + 0.5 * cos(CF_TAU * (vec3(0.0, 0.36, 0.68) + t + tone));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.7);
-        gInk[i] = mix(c, pal(t + tone), mix(0.25, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t + tone), 0.25);
     }
     gFine = 2.0 * k1 + 2.5 * max(k1 - 0.5, 0.0) + uFractal;
     gRing = 6.0 * (1.0 - kick);

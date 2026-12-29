@@ -40,7 +40,7 @@ out vec4 fragColor;
 //
 //   PULSE Pressure, TEXTURE Veins, FLOW Combs, TONE Paper to night, BUILD Splitting, SPACE Depth
 //
-// Speed runs the clocks. Complexity (Morph) mirrors the flower, Warp and Turbulence let the bath swirl, Intensity the
+// Speed runs the clocks. Morph mirrors the flower, Warp and Turbulence let the bath swirl, Intensity the
 // light. Spawn sets the flower's arms apart in number, Fractal one more splitting, Front layer the newest ink, Back
 // layer the oldest, Detail (steps) how many splittings are drawn.
 //
@@ -83,7 +83,7 @@ void inMix() {
         float h = gHue + 0.07 * sin(IN_TAU * 3.0 * t) + 0.30 * smoothstep(0.30, 0.37, t) * smoothstep(1.0, 0.95, t) + 0.27 * smoothstep(0.63, 0.70, t) * smoothstep(1.0, 0.95, t);
         vec3 c = 0.5 + 0.5 * cos(IN_TAU * (vec3(0.0, 0.34, 0.67) + h));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.8);
-        gInks[i] = mix(c, pal(h), mix(0.28, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInks[i] = mix(c, pal(h), 0.28);
     }
 }
 

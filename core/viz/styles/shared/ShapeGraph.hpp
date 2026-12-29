@@ -5,7 +5,7 @@
 namespace geode::viz::shapes {
 
 // The shape graph: a small, morphing scene of up to eight primitives that a raymarched style can melt into
-// its own form (Customize › Shape › Grow › Shapes; lib_shapes.glsl draws it, uShapeMix is how much).
+// its own form (the Shapes param; lib_shapes.glsl draws it, uShapeMix is how much).
 //
 // What it is. A flat list of shapes, each a primitive (ball, block, rounded block, ring, capsule, diamond,
 // drum) with a place, a size, a colour index (0..1 along the style's OWN palette, never a colour of its own)
@@ -19,12 +19,12 @@ namespace geode::viz::shapes {
 // (how many shapes), Morph (how soft every blend is), Formula (which primitives and which operations: four
 // families of mixes along 0..1), Fractal (how far the whole graph is folded into an angular repeat about the
 // vertical axis, and how many folds) and Shapes (how far the shapes spread from the middle). No sound field,
-// no tempo and no beat reaches it: the music moves it only through those params, which the reaction matrix,
-// the waves, the envelopes, the macro knobs and the Auto Director move.
+// no tempo and no beat reaches it: the music moves it only through those params, which the reaction matrix
+// and the Auto Director move.
 //
 // How it moves. A changed input picks a new target; what is shown morphs to it, so nothing ever pops:
 // - every number (place, size, colour index, blend radius, fold amount, melt radius) glides toward its target
-//   with a time constant of kGlideSeconds of wall time (Slider glides keep wall time, as the resolver's do);
+//   with a time constant of kGlideSeconds of wall time (param glides keep wall time, as the resolver's do);
 // - a primitive or operation change crossfades between the old and the new result by a weight that runs
 //   linearly over kCrossfadeSeconds (the shader mixes the two distances, a convex blend of two distance
 //   bounds that stays 1-Lipschitz); a change asked mid-crossfade back to the old one turns the weight around,

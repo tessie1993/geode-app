@@ -289,7 +289,7 @@ void main() {
     float hitT = -1.0;
     if (t < SC_FAR) {
         for (int i = 0; i < SC_MAX_STEPS; i++) {
-            // uSteps is the user's Detail; this loop's own bound is the constant.
+            // uSteps is the look's Detail; this loop's own bound is the constant.
             if (float(i) >= uSteps) break;
             float d = map(ro + rd * t);
             float eps = 0.0008 * t + 0.0008;

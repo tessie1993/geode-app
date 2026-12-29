@@ -20,16 +20,13 @@ constexpr std::array<SpotInfo, kTourSpotCount> kSpots{{
     {TourChapter::Start, TourStepKind::Go, "NAV_PLAYER"},
     {TourChapter::Start, TourStepKind::Point, "PLAYER_VISUAL"},
     {TourChapter::Visuals, TourStepKind::Point, "VISUALS_TABS"},
-    {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_KNOBS"},
-    {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_LIST"},
-    {TourChapter::Customize, TourStepKind::Point, "CUSTOMIZE_RANDOMIZE"},
     {TourChapter::Studio, TourStepKind::Point, "STUDIO_RENDER"},
     {TourChapter::Studio, TourStepKind::Point, "STUDIO_MY_VIDEOS"},
 }};
 
-constexpr std::array<const char*, kTourChapterCount> kChapterNames{"START", "VISUALS", "CUSTOMIZE", "STUDIO"};
+constexpr std::array<const char*, kTourChapterCount> kChapterNames{"START", "VISUALS", "STUDIO"};
 constexpr std::array<const char*, kGestureTipCount> kTipNames{"SWIPE_STYLES",     "DOUBLE_TAP_SHEET",  "HOLD_TO_RECORD",
-                                                              "SWIPE_UP_PLAYER", "SWIPE_DOWN_KNOBS", "SWIRL_RANDOMIZE"};
+                                                              "SWIPE_UP_PLAYER", "SWIRL_RANDOMIZE"};
 
 constexpr const char* kLegacyWelcome = "WELCOME";
 

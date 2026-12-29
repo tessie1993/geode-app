@@ -130,7 +130,6 @@ class StoreFramesTest {
             viz.surfaceCreated()
             viz.surfaceChanged(WIDTH / WARMUP_DIVISOR, HEIGHT / WARMUP_DIVISOR)
             check(viz.setScene(id)) { "native renderer cannot draw it" }
-            viz.setTransition("cut", 0L)
             viz.setSoundTuning(null)
             // The default look, as a new user first meets the style; native resolves its reaction DNA.
             viz.setParams(SceneParams.DEFAULT)

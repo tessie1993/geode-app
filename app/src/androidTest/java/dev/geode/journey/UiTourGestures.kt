@@ -193,7 +193,7 @@ private fun judge(
     val ok: Boolean? =
         when (g.expectedAction) {
             null -> null
-            // A pinch with no action of its own still moves the Zoom and Rotation sliders (Settings, on by default).
+            // A pinch with no action of its own still zooms and turns the visual (Settings, on by default).
             GestureAction.OFF ->
                 if (g.gesture == CanvasGesture.PINCH_TWIST) {
                     after.paramsHash != before.paramsHash
@@ -207,9 +207,8 @@ private fun judge(
             GestureAction.STEP_STYLE -> after.sceneId != before.sceneId
             GestureAction.STEP_PRESET -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
             GestureAction.STEP_PLAYLIST -> after.sceneId != before.sceneId || after.paramsHash != before.paramsHash
-            GestureAction.MACROS -> after.macros && !before.macros
             GestureAction.RECORD -> after.recording || after.recordSaveAsked || paywalled
-            // A new style for everyone (the roll is Pro, the style and preset are not), so no paywall.
+            // A new style, among those the user may keep, so no paywall.
             GestureAction.RANDOMIZE_ALL -> after.sceneId != before.sceneId
             GestureAction.TOUCH_PLAY -> null
             GestureAction.PLAY_PAUSE -> null
@@ -237,7 +236,7 @@ fun UiTour.stageBaseline() {
     if (state().recording) attempt { tap(UiTour.STOP_RECORDING) }
     for (i in 0 until MAX_DISMISSALS) {
         val s = state()
-        if (!(s.quickSettings || s.macros || s.paywall || s.recordSaveAsked)) break
+        if (!(s.quickSettings || s.paywall || s.recordSaveAsked)) break
         back()
     }
     if (!has(hasContentDescription(LIVE_VISUAL))) attempt { tap(VISUALS) }
@@ -276,5 +275,5 @@ private const val POLL_MS = 150L
  */
 private const val GESTURE_TIMEOUT_MS = 8_000L
 
-/** Once something changed: the live state the style is read from is saved through a 400 ms window (`VizStateStore`). */
+/** Once something changed: the look the style is read from is saved through a 400 ms window (`VizStateStore`). */
 private const val GESTURE_SETTLE_MS = 700L

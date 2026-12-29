@@ -35,7 +35,7 @@ out vec4 fragColor;
 // to a great star, all lace; section - other silk.
 // Knobs: 0 PULSE "Billow", 1 TEXTURE "Lace", 2 FLOW "Wind in the silk", 3 TONE "Pearl to night",
 // 4 BUILD "Sphere to star", 5 SPACE "Come closer".
-// Complexity adds finer lace, Chaos and Warp make the silk writhe, Energy the size of the billow. Spawn brings two
+// Morph adds finer lace, Chaos and Warp make the silk writhe, Energy the size of the billow. Spawn brings two
 // lesser shapes up behind, Fractal folds the shape once more, Front layer parts the curtains, Back the sky.
 // Cost: at most 84 steps of one shape of 4 folds and one fold of cloth; lace and nebula once a pixel.
 

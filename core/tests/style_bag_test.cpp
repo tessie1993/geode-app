@@ -284,19 +284,11 @@ void testEnergyLeansTheDraw() {
     check(equal, "with no energy the draws are the plain bag's");
 }
 
-void testOverriddenIsNotRefused() {
-    plan::markOff("style7");
-    const auto refused = plan::refused({}, {"style7"});
-    check(refused.count("style7") == 0, "a quarantined style the user's own shader draws is not refused");
-    check(plan::refused({}, {}).count("style7") == 1, "without an override it is");
-}
-
 }  // namespace
 
 int main() {
     testHeldBackOnlyOpensTheRound();
     testDirectorStepsPlayARoundThrough();
-    testOverriddenIsNotRefused();
     testNoRepeatUntilThePoolHasPlayed();
     testSeeded();
     testRefusedAndQuarantinedNeverDrawn();

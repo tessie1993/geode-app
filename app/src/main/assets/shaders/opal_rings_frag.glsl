@@ -45,7 +45,7 @@ out vec4 fragColor;
 //   BUILD    Thickness     wires .. fat rings that close their own holes
 //   SPACE    Nearness      a small far ornament .. in among the bars
 //
-// Complexity (Morph) slides the lace on, Warp turns the sphere, Turbulence bends the bars, Fractal deepens the lace, Front
+// Morph slides the lace on, Warp turns the sphere, Turbulence bends the bars, Fractal deepens the lace, Front
 // layer thickens the rings, Back layer opens the sky, Life hangs small worlds in it.
 //
 // Written from the mathematics; no code was taken from any published shader.

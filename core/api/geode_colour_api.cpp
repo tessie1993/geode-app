@@ -1,5 +1,5 @@
-// Your colours' C ABI (viz/colour/Colour.hpp): the picker's conversions, the eyedropper's average and the
-// palette swatches the shell draws. Pure, any thread; marshalled by geode_viz_jni.cpp.
+// The colours' C ABI (viz/colour/Colour.hpp): the picker's conversions, a picture's average and the palette
+// swatches the shell draws. Pure, any thread; marshalled by geode_viz_jni.cpp.
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -21,7 +21,6 @@ void sampleRamp(int samples, int* out, At at) {
         out[i] = colour::pack(at(samples > 1 ? static_cast<float>(i) / static_cast<float>(samples - 1) : 0.0f));
     }
 }
-
 
 }  // namespace
 
@@ -52,6 +51,8 @@ int geode_colour_palette_accent(float base, float range) {
     if (!std::isfinite(base) || !std::isfinite(range)) return colour::kNone;
     return colour::pack(colour::paletteAccent(base, range));
 }
+
+int geode_palette_max_stops(void) { return colour::kMaxStops; }
 
 void geode_palette_ramp(const int* stops, int count, int samples, int* out) {
     if (!stops) return;

@@ -26,7 +26,7 @@ namespace geode::sound::player {
 // epoch) starts fresh; for the mic and capture, which have no player to name their boundaries, the silence
 // rule stays, and fadeGain reads 1 (SoundEngine::setPlayerSource).
 //
-// Process-wide and latched like the macro bank and the director: written on the main thread, read once per
+// Process-wide and latched like the director: written on the main thread, read once per
 // frame on each GL thread. An export renderer reads none of them (Renderer::beginFrame): a render has its
 // own track, no player fades, and counts as the player. The flags are the app ring's: a renderer fed another
 // ring (the output mix, audio/OutputMixCapture) hears no player at all (heardAsPlayer).

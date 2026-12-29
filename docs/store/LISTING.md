@@ -25,7 +25,7 @@ description; "title weighs most, the full description is indexed" is ASO vendors
 Left out on purpose: live wallpaper (searched, but the app has none), MilkDrop, Winamp and any
 streaming service's name (other products), spectrum analyzer (not what this is), VJ, trippy,
 psychedelic (autocomplete for them leads elsewhere), and "free", "no ads", "best" in the title
-or short description (Play's policy). "Visualizer" appears 6 times in 3997 characters. Competitors
+or short description (Play's policy). "Visualizer" appears 6 times in 3705 characters. Competitors
 use the word 2 to 15 times, and the two that lead "music visualizer" have the shortest
 descriptions (about 165 words), so there is no case for more.
 
@@ -41,7 +41,7 @@ workflow), then saved as JPEG at quality 95. It runs at the Saver render quality
 GPU, so pictures from a real phone at High would look sharper. Take the set again after any change to the app's look, and look at
 every picture: a run can catch a system window or a page that is still loading.
 
-Upload in this order; every set has all eight. Play shows the first three most. Captions are optional; if you add them,
+Upload in this order; every set has all seven. Play shows the first three most. Captions are optional; if you add them,
 Play wants them under 20% of the image, with no "best", "new", "free" or "download now".
 
 | File | Caption | Alt text (140 characters at most) |
@@ -49,7 +49,6 @@ Play wants them under 20% of the image, with no "best", "new", "free" or "downlo
 | `01-visual-neon-chrome-sea` | 3D visuals that move with your music | A coral-like globe over a rippling chrome sea, with lightning across a pink, orange and blue sky |
 | `02-styles` | 333 visual styles | Styles page with pictures of Neon Chrome Sea, Black Hole and more, under the running visual |
 | `03-visual-glass-orb` | Every song looks different | A patterned glass orb with small floating spheres above flower-shaped platforms |
-| `04-customize` | Shape every look | Customize page with quick knobs for shape, motion, colour and depth, and a button to save a preset |
 | `05-visual-terrain` | Fly through 3D scenes | A dream landscape of striped hills and mushroom shapes under a glowing, hollow moon |
 | `06-player` | A full music player | Music player with a crystal play button, a seek line and Auto Director switched on |
 | `07-studio-render` | Make music videos (Pro) | Studio page set to render the playing song as a 1080p video, with shape and size choices |
@@ -61,9 +60,9 @@ signal, no notifications.
 
 | Set | Size | Count | Play's rule |
 |---|---|---|---|
-| Phone | 1080 x 1920 portrait | 8 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
-| 7-inch tablet | 1920 x 1080 | 8 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
-| 10-inch tablet | 2560 x 1440 | 8 | same |
+| Phone | 1080 x 1920 portrait | 7 | 2 to 8; PNG without alpha or JPEG; at least 4 at 1080 px for recommendation slots |
+| 7-inch tablet | 1920 x 1080 | 7 | at least 4; 16:9 or 9:16; sides 1080 to 7680 px |
+| 10-inch tablet | 2560 x 1440 | 7 | same |
 
 Without a tablet, `adb shell wm size 1920x1080` (and `wm density`) on the phone gives the tablet
 layouts, as the workflow does; `adb shell wm size reset` afterwards. Tablet sets are not

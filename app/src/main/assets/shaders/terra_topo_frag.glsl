@@ -55,7 +55,7 @@ out vec4 fragColor;
 //   4 BUILD    Folding        0 keeps the open coast, 1 keeps the rosette out whatever the song does
 //   5 SPACE    Box depth      a flat print to a deep shadow box
 //
-// Speed is in uTime. Complexity (uMorph) cuts finer lace. Chaos (uWarp, uTurbulence, uTwist) bends the map
+// Speed is in uTime. Morph cuts finer lace. Chaos (uWarp, uTurbulence, uTwist) bends the map
 // (terraChaos). Energy (uIntensity) scales the reactions. Detail (uSteps) is how many sheets the box holds. Spawn,
 // Fractal, the layers and Life are lib_terra's grow, on the coast and on the arms.
 

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #include "viz/director/SongMap.hpp"
 
@@ -120,7 +121,7 @@ void Log::add(State state) {
     e.ms = atMs_;
     for (int f = 0; f < kFields; ++f) {
         const size_t i = static_cast<size_t>(f);
-        if (take_.events.empty() || state_[i] != state[i]) e.changed |= 1u << f;
+        if (((kKnown >> f) & 1u) != 0 && (take_.events.empty() || state_[i] != state[i])) e.changed |= 1u << f;
     }
     if (e.changed == 0) return;
     e.values.reserve(static_cast<size_t>(std::popcount(e.changed)));
@@ -166,7 +167,7 @@ std::string encode(const Take& take) {
     put(body, static_cast<uint32_t>(take.height), 4);
     put(body, static_cast<uint32_t>(take.fps), 4);
     put(body, take.events.size(), 4);
-    // Only what changed: a dragged slider is a few hundred events of one field.
+    // Only what changed: a long pinch is a few hundred events of one field.
     for (const Event& e : take.events) {
         put(body, static_cast<uint64_t>(e.ms), 8);
         put(body, e.changed, 4);
@@ -197,10 +198,17 @@ std::shared_ptr<const Take> decode(const std::string& bytes) {
         e.ms = static_cast<int64_t>(in.number(8));
         e.changed = static_cast<uint32_t>(in.number(4));
         if (e.ms < last || (e.changed >> kFields) != 0) return nullptr;
-        const int values = std::popcount(e.changed);
-        e.values.reserve(static_cast<size_t>(values));
-        for (int v = 0; v < values; ++v) e.values.push_back(in.text());
+        const uint32_t held = e.changed;
+        e.changed &= kKnown;
+        e.values.reserve(static_cast<size_t>(std::popcount(e.changed)));
+        for (int f = 0; f < kFields; ++f) {
+            if (((held >> f) & 1u) == 0) continue;
+            std::string text = in.text();
+            if ((kKnown >> f) & 1u) e.values.push_back(std::move(text));
+        }
         last = e.ms;
+        // Only something retired changed: no other look.
+        if (e.changed == 0 && !take->events.empty()) continue;
         take->events.push_back(std::move(e));
     }
     const bool usable = in.ok && in.at == bytes.size() && !take->events.empty() && !take->track.empty() && take->startMs >= 0 &&

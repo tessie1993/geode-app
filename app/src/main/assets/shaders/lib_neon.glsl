@@ -6,26 +6,25 @@
 //
 // Each of the five draws something of its own (a spiral web, a sea, a lensed
 // disc, a hex bore, a fractal nave), so none of them has a "warp" or a "morph"
-// in the sense the flat styles do. But the user's Customize sliders, the
-// macros (Complexity, Chaos, Energy, Mood), the auto-director and the reaction
+// in the sense the flat styles do. But the looks, the auto-director and the reaction
 // DNA all speak only in the shared SceneParams, so a style that ignores them
 // is a style where half the app goes dead. Each style therefore #defines
 // VIEW_OWNS_SHAPE (lib_scene_uniforms then stops bending its rays a second
 // time) and spends the shared controls on its own geometry, always through the
-// normalized reads below: every one is 0..1 (twist -1..1) at the range its
-// slider covers, and 0 is the look the style was tuned at. One meaning per
+// normalized reads below: every one is 0..1 (twist -1..1) at its param's
+// range, and 0 is the look the style was tuned at. One meaning per
 // read, the same in all five:
 //
 //   neonForm()   Morph       the shape's own metamorphosis: how far the
 //                            style's structure departs from its rest form
 //   neonFlow()   Warp        a smooth bend of the structure itself
 //   neonChaos()  Turbulence  a restless, noisy force inside the scene
-//   neonGlow()   Intensity   the neon emission's extra gain (Energy macro)
+//   neonGlow()   Intensity   the neon emission's extra gain
 //
 // THESE CONTROLS NEVER SIT STILL. MotionField adds about 0.7 x (1 - harmony)
 // to Morph and a third of that to Warp every frame, so Morph lives around
 // 0.2..0.7 in most music; the reaction DNA's Warp and Morph personalities add
-// 0.3..0.8 on every beat; the Complexity macro moves both bases. So a style
+// 0.3..0.8 on every beat. So a style
 // spends them only on what can change smoothly and in place: a glow, a line's
 // sharpness, a displacement's size, a gentle breath of the shape. Never on a
 // count (arms, lines, coils as an integer: it pops on every beat), and never
@@ -36,25 +35,24 @@
 // Twist, tile, ripple, kaleidoscope, mirror and zoom stay with
 // view(): they are views of the picture, and apply to these styles as to any.
 // The six style knobs (lib_scene_uniforms' uKnob: PULSE, TEXTURE, FLOW, TONE,
-// BUILD, SPACE) are a third way in: the user, the routes, waves, envelopes and
-// macro knobs move them, and they rest at exactly 0.5. Each style
+// BUILD, SPACE) are a third way in: they rest at exactly 0.5. Each style
 // adds neonKnob(i), the knob's offset from rest, to the look it names, on top
 // of the shared controls and its own sound reads, so at rest it changes nothing.
 //
 // Colour goes through neonPal(): each style keeps its own neon ramp as its
-// identity, the user's palette (and a colour map, harder) pulls it, Hue shift
+// identity, the look's palette pulls it, Hue shift
 // turns it, and the key of the music slides it.
 
 /** Morph, 0..1. */
 float neonForm() { return clamp(uMorph, 0.0, 1.0); }
 /** Warp, 0..1. */
 float neonFlow() { return clamp(uWarp, 0.0, 1.0); }
-/** Turbulence (0..1.5 on its slider), as 0..1. */
+/** Turbulence (0..1.5), as 0..1. */
 float neonChaos() { return clamp(uTurbulence / 1.5, 0.0, 1.0); }
 /**
  * Intensity's share of the neon emission. grade() already scales the whole
  * frame by uIntensity, so this is half of it again on the emitters only: at
- * the Energy macro's low end (0.2) the neon fades a little more than the
+ * a low Intensity (0.2) the neon fades a little more than the
  * stone, at its top (1.25) it outshines it, and at the default it is 1.
  */
 float neonGlow() { return 0.5 + 0.5 * clamp(uIntensity, 0.0, 2.0); }
@@ -70,14 +68,11 @@ float neonKnob(int i) { return clamp(uKnob[i], 0.0, 1.0) - 0.5; }
 float neonKeyTurn() { return 0.35 * uKeyHue * clamp(uKeyStrength, 0.0, 1.0); }
 
 /**
- * A style's own neon colour `own`, pulled toward the user's palette at the
- * same position `t`. The procedural palettes are a pull of a third, so the
- * neon character survives a change of palette; a colour map is chosen colour
- * by colour, so it takes over most of the way.
+ * A style's own neon colour `own`, pulled a third toward the look's palette at the
+ * same position `t`, so the neon character survives a change of palette.
  */
 vec3 neonPal(vec3 own, float t) {
-    float pull = mix(0.3, 0.85, clamp(uPalLutMix, 0.0, 1.0));
-    return mix(own, pal(t), pull);
+    return mix(own, pal(t), 0.3);
 }
 
 /** ACES filmic: keeps the neon saturated as it blooms instead of clipping to white per channel. */

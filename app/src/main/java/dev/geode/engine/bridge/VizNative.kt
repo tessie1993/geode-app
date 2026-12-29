@@ -1,6 +1,6 @@
 package dev.geode.engine.bridge
 
-// The JNI declarations of geode_viz_jni.cpp for the renderer, its scene and layers.
+// The JNI declarations of geode_viz_jni.cpp for the renderer and its scene.
 object VizNative {
     init {
         GeodeNative.ensureLoaded()
@@ -24,58 +24,6 @@ object VizNative {
         on: Boolean,
     )
 
-    /** Customize › Layers, process-wide (core/viz/LayerState): native keeps the layer; [layer] is the line it last handed back. */
-    external fun layerSet(layer: String)
-
-    /** One field of native's layer changed (`geode_layer_edit`, [field] a `LAYER_*` up to [LAYER_STYLE]); the line to save, or "". */
-    external fun layerEdit(
-        field: Int,
-        value: Float,
-        styleId: String,
-    ): String
-
-    /** What Customize › Layers draws over [activeStyle], by `LAYER_*` (`geode_layer_values`); [family] -1 is the drawn style's. */
-    external fun layerValues(
-        activeStyle: String,
-        family: Int,
-    ): FloatArray
-
-    /** One of the page's lists (`geode_layer_list`, [list] a `LAYER_LIST_*`); [family] as [layerValues] takes it. */
-    external fun layerList(
-        list: Int,
-        activeStyle: String,
-        family: Int,
-    ): Array<String>
-
-    /** The style the layer draws now over [activeStyle], "" for none. */
-    external fun layerShown(activeStyle: String): String
-
-    // Mirrors of GEODE_LAYER_*: a [layerValues] slot, and up to LAYER_STYLE what [layerEdit] changes.
-    const val LAYER_ON: Int = 0
-    const val LAYER_SOURCE: Int = 1
-    const val LAYER_KNOB: Int = 2
-    const val LAYER_BLEND: Int = 3
-    const val LAYER_MIX: Int = 4
-    const val LAYER_STYLE: Int = 5
-    const val LAYER_FAMILY: Int = 6
-    const val LAYER_PICKED: Int = 7
-
-    // Mirrors of GEODE_LAYER_SOURCE_* and GEODE_LAYER_LIST_*.
-    const val LAYER_SOURCE_USER: Int = 0
-    const val LAYER_SOURCE_DIRECTOR: Int = 1
-    const val LAYER_SOURCE_MACRO: Int = 2
-    const val LAYER_LIST_SOURCES: Int = 0
-    const val LAYER_LIST_BLENDS: Int = 1
-    const val LAYER_LIST_FAMILIES: Int = 2
-    const val LAYER_LIST_STYLES: Int = 3
-    const val LAYER_LIST_KNOBS: Int = 4
-
-    external fun vizSetTransition(
-        handle: Long,
-        id: String,
-        durationMs: Long,
-    )
-
     external fun vizTakeDirectorStyleMoments(handle: Long): Int
 
     external fun vizWriteAudio(
@@ -92,28 +40,6 @@ object VizNative {
         saved: FloatArray?,
     )
 
-    /** A renderer's waves, as the saved text (geode_viz_set_lfos). */
-    external fun vizSetLfos(
-        handle: Long,
-        lfos: String,
-    )
-
-    /** A renderer's envelopes, as the saved text (geode_viz_set_adsrs). */
-    external fun vizSetAdsrs(
-        handle: Long,
-        adsrs: String,
-    )
-
-    /**
-     * A renderer's reactions (geode_viz_set_reactions): the user's saved routes (null: Auto, the style's own
-     * play). Native resolves what plays from these, the scene, `reactSeed` and the hand mask ([DirectorNative.handSet], or an
-     * export's pin), which it reads itself. Any thread.
-     */
-    external fun vizSetReactions(
-        handle: Long,
-        reactions: String?,
-    )
-
     /** The style a live surface draws, latched: each [vizFrame] asks for it until the renderer can draw it. Any thread. */
     external fun vizRequestScene(
         handle: Long,
@@ -122,24 +48,19 @@ object VizNative {
 
     /**
      * The user's whole look (geode_viz_set_look): native passes on only the parts that differ from the look set last
-     * on this handle, all of them on a new one. [reactions] null means the style's own routes. Any thread.
+     * on this handle, all of them on a new one. Any thread.
      */
     external fun vizSetLook(
         handle: Long,
         sceneId: String,
         params: FloatArray,
-        lfos: String,
-        adsrs: String,
         tuning: FloatArray?,
-        reactions: String?,
         reducedMotion: Boolean,
-        transitionId: String,
-        transitionMs: Long,
     )
 
     /**
-     * The look a renderer starts on before one is set, a line each: scene id, transition id and its ms, then the
-     * shell's visual defaults: attack, decay, style timer s, playlist interval s and the preset morph's longest s.
+     * The look a renderer starts on before one is set, a line each: scene id, then the shell's visual defaults: attack,
+     * decay, style timer s, playlist interval s and the preset morph's longest s.
      */
     external fun vizLookDefaults(): String
 

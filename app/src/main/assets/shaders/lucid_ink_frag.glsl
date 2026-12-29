@@ -42,7 +42,7 @@ out vec4 fragColor;
 //
 //   PULSE Billow, TEXTURE Fine combs, FLOW Swirl, TONE Inks, BUILD Combing, SPACE Winding
 //
-// Complexity (Morph) combs too, Warp and Turbulence stir the bath, Fractal adds threads, Spawn makes the drops larger,
+// Morph combs too, Warp and Turbulence stir the bath, Fractal adds threads, Spawn makes the drops larger,
 // Front layer thickens the gold, Back layer clears the air.
 //
 // The maps are Lu and Jaffer's mathematical marbling, written afresh; no code was taken from any published shader.

@@ -3,7 +3,7 @@ package dev.geode.model
 import dev.geode.engine.bridge.ShellNative
 
 /** The tour's chapters, in the order it plays them. Settings › Tutorials lists exactly these. */
-enum class TourChapter { START, VISUALS, CUSTOMIZE, STUDIO }
+enum class TourChapter { START, VISUALS, STUDIO }
 
 /**
  * How a step ends. [POINT] lights a control and waits for Next. [GO] lights a control the user is
@@ -24,10 +24,6 @@ enum class TourSpot(
 
     VISUALS_TABS(TourChapter.VISUALS),
 
-    CUSTOMIZE_KNOBS(TourChapter.CUSTOMIZE),
-    CUSTOMIZE_LIST(TourChapter.CUSTOMIZE),
-    CUSTOMIZE_RANDOMIZE(TourChapter.CUSTOMIZE),
-
     STUDIO_RENDER(TourChapter.STUDIO),
     STUDIO_MY_VIDEOS(TourChapter.STUDIO),
 }
@@ -35,7 +31,7 @@ enum class TourSpot(
 val TourChapter.spots: List<TourSpot> get() = TourSpot.entries.filter { it.chapter == this }
 
 /** A gesture worth one mention, the first time someone takes the long way round. */
-enum class GestureTip { SWIPE_STYLES, DOUBLE_TAP_SHEET, HOLD_TO_RECORD, SWIPE_UP_PLAYER, SWIPE_DOWN_KNOBS, SWIRL_RANDOMIZE }
+enum class GestureTip { SWIPE_STYLES, DOUBLE_TAP_SHEET, HOLD_TO_RECORD, SWIPE_UP_PLAYER, SWIRL_RANDOMIZE }
 
 enum class TourPlace { LIBRARY, VISUALS, PLAYER, ELSEWHERE }
 

@@ -2,8 +2,6 @@ package dev.geode.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,13 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -53,7 +44,6 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.geode.R
@@ -72,9 +62,9 @@ import kotlin.math.roundToInt
 
 /**
  * Looks › Auto & screen settings: a page of the panel under the visual, opened from the screen's ⋮. It holds the settings a listener
- * reaches for while watching, split from Customize by kind: what changes the look by itself (the Auto Director,
- * the style timer and what it steps through, the visual playlist), how long
- * the full-screen controls stay, and "Show on a computer" (the Cast stream to a browser, `ui/cast/ComputerLinkRow`).
+ * reaches for while watching: what changes the look by itself (the Auto Director, the style timer and what it steps through, the
+ * visual playlist), how long the full-screen controls stay, and "Show on a computer" (the Cast stream to a browser,
+ * `ui/cast/ComputerLinkRow`).
  *
  * It owns no state of its own. Every row reads and writes the store the matching Settings row uses,
  * so the two can never disagree: the Auto Director is [AutoDirectorStore], the timer, its sources and the
@@ -107,53 +97,6 @@ internal fun VisualsSettingsPage(
         ) {
             QuickSettingsRows(viewModel, general, settings::updateGeneral, onOpenPlaylist, twoColumns)
         }
-    }
-}
-
-/**
- * A drop-in panel keeps every drag that starts on it. Its own controls and scroll take theirs first;
- * a drag left over (across the glass, or a fling past the end of the scroll) is consumed here, so the
- * stage's gestures, the mini player and the shell never see it.
- */
-internal fun Modifier.keepDragsInside(): Modifier =
-    nestedScroll(KeepScrollInside)
-        .pointerInput(Unit) { claimLeftoverDrags() }
-
-/** Takes whatever scroll and fling the panel's own scroll leaves, so none of it travels outward. */
-private object KeepScrollInside : NestedScrollConnection {
-    override fun onPostScroll(
-        consumed: Offset,
-        available: Offset,
-        source: NestedScrollSource,
-    ): Offset = available
-
-    override suspend fun onPostFling(
-        consumed: Velocity,
-        available: Velocity,
-    ): Velocity = available
-}
-
-/**
- * Consumes a gesture's moves once it has travelled past twice the touch slop. The children got the
- * events first (this sits outside them), and every M3 control and the scroll claim their drag at one
- * slop, so they are never starved; what reaches this point unclaimed would otherwise leak outward.
- */
-private suspend fun PointerInputScope.claimLeftoverDrags() {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        val claimAt = viewConfiguration.touchSlop * CLAIM_SLOP_FACTOR
-        var travel = 0f
-        var claimed = false
-        do {
-            val event = awaitPointerEvent()
-            event.changes.forEach { change ->
-                if (!claimed) {
-                    travel += change.positionChangeIgnoreConsumed().getDistance()
-                    claimed = travel > claimAt
-                }
-                if (claimed && !change.isConsumed) change.consume()
-            }
-        } while (event.changes.any { it.pressed })
     }
 }
 
@@ -757,13 +700,9 @@ private val MENU_VALUE_MAX_WIDTH = 160.dp
 private val CHECK_SLOT = 24.dp
 private const val LABEL_WEIGHT = 1f
 private const val SLIDER_WEIGHT = 1.2f
-private const val CLAIM_SLOP_FACTOR = 2f
 
 /** Android 16 ignores an app's orientation request on a display this wide (smallest width, dp). */
 private const val LARGE_SCREEN_DP = 600
 
 private val INTERVAL_RANGE =
     AutoVisualsPrefsStore.INTERVAL_SEC.first.toFloat()..AutoVisualsPrefsStore.INTERVAL_SEC.last.toFloat()
-
-/** How dense the drop-in panels are: the visual shows as colour, nothing behind reads as text. */
-internal const val DROP_IN_FILL = 0.9f

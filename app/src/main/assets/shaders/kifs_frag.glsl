@@ -188,12 +188,12 @@ void main() {
         float t = tone + 0.10 * sin(JB_TAU * x) + 0.36 * smoothstep(0.35, 0.50, x) * smoothstep(0.92, 0.80, x);
         vec3 c = 0.5 + 0.5 * cos(JB_TAU * (vec3(0.02, 0.34, 0.60) + t));
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.85);
-        gInk[i] = mix(c, pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gInk[i] = mix(c, pal(t), 0.2);
     }
 
     for (int i = 0; i < 3; i++) {
         float t = tone + 0.46 + 0.13 * float(i) - 0.06 * open_;
-        gLamp[i] = mix(0.5 + 0.5 * cos(JB_TAU * (vec3(0.02, 0.34, 0.60) + t)), pal(t), mix(0.2, 0.85, clamp(uPalLutMix, 0.0, 1.0)));
+        gLamp[i] = mix(0.5 + 0.5 * cos(JB_TAU * (vec3(0.02, 0.34, 0.60) + t)), pal(t), 0.2);
     }
 
     // The fold: 0 a cuboctahedron, 0.39 an icosahedron, 1.05 an octahedron, and the same again the other way.

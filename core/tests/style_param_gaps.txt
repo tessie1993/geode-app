@@ -1,3 +1,3 @@
-# Customize controls shown on a style that do not move it yet: core/tests/style_reads_test.cpp fails a gap
+# Params that reach a style and do not move it yet: core/tests/style_reads_test.cpp fails a gap
 # missing here and a line that names a gap that has closed, so this file only shrinks. One line per style,
 # "<style>: <field> ..."; style_reads_test --gaps /dev/null --matrix prints the current set in this format.

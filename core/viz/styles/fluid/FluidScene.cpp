@@ -12,7 +12,6 @@ namespace geode::viz {
 
 void FluidScene::init() {
     sim_.onShaderError = [this](const std::string& m) { host_.onShaderError(m); };
-    sim_.offscreen = host_.offscreen;
     sim_.setTemperature(style_.buoyancy > 0.0f);
     sim_.create();
     choreography_.reset();
@@ -68,18 +67,12 @@ void FluidScene::simulate() {
     const float pcmKick = std::clamp(pcmStrike_, 0.0f, 1.0f);
     sim_.pressureIterations = std::clamp(p.fluidIterations, 8, 40);
     sim_.pressureDamp = std::clamp(p.fluidPressure, 0.0f, 1.0f);
-    // The style's multipliers sit on the user's values, inside the same clamps.
+    // The style's multipliers sit on the look's values, inside the same clamps.
     sim_.velocityDissipation = std::clamp(p.fluidVelocityDissipation * style_.velocityDissipation, 0.0f, 4.0f);
     sim_.curlStrength = fluid::math::curlStrength(p.fluidCurl, style_.curl, p.fluidCurlAudio, live::mid(f), pcmKick);
     sim_.densityDissipation =
         std::clamp(p.fluidDensityDissipation * style_.densityDissipation, 0.0f, 4.0f) * (1.0f + p.fluidFadeAudio * (1.0f - energy));
     sim_.chromaticAging = std::clamp(p.fluidChromaticAging, 0.0f, 1.0f);
-    sim_.audioBass = live::bass(f);
-    sim_.audioMid = live::mid(f);
-    sim_.audioTreble = live::treble(f);
-    sim_.audioEnergy = energy;
-    sim_.audioBeat = live::hit(f);
-    sim_.timeSeconds = time_;
     sim_.dyeOn = p.fluidDyeEnabled;
     // The couplings this engine added, each a blend of the sound frame (FluidMath Drives).
     const fluid::math::Drives drive = fluid::math::drives(f);
@@ -104,12 +97,11 @@ void FluidScene::simulate() {
     const float hueBase = hue::base(p.paletteBase()) + style_.hueOffset;
     const float hueSpan = hue::span(p.hueRange, p.paletteRange());
     choreography_.tick(f, simDt, sim_.aspect());
-    emitters_.fieldSet = host_.fieldSet ? host_.fieldSet() : nullptr;
     emitters_.tick(f, simDt, sim_.aspect(), hueBase, hueSpan, splats_);
     for (const auto& s : splats_) sim_.queueSplat(s);
     sim_.step(simDt);
     if (particles_.available() && p.fluidParticlesEnabled) {
-        applyChoreographyTo(particles_, sim_.aspect());
+        applyChoreographyTo(particles_);
         particles_.step(simDt, sim_.velocityTex(), sim_.aspect(), sim_.flowScale(), time_);
     }
     look_.bloomIntensity = std::clamp(p.fluidBloomIntensity * style_.bloom, 0.1f, 2.0f) * (0.6f + p.fluidBloomAudio * energy);

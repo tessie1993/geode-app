@@ -9,6 +9,7 @@
 #include <bit>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #include "viz/director/SongMap.hpp"
 
@@ -25,10 +26,10 @@ void check(bool ok, const char* what) {
 
 const auto kSong = std::make_shared<const std::string>("content://media/7");
 
-take::State look(const std::string& scene, float slider) {
+take::State look(const std::string& scene, float value) {
     take::State s;
     s[take::kScene] = scene;
-    s[take::kParams] = take::floats(std::vector<float>{slider, 0.25f});
+    s[take::kParams] = take::floats(std::vector<float>{value, 0.25f});
     s[take::kDirector] = "0.000000 0";
     return s;
 }
@@ -61,12 +62,13 @@ void testChangesComeBack() {
     Recording r;
     check(r.run(0, 1000, 42'000, look("a", 0.1f)) == 1, "a still look is logged once");
     r.version = 2;
-    check(r.run(1000, 2000, 42'100, look("a", 0.9f)) == 1, "a changed slider is logged, a corrected clock is not a seek");
+    check(r.run(1000, 2000, 42'100, look("a", 0.9f)) == 1, "changed params are logged, a corrected clock is not a seek");
     r.version = 3;
     r.run(2000, 3000, 42'000, look("b", 0.9f));
     const auto t = r.log.take(3000, 1080, 2400, 30);
     check(t && t->track == *kSong && t->startMs == 42'000 && t->seed == 9 && t->events.size() == 3, "the take knows its song, place and seed");
     if (!t) return;
+    check(t->events[0].changed == take::kKnown, "the first event is the whole look");
     check(t->events[1].changed == 1u << take::kParams && t->events[2].changed == 1u << take::kScene, "an event names only what changed");
     check(!t->directed(), "no director drove");
 
@@ -89,9 +91,9 @@ void testChangesComeBack() {
 // Ten seconds in which now one part of the look moves, now another.
 take::State moving(int i) {
     take::State s = look(i < 90 ? "a" : "b", static_cast<float>(i));
-    s[take::kBank] = std::string(800, static_cast<char>('a' + i / 50));
-    s[take::kPalettes] = i % 40 < 20 ? "" : "palettes";
-    s[take::kHand] = std::to_string(i / 30);
+    s[take::kTuning] = std::string(800, static_cast<char>('a' + i / 50));
+    s[take::kTransition] = i % 40 < 20 ? "" : "1200";
+    s[take::kMorph] = std::to_string(i / 30);
     s[take::kDirector] = i / 70 == 1 ? "0.500000 1" : "0.000000 0";
     return s;
 }
@@ -114,21 +116,21 @@ void testOnlyChangesAreHeld() {
     // What this version of the file has always been for these looks: its length and the checksum in its header.
     uint32_t sum = 0;
     for (size_t i = 0; i < 4; ++i) sum |= static_cast<uint32_t>(static_cast<uint8_t>(file[8 + i])) << (8 * i);
-    check(file.size() == 8296 && sum == 2609440876u, "the file is byte for byte what it was");
+    check(file.size() == 8244 && sum == 1984572749u, "the file is byte for byte what it was");
 
     const auto back = take::decode(file);
     check(back && take::encode(*back) == file, "and is written the same again");
     if (!back) return;
     check(t->directed() && back->directed(), "the director drove for a while");
     for (const auto& held : {t, back}) {
-        size_t bank = 0;
+        size_t tuning = 0;
         for (const take::Event& e : held->events) {
             check(e.values.size() == static_cast<size_t>(std::popcount(e.changed)), "an event holds the fields that changed");
-            bank += e.value(take::kBank).size();
+            tuning += e.value(take::kTuning).size();
         }
         check(held->events[1].values.size() == 1 && held->events[1].value(take::kParams) == moving(1)[take::kParams], "a moved slider and no more");
-        check(held->events[1].value(take::kBank).empty(), "a field that stayed is not held again");
-        check(bank == 4 * 800, "a bank changed three times is held four times");
+        check(held->events[1].value(take::kTuning).empty(), "a field that stayed is not held again");
+        check(tuning == 4 * 800, "a tuning changed three times is held four times");
         take::Player play(held);
         for (int i = 0; i < kLooks; ++i) {
             uint32_t changed = 0;
@@ -141,6 +143,53 @@ void testOnlyChangesAreHeld() {
             check(at && *at == moving(i), "also when frames pass several changes");
         }
     }
+}
+
+// A take kept before the fields between were retired: it still opens, without them.
+void testOldTake() {
+    constexpr uint32_t kAll = (1u << take::kFields) - 1u;
+    constexpr uint32_t kRetired = kAll & ~take::kKnown;
+    take::Take old;
+    old.track = *kSong;
+    old.startMs = 42'000;
+    old.durationMs = 3000;
+    old.seed = 9;
+    old.width = 1080;
+    old.height = 2400;
+    old.fps = 30;
+    take::State state = look("a", 0.1f);
+    state[take::kTransition] = "1200 dissolve";
+    // An event as an old version wrote it: the fields it names, retired ones included.
+    const auto add = [&](int64_t ms, uint32_t changed) {
+        take::Event e;
+        e.ms = ms;
+        e.changed = changed;
+        for (int f = 0; f < take::kFields; ++f) {
+            if ((changed >> f) & 1u) e.values.push_back(state[static_cast<size_t>(f)]);
+        }
+        old.events.push_back(std::move(e));
+    };
+    for (int f = 0; f < take::kFields; ++f) {
+        if ((kRetired >> f) & 1u) state[static_cast<size_t>(f)] = "old " + std::to_string(f);
+    }
+    add(0, kAll);
+    for (int f = 0; f < take::kFields; ++f) {
+        if ((kRetired >> f) & 1u) state[static_cast<size_t>(f)] = "newer " + std::to_string(f);
+    }
+    add(1000, kRetired);
+    state[take::kScene] = "b";
+    add(2000, kRetired | 1u << take::kScene);
+
+    const auto back = take::decode(take::encode(old));
+    check(back && back->events.size() == 2 && back->track == old.track && back->startMs == 42'000, "a take with retired fields opens");
+    if (!back || back->events.size() != 2) return;
+    take::State first = look("a", 0.1f);
+    first[take::kTransition] = "1200 dissolve";
+    take::State last = first;
+    last[take::kScene] = "b";
+    check(back->events[0].changed == take::kKnown && lookAfter(*back, 0) == first, "its first look is whole, without them");
+    check(back->events[1].ms == 2000 && back->events[1].changed == 1u << take::kScene && lookAfter(*back, 1) == last,
+          "a change of retired fields alone is no other look");
 }
 
 void testWhatCannotBeRenderedAgain() {
@@ -211,6 +260,7 @@ void testFileOfTheVideo() {
 int main() {
     testChangesComeBack();
     testOnlyChangesAreHeld();
+    testOldTake();
     testWhatCannotBeRenderedAgain();
     testDragIsThinned();
     testFileOfTheVideo();

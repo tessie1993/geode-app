@@ -67,7 +67,7 @@ internal fun PictureTile(
                 .fillMaxHeight(SCRIM_SHARE)
                 .background(TILE_SCRIM),
         )
-        // The app's one ♛ (shared with Customize), so Pro reads the same on every page.
+        // The app's one ♛ ([ProCrown]), so Pro reads the same on every page.
         if (face.locked) {
             ProCrown(
                 Modifier

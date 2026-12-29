@@ -35,7 +35,6 @@ void otherTabsStepStyles() {
     const uint32_t shown = step::kSheetShown | step::kOnLook;
     check(step::target(step::kPageStyles, shown, 4) == step::kStyles, "Styles, another style on: styles");
     check(step::target(step::kPageStyles, 0, 4) == step::kStyles, "full screen after Styles: styles");
-    check(step::target(step::kPageCustomize, shown, 4) == step::kStyles, "Customize: styles");
     check(step::target(step::kPageTextures, shown, 4) == step::kStyles, "Textures: styles");
     check(step::target(step::kPageSettings, shown, 4) == step::kStyles, "Visuals › Settings: styles");
     check(step::target(42, shown, 4) == step::kStyles, "an unknown page: styles");

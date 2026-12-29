@@ -8,10 +8,10 @@
 
 namespace geode::viz {
 
-// Programs a live scene swaps in while it draws (Morph World's part variants, a user's edited shader, the fluid's
-// injection shaders), built across frames by a stager of their own: the scene keeps drawing the programs it has and
-// takes the new ones on the frame that finds them whole. With GL_KHR_parallel_shader_compile no frame waits for a
-// link; without it a frame does one blocking compile at most (BuildBudget).
+// Programs a live scene swaps in while it draws (Morph World's part variants), built across frames by a stager of
+// their own: the scene keeps drawing the programs it has and takes the new ones on the frame that finds them whole.
+// With GL_KHR_parallel_shader_compile no frame waits for a link; without it a frame does one blocking compile at most
+// (BuildBudget).
 //
 // ask() starts over for a new source, then turn() runs once per frame until it answers Whole or Stalled. An export
 // never comes here: it builds on the frame, so its frames do not depend on the driver's pace. GL thread only.

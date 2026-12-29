@@ -21,9 +21,7 @@ public:
     struct Frame {
         GLuint texA = 0;
         GLuint texB = 0;
-        GLuint texL = 0;
         float progress = 1.0f;  // texA's share against texB
-        float layerMix = 0.0f;  // texL's share, 0 with no layer
         int width = 1;          // the scene textures' size
         int height = 1;
     };

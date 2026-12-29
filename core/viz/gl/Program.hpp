@@ -87,8 +87,6 @@ public:
         const GLint at = loc(id);
         if (at >= 0 && memo_.changed(index(id), columns, 9 * sizeof(float))) glUniformMatrix3fv(at, 1, GL_FALSE, columns);
     }
-    // Every remembered value is unknown again (the program's uniforms were written some other way).
-    void forgetValues() { memo_.clear(); }
 
 private:
     static size_t index(Uniform id) { return static_cast<size_t>(id); }

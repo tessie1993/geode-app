@@ -5,15 +5,14 @@
 
 namespace geode::viz::config {
 
-// The config params schema (#423): the values the data stores hold beside the scene params (LFO and
-// envelope slots, the palette maker's gradient, the look's envelope, the preset morph), one row each in
-// viz/params/ConfigTable.inc. Everything here is constexpr and header-only, so viz/modulation/Lfo and viz/modulation/Adsr read their
+// The config params schema (#423): the values the data stores hold beside the scene params (a slow wave's
+// period and depth, the look's envelope, the preset morph), one row each in
+// viz/params/ConfigTable.inc. Everything here is constexpr and header-only, so viz/modulation/Lfo reads its
 // defaults and ranges from the rows without a new translation unit to link; only the shell's text table
-// (geode_config_schema_text) lives in viz/params/ConfigFields.cpp. The conversions the stores run on old saves
-// are in viz/params/ConfigMath.hpp.
+// (geode_config_schema_text) lives in viz/params/ConfigFields.cpp.
 
 enum class Kind { Float, Int, Bool };
-enum class Unit { None, Seconds, Fraction, Turns, Degrees, Points, Times };
+enum class Unit { None, Seconds, Fraction, Degrees, Points, Times };
 
 // Every row's slot, as <group>_<name>: Slot::lfo_rateSeconds is the LFO period's row.
 enum class Slot : int {
@@ -54,8 +53,7 @@ constexpr bool sameText(const char* a, const char* b) {
 }
 }  // namespace detail
 
-// A row's position inside its group: for lfo and adsr the float index on the slot's
-// wire.
+// A row's position inside its group.
 constexpr int indexInGroup(Slot s) {
     int index = 0;
     for (int i = 0; i < static_cast<int>(s); ++i) {
@@ -78,7 +76,7 @@ inline float sanitized(Slot s, float v) { return std::isfinite(v) ? clampTo(s, v
 //   configs|<kTextVersion>|<kCount>
 //   config|<group>|<index>|<name>|<FLOAT|INT|BOOL>|<default>|<min>|<max>|<UNIT>
 // one config row per table row, in table order; <index> is indexInGroup; numbers in the shortest form
-// that reads back to the same float; UNIT is NONE, SECONDS, FRACTION, TURNS, DEGREES, POINTS or TIMES.
+// that reads back to the same float; UNIT is NONE, SECONDS, FRACTION, DEGREES, POINTS or TIMES.
 inline constexpr int kTextVersion = 1;
 const std::string& schemaText();
 

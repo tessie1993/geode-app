@@ -22,6 +22,10 @@ add_library(geode_sound STATIC
     sound/interp/FrameBlend.cpp
     sound/interp/PlayoutClock.cpp
     sound/interp/Waveform.cpp
+    sound/network/Builtins.cpp
+    sound/network/Network.cpp
+    sound/network/Plan.cpp
+    sound/network/Registry.cpp
     sound/Tuning.cpp
 )
 target_include_directories(geode_sound PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -143,6 +147,9 @@ add_library(geode_core STATIC
     api/geode_export_dsp_api.cpp
     viz/resolver/EngineSettings.cpp
     viz/resolver/Resolver.cpp
+    soundfile/NetworkFile.cpp
+    viz/knobs/SavedKnobs.cpp
+    viz/knobs/StyleKnobs.cpp
     viz/nodes/GraphPlayer.cpp
     viz/nodes/NodeGraph.cpp
     viz/nodes/NodeRunner.cpp

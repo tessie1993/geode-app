@@ -18,11 +18,13 @@ constexpr SettingInfo choice(const char* key, const char* choices, float fallbac
 constexpr SettingInfo flag(const char* key, bool fallback) {
     return {key, SettingKind::Flag, fallback ? 1.0f : 0.0f, 0.0f, 1.0f, "", ""};
 }
+constexpr SettingInfo whole(const char* key, float fallback, float lo, float hi) { return {key, SettingKind::Whole, fallback, lo, hi, "", ""}; }
 constexpr SettingInfo named(const char* key, SettingKind kind) { return {key, kind, kUnset, 0.0f, 0.0f, "", ""}; }
 
 constexpr std::array kSource{
     named("source", SettingKind::Sound),
-    SettingInfo{"index", SettingKind::Whole, 0.0f, 0.0f, 63.0f, "", ""},
+    whole("index", 0.0f, 0.0f, 63.0f),
+    flag("all", false),
 };
 constexpr std::array kBand{
     number("low", 20.0f, 20.0f, 20000.0f, "Hz"),
@@ -31,6 +33,7 @@ constexpr std::array kBand{
     choice("level", "relative|absolute"),
     choice("part", "all|drums|notes"),
 };
+constexpr std::array kBands{kBand[0], kBand[1], kBand[2], kBand[3], kBand[4], whole("count", 16.0f, 1.0f, kMaxChannels)};
 constexpr std::array kConstant{number("value", 0.0f, -kBig, kBig)};
 constexpr std::array kMath{
     choice("op", "add|subtract|multiply|divide|min|max|average"),
@@ -95,8 +98,9 @@ constexpr std::array kSpring{number("frequency", 2.0f, 0.05f, 20.0f, "Hz"), numb
 constexpr std::array kNoise{
     choice("shape", "smooth|step"),
     number("period", 1.0f, 0.02f, 600.0f, "s"),
-    SettingInfo{"seed", SettingKind::Whole, 0.0f, 0.0f, 65535.0f, "", ""},
+    whole("seed", 0.0f, 0.0f, 65535.0f),
     number("amplitude", 1.0f, 0.0f, kBig),
+    whole("count", 1.0f, 1.0f, kMaxChannels),
 };
 constexpr std::array kArea{number("speed", 1.0f, -kBig, kBig), number("wrap", 0.0f, 0.0f, kBig)};
 constexpr std::array kCount{
@@ -120,6 +124,9 @@ constexpr std::array kLogic{
     number("threshold", 0.5f, -kBig, kBig),
     number("releaseThreshold", kUnset, -kBig, kBig),
 };
+constexpr std::array kSpread{whole("count", 8.0f, 1.0f, kMaxChannels), number("delay", 0.05f, 0.0f, 2.0f, "s")};
+constexpr std::array kSelect{whole("first", 0.0f, 0.0f, kMaxChannels - 1), whole("count", 1.0f, 1.0f, kMaxChannels)};
+constexpr std::array kCombine{choice("op", "max|min|average|sum|length")};
 constexpr std::array kKnob{
     SettingInfo{"label", SettingKind::Text, 0.0f, 0.0f, 0.0f, "", ""},
     number("min", 0.0f, -kBig, kBig),
@@ -130,11 +137,13 @@ constexpr std::array kOut{
     named("target", SettingKind::Target),
     number("amount", 1.0f, -2.0f, 2.0f),
     choice("mode", "add|multiply"),
+    choice("level", "sound|steady"),
 };
 
 constexpr std::array<NodeInfo, kNodeTypeCount> kNodeTypes{{
     {NodeType::Source, "source", 0, 0, "", kSource},
     {NodeType::Band, "band", 0, 0, "", kBand},
+    {NodeType::Bands, "bands", 0, 0, "", kBands},
     {NodeType::Constant, "constant", 0, 0, "", kConstant},
     {NodeType::Math, "math", 1, kMaxInputs, "value", kMath},
     {NodeType::Remap, "remap", 1, 1, "value", kRemap},
@@ -157,6 +166,10 @@ constexpr std::array<NodeInfo, kNodeTypeCount> kNodeTypes{{
     {NodeType::Switch, "switch", 3, kMaxInputs, "index|value", {}},
     {NodeType::Blend, "blend", 3, kMaxInputs, "index|value", {}},
     {NodeType::Logic, "logic", 1, kMaxInputs, "value", kLogic},
+    {NodeType::Spread, "spread", 1, 1, "value", kSpread},
+    {NodeType::Merge, "merge", 1, kMaxInputs, "set", {}},
+    {NodeType::Select, "select", 1, 1, "set", kSelect},
+    {NodeType::Combine, "combine", 1, 1, "set", kCombine},
     {NodeType::Knob, "knob", 0, 0, "", kKnob},
     {NodeType::Out, "out", 1, 1, "value", kOut},
 }};
@@ -169,10 +182,12 @@ constexpr bool tableIsWhole() {
 }
 static_assert(tableIsWhole(), "kNodeTypes follows NodeType's order, no kind over kMaxSettings");
 static_assert(kTrigger.size() == set::kTriggerComplete + 1 && kLimit.size() == set::kLimitRounding + 1 &&
-                  kLag.size() == set::kLagMaxFall + 1 && kOut.size() == set::kOutMode + 1 && kNoise.size() == set::kNoiseAmplitude + 1 &&
+                  kLag.size() == set::kLagMaxFall + 1 && kOut.size() == set::kOutLevel + 1 && kNoise.size() == set::kNoiseCount + 1 &&
                   kSpring.size() == set::kSpringMode + 1 && kArea.size() == set::kAreaWrap + 1 && kCount.size() == set::kCountWrap + 1 &&
                   kEcho.size() == set::kEchoFeedback + 1 && kWave.size() == set::kWaveWidth + 1 &&
-                  kLogic.size() == set::kLogicReleaseThreshold + 1 && kKnob.size() == set::kKnobDefault + 1,
+                  kLogic.size() == set::kLogicReleaseThreshold + 1 && kKnob.size() == set::kKnobDefault + 1 &&
+                  kSource.size() == set::kSourceAll + 1 && kBands.size() == set::kBandsCount + 1 && kSpread.size() == set::kSpreadDelay + 1 &&
+                  kSelect.size() == set::kSelectCount + 1,
               "the set:: places follow the rows");
 
 }  // namespace

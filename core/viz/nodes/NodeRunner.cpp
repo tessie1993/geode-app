@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <utility>
 
 #include "viz/modulation/Slew.hpp"
@@ -32,36 +33,6 @@ float sane(double v) {
 // How much of the way a follower goes in `dt` when it is to cover 90% of a change in `seconds`.
 float reach(float dt, float seconds) { return slew::alpha(dt, static_cast<float>(static_cast<double>(seconds) / kLn10)); }
 
-// `dt` of a damped oscillator pulled toward `target`, which stands still for it: the exact solution, so the length of a
-// hop changes nothing but where it is read.
-void swing(double& y, double& v, double target, double omega, double damping, double dt) {
-    const double e = y - target;
-    const double a = damping * omega;
-    if (damping < 0.9999) {
-        const double beta = omega * std::sqrt(1.0 - damping * damping);
-        const double fade = std::exp(-a * dt);
-        const double c = std::cos(beta * dt);
-        const double s = std::sin(beta * dt);
-        y = target + fade * (e * c + (v + a * e) / beta * s);
-        v = fade * (v * c - (a * v + omega * omega * e) / beta * s);
-    } else if (damping <= 1.0001) {
-        const double fade = std::exp(-omega * dt);
-        const double k = v + omega * e;
-        y = target + fade * (e + k * dt);
-        v = fade * (v - omega * k * dt);
-    } else {
-        const double r = omega * std::sqrt(damping * damping - 1.0);
-        const double slow = -a + r;
-        const double fast = -a - r;
-        const double p = (v - fast * e) / (slow - fast);
-        const double q = e - p;
-        const double ps = p * std::exp(slow * dt);
-        const double qf = q * std::exp(fast * dt);
-        y = target + ps + qf;
-        v = slow * ps + fast * qf;
-    }
-}
-
 // -1..1 for a cell of a noise pattern (splitmix64's finish): the same on every device.
 float cellValue(std::uint32_t run, std::uint32_t seed, std::uint64_t cell) {
     std::uint64_t z = ((static_cast<std::uint64_t>(run) << 32) | seed) + (cell + 1) * 0x9E3779B97F4A7C15ull;
@@ -71,8 +42,8 @@ float cellValue(std::uint32_t run, std::uint32_t seed, std::uint64_t cell) {
     return static_cast<float>(static_cast<double>(z >> 40) / static_cast<double>((1u << 24) - 1) * 2.0 - 1.0);
 }
 
-float combine(const Program::Op& op, const std::array<float, kMaxNodes>& values) {
-    const auto at = [&](int i) { return static_cast<double>(values[op.in[static_cast<size_t>(i)]]); };
+template <typename At>
+float math(const Program::Op& op, const At& at) {
     double x = at(0);
     const MathOp how = static_cast<MathOp>(op.set[set::kMathOp]);
     for (int i = 1; i < op.inputs; ++i) {
@@ -91,6 +62,13 @@ float combine(const Program::Op& op, const std::array<float, kMaxNodes>& values)
     if (how == MathOp::Average) x /= op.inputs;
     return sane((x + static_cast<double>(op.set[set::kMathPreAdd])) * static_cast<double>(op.set[set::kMathMultiply]) +
                 static_cast<double>(op.set[set::kMathPostAdd]));
+}
+
+float remap(const Program::Op& op, float x) {
+    const auto& r = op.set;
+    float t = (x - r[set::kRemapFromLow]) / (r[set::kRemapFromHigh] - r[set::kRemapFromLow]);
+    if (r[set::kRemapClamp] > 0.5f) t = std::clamp(t, 0.0f, 1.0f);
+    return sane(static_cast<double>(r[set::kRemapToLow] + (r[set::kRemapToHigh] - r[set::kRemapToLow]) * t));
 }
 
 float function(const Program::Op& op, float x) {
@@ -173,25 +151,110 @@ bool crossed(bool& high, float x, float threshold, float release) {
     return false;
 }
 
+// Switch and Blend: the inputs after the first are the values, counted from 0. Past either end it stays on the end one.
+template <typename At>
+float choose(const Program::Op& op, float index, const At& at) {
+    const size_t last = static_cast<size_t>(op.inputs) - 2;
+    const double x = std::clamp(static_cast<double>(index), 0.0, static_cast<double>(last));
+    if (op.type == NodeType::Switch) return at(static_cast<size_t>(x + kIndexSlack));
+    const size_t low = static_cast<size_t>(x);
+    if (low == last) return at(last);
+    const double part = x - static_cast<double>(low);
+    return sane(static_cast<double>(at(low)) * (1.0 - part) + static_cast<double>(at(low + 1)) * part);
+}
+
+// A set to one.
+float combine(CombineOp how, std::span<const float> set) {
+    double y = how == CombineOp::Max || how == CombineOp::Min ? static_cast<double>(set[0]) : 0.0;
+    for (const float v : set) {
+        const double x = static_cast<double>(v);
+        switch (how) {
+            case CombineOp::Max: y = std::max(y, x); break;
+            case CombineOp::Min: y = std::min(y, x); break;
+            case CombineOp::Average:
+            case CombineOp::Sum: y += x; break;
+            case CombineOp::Length: y += x * x; break;
+        }
+    }
+    if (how == CombineOp::Average) y /= static_cast<double>(set.size());
+    return sane(how == CombineOp::Length ? std::sqrt(y) : y);
+}
+
 }  // namespace
+
+NodeRunner::Swing::Swing(double frequency, double ratio, double dt) : omega(frequency), damping(ratio) {
+    a = damping * omega;
+    if (damping < 0.9999) {
+        beta = omega * std::sqrt(1.0 - damping * damping);
+        fade = std::exp(-a * dt);
+        c = std::cos(beta * dt);
+        s = std::sin(beta * dt);
+    } else if (damping <= 1.0001) {
+        fade = std::exp(-omega * dt);
+    } else {
+        const double r = omega * std::sqrt(damping * damping - 1.0);
+        slow = -a + r;
+        fast = -a - r;
+        slowFade = std::exp(slow * dt);
+        fastFade = std::exp(fast * dt);
+    }
+}
+
+// `dt` of a damped oscillator pulled toward `target`, which stands still for it: the exact solution, so the length of a
+// hop changes nothing but where it is read.
+void NodeRunner::Swing::move(double& y, double& v, double target, double dt) const {
+    const double e = y - target;
+    if (damping < 0.9999) {
+        y = target + fade * (e * c + (v + a * e) / beta * s);
+        v = fade * (v * c - (a * v + omega * omega * e) / beta * s);
+    } else if (damping <= 1.0001) {
+        const double k = v + omega * e;
+        y = target + fade * (e + k * dt);
+        v = fade * (v - omega * k * dt);
+    } else {
+        const double p = (v - fast * e) / (slow - fast);
+        const double q = e - p;
+        const double ps = p * slowFade;
+        const double qf = q * fastFade;
+        y = target + ps + qf;
+        v = slow * ps + fast * qf;
+    }
+}
+
+NodeRunner::NodeRunner(std::shared_ptr<const Program> program) : program_(std::move(program)) {
+    values_.resize(static_cast<size_t>(program_->channels));
+    states_.resize(static_cast<size_t>(program_->states));
+    paces_.resize(static_cast<size_t>(program_->paces));
+    history_.resize(static_cast<size_t>(program_->history));
+    if (program_->history > 0) weightHops_.resize(program_->ops.size());
+    if (program_->steady) {
+        steady_.resize(values_.size());
+        steadyKnobs_.resize(program_->knobs.size());
+    }
+    for (const Program::Op& op : program_->ops) {
+        if ((op.type == NodeType::Band || op.type == NodeType::Bands) && edges_ == nullptr) edges_ = std::make_unique<Edges>();
+    }
+}
 
 void NodeRunner::reset(std::uint32_t seed) {
     seed_ = seed;
     hops_ = 0;
-    values_.fill(0.0f);
-    outs_.fill(0.0f);
-    states_.fill(State{});
-    weightHops_.fill(0);
+    std::fill(values_.begin(), values_.end(), 0.0f);
+    std::fill(states_.begin(), states_.end(), State{});
+    std::fill(weightHops_.begin(), weightHops_.end(), 0);
+    for (size_t i = 0; i < program_->outs.size(); ++i) {
+        if (!program_->outs[i].steady) outs_[i] = 0.0f;
+    }
 }
 
 // The band's ends are kept in spectrum points, which are even steps of pitch: a point counts by the share of it inside.
-float NodeRunner::coarseBand(const Program::Op& op, State& s, const GeodeSoundFrame& frame, float topHz) const {
+float NodeRunner::coarseBand(const Program::Op& op, State& s, float low, float high, const GeodeSoundFrame& frame, float topHz) {
     constexpr float kPoints = static_cast<float>(GEODE_SOUND_SPECTRUM_POINTS);
     if (!s.primed || s.topHz != topHz) {
         const float octaves = std::log2(topHz / 20.0f);
         const auto place = [&](float hz) { return std::clamp(std::log2(hz / 20.0f) / octaves, 0.0f, 1.0f) * kPoints; };
-        s.lo = place(op.set[set::kBandLow]);
-        s.hi = place(op.set[set::kBandHigh]);
+        s.lo = place(low);
+        s.hi = place(high);
         s.topHz = topHz;
         s.primed = true;
     }
@@ -215,13 +278,27 @@ float NodeRunner::coarseBand(const Program::Op& op, State& s, const GeodeSoundFr
     return sane(static_cast<double>(rms ? std::sqrt(std::max(sum, 0.0f) / whole) : peak));
 }
 
-float NodeRunner::source(const Program::Op& op, State& s, const GeodeSoundFrame& frame, const HopTime& hop) const {
-    if (op.at < kDrumsSource) return sane(static_cast<double>(reinterpret_cast<const float*>(&frame)[op.at]));
+void NodeRunner::source(const Program::Op& op, float* y, const GeodeSoundFrame& frame, const HopTime& hop) {
+    if (op.at < kDrumsSource) {
+        const float* heard = reinterpret_cast<const float*>(&frame) + op.at;
+        for (size_t c = 0; c < op.channels; ++c) y[c] = sane(static_cast<double>(heard[c]));
+        return;
+    }
+    State& s = states_[op.state];
     if (hop.detail != nullptr && (hop.detail->has & sound::kDetailSplit) != 0) s.last = op.at == kDrumsSource ? hop.detail->drums : hop.detail->notes;
-    return sane(static_cast<double>(s.last));
+    y[0] = sane(static_cast<double>(s.last));
 }
 
-float NodeRunner::band(const Program::Op& op, State& s, const GeodeSoundFrame& frame, const HopTime& hop, float topHz) {
+void NodeRunner::bands(const Program::Op& op, float* y, const GeodeSoundFrame& frame, const HopTime& hop, float topHz) {
+    size_t from = 0;
+    for (size_t c = 0; c < op.channels; ++c) {
+        const float* ends = op.type == NodeType::Bands ? &program_->edges[static_cast<size_t>(op.at) + c] : &op.set[set::kBandLow];
+        y[c] = band(op, states_[op.state + c], ends[0], ends[1], frame, hop, topHz, from);
+    }
+}
+
+// `from` is the first point over the end of the band before, which this one is not under.
+float NodeRunner::band(const Program::Op& op, State& s, float low, float high, const GeodeSoundFrame& frame, const HopTime& hop, float topHz, size_t& from) {
     using sound::SoundDetail;
     const BandDetect detect = static_cast<BandDetect>(op.set[set::kBandDetect]);
     const BandPart part = static_cast<BandPart>(op.set[set::kBandPart]);
@@ -229,20 +306,21 @@ float NodeRunner::band(const Program::Op& op, State& s, const GeodeSoundFrame& f
     const std::uint32_t needs = sound::kDetailPoints | (part != BandPart::All ? sound::kDetailSplit : 0u) | (detect == BandDetect::Pan ? sound::kDetailPan : 0u);
     if (hop.detail == nullptr || (hop.detail->has & needs) != needs) {
         // What the frame's spectrum cannot say holds.
-        return absolute || needs != sound::kDetailPoints ? s.last : coarseBand(op, s, frame, topHz);
+        return absolute || needs != sound::kDetailPoints ? s.last : coarseBand(op, s, low, high, frame, topHz);
     }
     const SoundDetail& heard = *hop.detail;
-    if (edges_.fineHz != heard.fineHz || edges_.topHz != heard.topHz) {
+    Edges& edges = *edges_;
+    if (edges.fineHz != heard.fineHz || edges.topHz != heard.topHz) {
+        from = 0;
         for (int i = 0; i <= SoundDetail::kPoints; ++i) {
             const size_t at = static_cast<size_t>(i);
-            edges_.hz[at] = SoundDetail::edgeHz(i, heard.fineHz, heard.topHz);
-            edges_.octave[at] = std::log2(edges_.hz[at]);
+            edges.hz[at] = SoundDetail::edgeHz(i, heard.fineHz, heard.topHz);
+            edges.octave[at] = std::log2(edges.hz[at]);
         }
-        edges_.fineHz = heard.fineHz;
-        edges_.topHz = heard.topHz;
+        edges.fineHz = heard.fineHz;
+        edges.topHz = heard.topHz;
     }
-    const float low = op.set[set::kBandLow];
-    const float high = std::min(op.set[set::kBandHigh], heard.topHz);
+    high = std::min(high, heard.topHz);
     s.last = 0.0f;
     if (high <= low) return 0.0f;  // all of it over the top of a slow track
     const float lowOctave = std::log2(low);
@@ -252,17 +330,17 @@ float NodeRunner::band(const Program::Op& op, State& s, const GeodeSoundFrame& f
     float loudest = 0.0f;  // the most of any point, as power
     float level = 0.0f;    // the same two of the frame's relative scale: the most, and the mean square over the octaves
     float squares = 0.0f;
-    for (size_t i = 0; i < SoundDetail::kPoints; ++i) {
-        if (edges_.hz[i + 1] <= low) continue;
-        if (edges_.hz[i] >= high) break;
-        const float inside = std::min(highOctave, edges_.octave[i + 1]) - std::max(lowOctave, edges_.octave[i]);
-        const float point = edges_.octave[i + 1] - edges_.octave[i];
+    while (from < SoundDetail::kPoints && edges.hz[from + 1] <= low) ++from;
+    for (size_t i = from; i < SoundDetail::kPoints; ++i) {
+        if (edges.hz[i] >= high) break;
+        const float inside = std::min(highOctave, edges.octave[i + 1]) - std::max(lowOctave, edges.octave[i]);
+        const float point = edges.octave[i + 1] - edges.octave[i];
         if (!(inside > 0.0f) || !(point > 0.0f)) continue;
         // A band narrower than a point still hears the point in full; an end that cuts one hears its share.
         const float share = std::min(1.0f, inside / std::min(point, highOctave - lowOctave));
         const float kept = part == BandPart::All ? 1.0f : part == BandPart::Drums ? heard.drum[i] : 1.0f - heard.drum[i];
         const float p = heard.power[i] * kept;
-        const float cut = (std::min(high, edges_.hz[i + 1]) - std::max(low, edges_.hz[i])) / (edges_.hz[i + 1] - edges_.hz[i]);
+        const float cut = (std::min(high, edges.hz[i + 1]) - std::max(low, edges.hz[i])) / (edges.hz[i + 1] - edges.hz[i]);
         power += p * cut;
         side += p * cut * heard.pan[i];
         loudest = std::max(loudest, p * share);
@@ -283,7 +361,26 @@ float NodeRunner::band(const Program::Op& op, State& s, const GeodeSoundFrame& f
     return s.last;
 }
 
-float NodeRunner::lag(const Program::Op& op, State& s, float x, float dt) const {
+const NodeRunner::Pace& NodeRunner::paceOf(const Program::Op& op, float dt) {
+    Pace& pace = paces_[op.pace];
+    if (pace.dt == dt) return pace;
+    pace.dt = dt;
+    const double seconds = static_cast<double>(dt);
+    if (op.type == NodeType::Spring) {
+        pace.swing[0] = Swing(2.0 * std::numbers::pi * static_cast<double>(op.set[set::kSpringFrequency]), static_cast<double>(op.set[set::kSpringDamping]), seconds);
+        return pace;
+    }
+    for (size_t way = 0; way < 2; ++way) {
+        if (op.overshoot) {
+            pace.swing[way] = Swing(static_cast<double>(op.swing[2 * way]), static_cast<double>(op.swing[2 * way + 1]), seconds);
+        } else {
+            pace.reach[way] = reach(dt, op.set[way == 0 ? set::kLagRise : set::kLagFall]);
+        }
+    }
+    return pace;
+}
+
+float NodeRunner::lag(const Program::Op& op, State& s, float x, float dt, const Pace& pace) {
     if (!s.primed) {
         s.primed = true;
         s.y = static_cast<double>(x);
@@ -294,11 +391,11 @@ float NodeRunner::lag(const Program::Op& op, State& s, float x, float dt) const 
     if (op.overshoot) {
         // It swings past its input, so which way it goes is read from the input, not from the gap.
         if (x != s.last) s.up = x > s.last;
-        const size_t way = s.up ? 0 : 2;
-        swing(s.y, s.v, static_cast<double>(x), static_cast<double>(op.swing[way]), static_cast<double>(op.swing[way + 1]), static_cast<double>(dt));
+        const size_t way = s.up ? 0 : 1;
+        pace.swing[way].move(s.y, s.v, static_cast<double>(x), static_cast<double>(dt));
     } else {
-        const float seconds = static_cast<double>(x) > s.y ? op.set[set::kLagRise] : op.set[set::kLagFall];
-        s.y += static_cast<double>(reach(dt, seconds)) * (static_cast<double>(x) - s.y);
+        const size_t way = static_cast<double>(x) > s.y ? 0 : 1;
+        s.y += static_cast<double>(pace.reach[way]) * (static_cast<double>(x) - s.y);
     }
     s.last = x;
     const double up = static_cast<double>(op.set[set::kLagMaxRise] * dt);
@@ -312,37 +409,50 @@ float NodeRunner::lag(const Program::Op& op, State& s, float x, float dt) const 
     return sane(s.y);
 }
 
-float NodeRunner::envelope(const Program::Op& op, State& s, float x, float dt) {
+void NodeRunner::envelope(const Program::Op& op, const Wires& in, float* y, float dt) {
     const bool power = op.set[set::kEnvelopeDetect] > 0.5f;
-    const float size = power ? sane(static_cast<double>(x) * static_cast<double>(x)) : std::fabs(x);
     const float width = op.set[set::kEnvelopeWidth];
-    if (op.set[set::kEnvelopeMethod] > 0.5f) {
+    const auto sizeOf = [&](size_t c) {
+        const float x = in.at(0, c);
+        return power ? sane(static_cast<double>(x) * static_cast<double>(x)) : std::fabs(x);
+    };
+    if (op.ring == 0) {
         // Decay: at once to a higher value, then down toward the input, 90% of the way in the width. Power has no peak to
         // jump to, so it follows both ways.
-        const double to = static_cast<double>(size);
-        if (!s.primed || (!power && to >= s.y)) {
-            s.y = to;
-        } else {
-            s.y += static_cast<double>(reach(dt, width)) * (to - s.y);
+        const double part = static_cast<double>(reach(dt, width));
+        for (size_t c = 0; c < op.channels; ++c) {
+            State& s = states_[op.state + c];
+            const double to = static_cast<double>(sizeOf(c));
+            if (!s.primed || (!power && to >= s.y)) {
+                s.y = to;
+            } else {
+                s.y += part * (to - s.y);
+            }
+            s.primed = true;
+            y[c] = sane(power ? std::sqrt(s.y) : s.y);
         }
-        s.primed = true;
-        return sane(power ? std::sqrt(s.y) : s.y);
+        return;
     }
-    std::array<float, kHistory>& past = history_[static_cast<size_t>(op.at)];
-    past[static_cast<size_t>(hops_ % kHistory)] = size;
-    const int hops = std::clamp(static_cast<int>(std::lround(width / dt)), 1, kHistory);
+    const size_t at = now(op);
+    const int hops = std::clamp(static_cast<int>(std::lround(width / dt)), 1, static_cast<int>(op.ring));
     const int heard = static_cast<int>(std::min<std::uint64_t>(hops_ + 1, static_cast<std::uint64_t>(hops)));
-    double sum = 0.0;
-    float peak = 0.0f;
-    for (int i = 0; i < heard; ++i) {
-        const float v = past[static_cast<size_t>((hops_ - static_cast<std::uint64_t>(i)) % kHistory)];
-        sum += static_cast<double>(v);
-        peak = std::max(peak, v);
+    for (size_t c = 0; c < op.channels; ++c) {
+        float* past = &history_[static_cast<size_t>(op.at) + c * op.ring];
+        past[at] = sizeOf(c);
+        double sum = 0.0;
+        float peak = 0.0f;
+        size_t i = at;
+        for (int n = 0; n < heard; ++n) {
+            const float v = past[i];
+            sum += static_cast<double>(v);
+            peak = std::max(peak, v);
+            i = (i == 0 ? op.ring : i) - 1;
+        }
+        y[c] = power ? sane(std::sqrt(sum / heard)) : peak;
     }
-    return power ? sane(std::sqrt(sum / heard)) : peak;
 }
 
-float NodeRunner::trigger(const Program::Op& op, State& s, float x, float dt) const {
+float NodeRunner::trigger(const Program::Op& op, State& s, float x, float dt) {
     const std::array<float, kMaxSettings>& given = op.set;
     // A falling trigger is a rising one seen upside down, which starts over its threshold: it must see the input high once.
     const float sign = given[set::kTriggerOn] > 0.5f ? -1.0f : 1.0f;
@@ -432,50 +542,60 @@ float NodeRunner::trigger(const Program::Op& op, State& s, float x, float dt) co
     return sane(level());
 }
 
-float NodeRunner::filter(const Program::Op& op, float x, float dt) {
-    const size_t at = static_cast<size_t>(op.at);
-    std::array<float, kHistory>& past = history_[at];
-    past[static_cast<size_t>(hops_ % kHistory)] = x;
-    const int hops = std::clamp(static_cast<int>(std::lround(op.set[set::kFilterWidth] / dt)), 1, kHistory);
-    const bool box = op.set[set::kFilterShape] > 0.5f;
-    std::array<float, kHistory>& weights = weights_[at];
-    if (weightHops_[at] != hops) {
+void NodeRunner::filter(const Program::Op& op, const Wires& in, float* y, float dt) {
+    const size_t at = now(op);
+    const int hops = std::clamp(static_cast<int>(std::lround(op.set[set::kFilterWidth] / dt)), 1, static_cast<int>(op.ring));
+    float* rings = &history_[static_cast<size_t>(op.at)];
+    float* weights = rings + static_cast<size_t>(op.channels) * op.ring;
+    int& known = weightHops_[static_cast<size_t>(&op - program_->ops.data())];
+    if (known != hops) {
+        const bool box = op.set[set::kFilterShape] > 0.5f;
         // The newer half of a bell, three deviations in the width: only the past, so nothing is heard ahead of its time.
         for (int i = 0; i < hops; ++i) {
             const float z = 3.0f * static_cast<float>(i) / static_cast<float>(hops);
-            weights[static_cast<size_t>(i)] = box ? 1.0f : std::exp(-0.5f * z * z);
+            weights[i] = box ? 1.0f : std::exp(-0.5f * z * z);
         }
-        weightHops_[at] = hops;
+        known = hops;
     }
     const int heard = static_cast<int>(std::min<std::uint64_t>(hops_ + 1, static_cast<std::uint64_t>(hops)));
-    double sum = 0.0;
-    double weight = 0.0;
-    for (int i = 0; i < heard; ++i) {
-        const double w = static_cast<double>(weights[static_cast<size_t>(i)]);
-        sum += w * static_cast<double>(past[static_cast<size_t>((hops_ - static_cast<std::uint64_t>(i)) % kHistory)]);
-        weight += w;
+    for (size_t c = 0; c < op.channels; ++c) {
+        float* past = rings + c * op.ring;
+        const float x = past[at] = in.at(0, c);
+        double sum = 0.0;
+        double weight = 0.0;
+        size_t i = at;
+        for (int n = 0; n < heard; ++n) {
+            const double w = static_cast<double>(weights[n]);
+            sum += w * static_cast<double>(past[i]);
+            weight += w;
+            i = (i == 0 ? op.ring : i) - 1;
+        }
+        const double smooth = sum / weight;
+        y[c] = sane(static_cast<double>(x) + (smooth - static_cast<double>(x)) * static_cast<double>(op.set[set::kFilterEffect]));
     }
-    const double smooth = sum / weight;
-    return sane(static_cast<double>(x) + (smooth - static_cast<double>(x)) * static_cast<double>(op.set[set::kFilterEffect]));
 }
 
-float NodeRunner::noise(const Program::Op& op, State& s, float dt) const {
+// Each channel after the first reads a pattern no `seed` setting names, as those stop at 65535.
+void NodeRunner::noise(const Program::Op& op, float* y, float dt) {
+    State& s = states_[op.state];
     if (s.primed) s.t += static_cast<double>(dt) / static_cast<double>(op.set[set::kNoisePeriod]);
     s.primed = true;
-    const std::uint32_t seed = static_cast<std::uint32_t>(op.set[set::kNoiseSeed]);
     const double cell = std::floor(s.t);
     const std::uint64_t at = static_cast<std::uint64_t>(cell);
-    float v = cellValue(seed_, seed, at);
-    if (op.set[set::kNoiseShape] < 0.5f) {
-        const float f = static_cast<float>(s.t - cell);
-        v += (cellValue(seed_, seed, at + 1) - v) * f * f * (3.0f - 2.0f * f);
+    for (size_t c = 0; c < op.channels; ++c) {
+        const std::uint32_t seed = static_cast<std::uint32_t>(op.set[set::kNoiseSeed]) | static_cast<std::uint32_t>(c) << 16;
+        float v = cellValue(seed_, seed, at);
+        if (op.set[set::kNoiseShape] < 0.5f) {
+            const float f = static_cast<float>(s.t - cell);
+            v += (cellValue(seed_, seed, at + 1) - v) * f * f * (3.0f - 2.0f * f);
+        }
+        y[c] = sane(static_cast<double>(v * op.set[set::kNoiseAmplitude]));
     }
-    return sane(static_cast<double>(v * op.set[set::kNoiseAmplitude]));
 }
 
 // Its input times the hop's length, added up: a double, so an hour's small steps are not lost.
-float NodeRunner::area(const Program::Op& op, State& s, float x, float dt) const {
-    if (restarted(op, 1)) {
+float NodeRunner::area(const Program::Op& op, State& s, float x, bool restarted, float dt) {
+    if (restarted) {
         s.y = 0.0;
         return 0.0f;
     }
@@ -486,9 +606,9 @@ float NodeRunner::area(const Program::Op& op, State& s, float x, float dt) const
     return sane(s.y);
 }
 
-float NodeRunner::count(const Program::Op& op, State& s, float x) const {
+float NodeRunner::count(const Program::Op& op, State& s, float x, bool restarted) {
     const bool fired = crossed(s.high, x, op.set[set::kCountThreshold], op.set[set::kCountReleaseThreshold]);
-    if (restarted(op, 1)) {
+    if (restarted) {
         s.y = 0.0;
         return 0.0f;
     }
@@ -509,32 +629,45 @@ float NodeRunner::count(const Program::Op& op, State& s, float x) const {
 }
 
 // Delay and Echo. To the nearest whole hop, so a hit of one hop comes back as it was, not spread over two.
-float NodeRunner::delayed(const Program::Op& op, float x, float dt) {
-    std::array<float, kDelayHistory>& past = delays_[static_cast<size_t>(op.at)];
+void NodeRunner::delayed(const Program::Op& op, const Wires& in, float* y, float dt) {
     const bool echo = op.type == NodeType::Echo;
     const long hops = std::clamp(std::lround(op.set[echo ? static_cast<int>(set::kEchoTime) : static_cast<int>(set::kDelayTime)] / dt), echo ? 1L : 0L,
-                                 static_cast<long>(kDelayHistory) - 1);
-    const auto ago = [&]() -> float {
-        // Before the first hop there was nothing.
-        if (hops_ < static_cast<std::uint64_t>(hops)) return 0.0f;
-        return past[static_cast<size_t>((hops_ - static_cast<std::uint64_t>(hops)) % kDelayHistory)];
-    };
-    float& now = past[static_cast<size_t>(hops_ % kDelayHistory)];
-    if (!echo) {
-        now = x;
-        return ago();
+                                 static_cast<long>(op.ring) - 1);
+    const size_t at = now(op);
+    const size_t then = before(op, at, static_cast<size_t>(hops));
+    // Before the first hop there was nothing.
+    const bool heard = hops_ >= static_cast<std::uint64_t>(hops);
+    for (size_t c = 0; c < op.channels; ++c) {
+        float* past = &history_[static_cast<size_t>(op.at) + c * op.ring];
+        const float x = in.at(0, c);
+        if (!echo) {
+            past[at] = x;
+            y[c] = heard ? past[then] : 0.0f;
+            continue;
+        }
+        const float ago = heard ? past[then] : 0.0f;
+        const float sum = sane(static_cast<double>(x) + static_cast<double>(ago) * static_cast<double>(op.set[set::kEchoFeedback]));
+        // The tail ends, rather than fade for ever into numbers a processor is slow at.
+        y[c] = past[at] = std::fabs(sum) < 1.0e-9f ? 0.0f : sum;
     }
-    now = sane(static_cast<double>(x) + static_cast<double>(ago()) * static_cast<double>(op.set[set::kEchoFeedback]));
-    // The tail ends, rather than fade for ever into numbers a processor is slow at.
-    if (std::fabs(now) < 1.0e-9f) now = 0.0f;
-    return now;
 }
 
-float NodeRunner::wave(const Program::Op& op, State& s, float beatPhase, float dt) const {
+// One ring, read at a place of its own for each channel.
+void NodeRunner::spread(const Program::Op& op, float x, float* y, float dt) {
+    float* past = &history_[static_cast<size_t>(op.at)];
+    const size_t at = now(op);
+    past[at] = x;
+    for (size_t c = 0; c < op.channels; ++c) {
+        const long hops = std::min(std::lround(op.set[set::kSpreadDelay] * static_cast<float>(c) / dt), static_cast<long>(op.ring) - 1);
+        y[c] = hops_ >= static_cast<std::uint64_t>(hops) ? past[before(op, at, static_cast<size_t>(hops))] : 0.0f;
+    }
+}
+
+float NodeRunner::wave(const Program::Op& op, State& s, bool restarted, float beatPhase, float dt) {
     const double beat = std::isfinite(beatPhase) ? static_cast<double>(beatPhase) - std::floor(static_cast<double>(beatPhase)) : 0.0;
     const double beats = static_cast<double>(op.set[set::kWaveBeats]);
     const bool timed = op.set[set::kWaveTiming] > 0.5f;
-    const bool started = !s.primed || restarted(op, 0);
+    const bool started = !s.primed || restarted;
     double moved = 0.0;
     if (!s.primed) {
         s.primed = true;
@@ -554,7 +687,7 @@ float NodeRunner::wave(const Program::Op& op, State& s, float beatPhase, float d
     }
     s.t += moved;
     s.t -= std::floor(s.t);
-    if (restarted(op, 0)) s.t = 0.0;
+    if (restarted) s.t = 0.0;
     const double turns = s.t + static_cast<double>(op.set[set::kWavePhase]);
     const float at = static_cast<float>(std::max(0.0, turns - std::floor(turns + kTimeSlack)));
     const float before = std::exchange(s.last, at);
@@ -569,21 +702,9 @@ float NodeRunner::wave(const Program::Op& op, State& s, float beatPhase, float d
     return 0.0f;
 }
 
-// Switch and Blend: the inputs after the first are the values, counted from 0. Past either end it stays on the end one.
-float NodeRunner::choose(const Program::Op& op, float index) const {
-    const auto at = [&](size_t i) { return values_[op.in[i + 1]]; };
-    const size_t last = static_cast<size_t>(op.inputs) - 2;
-    const double x = std::clamp(static_cast<double>(index), 0.0, static_cast<double>(last));
-    if (op.type == NodeType::Switch) return at(static_cast<size_t>(x + kIndexSlack));
-    const size_t low = static_cast<size_t>(x);
-    if (low == last) return at(last);
-    const double part = x - static_cast<double>(low);
-    return sane(static_cast<double>(at(low)) * (1.0 - part) + static_cast<double>(at(low + 1)) * part);
-}
-
-float NodeRunner::logic(const Program::Op& op, State& s) const {
+float NodeRunner::logic(const Program::Op& op, State& s, const Wires& in, size_t channel) {
     const LogicOp how = static_cast<LogicOp>(op.set[set::kLogicOp]);
-    const auto at = [&](size_t i) { return values_[op.in[i]]; };
+    const auto at = [&](size_t i) { return in.at(i, channel); };
     if (how == LogicOp::Greater) return at(0) > at(1) ? 1.0f : 0.0f;
     if (how == LogicOp::Less) return at(0) < at(1) ? 1.0f : 0.0f;
     int on = 0;
@@ -605,7 +726,7 @@ float NodeRunner::logic(const Program::Op& op, State& s) const {
     return 0.0f;
 }
 
-float NodeRunner::knob(const Program::Knob& knob, State& s, float to, float dt) const {
+float NodeRunner::knob(const Program::Knob& knob, State& s, float to, float dt) {
     const double target = static_cast<double>(std::clamp(sane(static_cast<double>(to)), knob.min, knob.max));
     if (!s.primed) s.y = target;
     s.primed = true;
@@ -613,84 +734,148 @@ float NodeRunner::knob(const Program::Knob& knob, State& s, float to, float dt) 
     return static_cast<float>(s.y);
 }
 
-void NodeRunner::step(const Program& program, const GeodeSoundFrame& frame, const HopTime& hop, const KnobValues* knobs) {
+float NodeRunner::spring(const Program::Op& op, State& s, float x, float dt, const Swing& swing) {
+    if (op.swing[0] > 0.0f) {
+        // Pushed: by as much as the input went further from 0 since the last hop, so a hit pushes by its
+        // strength, a slower rise by the same in all, and one that holds or falls does not.
+        const float from = (x > 0.0f) == (s.last > 0.0f) ? s.last : 0.0f;
+        if (std::fabs(x) > std::fabs(from)) s.v += (static_cast<double>(x) - static_cast<double>(from)) * static_cast<double>(op.swing[0]);
+        s.last = x;
+        swing.move(s.y, s.v, 0.0, static_cast<double>(dt));
+    } else if (!s.primed) {
+        s.y = static_cast<double>(x);
+        s.primed = true;
+    } else {
+        swing.move(s.y, s.v, static_cast<double>(x), static_cast<double>(dt));
+    }
+    return sane(s.y);
+}
+
+void NodeRunner::stateless(const Program::Op& op, float* values) const {
+    const Wires in{values, op};
+    float* y = values + op.first;
+    const auto each = [&](const auto& of) {
+        for (size_t c = 0; c < op.channels; ++c) y[c] = of(in.at(0, c));
+    };
+    switch (op.type) {
+        case NodeType::Constant: y[0] = op.set[set::kConstantValue]; break;
+        case NodeType::Math:
+            for (size_t c = 0; c < op.channels; ++c) y[c] = math(op, [&](int i) { return static_cast<double>(in.at(static_cast<size_t>(i), c)); });
+            break;
+        case NodeType::Remap: each([&](float x) { return remap(op, x); }); break;
+        case NodeType::Function: each([&](float x) { return function(op, x); }); break;
+        case NodeType::Curve: {
+            const Program::Curve& curve = program_->curves[static_cast<size_t>(op.at)];
+            each([&](float x) { return lookup(curve, static_cast<CurveShape>(op.set[set::kCurveShape]), x); });
+            break;
+        }
+        case NodeType::Limit: each([&](float x) { return limit(op, x); }); break;
+        case NodeType::Switch:
+        case NodeType::Blend:
+            for (size_t c = 0; c < op.channels; ++c) y[c] = choose(op, in.at(0, c), [&](size_t i) { return in.at(i + 1, c); });
+            break;
+        // Here only for settle(): one that remembers nothing.
+        case NodeType::Logic:
+            for (size_t c = 0; c < op.channels; ++c) {
+                State none;
+                y[c] = logic(op, none, in, c);
+            }
+            break;
+        case NodeType::Merge:
+            for (size_t i = 0; i < op.inputs; ++i) y = std::copy_n(values + op.from[i], program_->ops[op.in[i]].channels, y);
+            break;
+        case NodeType::Select: std::copy_n(values + op.from[0] + static_cast<size_t>(op.set[set::kSelectFirst]), op.channels, y); break;
+        case NodeType::Combine: y[0] = combine(static_cast<CombineOp>(op.set[set::kCombineOp]), {values + op.from[0], program_->ops[op.in[0]].channels}); break;
+        case NodeType::Out: y[0] = in.at(0, 0); break;
+        default: break;
+    }
+}
+
+void NodeRunner::settle(float dt, const KnobValues* knobs) {
+    const Program& program = *program_;
+    if (!program.steady) return;
+    if (!std::isfinite(dt)) dt = 0.0f;
+    for (const Program::Op& op : program.ops) {
+        if (!op.steady) continue;
+        if (op.type == NodeType::Knob) {
+            const size_t at = static_cast<size_t>(op.at);
+            steady_[op.first] = knob(program.knobs[at], steadyKnobs_[at], knobs != nullptr ? (*knobs)[at] : program.knobs[at].fallback, dt);
+        } else {
+            stateless(op, steady_.data());
+        }
+    }
+    for (size_t i = 0; i < program.outs.size(); ++i) {
+        if (program.outs[i].steady) outs_[i] = steady_[program.ops[static_cast<size_t>(program.outs[i].op)].first];
+    }
+}
+
+void NodeRunner::step(const GeodeSoundFrame& frame, const HopTime& hop, const KnobValues* knobs) {
     if (!(hop.seconds > 0.0f) || !std::isfinite(hop.seconds)) return;
+    const Program& program = *program_;
     const float dt = hop.seconds;
     const float topHz = std::isfinite(hop.topHz) ? std::clamp(hop.topHz, 40.0f, 20000.0f) : 20000.0f;
-    for (size_t i = 0; i < program.ops.size(); ++i) {
-        const Program::Op& op = program.ops[i];
-        State& s = states_[i];
-        const float x = op.inputs > 0 ? values_[op.in[0]] : 0.0f;
-        float y = x;
+    for (const Program::Op& op : program.ops) {
+        if (!op.heard) continue;
+        const Wires in{values_.data(), op};
+        float* y = values_.data() + op.first;
+        State* states = states_.data() + op.state;
+        // Each channel with a state of its own.
+        const auto each = [&](const auto& of) {
+            for (size_t c = 0; c < op.channels; ++c) y[c] = of(states[c], in.at(0, c), c);
+        };
         switch (op.type) {
-            case NodeType::Source: y = source(op, s, frame, hop); break;
-            case NodeType::Band: y = band(op, s, frame, hop, topHz); break;
-            case NodeType::Constant: y = op.set[set::kConstantValue]; break;
-            case NodeType::Math: y = combine(op, values_); break;
-            case NodeType::Remap: {
-                const auto& r = op.set;
-                float t = (x - r[set::kRemapFromLow]) / (r[set::kRemapFromHigh] - r[set::kRemapFromLow]);
-                if (r[set::kRemapClamp] > 0.5f) t = std::clamp(t, 0.0f, 1.0f);
-                y = sane(static_cast<double>(r[set::kRemapToLow] + (r[set::kRemapToHigh] - r[set::kRemapToLow]) * t));
+            case NodeType::Source: source(op, y, frame, hop); break;
+            case NodeType::Band:
+            case NodeType::Bands: bands(op, y, frame, hop, topHz); break;
+            case NodeType::Lag: {
+                const Pace& pace = paceOf(op, dt);
+                each([&](State& s, float x, size_t) { return lag(op, s, x, dt, pace); });
                 break;
             }
-            case NodeType::Function: y = function(op, x); break;
-            case NodeType::Curve:
-                y = lookup(program.curves[static_cast<size_t>(op.at)], static_cast<CurveShape>(op.set[set::kCurveShape]), x);
-                break;
-            case NodeType::Lag: y = lag(op, s, x, dt); break;
-            case NodeType::Envelope: y = envelope(op, s, x, dt); break;
-            case NodeType::Trigger: y = trigger(op, s, x, dt); break;
+            case NodeType::Envelope: envelope(op, in, y, dt); break;
+            case NodeType::Trigger: each([&](State& s, float x, size_t) { return trigger(op, s, x, dt); }); break;
             case NodeType::Slope:
-                y = s.primed ? sane((static_cast<double>(x) - static_cast<double>(s.last)) / static_cast<double>(dt)) : 0.0f;
-                s.last = x;
-                s.primed = true;
+                each([&](State& s, float x, size_t) {
+                    const float before = std::exchange(s.last, x);
+                    return std::exchange(s.primed, true) ? sane((static_cast<double>(x) - static_cast<double>(before)) / static_cast<double>(dt)) : 0.0f;
+                });
                 break;
-            case NodeType::Filter: y = filter(op, x, dt); break;
-            case NodeType::Limit: y = limit(op, x); break;
+            case NodeType::Filter: filter(op, in, y, dt); break;
             case NodeType::Hold:
-                if (crossed(s.high, values_[op.in[1]], op.set[set::kHoldThreshold], op.set[set::kHoldReleaseThreshold])) s.last = x;
-                y = s.last;
+                each([&](State& s, float x, size_t c) {
+                    if (crossed(s.high, in.at(1, c), op.set[set::kHoldThreshold], op.set[set::kHoldReleaseThreshold])) s.last = x;
+                    return s.last;
+                });
                 break;
-            case NodeType::Spring:
-                if (op.swing[0] > 0.0f) {
-                    // Pushed: by as much as the input went further from 0 since the last hop, so a hit pushes by its
-                    // strength, a slower rise by the same in all, and one that holds or falls does not.
-                    const float from = (x > 0.0f) == (s.last > 0.0f) ? s.last : 0.0f;
-                    if (std::fabs(x) > std::fabs(from)) s.v += (static_cast<double>(x) - static_cast<double>(from)) * static_cast<double>(op.swing[0]);
-                    s.last = x;
-                    swing(s.y, s.v, 0.0, 2.0 * std::numbers::pi * static_cast<double>(op.set[set::kSpringFrequency]),
-                          static_cast<double>(op.set[set::kSpringDamping]), static_cast<double>(dt));
-                } else if (!s.primed) {
-                    s.y = static_cast<double>(x);
-                    s.primed = true;
-                } else {
-                    swing(s.y, s.v, static_cast<double>(x), 2.0 * std::numbers::pi * static_cast<double>(op.set[set::kSpringFrequency]),
-                          static_cast<double>(op.set[set::kSpringDamping]), static_cast<double>(dt));
-                }
-                y = sane(s.y);
+            case NodeType::Spring: {
+                const Swing& swing = paceOf(op, dt).swing[0];
+                each([&](State& s, float x, size_t) { return spring(op, s, x, dt, swing); });
                 break;
-            case NodeType::Noise: y = noise(op, s, dt); break;
-            case NodeType::Area: y = area(op, s, x, dt); break;
-            case NodeType::Count: y = count(op, s, x); break;
+            }
+            case NodeType::Noise: noise(op, y, dt); break;
+            case NodeType::Area: each([&](State& s, float x, size_t c) { return area(op, s, x, in.restarts(1, c), dt); }); break;
+            case NodeType::Count: each([&](State& s, float x, size_t c) { return count(op, s, x, in.restarts(1, c)); }); break;
             case NodeType::Delay:
-            case NodeType::Echo: y = delayed(op, x, dt); break;
-            case NodeType::Wave: y = wave(op, s, frame.beatPhase, dt); break;
-            case NodeType::Switch:
-            case NodeType::Blend: y = choose(op, x); break;
-            case NodeType::Logic: y = logic(op, s); break;
+            case NodeType::Echo: delayed(op, in, y, dt); break;
+            case NodeType::Spread: spread(op, in.at(0, 0), y, dt); break;
+            case NodeType::Wave:
+                for (size_t c = 0; c < op.channels; ++c) y[c] = wave(op, states[c], in.restarts(0, c), frame.beatPhase, dt);
+                break;
+            case NodeType::Logic:
+                for (size_t c = 0; c < op.channels; ++c) y[c] = logic(op, states[c], in, c);
+                break;
             case NodeType::Knob: {
                 const Program::Knob& turned = program.knobs[static_cast<size_t>(op.at)];
-                y = knob(turned, s, knobs != nullptr ? (*knobs)[static_cast<size_t>(op.at)] : turned.fallback, dt);
+                y[0] = knob(turned, states[0], knobs != nullptr ? (*knobs)[static_cast<size_t>(op.at)] : turned.fallback, dt);
                 break;
             }
-            case NodeType::Out: break;
+            default: stateless(op, values_.data()); break;
         }
-        values_[i] = y;
     }
     for (size_t i = 0; i < program.outs.size(); ++i) {
         const Program::Out& out = program.outs[i];
-        const float x = values_[static_cast<size_t>(out.op)];
+        if (out.steady) continue;
+        const float x = values_[program.ops[static_cast<size_t>(out.op)].first];
         if (!out.target.light) {
             outs_[i] = x;
             continue;

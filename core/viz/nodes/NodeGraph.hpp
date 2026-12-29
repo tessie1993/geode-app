@@ -32,6 +32,14 @@ inline constexpr int kMaxPoints = 16;    // on one curve
 inline constexpr int kMaxHistories = 16;  // envelopes and filters, which remember the last second
 inline constexpr int kMaxDelays = 8;      // delays and echoes, which remember the last two seconds
 inline constexpr int kMaxKnobs = 8;
+// The channels every node gives, added up: what a step costs.
+inline constexpr int kMaxGraphChannels = 1024;
+// The values every node remembers, added up, one a hop a channel: 192 KB.
+inline constexpr int kMaxHistory = 48 * 1024;
+// The most hops in a second the engine analyses at (512 samples just under 88.2 kHz give 172), and the longest a node
+// remembers: a second for an envelope or a filter, two for a delay, an echo or a spread.
+inline constexpr int kHopsPerSecond = 192;
+inline constexpr float kMaxSpreadSeconds = 2.0f;
 inline constexpr size_t kMaxIdBytes = 32;
 inline constexpr size_t kMaxNameBytes = 80;
 inline constexpr const char* kFormatName = "geode-sound-nodes";
@@ -84,14 +92,27 @@ using TargetLookup = std::optional<Target> (*)(std::string_view name);
 inline constexpr int kDrumsSource = GEODE_SOUND_FRAME_FLOATS;
 inline constexpr int kNotesSource = GEODE_SOUND_FRAME_FLOATS + 1;
 
+// A wire carries a set of channels, its width fixed here: 1 for most nodes. Where a node reads several wires, a wire of
+// one goes to every channel and wires of one size pair up by position.
 struct Program {
     struct Op {
         NodeType type = NodeType::Constant;
         uint8_t inputs = 0;
+        uint8_t wide = 0;  // a bit for each input that carries a set
+        // Whether the hops step it, and whether the drawn frames do: what feeds a steady Out and nothing else is not
+        // stepped by the hops.
+        bool heard = true;
+        bool steady = false;
         std::array<uint8_t, kMaxInputs> in{};  // each an earlier op
+        std::array<uint16_t, kMaxInputs> from{};  // where each input's channels begin among all of them
+        uint16_t channels = 1;                    // how many it gives
+        uint16_t first = 0;                       // where they begin
+        uint16_t state = 0;                       // where its states begin, for a kind that has one or one a channel
+        uint16_t pace = 0;                        // which NodeRunner::Pace is its, for a Lag or a Spring
+        uint16_t ring = 0;                        // how many hops each channel remembers
         std::array<float, kMaxSettings> set{};
-        // Source: the float of GeodeSoundFrame it reads, or kDrumsSource or kNotesSource. Curve, Envelope and Filter: their place in curves or among the
-        // histories. Delay and Echo: among the delays. Knob: in knobs.
+        // Source: the first float of GeodeSoundFrame it reads, or kDrumsSource or kNotesSource. Curve and Knob: its place in
+        // curves or knobs. Bands: its first end in edges. A kind with a ring: where its rings begin in the history.
         int at = 0;
         // Lag with overshoot: the oscillator (natural frequency, damping) up, then down. overshoot says it is one. A
         // Spring that is pushed: the speed a push of 1 gives it.
@@ -109,6 +130,7 @@ struct Program {
         Target target;
         float amount = 0.0f;
         bool multiply = false;
+        bool steady = false;  // knobs and maths alone feed it: a setting, not a reaction
     };
     // A value a person turns.
     struct Knob {
@@ -124,8 +146,13 @@ struct Program {
     std::vector<Curve> curves;
     std::vector<Out> outs;  // in the file's order
     std::vector<Knob> knobs;  // in the file's order
-    int histories = 0;
-    int delays = 0;
+    std::vector<float> edges;  // each Bands' ends in Hz, one more than its bands
+    // What a runner sets aside: channels, states, paces and remembered values.
+    int channels = 0;
+    int states = 0;
+    int paces = 0;
+    int history = 0;
+    bool steady = false;  // it has a steady Out
     std::uint32_t needs = 0;  // what it hears beyond the frame (sound::DetailNeed bits)
 };
 

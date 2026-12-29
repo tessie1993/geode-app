@@ -270,6 +270,7 @@ bool checkSettings(Program::Op& op, std::string& why) {
     std::array<float, kMaxSettings>& s = op.set;
     switch (op.type) {
         case NodeType::Band:
+        case NodeType::Bands:
             if (s[set::kBandHigh] <= s[set::kBandLow]) why = "high must be above low";
             break;
         case NodeType::Remap:
@@ -338,6 +339,119 @@ bool checkSettings(Program::Op& op, std::string& why) {
             break;
     }
     return why.empty();
+}
+
+std::string setOf(const std::string& id, int channels) { return quote(id) + " gives " + std::to_string(channels) + (channels == 1 ? " channel" : " channels"); }
+
+// How many channels an op gives, from its inputs' (Program::Op::wide and the rest are set too). 0 and why when they do
+// not go together.
+int widthOf(const Program& program, const Document::Node& node, Program::Op& op, std::string& why) {
+    const auto given = [&](size_t input) { return static_cast<int>(program.ops[op.in[input]].channels); };
+    const auto setting = [&](int place) { return static_cast<int>(op.set[static_cast<size_t>(place)]); };
+    int widest = 1;
+    size_t widestAt = 0;
+    int sum = 0;
+    for (size_t i = 0; i < op.inputs; ++i) {
+        op.from[i] = program.ops[op.in[i]].first;
+        if (given(i) > 1) op.wide = static_cast<uint8_t>(op.wide | 1u << i);
+        sum += given(i);
+        if (given(i) > widest) {
+            widest = given(i);
+            widestAt = i;
+        }
+    }
+    switch (op.type) {
+        case NodeType::Bands: return setting(set::kBandsCount);
+        case NodeType::Noise: return setting(set::kNoiseCount);
+        case NodeType::Combine: return 1;
+        case NodeType::Spread:
+            if (widest > 1) why = "spread takes one channel, and " + setOf(node.in[0], widest);
+            return widest > 1 ? 0 : setting(set::kSpreadCount);
+        case NodeType::Select: {
+            const int first = setting(set::kSelectFirst);
+            const int count = setting(set::kSelectCount);
+            if (first + count <= given(0)) return count;
+            why = "first " + std::to_string(first) + " and count " + std::to_string(count) + " go past the end: " + setOf(node.in[0], given(0));
+            return 0;
+        }
+        case NodeType::Merge:
+            if (sum <= kMaxChannels) return sum;
+            why = "that is " + std::to_string(sum) + " channels, over the limit of " + std::to_string(kMaxChannels) + " on a wire";
+            return 0;
+        case NodeType::Out:
+            if (widest == 1) return 1;
+            why = "out takes one channel, and " + setOf(node.in[0], widest) + ": put a combine or a select before it";
+            return 0;
+        default:
+            for (size_t i = 0; i < op.inputs; ++i) {
+                if (given(i) == 1 || given(i) == widest) continue;
+                why = "sizes must match, or be 1: " + setOf(node.in[widestAt], widest) + " and " + setOf(node.in[i], given(i));
+                return 0;
+            }
+            return widest;
+    }
+}
+
+// How many states a kind keeps.
+int statesOf(const Program::Op& op) {
+    switch (op.type) {
+        case NodeType::Source: return op.at >= kDrumsSource ? 1 : 0;
+        case NodeType::Noise:
+        case NodeType::Knob: return 1;
+        case NodeType::Band:
+        case NodeType::Bands:
+        case NodeType::Lag:
+        case NodeType::Envelope:
+        case NodeType::Trigger:
+        case NodeType::Slope:
+        case NodeType::Hold:
+        case NodeType::Spring:
+        case NodeType::Area:
+        case NodeType::Count:
+        case NodeType::Wave:
+        case NodeType::Logic: return op.channels;
+        default: return 0;
+    }
+}
+
+// How many hops a kind has to remember, 0 for one that remembers none.
+int ringOf(const Program::Op& op) {
+    // At the shortest hop. One more for the hop itself, one for what rounds up.
+    const auto hops = [](double seconds) { return static_cast<int>(std::ceil(seconds * kHopsPerSecond)) + 2; };
+    switch (op.type) {
+        case NodeType::Envelope:
+            return static_cast<int>(op.set[set::kEnvelopeMethod]) == 0 ? std::min(hops(static_cast<double>(op.set[set::kEnvelopeWidth])), kHopsPerSecond) : 0;
+        case NodeType::Filter: return std::min(hops(static_cast<double>(op.set[set::kFilterWidth])), kHopsPerSecond);
+        case NodeType::Delay: return std::min(hops(static_cast<double>(op.set[set::kDelayTime])), 2 * kHopsPerSecond);
+        case NodeType::Echo: return std::min(hops(static_cast<double>(op.set[set::kEchoTime])), 2 * kHopsPerSecond);
+        case NodeType::Spread: return std::min(hops(static_cast<double>(op.set[set::kSpreadDelay]) * (op.channels - 1)), 2 * kHopsPerSecond);
+        default: return 0;
+    }
+}
+
+// Whether a node's value comes from its inputs of this moment alone: no sound, no time, nothing remembered.
+bool stands(const Program::Op& op) {
+    switch (op.type) {
+        case NodeType::Constant:
+        case NodeType::Knob:
+        case NodeType::Math:
+        case NodeType::Remap:
+        case NodeType::Function:
+        case NodeType::Curve:
+        case NodeType::Limit:
+        case NodeType::Switch:
+        case NodeType::Blend:
+        case NodeType::Merge:
+        case NodeType::Select:
+        case NodeType::Combine:
+        case NodeType::Out: return true;
+        // With one threshold it is on above it and off at it, whatever was before.
+        case NodeType::Logic: {
+            const LogicOp how = static_cast<LogicOp>(op.set[set::kLogicOp]);
+            return how == LogicOp::Greater || how == LogicOp::Less || op.set[set::kLogicReleaseThreshold] == op.set[set::kLogicThreshold];
+        }
+        default: return false;
+    }
 }
 
 }  // namespace
@@ -495,6 +609,8 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
     program->name = document.name;
     program->ops.reserve(count);
     program->ids.reserve(count);
+    int histories = 0;
+    int delays = 0;
     for (const size_t from : order) {
         const Document::Node& node = document.nodes[from];
         const NodeInfo& info = nodeInfo(node.type);
@@ -513,23 +629,43 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
         }
         std::string why;
         if (!checkSettings(op, why)) return fail(node.id, why);
+        const int width = widthOf(*program, node, op, why);
+        if (width == 0) return fail(node.id, why);
+        op.channels = static_cast<uint16_t>(width);
 
         switch (node.type) {
             case NodeType::Band:
+            case NodeType::Bands:
                 program->needs |= sound::kDetailPoints;
                 if (static_cast<BandPart>(op.set[set::kBandPart]) != BandPart::All) program->needs |= sound::kDetailSplit;
                 if (static_cast<BandDetect>(op.set[set::kBandDetect]) == BandDetect::Pan) program->needs |= sound::kDetailPan;
+                if (node.type == NodeType::Bands) {
+                    // Even steps of pitch from low to high.
+                    const float low = op.set[set::kBandLow];
+                    const float high = op.set[set::kBandHigh];
+                    op.at = static_cast<int>(program->edges.size());
+                    for (int i = 0; i < width; ++i) {
+                        program->edges.push_back(static_cast<float>(static_cast<double>(low) * std::pow(static_cast<double>(high) / static_cast<double>(low), static_cast<double>(i) / width)));
+                    }
+                    program->edges.push_back(high);
+                }
                 break;
             case NodeType::Source: {
                 const int index = static_cast<int>(op.set[set::kSourceIndex]);
+                const bool all = op.set[set::kSourceAll] > 0.5f;
                 if (*word == "drums" || *word == "notes") {
-                    if (index != 0) return fail(node.id, *word + " is a single value and takes no index");
+                    if (index != 0 || all) return fail(node.id, *word + " is a single value and takes no " + (all ? "all" : "index"));
                     op.at = *word == "drums" ? kDrumsSource : kNotesSource;
                     program->needs |= sound::kDetailPoints | sound::kDetailSplit;
                     break;
                 }
                 const policy::Row* field = soundField(*word);
                 if (field == nullptr) return fail(node.id, "there is no sound source " + shown(*word));
+                if (all) {
+                    if (field->count == 1) return fail(node.id, *word + " is a single value and takes no all");
+                    if (index != 0) return fail(node.id, "index picks one value and all takes every one: give one of them");
+                    op.channels = static_cast<uint16_t>(field->count);
+                }
                 if (index < 0 || index >= field->count) {
                     return fail(node.id, field->count == 1 ? *word + " is a single value and takes no index"
                                                            : "index is " + std::to_string(index) + ", and " + *word + " ends at " + std::to_string(field->count - 1));
@@ -550,15 +686,16 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
             }
             case NodeType::Envelope:
             case NodeType::Filter:
-                if (program->histories == kMaxHistories) {
-                    return fail(node.id, "over the limit of " + std::to_string(kMaxHistories) + " envelopes and filters");
-                }
-                op.at = program->histories++;
+                if (histories++ == kMaxHistories) return fail(node.id, "over the limit of " + std::to_string(kMaxHistories) + " envelopes and filters");
                 break;
             case NodeType::Delay:
             case NodeType::Echo:
-                if (program->delays == kMaxDelays) return fail(node.id, "over the limit of " + std::to_string(kMaxDelays) + " delays and echoes");
-                op.at = program->delays++;
+                if (delays++ == kMaxDelays) return fail(node.id, "over the limit of " + std::to_string(kMaxDelays) + " delays and echoes");
+                break;
+            case NodeType::Spread:
+                if (op.set[set::kSpreadDelay] * static_cast<float>(width - 1) > kMaxSpreadSeconds * 1.0001f) {
+                    return fail(node.id, "its last channel would be over the limit of " + json::numberText(static_cast<double>(kMaxSpreadSeconds)) + " s late");
+                }
                 break;
             case NodeType::Knob:
                 if (program->knobs.size() == static_cast<size_t>(kMaxKnobs)) return fail(node.id, "over the limit of " + std::to_string(kMaxKnobs) + " knobs");
@@ -568,6 +705,22 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
                 break;
             default:
                 break;
+        }
+        op.first = static_cast<uint16_t>(program->channels);
+        program->channels += op.channels;
+        if (program->channels > kMaxGraphChannels) return fail(node.id, "over the limit of " + std::to_string(kMaxGraphChannels) + " channels in all the nodes together");
+        op.state = static_cast<uint16_t>(program->states);
+        program->states += statesOf(op);
+        if (op.type == NodeType::Lag || op.type == NodeType::Spring) op.pace = static_cast<uint16_t>(program->paces++);
+        if (const int ring = ringOf(op); ring > 0) {
+            op.ring = static_cast<uint16_t>(ring);
+            op.at = program->history;
+            // A spread's channels read one ring; a filter's weights follow its rings.
+            program->history += ring * (op.type == NodeType::Spread ? 1 : op.type == NodeType::Filter ? op.channels + 1 : op.channels);
+            if (program->history > kMaxHistory) {
+                return fail(node.id, "the graph remembers too much, over the limit of " + std::to_string(kMaxHistory * sizeof(float) / 1024) +
+                                         " KB: use fewer channels or shorter times");
+            }
         }
         program->ops.push_back(op);
         program->ids.push_back(node.id);
@@ -585,6 +738,8 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
         }
         out.amount = op.set[set::kOutAmount];
         out.multiply = op.set[set::kOutMode] > 0.5f;
+        out.steady = static_cast<OutLevel>(op.set[set::kOutLevel]) == OutLevel::Steady;
+        program->steady = program->steady || out.steady;
         if (targets != nullptr) {
             const std::optional<Target> target = targets(out.name);
             if (!target) return fail(node.id, "there is no target " + shown(out.name));
@@ -593,6 +748,38 @@ std::shared_ptr<const Program> compile(const Document& document, TargetLookup ta
         }
         program->outs.push_back(std::move(out));
     }
+    if (!program->steady) return program;
+
+    // Down the links: the first node above each that moves by itself, -1 for none.
+    std::vector<int> moving(count, -1);
+    for (size_t i = 0; i < count; ++i) {
+        const Program::Op& op = program->ops[i];
+        if (!stands(op)) moving[i] = static_cast<int>(i);
+        for (size_t k = 0; k < op.inputs && moving[i] < 0; ++k) moving[i] = moving[op.in[k]];
+    }
+    for (const Program::Out& out : program->outs) {
+        const int at = moving[static_cast<size_t>(out.op)];
+        if (!out.steady || at < 0) continue;
+        const Program::Op& by = program->ops[static_cast<size_t>(at)];
+        return fail(program->ids[static_cast<size_t>(out.op)], "a steady out takes only knobs, constants and maths that remembers nothing, and " +
+                                                                   quote(program->ids[static_cast<size_t>(at)]) + " (" + nodeInfo(by.type).name +
+                                                                   (by.type == NodeType::Logic ? " with two thresholds" : "") + ") feeds it");
+    }
+    // And up them: who reads each. A node nothing reads is stepped by the hops, as in any graph.
+    std::vector<bool> read(count, false);
+    std::vector<bool> byHops(count, false);
+    for (const Program::Out& out : program->outs) program->ops[static_cast<size_t>(out.op)].steady = out.steady;
+    for (size_t i = count; i-- > 0;) {
+        Program::Op& op = program->ops[i];
+        op.heard = op.type == NodeType::Out ? !op.steady : byHops[i] || !read[i];
+        for (size_t k = 0; k < op.inputs; ++k) {
+            const size_t in = op.in[k];
+            read[in] = true;
+            byHops[in] = byHops[in] || op.heard;
+            program->ops[in].steady = program->ops[in].steady || op.steady;
+        }
+    }
+    return program;
     return program;
 }
 

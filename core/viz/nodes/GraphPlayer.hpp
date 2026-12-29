@@ -19,6 +19,9 @@ namespace geode::viz::nodes {
 // A frame shows the line from the value a hop ago to the last hop's, so a move is as smooth at 120 fps as at 30 and the
 // same at the same sample: one hop late (about 11 ms), because an export never has the hop after its frame.
 //
+// A steady out is a setting, not a reaction: it needs no hop, moves on drawn time (settle()) and goes into the look by
+// itself (applySteady()), at its full reach whatever is heard.
+//
 // One thread. set() allocates; nothing else does.
 class GraphPlayer {
 public:
@@ -49,11 +52,20 @@ public:
     // The sample the drawn frame is at.
     void at(std::int64_t position);
 
-    // An out's value where the frame is, by its place in Program::outs; 0 before the first hop.
+    // An out's value where the frame is, by its place in Program::outs; 0 before the first hop, or a steady one's first
+    // settle().
     float out(int i) const;
     // Adds or multiplies each out into its param, held to the param's range, scaled as a reaction route is: by
-    // reactAmount and the music's drive (sound/DriveGain). Ahead of safety::apply.
+    // reactAmount and the music's drive (sound/DriveGain). Ahead of safety::apply. The steady ones are not in it.
     void apply(SceneParams& p) const;
+
+    bool steady() const { return loaded() && setup_.program->steady; }
+    // One drawn frame: the steady outs `dt` seconds on, a turned knob easing there. A new graph's stand where its knobs
+    // do at once; a seek, a new play or no sound at all changes nothing.
+    void settle(float dt);
+    // Adds or multiplies each steady out into its param, held to the param's range and scaled by nothing. Ahead of
+    // everything that reads the look.
+    void applySteady(SceneParams& p) const;
 
 private:
     Setup setup_;

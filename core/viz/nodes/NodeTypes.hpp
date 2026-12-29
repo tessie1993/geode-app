@@ -11,8 +11,8 @@ namespace geode::viz::nodes {
 
 // The order of kNodeTypes. The file names a kind by its word, never by this number.
 enum class NodeType : uint8_t {
-    Source, Band, Constant, Math, Remap, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise,
-    Area, Count, Delay, Echo, Wave, Switch, Blend, Logic, Knob, Out,
+    Source, Band, Bands, Constant, Math, Remap, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise,
+    Area, Count, Delay, Echo, Wave, Switch, Blend, Logic, Spread, Merge, Select, Combine, Knob, Out,
 };
 inline constexpr int kNodeTypeCount = static_cast<int>(NodeType::Out) + 1;
 
@@ -51,12 +51,14 @@ struct NodeInfo {
 };
 
 inline constexpr int kMaxInputs = 8;
+inline constexpr int kMaxChannels = 64;  // on one wire
 inline constexpr int kMaxSettings = 13;
 
 // Each kind's settings by place, the order of its rows in NodeTypes.cpp.
 namespace set {
-enum Source { kSourceName, kSourceIndex };
-enum Band { kBandLow, kBandHigh, kBandDetect, kBandLevel, kBandPart };
+enum Source { kSourceName, kSourceIndex, kSourceAll };
+// Bands has Band's own in the same places, then its count.
+enum Band { kBandLow, kBandHigh, kBandDetect, kBandLevel, kBandPart, kBandsCount };
 enum Constant { kConstantValue };
 enum Math { kMathOp, kMathPreAdd, kMathMultiply, kMathPostAdd };
 enum Remap { kRemapFromLow, kRemapFromHigh, kRemapToLow, kRemapToHigh, kRemapClamp };
@@ -72,15 +74,18 @@ enum Filter { kFilterShape, kFilterWidth, kFilterEffect };
 enum Limit { kLimitMode, kLimitMin, kLimitMax, kLimitStep, kLimitOffset, kLimitRounding };
 enum Hold { kHoldThreshold, kHoldReleaseThreshold };
 enum Spring { kSpringFrequency, kSpringDamping, kSpringMode };
-enum Noise { kNoiseShape, kNoisePeriod, kNoiseSeed, kNoiseAmplitude };
+enum Noise { kNoiseShape, kNoisePeriod, kNoiseSeed, kNoiseAmplitude, kNoiseCount };
 enum Area { kAreaSpeed, kAreaWrap };
 enum Count { kCountThreshold, kCountReleaseThreshold, kCountStep, kCountWrap };
 enum Delay { kDelayTime };
 enum Echo { kEchoTime, kEchoFeedback };
 enum Wave { kWaveShape, kWaveTiming, kWaveFrequency, kWaveBeats, kWavePhase, kWaveWidth };
 enum Logic { kLogicOp, kLogicThreshold, kLogicReleaseThreshold };
+enum Spread { kSpreadCount, kSpreadDelay };
+enum Select { kSelectFirst, kSelectCount };
+enum Combine { kCombineOp };
 enum Knob { kKnobLabel, kKnobMin, kKnobMax, kKnobDefault };
-enum Out { kOutTarget, kOutAmount, kOutMode };
+enum Out { kOutTarget, kOutAmount, kOutMode, kOutLevel };
 }  // namespace set
 
 // The choices, by place in their "a|b|c".
@@ -95,6 +100,8 @@ enum class Rounding { Floor, Round, Ceil };
 enum class SpringMode { Follow, Push };
 enum class WaveShape { Sine, Triangle, Ramp, Square, Pulse };
 enum class LogicOp { And, Or, Xor, Not, Greater, Less };
+enum class CombineOp { Max, Min, Average, Sum, Length };
+enum class OutLevel { Sound, Steady };
 
 std::span<const NodeInfo> nodeTypes();
 const NodeInfo& nodeInfo(NodeType type);

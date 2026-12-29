@@ -1,0 +1,461 @@
+// Host test of the eight knobs of every style (core/viz/knobs, app/src/main/assets/sound_nodes/knobs), over the real
+// catalogue, params and graph files: each style has its eight, named, explained and short enough for a dial; its graph
+// loads; everything a knob moves reaches the style, by the rule style_reads_test holds the shaders and scenes to; at rest
+// no look, whatever its values, changes by a bit, sound or none; both ends of every knob move the picture's params, past
+// the flash limits too; no hit turns the view. Then the saved form: round trips, unknown ids, hostile text, the bounds.
+//
+//   style_knob_table_test [app/src/main/assets/sound_nodes/knobs/] [core/tests/style_param_gaps.txt]
+//
+// Prints the names a small dial may have to shorten.
+#include <algorithm>
+#include <bit>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <memory>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "viz/knobs/SavedKnobs.hpp"
+#include "viz/knobs/StyleKnobs.hpp"
+#include "viz/modulation/VisualSafety.hpp"
+#include "viz/nodes/GraphPlayer.hpp"
+#include "viz/nodes/ParamTargets.hpp"
+#include "viz/panel/ParamRandomizer.hpp"
+#include "viz/styles/catalogue/Catalogue.hpp"
+
+namespace {
+
+using namespace geode::viz;
+using knobs::About;
+using knobs::Knob;
+using knobs::SavedKnobs;
+
+constexpr size_t kDialName = 14;  // letters that fit under a small dial
+constexpr size_t kLongestName = 16;
+
+int failures = 0;
+
+void check(bool ok, const std::string& what) {
+    if (ok) return;
+    std::printf("FAIL %s\n", what.c_str());
+    ++failures;
+}
+
+std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    return bytes.str();
+}
+
+using Graphs = std::map<std::string, std::shared_ptr<const nodes::Program>, std::less<>>;
+
+Graphs loadGraphs(const std::string& root) {
+    Graphs out;
+    for (const std::string_view name : knobs::graphNames()) {
+        const std::string text = readFile(root + std::string(name) + ".json");
+        check(!text.empty(), std::string(name) + ".json is there");
+        const nodes::Loaded loaded = nodes::loadForParams(text);
+        check(loaded.program != nullptr, std::string(name) + ".json loads: " + loaded.error.text());
+        if (loaded.program) out.emplace(name, loaded.program);
+    }
+    size_t files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(root)) files += entry.path().extension() == ".json" ? 1 : 0;
+    check(files == knobs::graphNames().size(), "no graph file that no style uses");
+    return out;
+}
+
+std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+// What a hit on a loud passage sounds like to a graph.
+GeodeSoundFrame frameOf(float kick) {
+    GeodeSoundFrame f{};
+    f.drive = 1.0f;
+    f.kick = kick;
+    f.bass = f.bassAtt = f.rms = 0.8f;
+    return f;
+}
+
+// `look` after a graph whose knobs stand where `setup` has them, 60 frames after it was set: with `sound`, on the strongest
+// frame of a kick; without, before the first sound.
+struct Drawn {
+    SceneParams look;
+    bool sameThroughout = true;  // every frame drew the same
+};
+Drawn draw(const nodes::Setup& setup, const SceneParams& look, bool sound, int watch = -1) {
+    nodes::GraphPlayer player;
+    player.set(setup);
+    Drawn out;
+    out.look = look;
+    constexpr std::int64_t kHop = 512;
+    for (int i = 0; i < 60; ++i) {
+        if (sound) {
+            player.hop(frameOf(i == 20 ? 1.0f : 0.0f), {}, (i + 1) * kHop, kHop);
+            player.at((i + 1) * kHop);
+        }
+        player.settle(1.0f / 60.0f);
+        SceneParams p = look;
+        player.applySteady(p);
+        player.apply(p);
+        for (int slot = 0; slot < SceneParams::kFieldCount; ++slot) {
+            if (std::bit_cast<std::uint32_t>(p.getSlot(slot)) != std::bit_cast<std::uint32_t>(look.getSlot(slot))) out.sameThroughout = false;
+        }
+        const bool further = watch >= 0 && std::fabs(p.getSlot(watch) - look.getSlot(watch)) > std::fabs(out.look.getSlot(watch) - look.getSlot(watch));
+        if (watch < 0 || further) out.look = p;
+    }
+    return out;
+}
+
+nodes::Setup turned(const std::shared_ptr<const nodes::Program>& graph, const std::string& knob, float value) {
+    nodes::Setup setup(graph);
+    check(setup.turn(knob, value), "the graph has the knob " + knob);
+    return setup;
+}
+
+// The knobs an out hears, by their place, and whether it hears a sound.
+struct Feeds {
+    std::set<int> knobs;
+    bool sound = false;
+};
+Feeds feedsOf(const nodes::Program& graph, int op) {
+    Feeds out;
+    std::vector<int> todo{op};
+    while (!todo.empty()) {
+        const nodes::Program::Op& at = graph.ops[static_cast<size_t>(todo.back())];
+        todo.pop_back();
+        if (at.type == nodes::NodeType::Knob) out.knobs.insert(at.at);
+        if (at.type == nodes::NodeType::Source) out.sound = true;
+        for (size_t i = 0; i < at.inputs; ++i) todo.push_back(at.in[i]);
+    }
+    return out;
+}
+
+const std::string& labelOf(int slot) {
+    static std::vector<std::string> labels = [] {
+        std::vector<std::string> all;
+        for (int s = 0; s < SceneParams::kFieldCount; ++s) all.emplace_back(SceneParams::meta(static_cast<ParamSlot>(s)).label);
+        return all;
+    }();
+    return labels[static_cast<size_t>(slot)];
+}
+
+// The table: 333 styles, eight places each, and every word a person reads.
+void everyStyleHasItsEight(const Graphs& graphs) {
+    std::map<std::string, std::string> longNames;
+    size_t styles = 0;
+    for (const std::string& id : catalogue::allIds()) {
+        const std::string name(knobs::graphName(id));
+        const auto graph = graphs.find(name);
+        check(graph != graphs.end(), id + " has a graph");
+        if (graph == graphs.end()) continue;
+        const auto eight = knobs::knobsOf(id, *graph->second);
+        check(eight.has_value(), id + " has its eight knobs");
+        if (!eight) continue;
+        ++styles;
+        std::set<std::string> ids, names, meanings;
+        for (int place = 0; place < knobs::kPerStyle; ++place) {
+            const Knob& k = (*eight)[static_cast<size_t>(place)];
+            const std::string what = id + ", knob " + std::to_string(place + 1) + " (" + k.name + ")";
+            ids.insert(k.id);
+            names.insert(lower(k.name));
+            meanings.insert(lower(k.plain));
+            check(!k.name.empty() && !k.plain.empty() && !k.caption.empty(), what + " has a name, a meaning and a caption");
+            check(k.name.size() <= kLongestName, what + ": its name fits a dial");
+            check(k.plain.size() <= kDialName, what + ": its meaning fits a dial: " + k.plain);
+            check((k.name + k.plain + k.caption).find('\n') == std::string::npos, what + " is one line each");
+            check(k.min <= k.rest && k.rest < k.max, what + " rests in its range and turns up");
+            check((k.about == About::Sound) == (place < 2), what + ": the first two are about the sound, the rest about the look");
+            if (k.name.size() > kDialName) longNames[k.name] = id;
+        }
+        check(ids.size() == knobs::kPerStyle && names.size() == knobs::kPerStyle, id + ": no id and no name twice");
+        check(meanings.size() == knobs::kPerStyle, id + ": no meaning twice, so the plain words alone tell the eight apart");
+        check(eight->front().id == "music" && eight->back().id == "speed", id + " begins with Music and ends with Speed");
+        const bool foreign = std::any_of(graphs.begin(), graphs.end(), [&](const auto& g) { return g.first != name && g.second->knobs.size() != 8; });
+        check(!foreign, "every graph has eight knobs");
+    }
+    check(styles == 333 && catalogue::allIds().size() == 333, "all 333 styles, and not " + std::to_string(styles));
+    check(knobs::graphName("no_such_style").empty(), "an unknown style has no graph");
+    check(knobs::graphName("water") == "pool", "a retired id has its successor's");
+    if (const auto fluid = graphs.find("fluid"); fluid != graphs.end()) {
+        check(!knobs::knobsOf("kifs", *fluid->second).has_value(), "a graph that is not the style's gives none");
+        check(!knobs::knobsOf("no_such_style", *fluid->second).has_value(), "nor does an unknown style");
+    }
+    std::printf("names over %zu letters:", kDialName);
+    for (const auto& [name, id] : longNames) std::printf(" \"%s\" (%s)", name.c_str(), id.c_str());
+    std::printf("\n");
+}
+
+// reaches() is what the engine offers a style, and style_reads_test holds every offered field to being read, but for the
+// ones its gaps file lists.
+void everyTargetReachesItsStyle(const Graphs& graphs, const std::string& gapsPath) {
+    std::set<std::string> gaps;
+    std::istringstream lines(readFile(gapsPath));
+    check(!lines.str().empty(), "the gaps file is there");
+    for (std::string line; std::getline(lines, line);) {
+        const size_t colon = line.find(':');
+        if (line.empty() || line[0] == '#' || colon == std::string::npos) continue;
+        std::istringstream fields(line.substr(colon + 1));
+        for (std::string field; fields >> field;) gaps.insert(line.substr(0, colon) + ":" + field);
+    }
+    for (const std::string& id : catalogue::allIds()) {
+        const auto graph = graphs.find(knobs::graphName(id));
+        if (graph == graphs.end()) continue;
+        for (const nodes::Program::Out& out : graph->second->outs) {
+            check(randomizer::reaches(labelOf(out.target.slot), id) && !gaps.contains(id + ":" + out.name), id + " reads " + out.name);
+        }
+    }
+}
+
+void everyOutBelongsToAKnob(const Graphs& graphs) {
+    // What stands the view on its side or swings it round. The owner's rule: no sound turns the view.
+    static const std::set<std::string> kTurns = {"rotation", "sway",    "motionDrift", "twist",     "diveTwist", "camYaw",
+                                                 "camPitch", "camRoll", "camOrbit",    "camPath",   "camFly",    "camShake"};
+    for (const auto& [name, graph] : graphs) {
+        std::set<int> moved;
+        for (const nodes::Program::Out& out : graph->outs) {
+            const Feeds feeds = feedsOf(*graph, out.op);
+            check(feeds.knobs.size() == 1, name + ": one knob moves " + out.name);
+            check(out.steady == !feeds.sound, name + ": " + out.name + " is steady unless a sound feeds it");
+            check(!feeds.sound || !kTurns.contains(out.name), name + ": no sound turns the view by " + out.name);
+            check(SceneParams::schema()[static_cast<size_t>(out.target.slot)].kind != ParamKind::Circular || !out.multiply, name + ": a hue is added to");
+            moved.merge(std::set<int>(feeds.knobs));
+        }
+        check(moved.size() == static_cast<size_t>(knobs::kPerStyle), name + ": every knob moves something");
+    }
+}
+
+void restChangesNoLook(const Graphs& graphs) {
+    std::mt19937 rng(20261229);
+    for (const auto& [name, graph] : graphs) {
+        const nodes::Setup rest(graph);
+        for (int i = 0; i < 60; ++i) {
+            // As built, then the ends of every range, then anything between.
+            SceneParams look;
+            for (int slot = 0; i > 0 && slot < SceneParams::kFieldCount; ++slot) {
+                if (SceneParams::retired(static_cast<ParamSlot>(slot))) continue;
+                const ParamSpec& spec = SceneParams::schema()[static_cast<size_t>(slot)];
+                std::uniform_real_distribution<float> any(spec.min, spec.max);
+                const float v = i == 1 ? spec.min : i == 2 ? spec.max : any(rng);
+                look.setSlot(slot, spec.kind == ParamKind::Float || spec.kind == ParamKind::Circular ? v : std::round(v));
+            }
+            check(draw(rest, look, false).sameThroughout, name + " at rest changes no look before a sound (" + std::to_string(i) + ")");
+            check(draw(rest, look, true).sameThroughout, name + " at rest changes no look on a kick (" + std::to_string(i) + ")");
+        }
+    }
+}
+
+// Each end of each knob moves a param by a twentieth of its range at least, and safety::apply lets all of it through.
+void bothEndsChangeSomething(const Graphs& graphs) {
+    const SceneParams built;
+    std::map<std::string, std::string> done;  // the graph, the knob and its low end: the same for most styles
+    for (const std::string& id : catalogue::allIds()) {
+        const auto graph = graphs.find(knobs::graphName(id));
+        const auto eight = graph == graphs.end() ? std::nullopt : knobs::knobsOf(id, *graph->second);
+        if (!eight) continue;
+        for (int place = 0; place < knobs::kPerStyle; ++place) {
+            const Knob& knob = (*eight)[static_cast<size_t>(place)];
+            for (const float end : {knob.min, knob.max}) {
+                if (end == knob.rest) continue;  // a knob that only opens upward
+                const std::string what = graph->first + ", " + knob.id + " at " + std::to_string(end);
+                if (!done.emplace(what, id).second) continue;
+                float most = 0.0f;
+                for (const nodes::Program::Out& out : graph->second->outs) {
+                    const Feeds feeds = feedsOf(*graph->second, out.op);
+                    if (!feeds.knobs.contains(place)) continue;
+                    const int slot = out.target.slot;
+                    const ParamSpec& spec = SceneParams::schema()[static_cast<size_t>(slot)];
+                    const SceneParams p = draw(turned(graph->second, knob.id, end), built, feeds.sound, slot).look;
+                    const float moved = p.getSlot(slot) - built.getSlot(slot);
+                    most = std::max(most, std::fabs(moved) / (spec.max - spec.min));
+                    check(safety::apply(p).getSlot(slot) == p.getSlot(slot), what + ": the flash limits let " + out.name + " through");
+                }
+                check(most >= 0.05f, what + " changes something: " + std::to_string(most));
+            }
+        }
+    }
+}
+
+// The ends the plan promises (knobs.csv's "moves"), on a look as built.
+void theEndsAreThePlans(const Graphs& graphs) {
+    struct End {
+        const char* graph;
+        const char* knob;
+        const char* param;
+        float low, high;
+    };
+    static constexpr End kEnds[] = {
+        {"six_knobs", "music", "reactAmount", 0.0f, 2.0f},
+        {"six_knobs", "music", "audioDrive", 0.2f, 2.5f},
+        {"six_knobs", "hits", "knobPulse", 0.0f, 1.0f},
+        {"six_knobs", "detail", "knobTexture", 0.0f, 1.0f},
+        {"six_knobs", "movement", "knobFlow", 0.0f, 1.0f},
+        {"six_knobs", "colour", "knobTone", 0.0f, 1.0f},
+        {"six_knobs", "amount", "knobBuild", 0.0f, 1.0f},
+        {"six_knobs", "distance", "knobSpace", 0.0f, 1.0f},
+        {"six_knobs", "speed", "speed", 0.25f, 2.5f},
+        {"six_knobs_light", "amount", "knobBuild", 0.0f, 1.0f},
+        {"six_knobs_light", "amount", "knobPulse", 0.0f, 1.0f},
+        {"life", "flow", "knobFlow", 0.5f, 1.0f},
+        {"life", "distance", "zoom", 0.6f, 2.0f},
+        {"silk", "trails", "trailLength", 0.05f, 0.98f},
+        {"silk", "ripple", "warp", 0.0f, 0.8f},
+        {"silk", "ripple", "ripple", 0.0f, 0.4f},
+        {"silk", "spread", "hueRange", 0.2f, 1.5f},
+        {"silk", "colour", "colorShift", -0.5f, 0.5f},
+        {"acid", "melt", "turbulence", 0.0f, 1.5f},
+        {"acid", "twist", "twist", -1.0f, 1.0f},
+        {"mycelium", "glow", "bloom", 0.0f, 0.6f},
+        {"cymatics", "ring", "cymaticsRing", 0.0f, 1.0f},
+        {"cymatics", "size", "cymaticsScale", 1.2f, 7.0f},
+        {"cymatics", "lines", "cymaticsLine", 0.2f, 2.0f},
+        {"cymatics", "lines", "cymaticsGlow", 0.3f, 2.0f},
+        {"cymatics", "shimmer", "cymaticsIridescence", 0.0f, 1.0f},
+        {"cymatics", "shimmer", "cymaticsCaustic", 0.0f, 1.5f},
+        {"cymatics", "fill", "cymaticsFill", 0.0f, 1.0f},
+        {"fluid", "splash", "fluidSplatForce", 0.2f, 3.0f},
+        {"fluid", "splash", "fluidRadiusPulse", 0.0f, 1.0f},
+        {"fluid", "swirl", "fluidCurl", 0.0f, 50.0f},
+        {"fluid", "swirl", "fluidVelocityDissipation", 1.5f, 0.0f},
+        {"fluid", "ink", "fluidDensityDissipation", 3.0f, 0.2f},
+        {"fluid", "glow", "fluidBloomIntensity", 0.1f, 2.0f},
+        {"fluid", "glow", "fluidSunraysWeight", 0.3f, 1.0f},
+        {"fluid", "drop", "fluidSplatRadius", 0.04f, 0.3f},
+        {"curl_flow", "size", "particleSize", 0.4f, 2.5f},
+        {"pool", "tilt", "morph", 0.0f, 1.0f},
+        {"pool", "depth", "warp", 0.0f, 1.0f},
+        {"morph_world", "view", "camFov", 0.7f, 1.6f},
+    };
+    const SceneParams built;
+    for (const End& e : kEnds) {
+        const auto graph = graphs.find(e.graph);
+        if (graph == graphs.end()) continue;
+        const auto& all = graph->second->knobs;
+        const auto knob = std::find_if(all.begin(), all.end(), [&](const auto& k) { return k.id == e.knob; });
+        check(knob != all.end(), std::string(e.graph) + " has " + e.knob);
+        if (knob == all.end()) continue;
+        const int slot = SceneParams::slotOf(e.param);
+        const float low = draw(turned(graph->second, e.knob, knob->min), built, false).look.getSlot(slot);
+        const float high = draw(turned(graph->second, e.knob, knob->max), built, false).look.getSlot(slot);
+        const float within = 2e-5f * std::max(1.0f, std::fabs(e.high) + std::fabs(e.low));
+        check(std::fabs(low - e.low) <= within && std::fabs(high - e.high) <= within,
+              std::string(e.graph) + ", " + e.knob + ": " + e.param + " goes from " + std::to_string(low) + " to " + std::to_string(high));
+    }
+}
+
+void aKnobMovesTheLooksOwnValue(const Graphs& graphs) {
+    const auto graph = graphs.find("six_knobs");
+    if (graph == graphs.end()) return;
+    const int speed = SceneParams::slotOf("speed");
+    const int react = SceneParams::slotOf("reactAmount");
+    SceneParams look;
+    look.setSlot(speed, 0.4f);
+    look.setSlot(react, 0.0f);
+    check(std::fabs(draw(turned(graph->second, "speed", 1.0f), look, false).look.getSlot(speed) - 1.0f) < 1e-5f, "a slow look at the top of Speed is 2.5 times itself");
+    check(draw(turned(graph->second, "music", 1.0f), look, false).look.getSlot(react) == 0.0f, "a look that is deaf to the music stays so");
+}
+
+void whatIsSavedComesBack(const Graphs& graphs) {
+    const auto six = graphs.find("six_knobs");
+    const auto pool = graphs.find("pool");
+    if (six == graphs.end() || pool == graphs.end()) return;
+    const auto of = [](const knobs::Knobs& eight, const std::string& id) {
+        return *std::find_if(eight.begin(), eight.end(), [&](const Knob& k) { return k.id == id; });
+    };
+    const knobs::Knobs kifs = *knobs::knobsOf("kifs", *six->second);
+    const knobs::Knobs plasma = *knobs::knobsOf("plasma", *six->second);
+    const knobs::Knobs water = *knobs::knobsOf("pool", *pool->second);
+    SavedKnobs saved;
+    check(saved.empty() && saved.text().empty(), "nothing turned is no text");
+    check(saved.set("kifs", of(kifs, "speed"), 0.25f) && saved.set("kifs", of(kifs, "detail"), 0.8f) && saved.set("water", of(water, "tilt"), 7.0f), "knobs are kept");
+    check(saved.text() == "styleknobs|2\nkifs|detail=0.8|speed=0.25\npool|tilt=1", "one line a style, by id, held to the range: " + saved.text());
+    check(SavedKnobs::parse(saved.text()) == saved, "the text reads back the same");
+    check(saved.valueOf("kifs", of(kifs, "detail")) == 0.8f && saved.valueOf("kifs", of(kifs, "music")) == 0.5f, "a knob stands where it was left, or at rest");
+    check(saved.valueOf("plasma", of(plasma, "detail")) == 0.5f, "one style's knob is not another's");
+    nodes::Setup setup(six->second);
+    saved.turn("kifs", setup);
+    check(setup.knobs[2] == 0.8f && setup.knobs[7] == 0.25f && setup.knobs[0] == 0.5f, "and the graph's knobs with it");
+    check(saved.set("plasma", of(plasma, "movement"), 0.1f) && saved.text().find("plasma") == std::string::npos, "a knob that only opens upward holds nothing below rest");
+    check(!saved.set("kifs", of(kifs, "detail"), std::numeric_limits<float>::quiet_NaN()) && saved.valueOf("kifs", of(kifs, "detail")) == 0.8f, "no number changes nothing");
+    saved.set("kifs", of(kifs, "detail"), 0.5f);
+    check(saved.text() == "styleknobs|2\nkifs|speed=0.25\npool|tilt=1", "a knob back at rest is forgotten");
+    saved.reset("kifs");
+    saved.set("pool", of(water, "tilt"), 0.0f);
+    check(saved.empty(), "and a style with none left is too");
+
+    // Every style, every knob, at values that take all nine digits.
+    std::mt19937 rng(7);
+    for (const std::string& id : catalogue::allIds()) {
+        const auto graph = graphs.find(knobs::graphName(id));
+        const auto eight = graph == graphs.end() ? std::nullopt : knobs::knobsOf(id, *graph->second);
+        if (!eight) continue;
+        for (const Knob& k : *eight) check(saved.set(id, k, std::uniform_real_distribution<float>(k.min, k.max)(rng)), id + " keeps " + k.id);
+    }
+    const std::string all = saved.text();
+    check(SavedKnobs::parse(all) == saved, "all 333 styles read back bit for bit");
+    check(all.size() < SavedKnobs::kMaxTextBytes / 4, "in " + std::to_string(all.size()) + " bytes, far under the limit");
+}
+
+void aBadTextIsReadAsFarAsItGoes(const Graphs& graphs) {
+    const std::string kept = "styleknobs|2\nkifs|detail=0.8|glitter=3\nnext_years_style|sparkle=0.1";
+    check(SavedKnobs::parse(kept).text() == kept, "a style and a knob this build does not know are kept");
+    if (const auto six = graphs.find("six_knobs"); six != graphs.end()) {
+        nodes::Setup setup(six->second);
+        SavedKnobs::parse("styleknobs|2\nkifs|glitter=3|detail=9").turn("kifs", setup);
+        check(setup.knobs[2] == 1.0f && setup.knobs[1] == 0.5f, "the unknown turns nothing, and a value past the range stops at its end");
+    }
+    for (const char* none : {"", "{}", "styleknobs|1\nplasma|0.9|0.5|0.5|0.5|0.5|0.5", "styleknobs|3\nkifs|detail=1", "styleknobs|2", "styleknobs|2\n\n\n", "styleknobs|2\n|\n|||\n=\nkifs\nkifs|"}) {
+        check(SavedKnobs::parse(none).empty(), std::string("nothing in: ") + none);
+    }
+    const SavedKnobs some = SavedKnobs::parse(
+        "styleknobs|2\nkifs|detail=x|speed=nan|music=inf|hits=1e999|amount=|=1|co lour=1|distance=0.7\r|movement=0.25=1|movement=0.3|movement=0.4\n"
+        "kifs|detail=1\nki fs|detail=1\nwater|tilt=0.5\npool|tilt=1");
+    check(some.text() == "styleknobs|2\nkifs|movement=0.3\npool|tilt=0.5", "only what makes sense, the first of two, a retired id as its successor: " + some.text());
+    std::string many = "styleknobs|2";
+    for (size_t i = 0; i < SavedKnobs::kMaxStyles + 50; ++i) many += "\ns" + std::to_string(i) + "|a=1";
+    const std::string held = SavedKnobs::parse(many).text();
+    check(static_cast<size_t>(std::count(held.begin(), held.end(), '\n')) == SavedKnobs::kMaxStyles, "no more styles than the limit");
+    std::string wide = "styleknobs|2\nkifs";
+    for (int i = 0; i < 100; ++i) wide += "|k" + std::to_string(i) + "=1";
+    const std::string few = SavedKnobs::parse(wide).text();
+    check(static_cast<size_t>(std::count(few.begin(), few.end(), '=')) == SavedKnobs::kMaxKnobsOfStyle, "nor more knobs on one");
+    check(SavedKnobs::parse("styleknobs|2\nkifs|detail=0.8\n" + std::string(SavedKnobs::kMaxTextBytes, 'x')).empty(), "a text past the limit is not read");
+    std::mt19937 rng(11);
+    const std::string letters = "styleknobs|2\nkifs|=.0123e-_\r\t";
+    for (int i = 0; i < 20000; ++i) {
+        std::string noise = i % 2 == 0 ? "styleknobs|2\n" : "";
+        for (size_t n = rng() % 80; n > 0; --n) noise += letters[rng() % letters.size()];
+        const SavedKnobs read = SavedKnobs::parse(noise);
+        check(SavedKnobs::parse(read.text()) == read, "noise reads back as itself");
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::string root = argc > 1 ? argv[1] : "app/src/main/assets/sound_nodes/knobs/";
+    const std::string gaps = argc > 2 ? argv[2] : "core/tests/style_param_gaps.txt";
+    const Graphs graphs = loadGraphs(root);
+    everyStyleHasItsEight(graphs);
+    everyTargetReachesItsStyle(graphs, gaps);
+    everyOutBelongsToAKnob(graphs);
+    restChangesNoLook(graphs);
+    bothEndsChangeSomething(graphs);
+    theEndsAreThePlans(graphs);
+    aKnobMovesTheLooksOwnValue(graphs);
+    whatIsSavedComesBack(graphs);
+    aBadTextIsReadAsFarAsItGoes(graphs);
+    if (failures == 0) std::printf("style_knob_table_test: ok\n");
+    return failures == 0 ? 0 : 1;
+}

@@ -1,9 +1,11 @@
 // Host test of the sound graphs (core/viz/nodes, docs/sound-nodes.md): each node's maths against worked numbers, the
 // lag's 90% and the trigger's stages against what the page says they mean, every refusal with the node it names, the
-// text's round trip, the capacity, hostile text, documents no text could give, ten hours of adding up, knobs; then a
+// text's round trip, the capacity, hostile text, documents no text could give, random ones, ten hours of adding up, knobs;
+// sets of channels: a node on a set against a node a channel, bit for bit, every mix of sizes; then a
 // graph on the real sound engine through FrameReader and HopFeed, equal bit for bit at 30, 60 and 120 frames a second, a
 // reset that starts it over exactly, no allocation while it steps; then on the resolver: no graph is bit-identical to a resolver that never heard of one, and an out is held by
-// safety::apply and the flash floors. Prints what a step costs.
+// safety::apply and the flash floors; a steady out is the same whatever is heard, at every frame rate, and nothing that
+// hears or keeps time may feed it. Prints what a step costs.
 //
 //   sound_nodes_test [app/src/main/assets/sound_nodes/]
 #include <algorithm>
@@ -35,11 +37,13 @@
 
 namespace {
 std::atomic<long> allocations{0};
+std::atomic<long> allocated{0};  // bytes
 }  // namespace
 
 // Counted, so a step can be shown to make none; out of line for the reason cast_audio_test.cpp gives.
 [[gnu::noinline]] void* operator new(std::size_t n) {
     allocations.fetch_add(1, std::memory_order_relaxed);
+    allocated.fetch_add(static_cast<long>(n), std::memory_order_relaxed);
     if (void* p = std::malloc(n != 0 ? n : 1)) return p;
     throw std::bad_alloc();
 }
@@ -80,7 +84,7 @@ std::string graph(const std::string& nodes) { return "{\"format\":\"geode-sound-
 // A graph of one node under test, "x", fed by the frame's bass ("a") and mid ("b"), into an out.
 struct Bench {
     std::shared_ptr<const Program> program;
-    std::unique_ptr<NodeRunner> runner = std::make_unique<NodeRunner>();
+    std::unique_ptr<NodeRunner> runner;
     GeodeSoundFrame frame{};
     float dt = kDt;
 
@@ -90,12 +94,13 @@ struct Bench {
         check(loaded.program != nullptr, "bench graph loads: " + loaded.error.text() + "\n     " + x);
         if (!loaded.program) std::exit(1);
         program = loaded.program;
+        runner = std::make_unique<NodeRunner>(program);
         runner->reset(seed);
     }
     float step(float a, float b = 0.0f) {
         frame.bass = a;
         frame.mid = b;
-        runner->step(*program, frame, {dt, 20000.0f});
+        runner->step(frame, {dt, 20000.0f});
         return runner->out(0);
     }
 };
@@ -188,7 +193,7 @@ void testBand() {
     // A slow track's spectrum ends lower, and its points sit at other frequencies.
     Bench slow = band(",\"low\":12000,\"high\":20000");
     std::fill(std::begin(slow.frame.spectrum), std::end(slow.frame.spectrum), 0.5f);
-    slow.runner->step(*slow.program, slow.frame, {kDt, 11025.0f});
+    slow.runner->step(slow.frame, {kDt, 11025.0f});
     near(slow.runner->out(0), 0.0f, 0, "a band over the top of a slow track is silent");
 }
 
@@ -876,7 +881,13 @@ std::vector<Example> examples(const std::string& dir) {
         {"id":"env","type":"envelope","in":"lag"},{"id":"hit","type":"trigger","in":"kick"},{"id":"slope","type":"slope","in":"env"},
         {"id":"soft","type":"filter","in":"slope"},{"id":"lim","type":"limit","in":"soft","min":-1},{"id":"held","type":"hold","in":["lim","hit"]},
         {"id":"all","type":"math","in":["held","env","hit"],"op":"add"},{"id":"o1","type":"out","in":"all","target":"zoom"},
-        {"id":"o2","type":"out","in":"travel","target":"colorShift","amount":2})"), nullptr};
+        {"id":"o2","type":"out","in":"travel","target":"colorShift","amount":2},
+        {"id":"eq","type":"source","source":"eq","all":true},{"id":"low","type":"select","in":"eq","first":1,"count":6},
+        {"id":"six","type":"bands","low":40,"high":9000,"detect":"rms","count":6},{"id":"wild","type":"noise","count":6,"period":0.2},
+        {"id":"mixed","type":"math","in":["six","low","wild","one"],"op":"multiply"},{"id":"slow","type":"lag","in":"mixed","fall":0.4},
+        {"id":"rip","type":"spread","in":"hit","count":5,"delay":0.03},{"id":"joined","type":"merge","in":["slow","rip","one"]},
+        {"id":"soften","type":"filter","in":"joined","width":0.05},{"id":"one2","type":"combine","in":"soften","op":"length"},
+        {"id":"o3","type":"out","in":"one2","target":"warp","level":"sound"})"), nullptr};
     Error error;
     const std::optional<Document> document = parse(every.text, error);
     check(document.has_value(), "every kind reads: " + error.text());
@@ -900,7 +911,6 @@ void testHostile(const std::vector<Example>& all) {
     std::mt19937 rng(20261228);
     const auto below = [&](size_t n) { return static_cast<size_t>(rng() % static_cast<std::uint32_t>(n)); };
     const std::string pieces[] = {"\"", "{", "}", "[", "]", ",", ":", "-", "0", "1e9", "1e999", "NaN", "null", "true", "\"in\"", "\"kick\"", "\"hit\"", "\\u0000"};
-    auto runner = std::make_unique<NodeRunner>();
     GeodeSoundFrame frame{};
     int loaded = 0;
     bool numbers = true;
@@ -922,11 +932,13 @@ void testHostile(const std::vector<Example>& all) {
             continue;
         }
         ++loaded;
+        auto runner = std::make_unique<NodeRunner>(result.program);
         runner->reset(1);
         for (int i = 0; i < 20; ++i) {
             float* f = reinterpret_cast<float*>(&frame);
             for (int k = 0; k < GEODE_SOUND_FRAME_FLOATS; ++k) f[k] = static_cast<float>(rng() % 1000) / 500.0f;
-            runner->step(*result.program, frame, {kDt, 20000.0f});
+            runner->step(frame, {kDt, 20000.0f});
+            runner->settle(kDt);
             for (size_t o = 0; o < result.program->outs.size(); ++o) numbers = numbers && std::isfinite(runner->out(static_cast<int>(o)));
         }
     }
@@ -1028,8 +1040,8 @@ void testFrameRates(const std::vector<Example>& all) {
 // A restarted graph is a new one: the same hops give the same values, whatever it heard before.
 void testReset(const std::vector<Example>& all) {
     for (const Example& e : all) {
-        auto used = std::make_unique<NodeRunner>();
-        auto fresh = std::make_unique<NodeRunner>();
+        auto used = std::make_unique<NodeRunner>(e.program);
+        auto fresh = std::make_unique<NodeRunner>(e.program);
         std::mt19937 rng(5);
         const auto random = [&] {
             GeodeSoundFrame f{};
@@ -1037,14 +1049,14 @@ void testReset(const std::vector<Example>& all) {
             return f;
         };
         used->reset(3);
-        for (int i = 0; i < 500; ++i) used->step(*e.program, random(), {});
+        for (int i = 0; i < 500; ++i) used->step(random(), {});
         used->reset(9);
         fresh->reset(9);
         bool same = true;
         for (int i = 0; i < 500; ++i) {
             const GeodeSoundFrame f = random();
-            used->step(*e.program, f, {});
-            fresh->step(*e.program, f, {});
+            used->step(f, {});
+            fresh->step(f, {});
             for (size_t o = 0; o < e.program->outs.size(); ++o) same = same && used->out(static_cast<int>(o)) == fresh->out(static_cast<int>(o));
         }
         check(same, std::string(e.file) + ": a reset leaves nothing of what it heard");
@@ -1215,31 +1227,548 @@ void testPlayer() {
     }
 }
 
+// What each node's id gives in a graph, channel by channel, over `hops` random hops, with the detail or without.
+std::vector<float> played(const std::shared_ptr<const Program>& program, const std::vector<std::string>& ids, bool detailed, int hops = 400) {
+    NodeRunner runner(program);
+    runner.reset(5);
+    std::mt19937 rng(9);
+    const auto real = [&] { return static_cast<float>(rng() % 1000) / 1000.0f; };
+    auto detail = std::make_unique<geode::sound::SoundDetail>();
+    detail->has = 7;
+    detail->fineHz = 11.7f;
+    std::vector<float> out;
+    for (int i = 0; i < hops; ++i) {
+        GeodeSoundFrame f{};
+        // A third of it silent, so that thresholds are passed both ways.
+        for (int k = 0; k < GEODE_SOUND_FRAME_FLOATS; ++k) reinterpret_cast<float*>(&f)[k] = rng() % 3 == 0 ? 0.0f : real();
+        detail->topHz = i < hops / 2 ? 20000.0f : 11025.0f;
+        for (size_t p = 0; p < geode::sound::SoundDetail::kPoints; ++p) {
+            detail->level[p] = real();
+            detail->power[p] = 0.01f * real();
+            detail->drum[p] = real();
+            detail->pan[p] = 2.0f * real() - 1.0f;
+        }
+        runner.step(f, {i < 100 ? kDt : HopTime{}.seconds, detail->topHz, detailed ? detail.get() : nullptr});
+        for (const std::string& id : ids) {
+            const auto at = std::find(program->ids.begin(), program->ids.end(), id) - program->ids.begin();
+            check(at < static_cast<std::ptrdiff_t>(program->ids.size()), "there is a node " + id);
+            for (int c = 0; c < program->ops[static_cast<size_t>(at)].channels; ++c) out.push_back(runner.value(static_cast<int>(at), c));
+        }
+    }
+    return out;
+}
+
+std::shared_ptr<const Program> loads(const std::string& nodes) {
+    const Loaded loaded = loadForParams(graph(nodes));
+    check(loaded.program != nullptr, "loads: " + loaded.error.text() + "\n     " + nodes);
+    if (!loaded.program) std::exit(1);
+    return loaded.program;
+}
+
+// One node on a set does what a node for each channel does, bit for bit: every channel has a state of its own.
+void testSetsPerChannel() {
+    const char* kinds[] = {
+        "\"type\":\"math\",\"preAdd\":0.1,\"multiply\":3", "\"type\":\"remap\",\"toLow\":2", "\"type\":\"function\",\"function\":\"sqrt\"",
+        "\"type\":\"curve\",\"points\":[[0,0],[0.4,1],[1,0.2]],\"shape\":\"smooth\"", "\"type\":\"lag\",\"rise\":0.03,\"fall\":0.3",
+        "\"type\":\"lag\",\"overshootRise\":0.3,\"maxFall\":2", "\"type\":\"envelope\",\"width\":0.05", "\"type\":\"envelope\",\"detect\":\"power\",\"width\":1",
+        "\"type\":\"envelope\",\"method\":\"decay\"", "\"type\":\"trigger\",\"threshold\":0.7,\"releaseThreshold\":0.2,\"attack\":0.02", "\"type\":\"slope\"",
+        "\"type\":\"filter\",\"width\":0.3", "\"type\":\"limit\",\"mode\":\"zigzag\",\"max\":0.6,\"step\":0.1", "\"type\":\"spring\"",
+        "\"type\":\"spring\",\"mode\":\"push\",\"damping\":1", "\"type\":\"spring\",\"damping\":2", "\"type\":\"area\",\"wrap\":1", "\"type\":\"count\",\"threshold\":0.8",
+        "\"type\":\"delay\",\"time\":0.12", "\"type\":\"echo\",\"time\":0.04", "\"type\":\"wave\",\"shape\":\"ramp\"", "\"type\":\"logic\",\"threshold\":0.7,\"releaseThreshold\":0.3",
+        "\"type\":\"hold\",\"threshold\":0.8", "\"type\":\"area\"", "\"type\":\"count\",\"wrap\":5", "\"type\":\"math\",\"op\":\"divide\"", "\"type\":\"logic\",\"op\":\"greater\"",
+        "\"type\":\"switch\"", "\"type\":\"blend\"",
+    };
+    int kind = 0;
+    for (const char* rest : kinds) {
+        // Then those of more inputs, the set in one of them and a single wire in another.
+        const bool chooses = kind >= 27;
+        const std::string more = kind < 22 ? "" : chooses ? ",\"bass\",\"b%\",\"c%\"" : ",\"b%\"";
+        ++kind;
+        const auto node = [&](const std::string& id, const std::string& at) {
+            std::string in = "[\"a" + at + "\"" + more + "]";
+            for (size_t p = in.find('%'); p != std::string::npos; p = in.find('%')) in.replace(p, 1, at);
+            return ",{\"id\":\"" + id + "\",\"in\":" + in + "," + rest + "}";
+        };
+        std::string apart = "{\"id\":\"bass\",\"type\":\"source\",\"source\":\"bass\"}";
+        std::vector<std::string> ids;
+        for (int c = 0; c < 12; ++c) {
+            const std::string at = std::to_string(c);
+            for (const auto& [id, source] : {std::pair<const char*, const char*>{"a", "chroma"}, {"b", "chromaFast"}, {"c", "chromaSlow"}}) {
+                apart += ",{\"id\":\"" + (id + at) + "\",\"type\":\"source\",\"source\":\"" + source + "\",\"index\":" + at + "}";
+            }
+            ids.push_back("x" + at);
+        }
+        const std::string set = "{\"id\":\"bass\",\"type\":\"source\",\"source\":\"bass\"},{\"id\":\"a\",\"type\":\"source\",\"source\":\"chroma\",\"all\":true},"
+                                "{\"id\":\"b\",\"type\":\"source\",\"source\":\"chromaFast\",\"all\":true},{\"id\":\"c\",\"type\":\"source\",\"source\":\"chromaSlow\",\"all\":true}" + node("x", "");
+        const std::shared_ptr<const Program> one = loads(set);
+        check(one->ops.back().channels == 12, std::string("gives as many channels as it reads: ") + rest);
+        const std::vector<float> together = played(one, {"x"}, false);
+        // Twelve apart, four a graph: 8 delays and 64 nodes are the most.
+        for (size_t part = 0; part < 12; part += 4) {
+            std::string some = apart;
+            for (size_t c = part; c < part + 4; ++c) some += node(ids[c], std::to_string(c));
+            const std::vector<float> alone = played(loads(some), {ids.begin() + static_cast<std::ptrdiff_t>(part), ids.begin() + static_cast<std::ptrdiff_t>(part) + 4}, false);
+            size_t off = 0;
+            for (size_t i = 0; i < alone.size(); ++i) off += alone[i] != together[i / 4 * 12 + part + i % 4] ? 1u : 0u;
+            check(off == 0, std::string("a set is so many wires side by side: ") + rest);
+        }
+    }
+}
+
+void testSets() {
+    const std::string eq = "{\"id\":\"a\",\"type\":\"source\",\"source\":\"eq\",\"all\":true},";
+    // The arrays of the frame, whole.
+    for (const auto& [name, size] : {std::pair<const char*, int>{"eq", 16}, {"spectrum", 64}, {"chroma", 12}, {"chromaFast", 12}, {"chromaSlow", 12}}) {
+        const auto all = loads(std::string("{\"id\":\"a\",\"type\":\"source\",\"source\":\"") + name + "\",\"all\":true}");
+        const auto last = loads(std::string("{\"id\":\"a\",\"type\":\"source\",\"source\":\"") + name + "\",\"index\":" + std::to_string(size - 1) + "}");
+        check(all->ops[0].channels == size && last->ops[0].channels == 1, std::string(name) + " whole");
+        const std::vector<float> whole = played(all, {"a"}, false, 1);
+        check(whole.back() == played(last, {"a"}, false, 1)[0] && whole.back() != whole.front(), std::string(name) + " in its order");
+    }
+    // An array without all is its first value, as it was before sets.
+    check(loads("{\"id\":\"a\",\"type\":\"source\",\"source\":\"eq\"}")->ops[0].channels == 1, "an array's name alone is one value");
+
+    // Bands are a band for each step of pitch, its settings and all.
+    for (const char* rest : {"", ",\"detect\":\"rms\"", ",\"detect\":\"pan\"", ",\"level\":\"absolute\",\"part\":\"drums\"", ",\"detect\":\"rms\",\"level\":\"absolute\",\"part\":\"notes\""}) {
+        const auto bands = loads(std::string("{\"id\":\"x\",\"type\":\"bands\",\"low\":35,\"high\":18000,\"count\":24") + rest + "}");
+        std::string apart;
+        std::vector<std::string> ids;
+        for (size_t c = 0; c < 24; ++c) {
+            char ends[80];
+            std::snprintf(ends, sizeof ends, "\"low\":%.9g,\"high\":%.9g", static_cast<double>(bands->edges[c]), static_cast<double>(bands->edges[c + 1]));
+            ids.push_back("x" + std::to_string(c));
+            apart += (c > 0 ? ",{\"id\":\"" : "{\"id\":\"") + ids.back() + "\",\"type\":\"band\"," + ends + rest + "}";
+        }
+        for (const bool detailed : {false, true}) check(played(bands, {"x"}, detailed) == played(loads(apart), ids, detailed), std::string("bands are bands side by side") + rest);
+        near(bands->edges[12], std::sqrt(35.0f * 18000.0f), 0.01f, "half way up in pitch");
+        check(bands->edges[0] == 35.0f && bands->edges[24] == 18000.0f, "from low to high");
+    }
+
+    // A set to one, and parts of it. The numbers 3, -4 and 1 with the frame's bass.
+    const std::string some = "{\"id\":\"p\",\"type\":\"constant\",\"value\":3},{\"id\":\"q\",\"type\":\"constant\",\"value\":-4},{\"id\":\"m\",\"type\":\"merge\",\"in\":[\"p\",\"q\",\"a\"]},"
+                             "{\"id\":\"n\",\"type\":\"merge\",\"in\":[\"m\",\"p\"]},";
+    const auto of = [&](const std::string& x) { return Bench(some + x).step(1); };
+    const auto combined = [&](const char* op) { return of(std::string("{\"id\":\"x\",\"type\":\"combine\",\"in\":\"m\",\"op\":\"") + op + "\"}"); };
+    near(combined("max"), 3, 0, "combine max");
+    near(combined("min"), -4, 0, "combine min");
+    near(combined("sum"), 0, 0, "combine sum");
+    near(combined("average"), 0, 0, "combine average");
+    near(combined("length"), std::sqrt(26.0f), 1e-6f, "combine length is the root of the squares' sum");
+    near(of("{\"id\":\"x\",\"type\":\"combine\",\"in\":\"q\"}"), -4, 0, "combine of one is that one");
+    for (const auto& [first, want] : {std::pair<int, float>{0, 3.0f}, {1, -4.0f}, {2, 1.0f}, {3, 3.0f}}) {
+        near(of("{\"id\":\"x\",\"type\":\"select\",\"in\":\"n\",\"first\":" + std::to_string(first) + "}"), want, 0, "merge puts sets end to end, select takes a place");
+    }
+    near(of("{\"id\":\"s\",\"type\":\"select\",\"in\":\"n\",\"first\":1,\"count\":2},{\"id\":\"x\",\"type\":\"combine\",\"in\":\"s\",\"op\":\"sum\"}"), -3, 0, "and a range of them");
+
+    // A spread is a delay for each channel after the first.
+    const auto ripple = loads("{\"id\":\"a\",\"type\":\"source\",\"source\":\"bass\"},{\"id\":\"x\",\"type\":\"spread\",\"in\":\"a\",\"count\":5,\"delay\":0.03}");
+    const auto delays = loads("{\"id\":\"a\",\"type\":\"source\",\"source\":\"bass\"},{\"id\":\"d1\",\"type\":\"delay\",\"in\":\"a\",\"time\":0.03},{\"id\":\"d2\",\"type\":\"delay\",\"in\":\"a\",\"time\":0.06},"
+                              "{\"id\":\"d3\",\"type\":\"delay\",\"in\":\"a\",\"time\":0.09},{\"id\":\"d4\",\"type\":\"delay\",\"in\":\"a\",\"time\":0.12}");
+    check(played(ripple, {"x"}, false) == played(delays, {"a", "d1", "d2", "d3", "d4"}, false), "a spread is a delay a channel");
+
+    // Noise: the first channel is the pattern it always was, and no two are alike.
+    for (const char* shape : {"smooth", "step"}) {
+        const std::string noise = std::string("{\"id\":\"x\",\"type\":\"noise\",\"period\":0.05,\"shape\":\"") + shape + "\",\"seed\":7";
+        const std::vector<float> one = played(loads(noise + "}"), {"x"}, false);
+        const std::vector<float> many = played(loads(noise + ",\"count\":64}"), {"x"}, false);
+        const std::vector<float> next = played(loads("{\"id\":\"x\",\"type\":\"noise\",\"period\":0.05,\"seed\":8}"), {"x"}, false);
+        bool first = true;
+        std::array<float, 65> apart{};
+        for (size_t i = 0; i < one.size(); ++i) {
+            first = first && many[i * 64] == one[i];
+            for (size_t c = 0; c < 65; ++c) apart[c] += std::fabs((c < 64 ? many[i * 64 + c] : next[i]) - many[i * 64 + (c + 1) % 64]);
+        }
+        check(first, "channel 0 of a noise is the noise of one");
+        check(*std::min_element(apart.begin(), apart.end()) > 20.0f, "each channel has a pattern of its own");
+    }
+
+    // Every mix of sizes: one goes to all, equal ones pair up, any other is refused and both sizes named.
+    const std::string twelve = "{\"id\":\"t\",\"type\":\"source\",\"source\":\"chroma\",\"all\":true},{\"id\":\"i\",\"type\":\"constant\"},";
+    const auto takes = [&](const std::string& rest, const std::string& in) { return graph(eq + twelve + "{\"id\":\"q\",\"in\":" + in + "," + rest + "}"); };
+    const std::string both = "sizes must match, or be 1: \"a\" gives 16 channels and \"t\" gives 12 channels";
+    for (const char* rest : {"\"type\":\"math\"", "\"type\":\"hold\"", "\"type\":\"area\"", "\"type\":\"count\"", "\"type\":\"logic\""}) {
+        refused(takes(rest, "[\"a\",\"t\"]"), "q", both);
+        refused(takes(rest, "[\"t\",\"a\"]"), "q", both);
+        for (const char* in : {"[\"a\",\"i\"]", "[\"i\",\"a\"]", "[\"a\",\"a\"]"}) check(loadForParams(takes(rest, in)).program != nullptr, std::string("sizes that go together: ") + rest);
+    }
+    for (const char* rest : {"\"type\":\"switch\"", "\"type\":\"blend\"", "\"type\":\"math\""}) {
+        refused(takes(rest, "[\"i\",\"a\",\"t\"]"), "q", both);
+        refused(takes(rest, "[\"t\",\"i\",\"a\",\"i\"]"), "q", both);
+        check(loadForParams(takes(rest, "[\"i\",\"a\",\"i\",\"a\"]")).program != nullptr, std::string("sizes that go together: ") + rest);
+    }
+    refused(takes("\"type\":\"out\",\"target\":\"zoom\"", "\"a\""), "q", "out takes one channel, and \"a\" gives 16 channels: put a combine or a select before it");
+    refused(takes("\"type\":\"spread\"", "\"a\""), "q", "spread takes one channel, and \"a\" gives 16 channels");
+    refused(takes("\"type\":\"select\",\"first\":14,\"count\":3", "\"a\""), "q", "first 14 and count 3 go past the end: \"a\" gives 16 channels");
+    refused(takes("\"type\":\"select\",\"first\":1", "\"i\""), "q", "\"i\" gives 1 channel");
+    refused(takes("\"type\":\"select\",\"count\":0", "\"a\""), "q", "count is 0, outside 1 to 64");
+    refused(takes("\"type\":\"merge\"", "[\"a\",\"a\",\"a\",\"a\",\"i\"]"), "q", "65 channels, over the limit of 64 on a wire");
+    refused(takes("\"type\":\"spread\",\"count\":5,\"delay\":0.6", "\"i\""), "q", "over the limit of 2 s late");
+    refused(graph("{\"id\":\"q\",\"type\":\"bands\",\"count\":65}"), "q", "count is 65, outside 1 to 64");
+    refused(graph("{\"id\":\"q\",\"type\":\"bands\",\"low\":300,\"high\":200}"), "q", "high must be above low");
+    refused(graph("{\"id\":\"q\",\"type\":\"noise\",\"count\":2.5}"), "q", "whole number");
+    refused(graph("{\"id\":\"q\",\"type\":\"source\",\"source\":\"bass\",\"all\":true}"), "q", "bass is a single value and takes no all");
+    refused(graph("{\"id\":\"q\",\"type\":\"source\",\"source\":\"drums\",\"all\":true}"), "q", "drums is a single value and takes no all");
+    refused(graph("{\"id\":\"q\",\"type\":\"source\",\"source\":\"eq\",\"all\":true,\"index\":2}"), "q", "give one of them");
+    refused(graph("{\"id\":\"q\",\"type\":\"source\",\"source\":\"waveform\",\"all\":true}"), "q", "no sound source");
+
+    // The limits count channels.
+    const auto wide = [](int count, const std::string& rest) {
+        std::string nodes = "{\"id\":\"n0\",\"type\":\"source\",\"source\":\"spectrum\",\"all\":true}";
+        for (int i = 1; i < count; ++i) nodes += ",{\"id\":\"n" + std::to_string(i) + "\",\"in\":\"n0\"," + rest + "}";
+        return graph(nodes);
+    };
+    check(loadForParams(wide(16, "\"type\":\"slope\"")).program != nullptr, "1024 channels load");
+    refused(wide(17, "\"type\":\"slope\""), "n16", "over the limit of 1024 channels");
+    check(loadForParams(wide(3, "\"type\":\"delay\",\"time\":2")).program != nullptr, "a whole spectrum two seconds late loads, twice");
+    refused(wide(4, "\"type\":\"delay\",\"time\":2"), "n3", "over the limit of 192 KB");
+    refused(wide(6, "\"type\":\"filter\",\"width\":1"), "n4", "over the limit of 192 KB");
+    check(loadForParams(wide(8, "\"type\":\"echo\",\"time\":0.1")).program != nullptr, "short echoes of a whole spectrum load");
+}
+
+// Documents of every kind of node with links and settings at random: a refusal with a reason, or a graph that comes back
+// from write() as it was and gives numbers.
+void testRandomDocuments() {
+    std::mt19937 rng(20261229);
+    const auto below = [&](size_t n) { return static_cast<size_t>(rng() % static_cast<std::uint32_t>(n)); };
+    const char* sounds[] = {"kick", "bass", "eq", "chroma", "spectrum", "drums", "gone"};
+    const char* targets[] = {"zoom", "bloom", "colorShift", "reactAmount", "camRoll", "gone"};
+    int loaded = 0;
+    int wide = 0;
+    int steady = 0;
+    bool numbers = true;
+    bool backAgain = true;
+    for (int round = 0; round < 30000; ++round) {
+        Document document;
+        const size_t count = 1 + below(12);
+        for (size_t i = 0; i < count; ++i) {
+            Document::Node node;
+            node.id = "n" + std::to_string(i);
+            const NodeInfo* info = &nodeTypes()[below(nodeTypes().size())];
+            // A third of them are knobs and maths, or nearly, so that a steady out has a chance.
+            const bool still = round % 3 == 0;
+            const NodeType maths[] = {NodeType::Knob, NodeType::Math, NodeType::Merge, NodeType::Combine, NodeType::Limit, NodeType::Logic, NodeType::Out};
+            if (still && below(20) != 0) info = &nodeInfo(maths[below(std::size(maths))]);
+            if (still && i + 1 == count) info = &nodeInfo(NodeType::Out);
+            if (i == 0) info = &nodeInfo(still ? NodeType::Knob : NodeType::Bands);
+            node.type = info->type;
+            size_t inputs = static_cast<size_t>(info->minInputs) + below(static_cast<size_t>(std::min(info->maxInputs, info->minInputs + 2) - info->minInputs) + 1);
+            for (; inputs > 0; --inputs) node.in.push_back("n" + std::to_string(below(50) == 0 ? below(count) : i > 0 ? below(i) : 0));
+            for (size_t place = 0; place < info->settings.size(); ++place) {
+                const SettingInfo& known = info->settings[place];
+                Document::Setting s;
+                s.place = static_cast<int>(place);
+                switch (known.kind) {
+                    case SettingKind::Sound: s.word = sounds[below(std::size(sounds))]; break;
+                    case SettingKind::Target: s.word = targets[below(std::size(targets))]; break;
+                    case SettingKind::Points: s.points = {{-1, 0.5}, {0.25, 1}, {2, -3}}; break;
+                    case SettingKind::Text: s.word = "word"; break;
+                    case SettingKind::Flag: s.number = static_cast<double>(below(2)); break;
+                    case SettingKind::Choice: {
+                        size_t choices = 1;
+                        while (!choiceAt(known.choices, static_cast<int>(choices)).empty()) ++choices;
+                        s.number = static_cast<double>(below(choices));
+                        break;
+                    }
+                    case SettingKind::Whole: s.number = std::string_view(known.key) == "count" ? static_cast<double>(std::array{1, 2, 12, 16, 64}[below(5)]) : static_cast<double>(below(4)); break;
+                    case SettingKind::Number: s.number = below(3) == 0 ? static_cast<double>(known.hi) : static_cast<double>(std::max(known.lo, 0.0f)) + 0.01 * static_cast<double>(below(200)); break;
+                }
+                const bool needed = known.kind == SettingKind::Sound || known.kind == SettingKind::Target || known.kind == SettingKind::Points;
+                if (needed || below(3) == 0) node.settings.push_back(std::move(s));
+            }
+            document.nodes.push_back(std::move(node));
+        }
+        Error error;
+        const std::shared_ptr<const Program> program = compile(document, &paramTarget, error);
+        if (program == nullptr) {
+            if (error.message.empty()) check(false, "a refusal says why");
+            continue;
+        }
+        ++loaded;
+        wide += std::any_of(program->ops.begin(), program->ops.end(), [](const Program::Op& op) { return op.channels > 1; }) ? 1 : 0;
+        steady += program->steady ? 1 : 0;
+        const std::string text = write(document);
+        const Loaded back = loadForParams(text);
+        backAgain = backAgain && back.program != nullptr && write(*parse(text, error)) == text;
+        if (!back.program) break;
+        NodeRunner runner(program);
+        NodeRunner same(back.program);
+        GeodeSoundFrame frame{};
+        for (int i = 0; i < 12; ++i) {
+            for (int k = 0; k < GEODE_SOUND_FRAME_FLOATS; ++k) reinterpret_cast<float*>(&frame)[k] = static_cast<float>(rng() % 1000) / 500.0f;
+            // Also hops no engine makes.
+            const float dt = i % 4 == 3 ? static_cast<float>(1 + rng() % 1000) / 10000.0f : kDt;
+            for (NodeRunner* r : {&runner, &same}) {
+                r->settle(kDt);
+                r->step(frame, {dt, 20000.0f});
+            }
+            for (size_t o = 0; o < program->ops.size(); ++o) {
+                for (int c = 0; c < program->ops[o].channels; ++c) {
+                    const float v = runner.value(static_cast<int>(o), c);
+                    numbers = numbers && std::isfinite(v);
+                    backAgain = backAgain && v == same.value(static_cast<int>(o), c);
+                }
+            }
+        }
+    }
+    check(loaded > 1000 && wide > 500 && steady > 100, "enough random documents load: " + std::to_string(loaded) + ", " + std::to_string(wide) + " with sets, " + std::to_string(steady) + " with a steady out");
+    check(numbers, "and every channel of them is a number");
+    check(backAgain, "and they come back from write() the same, and play the same");
+}
+
+void testSteadyRefusals() {
+    const std::string base = "{\"id\":\"k\",\"type\":\"knob\"},{\"id\":\"s\",\"type\":\"source\",\"source\":\"kick\"},";
+    const std::string end = ",{\"id\":\"o\",\"type\":\"out\",\"in\":\"x\",\"target\":\"zoom\",\"level\":\"steady\"}";
+    // Sound, time, or a memory: each by itself, and each far up behind maths that are fine.
+    const std::string moving[] = {
+        "\"type\":\"source\",\"source\":\"kick\"", "\"type\":\"source\",\"source\":\"notes\"", "\"type\":\"source\",\"source\":\"eq\"", "\"type\":\"band\"", "\"type\":\"bands\",\"count\":1", "\"type\":\"noise\"",
+        "\"type\":\"wave\"", "\"type\":\"wave\",\"in\":\"k\"", "\"type\":\"lag\",\"in\":\"k\"", "\"type\":\"envelope\",\"in\":\"k\"", "\"type\":\"trigger\",\"in\":\"k\"", "\"type\":\"slope\",\"in\":\"k\"",
+        "\"type\":\"filter\",\"in\":\"k\"", "\"type\":\"hold\",\"in\":[\"k\",\"k\"]", "\"type\":\"spring\",\"in\":\"k\"", "\"type\":\"area\",\"in\":\"k\"", "\"type\":\"count\",\"in\":\"k\"",
+        "\"type\":\"delay\",\"in\":\"k\"", "\"type\":\"echo\",\"in\":\"k\"", "\"type\":\"spread\",\"in\":\"k\",\"count\":1", "\"type\":\"logic\",\"in\":\"k\",\"releaseThreshold\":0.2",
+    };
+    for (const std::string& rest : moving) {
+        refused(graph(base + "{\"id\":\"x\"," + rest + "}" + end), "o", "remembers nothing, and \"x\" (");
+        refused(graph(base + "{\"id\":\"bad\"," + rest + "},{\"id\":\"m1\",\"type\":\"math\",\"in\":[\"k\",\"bad\"],\"multiply\":0},{\"id\":\"m2\",\"type\":\"merge\",\"in\":[\"k\",\"m1\"]},"
+                                "{\"id\":\"m3\",\"type\":\"combine\",\"in\":\"m2\"},{\"id\":\"x\",\"type\":\"switch\",\"in\":[\"m3\",\"k\",\"k\"]}" + end),
+                "o", "remembers nothing, and \"bad\" (");
+    }
+    refused(graph("{\"id\":\"k\",\"type\":\"knob\"},{\"id\":\"o\",\"type\":\"out\",\"in\":\"k\",\"target\":\"zoom\",\"level\":\"loud\"}"), "o", "level must be one of: sound, steady");
+    // Everything that only its inputs decide is taken; and sound may move another out of the same graph, by the same knob.
+    const std::string fine = "{\"id\":\"c\",\"type\":\"constant\",\"value\":0.5},{\"id\":\"m\",\"type\":\"math\",\"in\":[\"k\",\"c\"]},{\"id\":\"r\",\"type\":\"remap\",\"in\":\"m\"},"
+                             "{\"id\":\"f\",\"type\":\"function\",\"in\":\"r\"},{\"id\":\"u\",\"type\":\"curve\",\"in\":\"f\",\"points\":[[0,0],[1,1]]},{\"id\":\"l\",\"type\":\"limit\",\"in\":\"u\"},"
+                             "{\"id\":\"g\",\"type\":\"logic\",\"in\":[\"l\",\"k\"]},{\"id\":\"h\",\"type\":\"logic\",\"in\":[\"l\",\"g\"],\"op\":\"less\"},{\"id\":\"e\",\"type\":\"merge\",\"in\":[\"g\",\"h\",\"l\"]},"
+                             "{\"id\":\"t\",\"type\":\"select\",\"in\":\"e\",\"count\":2},{\"id\":\"n\",\"type\":\"combine\",\"in\":\"t\",\"op\":\"average\"},{\"id\":\"b\",\"type\":\"blend\",\"in\":[\"n\",\"k\",\"c\"]},"
+                             "{\"id\":\"x\",\"type\":\"switch\",\"in\":[\"b\",\"n\",\"b\"]}" + end + ",{\"id\":\"z\",\"type\":\"math\",\"in\":[\"k\",\"s\"]},{\"id\":\"o2\",\"type\":\"out\",\"in\":\"z\",\"target\":\"warp\"}";
+    const auto program = loads(base + fine);
+    check(program->steady && program->outs[0].steady && !program->outs[1].steady, "a steady out and one that hears");
+    Error error;
+    const std::optional<Document> document = parse(graph(base + fine), error);
+    const std::string text = write(*document);
+    check(text.find("\"level\": \"steady\"") != std::string::npos && write(*parse(text, error)) == text, "a steady out comes back from write()");
+    // What only the steady out needs is not stepped by the hops, and its meter reads what the frames made of it.
+    NodeRunner runner(program);
+    runner.settle(0.0f);
+    runner.step(GeodeSoundFrame{}, {});
+    for (size_t i = 0; i < program->ops.size(); ++i) {
+        const bool shared = program->ids[i] == "k" || program->ids[i] == "s" || program->ids[i] == "z" || program->ids[i] == "o2";
+        check(program->ops[i].heard == shared, program->ids[i] + (shared ? " is stepped by the hops" : " is left to the frames"));
+        if (program->ids[i] == "m") near(runner.value(static_cast<int>(i)), 0.5f, 0, "a steady node's meter");
+    }
+}
+
+void testSteady() {
+    const std::string style = "neon_chrome_sea";
+    StyleContext context;
+    context.id = &style;
+    const EngineSettings settings;
+    SceneParams asked;
+    asked.exposure = 0.0f;
+    enum class Sound { None, Silence, Quiet, Loud };
+    // A second and a half of frames, a turn to `to` after half a second; the params of the last, or of each.
+    const auto shown = [&](const std::shared_ptr<const Program>& program, Sound sound, int fps, float to, std::vector<SceneParams>* each = nullptr, bool seeks = false) {
+        auto r = std::make_unique<Resolver>();
+        r->soundGraph().set(program);
+        SceneParams p;
+        std::int64_t position = 0;
+        for (int i = 0; i < fps * 3 / 2; ++i) {
+            GeodeSoundFrame f = sound == Sound::Quiet || sound == Sound::Loud ? loudFrame(i * 60 / fps) : GeodeSoundFrame{};
+            if (sound == Sound::Quiet) f.drive = 0.02f;
+            if (sound != Sound::None) {
+                position += 512;
+                r->soundGraph().hop(f, {}, position, 512);
+                r->soundGraph().at(position + 200);
+            }
+            if (i == fps / 2) r->soundGraph().setKnob("k", to);
+            if (seeks && i == fps / 2 + 2) r->soundGraph().restart();
+            // As the renderer has it: the picture's own clock stands in silence, the frame's does not.
+            const float step = 1.0f / static_cast<float>(fps);
+            const long before = allocations.load();
+            p = r->step(asked, f, sound == Sound::None || sound == Sound::Silence ? 0.0f : step, settings, context, nullptr, step).params;
+            if (i > 0 && program != nullptr && allocations.load() != before) check(false, "a steady out allocates nothing");
+            if (each != nullptr) each->push_back(p);
+        }
+        return p;
+    };
+    const std::string knob = "{\"id\":\"k\",\"type\":\"knob\",\"default\":0.2},";
+    const auto steady = [&](const std::string& target, const std::string& rest = "", const std::string& extra = "") {
+        return loads(knob + "{\"id\":\"o\",\"type\":\"out\",\"in\":\"k\",\"target\":\"" + target + "\",\"level\":\"steady\"" + rest + "}" + extra);
+    };
+
+    // One reach whatever is heard, or nothing at all yet, on every frame of the turn; the hue as well.
+    const auto zoom = steady("zoom", ",\"amount\":0.5", ",{\"id\":\"h\",\"type\":\"out\",\"in\":\"k\",\"target\":\"colorShift\",\"level\":\"steady\"}");
+    std::vector<SceneParams> none;
+    shown(zoom, Sound::None, 60, 1.0f, &none);
+    near(none.front().zoom, asked.zoom + 0.1f, 1e-6f, "the first frame has the knob where it stands");
+    near(none.back().zoom, asked.zoom + 0.5f, 1e-5f, "and the turn arrives");
+    near(none.back().colorShift, paramTarget("colorShift")->scale, 1e-5f, "on a hue too");
+    near(none[35].zoom, asked.zoom + 0.5f - 0.4f * 0.1f, 1e-4f, "90% of it in a tenth of a second");
+    for (const Sound sound : {Sound::Silence, Sound::Quiet, Sound::Loud}) {
+        std::vector<SceneParams> with;
+        shown(zoom, sound, 60, 1.0f, &with, true);
+        std::vector<SceneParams> without;
+        shown(nullptr, sound, 60, 1.0f, &without);
+        bool same = true;
+        for (size_t i = 0; i < with.size(); ++i) {
+            same = same && with[i].zoom == none[i].zoom && with[i].colorShift == none[i].colorShift && without[i].zoom == asked.zoom && with[i].warp == without[i].warp;
+        }
+        check(same, "a steady out is the same in silence, in quiet and in loud music and before any, over a seek, and moves only its own");
+    }
+    near(shown(steady("zoom", ",\"mode\":\"multiply\""), Sound::Loud, 60, 0.7f).zoom, asked.zoom * 0.7f, 1e-5f, "a steady out multiplies");
+    near(shown(steady("zoom", ",\"amount\":2"), Sound::Loud, 60, 1.0f).zoom, std::min(3.0f, SceneParams::schema()[static_cast<size_t>(SceneParams::slotOf("zoom"))].max), 1e-5f, "and is held to the range");
+
+    // The same picture at the same time at any frame rate, through maths with bends in it.
+    const auto bent = loads(knob + "{\"id\":\"w\",\"type\":\"curve\",\"in\":\"k\",\"points\":[[0,0],[0.4,0.7],[0.6,0.1],[1,0.8]],\"shape\":\"smooth\"},"
+                                   "{\"id\":\"o\",\"type\":\"out\",\"in\":\"w\",\"target\":\"zoom\",\"level\":\"steady\"}");
+    std::vector<SceneParams> at30;
+    std::vector<SceneParams> at60;
+    std::vector<SceneParams> at120;
+    shown(bent, Sound::None, 30, 1.0f, &at30);
+    shown(bent, Sound::None, 60, 1.0f, &at60);
+    shown(bent, Sound::None, 120, 1.0f, &at120);
+    float apart = 0.0f;
+    // The turn comes ahead of the frame it is first in, so a frame's end is the same moment in all three.
+    for (size_t i = 0; i < at30.size(); ++i) apart = std::max({apart, std::fabs(at30[i].zoom - at60[2 * i + 1].zoom), std::fabs(at30[i].zoom - at120[4 * i + 3].zoom)});
+    check(apart < 1.0e-5f, "30, 60 and 120 fps are at the same place at the same time (" + std::to_string(apart) + " apart)");
+
+    // It is the look: a fade never adds it twice, and what is held to a swing around the look swings around it.
+    asked.paramFadeSec = 0.5f;
+    near(shown(zoom, Sound::Loud, 60, 0.2f).zoom, asked.zoom + 0.1f, 1e-5f, "a fading look has it once");
+    asked.paramFadeSec = 0.0f;
+    check(0.9f * paramTarget("exposure")->scale > geode::viz::safety::kMaxExposureSwing, "past the swing");
+    near(shown(steady("exposure"), Sound::Loud, 60, 0.9f).exposure, 0.9f * paramTarget("exposure")->scale, 1e-5f, "a setting is not held to a reaction's swing");
+    check(shown(steady("bloom"), Sound::Loud, 60, 1.0f).bloom <= geode::viz::safety::kMaxBloom, "safety::apply still comes last");
+
+    // Reaction strength by a knob: what the reactions and the other outs of that very frame go by.
+    const std::string push = ",{\"id\":\"c\",\"type\":\"constant\",\"value\":1},{\"id\":\"p\",\"type\":\"out\",\"in\":\"c\",\"target\":\"warp\",\"amount\":0.4}";
+    const auto strength = [&](float at) {
+        auto r = std::make_unique<Resolver>();
+        std::array<geode::viz::ReactRoute, geode::viz::ReactionEngine::kRoutes> routes{};
+        routes[0].enabled = true;
+        routes[0].source = geode::viz::ReactSource::Level;
+        routes[0].target = geode::viz::LfoTarget::Twist;
+        routes[0].amount = 0.5f;
+        r->setReactionRoutes(routes);
+        Setup setup(steady("reactAmount", ",\"mode\":\"multiply\"", push));
+        setup.turn("k", at);
+        r->soundGraph().set(setup);
+        GeodeSoundFrame f = loudFrame(1);
+        f.level = 1.0f;
+        r->soundGraph().hop(f, {}, 512, 512);
+        return r->step(asked, f, 1.0f / 60.0f, settings, context).params;
+    };
+    const SceneParams off = strength(0.0f);
+    const SceneParams half = strength(0.5f);
+    const SceneParams full = strength(1.0f);
+    check(off.twist == asked.twist && off.warp == asked.warp, "a knob that takes Reaction strength to 0 stills the first frame");
+    check(full.twist > asked.twist && full.warp > asked.warp, "and at 1 it moves");
+    near(half.twist, 0.5f * full.twist, 1e-6f, "half the strength, half the reaction");
+    near(half.warp, 0.5f * full.warp, 1e-6f, "and half the graph");
+}
+
+// A track at another rate brings hops of another length: a lag and a spring go on at their own pace.
+void testHopLengths() {
+    for (const char* rest : {"\"type\":\"lag\",\"rise\":0.4", "\"type\":\"lag\",\"rise\":0.4,\"overshootRise\":0.3", "\"type\":\"spring\"", "\"type\":\"spring\",\"damping\":2"}) {
+        Bench even(node(rest));
+        Bench mixed(node(rest));
+        even.step(0);
+        mixed.step(0);
+        float a = 0;
+        float b = 0;
+        for (int i = 0; i < 12; ++i) a = even.step(1);
+        for (const float dt : {0.02f, 0.02f, 0.01f, 0.05f, 0.02f}) {
+            mixed.dt = dt;
+            b = mixed.step(1);
+        }
+        near(b, a, 1e-5f, std::string("hops of any length, the same place in the same time: ") + rest);
+    }
+}
+
+// The page's worked example (docs/sound-nodes.md, "A set at work").
+void testWorkedExample() {
+    const auto program = loads(R"({"id": "bands", "type": "bands", "low": 60, "high": 10000, "count": 12},
+        {"id": "hits", "type": "trigger", "in": "bands", "threshold": 0.6, "releaseThreshold": 0.4, "decay": 0.5},
+        {"id": "share", "type": "combine", "in": "hits", "op": "average"},
+        {"id": "glow", "type": "out", "in": "share", "target": "bloom", "amount": 0.4})");
+    NodeRunner runner(program);
+    GeodeSoundFrame f{};
+    const auto hop = [&](int from, int to) {
+        std::fill(std::begin(f.spectrum), std::end(f.spectrum), 0.0f);
+        std::fill(f.spectrum + from, f.spectrum + to, 1.0f);
+        runner.step(f, {kDt, 20000.0f});
+        return runner.value(2);
+    };
+    hop(0, 0);
+    // 60 Hz to 92 Hz is a twelfth of it, points 10 to 14.
+    near(hop(11, 13), 1.0f / 12.0f, 1e-6f, "one band's hit is a twelfth of the glow");
+    for (int i = 0; i < 24; ++i) hop(11, 13);
+    near(runner.value(2), 0.52f / 12.0f, 1e-5f, "which fades while it is held");
+    near(hop(0, 64), (0.5f + 11.0f) / 12.0f, 1e-5f, "and the others hit without starting it over");
+}
+
+long bytesOf(const std::shared_ptr<const Program>& program) {
+    const long before = allocated.load();
+    const NodeRunner runner(program);
+    return static_cast<long>(sizeof(NodeRunner)) + allocated.load() - before;
+}
+
 void printCost(const std::vector<Example>& all) {
     std::string many = "{\"id\":\"n0\",\"type\":\"band\"}";
     const char* kinds[] = {"\"type\":\"filter\",\"width\":1", "\"type\":\"trigger\",\"threshold\":0.5", "\"type\":\"lag\",\"overshootRise\":0.2", "\"type\":\"spring\""};
     for (int i = 1; i < kMaxNodes; ++i) many += ",{\"id\":\"n" + std::to_string(i) + "\",\"in\":\"n0\"," + kinds[i % 4] + "}";
-    const Loaded full = loadForParams(graph(many));
-    check(full.program != nullptr, "the full graph loads: " + full.error.text());
-    if (!full.program) return;
-    const auto cost = [](const Program& program) {
-        auto runner = std::make_unique<NodeRunner>();
+    // Sixteen bands, each with a lag and a spring, and the most of them: as sets, and a node for each.
+    const std::string set = "{\"id\":\"b\",\"type\":\"bands\"},{\"id\":\"l\",\"type\":\"lag\",\"in\":\"b\"},{\"id\":\"s\",\"type\":\"spring\",\"in\":\"l\"},"
+                            "{\"id\":\"m\",\"type\":\"combine\",\"in\":\"s\"},{\"id\":\"o\",\"type\":\"out\",\"in\":\"m\",\"target\":\"zoom\"}";
+    const std::vector<float> edges = loads(set)->edges;
+    std::string apart;
+    std::string most[2];
+    for (size_t c = 0; c < 16; ++c) {
+        const std::string at = std::to_string(c);
+        char ends[80];
+        std::snprintf(ends, sizeof ends, "\"low\":%.9g,\"high\":%.9g", static_cast<double>(edges[c]), static_cast<double>(edges[c + 1]));
+        apart += "{\"id\":\"b" + at + "\",\"type\":\"band\"," + ends + "},{\"id\":\"l" + at + "\",\"type\":\"lag\",\"in\":\"b" + at + "\"},{\"id\":\"s" + at + "\",\"type\":\"spring\",\"in\":\"l" + at + "\"},";
+        most[c / 8] += (c % 8 > 0 ? ",\"s" : "\"s") + at + "\"";
+    }
+    apart += "{\"id\":\"m0\",\"type\":\"math\",\"op\":\"max\",\"in\":[" + most[0] + "]},{\"id\":\"m1\",\"type\":\"math\",\"op\":\"max\",\"in\":[" + most[1] +
+             "]},{\"id\":\"m\",\"type\":\"math\",\"op\":\"max\",\"in\":[\"m0\",\"m1\"]},{\"id\":\"o\",\"type\":\"out\",\"in\":\"m\",\"target\":\"zoom\"}";
+    check(played(loads(set), {"o"}, true) == played(loads(apart), {"o"}, true), "a chain of sets gives what sixteen chains give");
+    // And as much as a file may ask for: every channel in a spring, but for the source and its echoes.
+    std::string largest = "{\"id\":\"n0\",\"type\":\"source\",\"source\":\"spectrum\",\"all\":true}";
+    for (int i = 1; i < kMaxGraphChannels / kMaxChannels; ++i) {
+        largest += ",{\"id\":\"n" + std::to_string(i) + "\",\"in\":\"n0\"," + (i < 4 ? "\"type\":\"filter\",\"width\":1" : "\"type\":\"spring\"") + "}";
+    }
+
+    const auto detail = std::make_unique<geode::sound::SoundDetail>();
+    detail->has = 7;
+    detail->fineHz = 11.7f;
+    detail->topHz = 20000.0f;
+    detail->level.fill(0.5f);
+    const auto cost = [&](const std::shared_ptr<const Program>& program) {
+        auto runner = std::make_unique<NodeRunner>(program);
         runner->reset(1);
-        constexpr int kSteps = 20000;
-        const auto start = std::chrono::steady_clock::now();
+        // The best of a few runs: the machine is shared.
+        double best = 1.0e12;
         float keep = 0;
-        for (int i = 0; i < kSteps; ++i) {
-            GeodeSoundFrame f = loudFrame(i);
-            f.spectrum[i % 64] = 1.0f;
-            runner->step(program, f, {});
-            keep += runner->value(0);
+        for (int run = 0; run < 5; ++run) {
+            constexpr int kSteps = 4000;
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < kSteps; ++i) {
+                GeodeSoundFrame f = loudFrame(i);
+                f.spectrum[i % 64] = 1.0f;
+                runner->step(f, {HopTime{}.seconds, 20000.0f, detail.get()});
+                keep += runner->value(0);
+            }
+            best = std::min(best, std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / kSteps);
         }
-        const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / kSteps;
-        return keep == 12345.0f ? 0.0 : ns;
+        return keep == 12345.0f ? 0.0 : best;
     };
-    for (const Example& e : all) std::printf("step: %-20s %7.0f ns a hop\n", e.file, cost(*e.program));
-    std::printf("step: %-20s %7.0f ns a hop\n", "64 costly nodes", cost(*full.program));
-    std::printf("size: NodeRunner %zu bytes, only while a graph is loaded; GraphPlayer %zu\n", sizeof(NodeRunner), sizeof(GraphPlayer));
+    const auto print = [&](const char* name, const std::shared_ptr<const Program>& program) {
+        std::printf("step: %-20s %7.0f ns a hop, %6ld bytes\n", name, cost(program), bytesOf(program));
+    };
+    for (const Example& e : all) print(e.file, e.program);
+    print("64 costly nodes", loads(many));
+    print("16 bands as a set", loads(set));
+    print("16 chains", loads(apart));
+    print("the largest", loads(largest));
+    std::printf("size: GraphPlayer %zu bytes, the rest only while a graph is loaded\n", sizeof(GraphPlayer));
 }
 
 }  // namespace
@@ -1261,11 +1790,18 @@ int main(int argc, char** argv) {
     testErrors();
     testDocuments();
     testCapacity();
+    testSetsPerChannel();
+    testSets();
+    testHopLengths();
+    testWorkedExample();
+    testSteadyRefusals();
     testHostile(all);
+    testRandomDocuments();
     testFrameRates(all);
     testReset(all);
     testPlayer();
     testResolver();
+    testSteady();
     printCost(all);
     if (failures != 0) {
         std::printf("%d sound node checks failed\n", failures);

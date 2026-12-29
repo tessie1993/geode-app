@@ -209,13 +209,17 @@ internal fun StylesTab(
         }
     }
     val grid = rememberLazyGridState()
-    // Only a new pick scrolls: a tap leaves the grid where it is, and so does coming back from Presets or full screen.
+    // A new pick scrolls, and so does coming back to another style than the page was left with.
+    // A tap leaves the grid where it is, and so does coming back to the same style.
     var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var leftWith by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(families.picked) {
-        if (scrolledFor == families.picked) return@LaunchedEffect
+        if (scrolledFor == families.picked && leftWith == sceneId) return@LaunchedEffect
         scrolledFor = families.picked
         grid.scrollToItem(maxOf(0, ids.indexOf(sceneId)))
     }
+    // After the scroll above, which has to see the style from before.
+    LaunchedEffect(sceneId) { leftWith = sceneId }
     // After the paywall's effects above, so a locked style's preview is not ended by the page's first look at them.
     val requested = request.id()
     LaunchedEffect(requested) {

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "util/Json.hpp"
+#include "util/NumberText.hpp"
 #include "viz/params/ConfigMath.hpp"
 #include "viz/modulation/ModCatalog.hpp"
 #include "viz/modulation/ModTargets.hpp"
@@ -34,7 +35,7 @@ float narrow(double d) {
 std::optional<double> numberOf(const Value* v) {
     if (!v) return std::nullopt;
     if (v->kind() == Value::Kind::Number) return v->number();
-    if (v->kind() != Value::Kind::String || v->string().empty()) return std::nullopt;
+    if (v->kind() != Value::Kind::String || v->string().empty() || !numberFits(v->string())) return std::nullopt;
     const char* begin = v->string().c_str();
     char* end = nullptr;
     const double d = std::strtod(begin, &end);

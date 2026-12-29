@@ -10,6 +10,8 @@
 #include <initializer_list>
 #include <limits>
 
+#include "util/NumberText.hpp"
+
 namespace geode::json {
 
 const Value* Value::get(const std::string& key) const {
@@ -115,6 +117,7 @@ private:
     }
 
     std::optional<Value> number() {
+        if (!leadingNumberFits(std::string_view(text_).substr(pos_))) return std::nullopt;
         const char* start = text_.c_str() + pos_;
         const size_t standard = standard_ ? standardLength(start) : 0;
         if (standard_ && standard == 0) return std::nullopt;
@@ -417,6 +420,7 @@ std::optional<std::string> orgJsonIndented(const Value& v, int indent, int level
 std::optional<double> javaParseDouble(std::string_view text) {
     while (!text.empty() && static_cast<unsigned char>(text.front()) <= ' ') text.remove_prefix(1);
     while (!text.empty() && static_cast<unsigned char>(text.back()) <= ' ') text.remove_suffix(1);
+    if (!numberFits(text)) return std::nullopt;
     std::string_view body = text;
     bool negative = false;
     if (!body.empty() && (body.front() == '+' || body.front() == '-')) {

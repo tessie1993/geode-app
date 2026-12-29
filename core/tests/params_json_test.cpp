@@ -19,6 +19,7 @@
 
 #include "api/geode_api.h"
 #include "util/Json.hpp"
+#include "util/NumberText.hpp"
 #include "viz/params/ParamsJson.hpp"
 #include "viz/params/Params.hpp"
 
@@ -396,6 +397,32 @@ void manyNumbersReadAndAFloodIsRefused() {
     check(!viz::readParamsJson(R"({"x":)" + numbers + "}", "", "", p, a, b), "a params object with a flood of values is refused");
 }
 
+// Bionic's strtod takes time in the square of the digits (the host's does not, so only the refusal is seen here): a
+// number longer than any double needs is no number, however it is reached.
+void aNumberTooLongToReadIsRefused() {
+    const std::string longest = "0." + std::string(kMaxNumberChars - 2, '7');
+    const std::string over = longest + "7";
+    const auto first = [](const std::optional<json::Value>& doc) { return doc && doc->array().size() == 2 ? doc->array()[0].number() : -1.0; };
+    const double sevens = 7.0 / 9.0;
+    check(first(json::parse("[" + longest + ",1]")) == sevens && first(json::parseStandard("[" + longest + ",1]")) == sevens &&
+              first(json::parseLeading("[" + longest + ",1] and more")) == sevens,
+          "a number at the limit reads");
+    check(!json::parse("[" + over + ",1]") && !json::parseStandard("[" + over + ",1]") && !json::parseLeading("[" + over + ",1]"),
+          "a number past the limit is a syntax error");
+    for (const std::string& spelled : {"-" + longest, std::string(kMaxNumberChars + 1, '7'), longest + "e5", "0x" + longest.substr(2) + "f"})
+        check(!json::parse("[" + spelled + ",1]"), "and so it is however it is spelled: " + spelled.substr(0, 4));
+    check(json::parse("[\"" + over + "\"," + longest + "]").has_value(), "the length of a string is no number's");
+
+    check(json::javaParseDouble(" " + longest + " ") == sevens, "quoted text at the limit reads");
+    check(!json::javaParseDouble(over) && !json::asInt(json::Value::string(over)), "quoted text past it is no number");
+
+    // The longest text a double has, its smallest value written out in full.
+    char full[kMaxNumberChars + 1];
+    const double smallest = -std::numeric_limits<double>::denorm_min();
+    const int length = std::snprintf(full, sizeof full, "%.1074f", smallest);
+    check(length == 1077 && first(json::parseStandard("[" + std::string(full) + ",1]")) == smallest, "a double in full reads");
+}
+
 // optString of an object or array id is String.valueOf: org.json's compact print, keys in the order stored.
 void anObjectOrArrayIdReadsAsOrgJsonPrintsIt() {
     SceneParams p;
@@ -508,6 +535,7 @@ int main(int argc, char** argv) {
     theCApiMatches();
     theStoredTextIsReadAsOrgJsonParsedIt();
     manyNumbersReadAndAFloodIsRefused();
+    aNumberTooLongToReadIsRefused();
     anObjectOrArrayIdReadsAsOrgJsonPrintsIt();
     thePresetFixturesReadAsBefore(argc > 1 ? argv[1] : "app/src/test/resources/presets");
     if (failures) {

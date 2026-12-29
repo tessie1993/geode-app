@@ -440,18 +440,17 @@ void Renderer::stageDropWarm() {
 void Renderer::stageAhead() {
     stager_.harvest();
     if (!stager_.canSendAhead()) return;
-    if (!aheadId_.empty() && !stager_.aheadPending()) aheadId_.clear();
     const bool calm = activeScene_ != nullptr && !requestedPending_ && outgoingScene_ == nullptr && !prep_.active() && stager_.idle() &&
                       !stagedPrograms_.pending() && !compositePass_.staging() && dropWarm_.id().empty() && autoSwitch_.held().empty();
     aheadCalm_ = calm ? aheadCalm_ + gateDt_ : 0.0f;
-    if (!aheadId_.empty() || aheadCalm_ < kAheadCalmSeconds) return;
+    if (stager_.aheadPending() || aheadCalm_ < kAheadCalmSeconds) return;
     if (quarantine_.isOpen() && !quarantine_.proven(activeScene_->id())) return;
-    const std::string id = StylesAhead::process().take();
-    if (id.empty() || !registry_.knows(id) || builtScene(id) != nullptr || prep_.failed(id) || !aheadSent_.insert(id).second) return;
+    const std::string id = StylesAhead::process().next(aheadSent_);
+    if (id.empty() || !registry_.knows(id) || builtScene(id) != nullptr || prep_.failed(id)) return;
     const util::TraceSection section("geode.styleAhead");
     const double now = monotonicSeconds();
     quarantine_.arm(id);
-    aheadId_ = id;
+    stager_.setStyle(id);
     holdingErrors_ = true;
     {
         const ProgramStager::Attempt attempt(stager_);
@@ -671,7 +670,9 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     // A style turned off after this renderer reported on the request: say it again.
     // A style Auto's change waits for stays guarded until its first draws, as one switched in on its build frame; so
     // does a drop's style warmed ahead of its drop.
-    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held(), dropWarm_.id().empty() ? aheadId_ : dropWarm_.id()) && applyQuarantine()) reportedRequestId_.clear();
+    // So does one whose shaders still compile on the helper thread, sent ahead or left behind.
+    stager_.compiling([this](const std::string& id) { quarantine_.compiling(id); });
+    if (quarantine_.frame(prep_.target(), monotonicSeconds(), autoSwitch_.held(), dropWarm_.id()) && applyQuarantine()) reportedRequestId_.clear();
     const float wallDt = beginFrame(timeSeconds);
     gateDt_ = wallDt;
     const float dt = sceneStep_;

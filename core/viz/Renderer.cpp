@@ -359,7 +359,6 @@ void Renderer::onSurfaceCreated() {
     // The helper hands programs over as binaries, so it needs a driver and a cache that take them. An export builds inline.
     const bool helped = programCache_.on() && !blockingBuilds_.load(std::memory_order_relaxed) && !offscreen_.load(std::memory_order_relaxed);
     stager_.setHelper(helped ? &compileHelper_ : nullptr);
-    aheadId_.clear();
     aheadSent_.clear();
     aheadCalm_ = 0.0f;
     // Deleted, as the passes' names below are: nothing asked of the old context is answered in this one.
@@ -691,6 +690,7 @@ Scene* Renderer::readyScene(const std::string& id) {
         scene = sceneFor(id);
     } else {
         if (prep_.retarget(id)) stager_.clear();
+        stager_.setStyle(id);
         const double now = monotonicSeconds();
         switch (prep_.next(stager_.idle(), now, stager_.progress())) {
             case ScenePrep::Step::Wait: {

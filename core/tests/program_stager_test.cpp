@@ -355,7 +355,10 @@ void aHelperKeepsCompilesOffTheFrame() {
     for (int i = 0; i < 5; ++i) stepFreely(stager);
     check(helper.jobs.size() == 2 && helper.jobs[0]->urgent, "each program is asked of the helper once");
     check(!stager.idle() && fake::gl.links == 0, "no frame links while the helper compiles");
-    const int before = stager.progress();
+    int before = stager.progress();
+    stepFreely(stager);
+    check(stager.progress() != before, "a compile under way is not a stall");
+    before = stager.progress();
     helper.finish();
     stepFreely(stager);
     check(stager.idle() && stager.progress() - before == 2, "the finished binaries become programs");
@@ -399,14 +402,35 @@ void anAbandonedCompileIsKeptOnceItRuns() {
     stager.onContext(false);
     stager.setHelper(&helper);
     bool deferred = false;
+    stager.setStyle("left");
     attempt(stager, 2, &deferred);
     stepFreely(stager);
     helper.jobs[0]->state = HelperJob::State::Running;
     stager.clear();
+    stager.setStyle("next");
+    std::string styles;
+    stager.compiling([&](const std::string& id) { styles += id; });
+    check(styles == "left", "the compile is still the style's that was left");
     check(helper.released == 1 && stager.aheadPending() && stager.idle(), "the waiting one is let go, the running one is not");
     helper.jobs[0]->state = HelperJob::State::Built;
     stager.harvest();
     check(helper.onDisk.size() == 1 && helper.released == 2 && !stager.aheadPending(), "its binary goes to disk");
+}
+
+void onlyWhatTheDiskLacksIsAskedOf() {
+    fake::reset();
+    ProgramBinaryCache cache;
+    FakeHelper helper;
+    ProgramStager stager{&cache};
+    stager.onContext(false);
+    stager.setHelper(&helper);
+    bool deferred = false;
+    attempt(stager, 3, &deferred);
+    // A frame with no time left: one piece goes, the rest have not been looked up yet.
+    stager.step(0.0, 0.0);
+    check(helper.jobs.size() == 1, "a program not looked up on disk yet is not compiled");
+    stepFreely(stager);
+    check(helper.jobs.size() == 3, "it is once the disk has none");
 }
 
 void aStyleSentAheadTouchesNothingHere() {
@@ -418,14 +442,14 @@ void aStyleSentAheadTouchesNothingHere() {
     stager.onContext(true);
     stager.setHelper(&helper);
     helper.onDisk.insert("vert|frag 0");
+    stager.setStyle("ahead");
     bool deferred = false;
     attempt(stager, 3, &deferred);
     stager.sendAhead();
     check(helper.jobs.size() == 2 && !helper.jobs[0]->urgent, "only what is not on disk, behind what a frame waits for");
     check(stager.idle() && stager.aheadPending() && fake::gl.links == 0 && fake::gl.programs.empty(), "the stager is empty again");
     helper.jobs[0]->state = HelperJob::State::Built;
-    stager.dropAhead();
-    check(helper.released == 1, "a pause lets go of what has not started");
+    check(stager.dropAhead() == std::vector<std::string>{"ahead"} && helper.released == 1, "a pause lets go of what has not started");
     stager.harvest();
     check(helper.onDisk.size() == 2 && helper.released == 2 && !stager.aheadPending(), "what was built is kept");
     attempt(stager, 4, &deferred);
@@ -453,6 +477,7 @@ int main() {
     aHelperKeepsCompilesOffTheFrame();
     withoutTheHelperTheFrameCompiles();
     anAbandonedCompileIsKeptOnceItRuns();
+    onlyWhatTheDiskLacksIsAskedOf();
     aStyleSentAheadTouchesNothingHere();
     if (failures != 0) {
         std::printf("program_stager_test: %d failure(s)\n", failures);

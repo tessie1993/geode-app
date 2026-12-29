@@ -212,7 +212,11 @@ void ProgramStager::collectFinished(BuildBudget& budget) {
 // built here instead, which also gives the driver's own message.
 void ProgramStager::collectHelped(BuildBudget& budget) {
     for (auto& entry : entries_) {
-        if (!entry.job || !entry.job->done() || entry.helperFailed) continue;
+        if (!entry.job || entry.helperFailed) continue;
+        if (!entry.job->done()) {
+            ++progress_;
+            continue;
+        }
         if (!entry.job->built()) {
             entry.helperFailed = true;
             ++progress_;
@@ -242,7 +246,7 @@ void ProgramStager::collectHelped(BuildBudget& budget) {
 void ProgramStager::giveBack(Entry& entry) {
     if (!entry.job) return;
     if (entry.cacheKey && !entry.stored && !entry.helperFailed && !helperRefused_ && (entry.job->running() || entry.job->built())) {
-        ahead_.emplace_back(*entry.cacheKey, std::move(entry.job));
+        ahead_.push_back({style_, *entry.cacheKey, std::move(entry.job)});
     } else {
         helper_->release(entry.job);
     }
@@ -253,28 +257,30 @@ void ProgramStager::sendAhead() {
     if (canSendAhead()) {
         for (const auto& entry : entries_) {
             if (entry.queued == 0 || !entry.cacheKey || helper_->cached(*entry.cacheKey)) continue;
-            if (auto job = helper_->submit(entry.stages, false)) ahead_.emplace_back(*entry.cacheKey, std::move(job));
+            if (auto job = helper_->submit(entry.stages, false)) ahead_.push_back({style_, *entry.cacheKey, std::move(job)});
         }
     }
     clear();
 }
 
 void ProgramStager::harvest() {
-    std::erase_if(ahead_, [this](const auto& sent) {
-        const auto& [key, job] = sent;
-        if (!job->done()) return false;
-        if (job->built()) helper_->keep(key, job->binary);
-        helper_->release(job);
+    std::erase_if(ahead_, [this](const Sent& sent) {
+        if (!sent.job->done()) return false;
+        if (sent.job->built()) helper_->keep(sent.key, sent.job->binary);
+        helper_->release(sent.job);
         return true;
     });
 }
 
-void ProgramStager::dropAhead() {
-    std::erase_if(ahead_, [this](const auto& sent) {
-        if (sent.second->running() || sent.second->done()) return false;
-        helper_->release(sent.second);
+std::vector<std::string> ProgramStager::dropAhead() {
+    std::vector<std::string> styles;
+    std::erase_if(ahead_, [&](const Sent& sent) {
+        if (sent.job->running() || sent.job->done()) return false;
+        helper_->release(sent.job);
+        styles.push_back(sent.style);
         return true;
     });
+    return styles;
 }
 
 void ProgramStager::forget() {
@@ -285,7 +291,8 @@ void ProgramStager::forget() {
 void ProgramStager::startQueued(BuildBudget& budget) {
     for (auto& entry : entries_) {
         while (entry.queued > 0 && !entry.failed) {
-            if (entry.cacheKey && !entry.missed && budget.allows(nowSeconds(), false)) {
+            if (entry.cacheKey && !entry.missed) {
+                if (!budget.allows(nowSeconds(), false)) return;
                 const GLuint cached = cache_->load(*entry.cacheKey);
                 budget.spend(false);
                 if (cached != 0) {

@@ -334,8 +334,7 @@ private:
     void applyUnderlayUpload();
     void stageAhead();
     void dropAhead() {
-        stager_.dropAhead();
-        aheadId_.clear();
+        for (const std::string& id : stager_.dropAhead()) aheadSent_.erase(id);
     }
     static double monotonicSeconds();
     void fail(const std::string& message);
@@ -629,9 +628,8 @@ private:
     // A drop's warm builds quietly (readyScene): no error shown, no inline build; whether its build gave up.
     bool quietBuild_ = false;
     bool quietGaveUp_ = false;
-    // The style compiling ahead of being asked for (stageAhead), the ones this context has already sent, and how long
-    // nothing else has been building.
-    std::string aheadId_;
+    // The styles this context has sent to compile ahead of being asked for (stageAhead), and how long nothing else has
+    // been building.
     std::set<std::string> aheadSent_;
     float aheadCalm_ = 0.0f;
     std::string lastError_;

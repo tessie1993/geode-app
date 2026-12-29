@@ -7,6 +7,7 @@
 #include <pthread.h>
 
 #include "util/ThreadName.hpp"
+#include "util/ThreadNice.hpp"
 
 namespace geode::viz {
 
@@ -75,6 +76,8 @@ void CompileHelper::release(const std::shared_ptr<HelperJob>& job) {
 
 void CompileHelper::loop() {
     pthread_setname_np(pthread_self(), util::kShaderThreadName);
+    // Not the drawing thread's nice, which it would take from its spawner.
+    util::setThreadNice(util::kDefaultNice);
     bool open = false;
     std::unique_lock<std::mutex> lock(mutex_);
     const auto awake = [this] { return stopping_ || !queue_.empty(); };

@@ -11,8 +11,11 @@
 #include <thread>
 #include <vector>
 
+#include "util/ThreadNice.hpp"
 #include "viz/gl/CompileHelper.hpp"
+#include "viz/gl/StylesAhead.hpp"
 
+using namespace geode;
 using namespace geode::viz;
 
 namespace {
@@ -33,6 +36,7 @@ struct Seen {
     bool opens = true;
     std::vector<std::string> started;
     std::thread::id thread;
+    int nice = 0;
     std::atomic<int> opened{0};
     std::atomic<int> closed{0};
 
@@ -65,6 +69,7 @@ public:
         std::unique_lock<std::mutex> lock(seen_->mutex);
         seen_->started.push_back(stages.back().source);
         seen_->thread = std::this_thread::get_id();
+        seen_->nice = util::threadNice();
         seen_->changed.notify_all();
         seen_->changed.wait(lock, [&] { return !seen_->held; });
         if (stages.back().source == "broken") return false;
@@ -90,6 +95,7 @@ void compilesOnItsOwnThread() {
     waitDone(job);
     check(job->built() && job->binary.format == 7 && job->binary.bytes == std::vector<unsigned char>{'a'}, "the binary comes back");
     check(seen->thread != std::this_thread::get_id(), "compiled on another thread");
+    check(seen->nice == util::kDefaultNice, "which does not rank with the one that draws");
     helper.release(job);
 }
 
@@ -166,6 +172,18 @@ void anIdleHelperClosesItsContext() {
     check(later->built() && seen->opened == 2, "and opens another when asked again");
 }
 
+void eachStyleAheadIsGivenOnce() {
+    StylesAhead ahead;
+    std::set<std::string> seen;
+    check(ahead.next(seen).empty(), "none named");
+    ahead.set({"a", "b"});
+    check(ahead.next(seen) == "a" && ahead.next(seen) == "b" && ahead.next(seen).empty(), "nearest first, once each");
+    seen.erase("b");
+    check(ahead.next(seen) == "b", "one that was dropped is given again");
+    ahead.set({"b", "c"});
+    check(ahead.next(seen) == "c", "a new list leaves out what was seen");
+}
+
 }  // namespace
 
 int main() {
@@ -175,6 +193,7 @@ int main() {
     aFailedBuildIsOnlyReported();
     withNoContextItStaysOff();
     anIdleHelperClosesItsContext();
+    eachStyleAheadIsGivenOnce();
     if (failures != 0) {
         std::printf("compile_helper_test: %d failure(s)\n", failures.load());
         return 1;

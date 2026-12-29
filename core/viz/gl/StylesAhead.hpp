@@ -1,5 +1,6 @@
 #pragma once
 #include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -7,7 +8,7 @@
 namespace geode::viz {
 
 // The styles the user is likely to open next, nearest first, as the shell names them each time the style on screen
-// changes (the ones a swipe either way lands on). A live renderer takes them one at a time once it is calm and has
+// changes (the ones a swipe either way lands on). A live renderer goes through them one at a time once it is calm and has
 // their programs compiled into the binary cache, so opening one loads instead of compiling. Any thread.
 class StylesAhead {
 public:
@@ -19,17 +20,17 @@ public:
         const std::lock_guard<std::mutex> lock(mutex_);
         ids_ = std::move(ids);
     }
-    // The nearest one left, "" for none. Each is given once.
-    std::string take() {
+    // The nearest one the caller has not `seen`, added to it; "" for none.
+    std::string next(std::set<std::string>& seen) const {
         const std::lock_guard<std::mutex> lock(mutex_);
-        if (ids_.empty()) return {};
-        std::string id = std::move(ids_.front());
-        ids_.erase(ids_.begin());
-        return id;
+        for (const std::string& id : ids_) {
+            if (seen.insert(id).second) return id;
+        }
+        return {};
     }
 
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::vector<std::string> ids_;
 };
 

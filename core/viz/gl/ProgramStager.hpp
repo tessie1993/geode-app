@@ -4,7 +4,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "viz/gl/ProgramBinaryCache.hpp"
@@ -65,7 +64,7 @@ public:
     // onContext(), and for as long as the stager lives or until the next one is set.
     void setHelper(ProgramHelper* helper) {
         if (helper != helper_) {
-            for (const auto& sent : ahead_) helper_->release(sent.second);
+            for (const auto& sent : ahead_) helper_->release(sent.job);
             ahead_.clear();
         }
         helper_ = helper;
@@ -86,17 +85,25 @@ public:
     void clear();
     // The context is gone: drops everything held without GL calls.
     void forget();
+    // The style whose programs are asked for from here on, for compiling().
+    void setStyle(const std::string& id) { style_ = id; }
     // Right after an Attempt: what it asked for is not built here but compiled by the helper, behind anything a frame
     // waits for, into the binary cache. Programs already there are left out. The stager is empty again after it.
     void sendAhead();
     // Each live frame: stores the programs sent ahead, and those of an abandoned scene that were already compiling.
     void harvest();
     bool aheadPending() const { return !ahead_.empty(); }
-    // Drawing stops: what the helper has not started of them is let go.
-    void dropAhead();
+    // Drawing stops: what the helper has not started of them is let go. The styles that lost a program.
+    std::vector<std::string> dropAhead();
+    // Calls `fn` with the style of each compile that goes on though no scene here waits for it.
+    template <typename Fn>
+    void compiling(Fn fn) const {
+        for (const auto& sent : ahead_) fn(sent.style);
+    }
     bool canSendAhead() const { return helper_ != nullptr && !helperRefused_; }
     bool parallel() const { return parallel_; }
-    // Moves each time a program finishes (built, failed or loaded from the cache): ScenePrep's stall clock.
+    // Moves each time a program finishes (built, failed or loaded from the cache), and while the helper has one to do,
+    // which ends in time as a compile on this thread does: ScenePrep's stall clock.
     int progress() const { return progress_; }
 
 private:
@@ -120,6 +127,12 @@ private:
         std::shared_ptr<HelperJob> job;
         bool helperFailed = false;
     };
+    // A compile whose binary only goes to disk: sent ahead, or its scene was abandoned while it ran.
+    struct Sent {
+        std::string style;
+        ProgramKey key;
+        std::shared_ptr<HelperJob> job;
+    };
 
     Entry& entryFor(const std::vector<ShaderStage>& stages, bool cached);
     Job kick(const Entry& entry) const;
@@ -142,7 +155,8 @@ private:
     ProgramHelper* helper_ = nullptr;
     // The driver did not take a binary the helper made: every program is compiled here from then on.
     bool helperRefused_ = false;
-    std::vector<std::pair<ProgramKey, std::shared_ptr<HelperJob>>> ahead_;
+    std::string style_;
+    std::vector<Sent> ahead_;
 };
 
 }  // namespace geode::viz

@@ -2,6 +2,7 @@
 
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/acid/AcidScene.hpp"
+#include "viz/sparks/SparkLayer.hpp"
 #include "viz/styles/burst/BurstScene.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/cymatics/CymaticsScene.hpp"
@@ -50,6 +51,11 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
             const auto shapes = loader_.assets.readAsset("shaders/world_shapes.bin");
             const auto maps = loader_.assets.readAsset("shaders/world_textures.bin");
             if (shapes && maps) scene->setWorldAssets(*shapes, *maps);
+        }
+        if (SparkLayer::wantedBy(*fragment)) {
+            if (const auto effect = loader_.assets.readAsset("effects/glass_sparks.efk")) {
+                scene->setLayer(std::make_unique<SparkLayer>(loader_, host_, *effect));
+            }
         }
         return scene;
     }

@@ -29,7 +29,7 @@ files="$(while read -r f; do [ ! -f "$f" ] || echo "$f"; done <<<"$files")"
 check() {
     local log
     if log="$("$CXX" --target=aarch64-linux-android33 -std=c++20 -Wall -Wextra -Werror=return-type \
-        -Werror=unguarded-availability -Icore -fsyntax-only "$1" 2>&1)"; then
+        -Werror=unguarded-availability -Icore -isystem third_party/effekseer -fsyntax-only "$1" 2>&1)"; then
         [ -z "$log" ] && echo "ok $1" || printf 'warn %s\n%s\n' "$1" "$log"
     elif [ "$(grep -cE '(error|fatal error): ' <<<"$log")" = 1 ] && grep -qE "$ELSEWHERE" <<<"$log"; then
         echo "skipped $1, GitHub builds it: $(grep -om1 "'.*' file not found" <<<"$log")"

@@ -136,7 +136,9 @@ class NavigationJourneyTest {
         val stylesGrid =
             SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
                 SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and isLaidOut
-        const val TONE_SECONDS = 3.0
+
+        /** Longer than the 30 s under which the library hides a song. */
+        const val TONE_SECONDS = 60.0
         const val FAR_DOWN = 120
         const val LATE_MS = 2_500L
         const val MOVE_MS = 20L

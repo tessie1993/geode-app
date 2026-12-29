@@ -30,8 +30,8 @@ struct Variant {
     std::vector<Value> values;
 };
 
-// The twelve generic looks, in the order each style lists them. Every loose shader style offers all
-// twelve, named "<style id> · <name>".
+// The eleven generic looks, in the order each style lists them. Every loose shader style offers all
+// eleven, named "<style id> · <name>".
 const std::vector<GenericLook>& genericLooks() {
     static const std::vector<GenericLook> kLooks = {
         {"Chill", 0.4f, 0.06f, {{"speed", 0.5f}, {"audioDrive", 0.85f}, {"trails", 1},
@@ -39,7 +39,7 @@ const std::vector<GenericLook>& genericLooks() {
             {"palette", 3}, {"sway", 0.35f}, {"vignette", 0.4f}, {"paramFadeSec", 1.5f}}},
         {"Punchy", 0.85f, 0.24f, {{"speed", 1.4f}, {"audioDrive", 1.6f}, {"bloom", 0.5f},
             {"contrast", 1.2f}, {"intensity", 1.15f}, {"palette", 1}, {"bassGain", 1.4f}}},
-        {"Hypno", 0.5f, 0.1f, {{"endlessZoom", 1}, {"endlessZoomSpeed", 0.35f}, {"kaleidoFolds", 6.0f},
+        {"Hypno", 0.5f, 0.1f, {{"endlessZoom", 1}, {"endlessZoomSpeed", 0.35f},
             {"turbulence", 0.35f}, {"palette", 7}, {"warp", 0.3f}}},
         {"Vivid", 0.6f, 0.12f, {{"saturation", 1.35f}, {"intensity", 1.2f}, {"bloom", 0.4f}, {"palette", 5},
             {"hueRange", 1.25f}, {"warp", 0.25f}, {"chromaAb", 0.3f}}},
@@ -52,12 +52,10 @@ const std::vector<GenericLook>& genericLooks() {
             {"driftX", 0.15f}, {"sway", 0.4f}}},
         {"Warp", 0.6f, 0.16f, {{"speed", 1.1f}, {"zoom", 1.1f}, {"twist", 0.5f}, {"warp", 0.5f}, {"morph", 0.4f},
             {"turbulence", 0.6f}, {"palette", 4}}},
-        {"Prism", 0.5f, 0.12f, {{"kaleidoFolds", 8.0f}, {"palette", 5},
+        {"Prism", 0.5f, 0.12f, {{"palette", 5},
             {"saturation", 1.2f}, {"bloom", 0.35f}, {"rotation", 0.2f}, {"tile", 2.0f}}},
         {"Noir", 0.55f, 0.1f, {{"palette", 4}, {"saturation", 0.15f}, {"contrast", 1.25f}, {"vignette", 0.6f},
             {"grain", 0.4f}, {"duotone", 1}, {"brightness", 1.0f}}},
-        {"Strobe", 0.95f, 0.35f, {{"speed", 1.5f}, {"audioDrive", 1.7f}, {"bloom", 0.45f},
-            {"palette", 1}, {"intensity", 1.2f}, {"bassGain", 1.5f}}},
         {"Deep", 0.4f, 0.07f, {{"endlessZoom", 1}, {"endlessZoomSpeed", 0.5f}, {"zoom", 1.05f}, {"palette", 9},
             {"saturation", 1.0f}, {"bloom", 0.4f}, {"vignette", 0.45f}, {"trails", 1}, {"trailLength", 0.6f}}},
     };
@@ -74,7 +72,7 @@ const std::vector<Variant>& variants() {
             {"speed", 1.1f}, {"marchDetail", 1.2f}, {"audioDrive", 1.3f}, {"bloom", 0.6f},
             {"contrast", 1.1f}, {"bassGain", 1.3f}}},
         {"neon_tiles · Arcade", "neon_tiles", 0.55f, 0.14f, {{"palette", 1},
-            {"speed", 0.8f}, {"audioDrive", 1.15f}, {"kaleidoFolds", 8.0f},
+            {"speed", 0.8f}, {"audioDrive", 1.15f},
             {"bloom", 0.5f}, {"posterize", 0.15f}, {"scanlines", 0.15f}, {"saturation", 1.2f}}},
         {"chroma_orb · Lens", "chroma_orb", 0.5f, 0.12f, {{"speed", 0.8f}, {"audioDrive", 1.2f},
             {"bloom", 0.3f}, {"contrast", 1.1f}, {"vignette", 0.3f}}},

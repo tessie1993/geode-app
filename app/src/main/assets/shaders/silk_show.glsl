@@ -21,7 +21,7 @@
 // rather than a flat picture. Each style has a base and an alternate material,
 // swapped on every hard cut together with its alternate field (SilkScene).
 //
-// Styles that declare mirror folds recompose the field kaleidoscopically
+// Styles that declare mirror folds fold the field into mirrored wedges
 // here, in the PRESENT pass only, so the simulation itself stays unfolded
 // and un-mirrored (folding the sim would double-advect the seam). The fold is
 // applied once, before the relief march, so the march's taps cost one fetch

@@ -224,7 +224,7 @@ void anOldLookWithRetiredNamesStillLoads() {
         {"speed", 1.4f},     {"pulse", 0.6f},       {"shake", 0.4f},  {"flash", 0.6f},        {"strobe", 0.5f},
         {"glitch", 0.75f},   {"formDrive", 0.2f},   {"bloom", 0.5f},  {"motionOrbit", 0.9f},  {"beatFlash", 0.5f},
         {"motionDrift", 0.8f},  {"waterDamping", 0.95f}, {"rippleOverlayEnabled", 1.0f},
-        {"beatResponse", 1.9f}, {"symmetry", 8.0f},  {"kaleidoscope", 1.0f}, {"paletteAmount1", 0.4f}, {"layerMix", 0.3f},
+        {"beatResponse", 1.9f}, {"symmetry", 8.0f},  {"kaleidoscope", 1.0f}, {"kaleidoFolds", 8.0f}, {"paletteAmount1", 0.4f}, {"layerMix", 0.3f},
     };
     const SceneParams fresh;
     SceneParams p;
@@ -407,11 +407,6 @@ void theLfoClampsAreTheTablesRanges() {
     check(SceneParams::spec(ParamSlot::paletteShift).kind == ParamKind::Circular &&
               lfoMoved(base, LfoTarget::PaletteShift, 3.0f).paletteShift == base.paletteShift + 1.5f,
           "the palette position is never clamped");
-    // The kaleidoscope's folds: 8 per unit, held to Off (1) .. 16.
-    check(lfoMoved(base, LfoTarget::KaleidoFolds, 0.5f).kaleidoFolds == base.kaleidoFolds + 4.0f &&
-              lfoMoved(base, LfoTarget::KaleidoFolds, 1000.0f).kaleidoFolds == 16.0f &&
-              lfoMoved(base, LfoTarget::KaleidoFolds, -1000.0f).kaleidoFolds == 1.0f,
-          "a wave on the kaleidoscope moves 8 folds per unit, from off to 16");
     // The physics layers: one unit per unit, held to their ranges (off .. full; force 0 .. 2).
     check(lfoMoved(base, LfoTarget::SimFluid, 0.5f).simFluid == 0.5f && lfoMoved(base, LfoTarget::SimFluid, -1.0f).simFluid == 0.0f &&
               lfoMoved(base, LfoTarget::SimParticles, 1000.0f).simParticles == 1.0f &&
@@ -431,7 +426,7 @@ void theLfoClampsAreTheTablesRanges() {
     std::vector<float> after(kWireFloats);
     base.toWire(before.data());
     for (LfoTarget t : {LfoTarget::None, LfoTarget::Retired5, LfoTarget::Retired25, LfoTarget::Retired37, LfoTarget::Retired38, LfoTarget::Lfo1Rate,
-                        LfoTarget::Lfo3Depth, LfoTarget::Retired13, LfoTarget::PaletteMix, LfoTarget::PaletteAmount1, LfoTarget::LayerMix}) {
+                        LfoTarget::Lfo3Depth, LfoTarget::Retired13, LfoTarget::PaletteMix, LfoTarget::PaletteAmount1, LfoTarget::Retired68, LfoTarget::LayerMix}) {
         lfoMoved(base, t, 1.0f).toWire(after.data());
         check(after == before, "a target with no scene field changes nothing");
     }
@@ -478,31 +473,13 @@ void everyPickerLabelsItsRange() {
     check(SceneParams::choices(ParamSlot::speed).empty() && SceneParams::choices(ParamSlot::kCount).empty(), "a number or no slot has none");
 }
 
-// The kaleidoscope is one amount, kaleidoFolds: 1 is off, 2..16 the folds. The shaders fold by its nearest whole count,
-// a half up, so a wave steps from count to count; off they read the default count. A roll deals real folds in range,
-// and a look saved with the retired switch and count opens as it was.
-void theKaleidoscopeIsOneAmount() {
-    const ParamSpec& s = SceneParams::spec(ParamSlot::kaleidoFolds);
-    check(s.kind == ParamKind::Float && s.defaultValue == 1.0f && s.min == 1.0f && s.max == 16.0f, "kaleidoFolds runs 1 (off) .. 16, off by default");
-    check(SceneParams::retired(ParamSlot::symmetry) && SceneParams::retired(ParamSlot::kaleidoscope), "the old switch and count are retired");
-    const auto& folds = SceneParams::kSymmetryFolds;
-    check(folds.front() == 2 && static_cast<float>(folds.back()) == s.max, "a roll deals from 2 to the field's max");
-    for (size_t i = 1; i < folds.size(); ++i) check(folds[i] > folds[i - 1], "the folds rise: " + std::to_string(folds[i]));
-    check(SceneParams::kaleidoFoldCount(1.0f) == 1 && SceneParams::kaleidoFoldCount(1.49f) == 1 && SceneParams::kaleidoFoldCount(1.5f) == 2,
-          "below 1.5 the kaleidoscope is off; a half rounds up");
-    check(SceneParams::kaleidoFoldCount(7.4f) == 7 && SceneParams::kaleidoFoldCount(7.5f) == 8 && SceneParams::kaleidoFoldCount(16.0f) == 16,
-          "the nearest whole count");
-    check(SceneParams::kaleidoFoldCount(-3.0f) == 1 && SceneParams::kaleidoFoldCount(99.0f) == 16 &&
-              SceneParams::kaleidoFoldCount(std::numeric_limits<float>::quiet_NaN()) == 1,
-          "held to 1..16, NaN off");
-    const auto off = SceneParams::kaleidoUniforms(1.2f);
-    check(off.on == 0.0f && off.folds == static_cast<float>(SceneParams::kDefaultSymmetryFolds), "off: no fold, the default count for styles that read one");
-    const auto on = SceneParams::kaleidoUniforms(5.6f);
-    check(on.on == 1.0f && on.folds == 6.0f, "on: the whole count");
-    check(SceneParams::kaleidoUniforms(SceneParams{}.kaleidoFolds).on == 0.0f, "a fresh look has no kaleidoscope");
-    check(SceneParams::kaleidoFoldsOf(false, 8) == 1.0f && SceneParams::kaleidoFoldsOf(false, 0) == 1.0f, "an old look switched off is off");
-    check(SceneParams::kaleidoFoldsOf(true, 8) == 8.0f && SceneParams::kaleidoFoldsOf(true, 0) == 2.0f && SceneParams::kaleidoFoldsOf(true, 40) == 16.0f,
-          "an old look switched on keeps its count, held to 2..16");
+// Kaleidoscope is gone: its first switch and count and the amount that replaced them keep their slots, and no
+// control, wave or route reaches them.
+void theKaleidoscopeIsRetired() {
+    for (const ParamSlot slot : {ParamSlot::symmetry, ParamSlot::kaleidoscope, ParamSlot::kaleidoFolds}) {
+        check(SceneParams::retired(slot) && !SceneParams::meta(slot).live && !kParamMods[static_cast<size_t>(slot)].on,
+              std::string(SceneParams::spec(slot).name) + " is retired, with no control and no modulation");
+    }
 }
 
 std::vector<std::string> split(const std::string& line) {
@@ -701,10 +678,6 @@ void everyLiveRowHasOneMeta() {
     }
     check(SceneParams{}.simFluid == 0.0f && SceneParams{}.simParticles == 0.0f, "both physics layers are off in every look");
     check(!SceneParams::meta(ParamSlot::pulse).live && !SceneParams::meta(ParamSlot::glitch).live, "retired rows have no meta");
-    const ParamMeta& kaleido = SceneParams::meta(ParamSlot::kaleidoFolds);
-    check(std::string(kaleido.label) == "Kaleidoscope" && kaleido.scope == catalogue::Scope::Universal && (kaleido.flags & kMod) != 0 &&
-              !SceneParams::meta(ParamSlot::symmetry).live && !SceneParams::meta(ParamSlot::kaleidoscope).live,
-          "Kaleidoscope is kaleidoFolds alone, a modulation target on every style");
     // Grow and layers: a modulation target each, on the family libraries' scope, never rolled, and at its default
     // the picture as designed (0, the libraries' old path).
     for (const char* name : {"spawn", "fractal", "frontLayer", "backLayer"}) {
@@ -756,7 +729,7 @@ int main(int argc, char** argv) {
     theLfoClampsAreTheTablesRanges();
     theCataloguesRangesAgree();
     everyPickerLabelsItsRange();
-    theKaleidoscopeIsOneAmount();
+    theKaleidoscopeIsRetired();
     theStyleKnobsRestAtTheMiddle();
     theScreenEffectsStartOff();
     theTextIsTheTable();

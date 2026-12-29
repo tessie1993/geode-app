@@ -1230,6 +1230,32 @@ void everyStyleAnswersTheDrums() {
     check(modes.size() >= 3, "the drums follow, jump or settle, style by style");
 }
 
+// The owner took the flash out: no style lights the whole picture up on a hit. On every seed no route of a style's DNA
+// moves Brightness or Intensity, whatever it hears, and nothing in the drums' group (every kick, snare and hat, their
+// counts and envelopes), no onset, transient, beat,
+// hard cut or surge moves Bloom, the glow the old Flash personality and the big moment raised. The sustained levels may.
+void noDrumLightsThePictureUp() {
+    int routes = 0;
+    for (const std::string& id : catalogue::allIds()) {
+        const StyleTraits traits{catalogue::spinRate(id), catalogue::isShaderStyle(id)};
+        for (int seed = 0; seed < 8; ++seed) {
+            const StyleDna dna = buildStyleDna(id, seed, traits);
+            for (int r = 0; r < dna.count; ++r) {
+                const ReactRoute& route = dna.routes[static_cast<size_t>(r)];
+                check(route.target != LfoTarget::Brightness && route.target != LfoTarget::Intensity,
+                      (id + ": a sound drives the whole picture's brightness").c_str());
+                const bool drum = std::string_view(reactSourceInfo(route.source).group) == "DRUMS" || route.source == ReactSource::Onset ||
+                                  route.source == ReactSource::Transient || route.source == ReactSource::TransientEnv ||
+                                  route.source == ReactSource::Beat || route.source == ReactSource::HardCut || route.source == ReactSource::Surge;
+                if (!drum) continue;
+                ++routes;
+                check(route.target != LfoTarget::Bloom, (id + ": a hit raises the whole picture's glow").c_str());
+            }
+        }
+    }
+    check(routes > 1000, "the catalogue's drum routes were checked");
+}
+
 void dnaSourcesVaryAcrossStyles() {
     // The owner asked for no fixed default reaction: no layer may listen to the same source in
     // every style. Count the distinct sources the thirty styles use, layer by layer (route index).
@@ -2561,6 +2587,7 @@ int main() {
     twistShapeIsEachStylesOwn();
     kickAndSnareSidesAnswerDifferently();
     everyStyleAnswersTheDrums();
+    noDrumLightsThePictureUp();
     dnaSourcesVaryAcrossStyles();
     dnaRespectsStyleTraits();
     dnaLeavesRoomAndStaysInRange();

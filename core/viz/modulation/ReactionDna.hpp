@@ -11,23 +11,23 @@ namespace geode::viz {
 // Style DNA: the reaction routes a style plays, built from the style id and a seed.
 //
 // Each style draws a personality: what its picture does on the pulse. A Chroma
-// style changes hue, a Flash style blooms, a Swing style looks somewhere new, a
-// Warp style bends. It draws a second one from another group for the snare
-// side of the groove. The kick side always hears the kick and the snare side
-// the snare or the hats, so every style answers the drums whatever else it
-// hears; then layers for the big moments, the sustained levels,
-// the top end, colour over the song, rises and the melody, then the
-// transients, which every style hears, and last the song's long time (every
-// 4 bars or every phrase, counted on the music's own bars) and its tune (the
-// melody's line, height, notes or presence), its harmony or its form (chords
-// and their motion, tension, key, scale; sections, their return and progress,
-// the song part, builds, drops, novelty) and its feel and timbre (mood, the
-// key's character, the kind of feeling, brightness, noisiness, how the tune is
-// played), which every style hears too. No continuous layer follows the absolute loudness: volume is not
-// what the picture hears. No layer has a
-// fixed source: each draws its own from a pool of GeodeSoundFrame sources
-// (which kick, which level, what drives hue), so styles that share a
-// personality still listen to different parts of the music.
+// style changes hue, a Swing style looks somewhere new, a Warp style bends. It
+// draws a second one from another group for the snare side of the groove. The
+// kick side always hears the kick and the snare side the snare or the hats, so
+// every style answers the drums whatever else it hears; then layers for the
+// big moments, the sustained levels, the top end, colour over the song, rises
+// and the melody, then the transients, which every style hears, and last the
+// song's long time (every 4 bars or every phrase, counted on the music's own
+// bars) and its tune (the melody's line, height, notes or presence), its
+// harmony or its form (chords and their motion, tension, key, scale; sections,
+// their return and progress, the song part, builds, drops, novelty) and its
+// feel and timbre (mood, the key's character, the kind of feeling, brightness,
+// noisiness, how the tune is played), which every style hears too. No
+// continuous layer follows the absolute loudness: volume is not what the
+// picture hears. No layer has a fixed source: each draws its own from a pool
+// of GeodeSoundFrame sources (which kick, which level, what drives hue), so
+// styles that share a personality still listen to different parts of the
+// music.
 //
 // Pure and deterministic: the same id, seed and traits always give the same
 // routes, on every platform, so the live view and an
@@ -36,7 +36,7 @@ namespace geode::viz {
 enum class Personality {
     Pulse,   // the camera pushes in on the beat (the old behaviour, now one of many)
     Chroma,  // the hue lands somewhere new on each beat
-    Flash,   // brightness and bloom swell on the beat (soft: luminance floors and safety apply)
+    // No personality lights the picture up on the beat: the owner took the flash out.
     Twist,   // a radial twist, a new direction per beat
     Warp,    // the domain bends on the beat
     Ripple,  // rings run out on the beat
@@ -46,7 +46,6 @@ enum class Personality {
     // No personality turns the picture on the beat: the owner took every sound-driven spin out.
     Morph,   // the shape morphs on the beat (only shader styles)
 };
-constexpr int kPersonalityCount = static_cast<int>(Personality::Morph) + 1;
 
 // What the DNA needs to know about a style, from SceneRegistry.
 struct StyleTraits {

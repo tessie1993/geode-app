@@ -138,10 +138,9 @@ GEODE_PARAM_MOD(warp, 1.0f, 0)
 GEODE_PARAM(Float, ripple, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(ripple, "Ripple", Universal, kMod, 0.1f, 0.8f)
 GEODE_PARAM_MOD(ripple, 1.0f, 0)
-// Retired (SceneParams::retired): the old Kaleidoscope switch and its fold count, replaced by kaleidoFolds (one
-// amount a wave and a route can move). A look saved with them still opens as it was: on
-// load, readParamsJson turns them into kaleidoFolds (SceneParams::kaleidoFoldsOf).
-GEODE_PARAM(Int, symmetry, SceneParams::kDefaultSymmetryFolds, 0, 16, Hold)
+// Retired (SceneParams::retired): the first Kaleidoscope switch and its fold count. kaleidoFolds replaced both, and
+// is retired too: the effect is gone, so a look saved with any of the three loads and ignores them.
+GEODE_PARAM(Int, symmetry, 6, 0, 16, Hold)
 GEODE_PARAM(Bool, kaleidoscope, false, 0, 1, Hold)
 GEODE_PARAM(Float, morph, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(morph, "Morph", ShaderLook, kMod, 0.1f, 0.8f)
@@ -598,14 +597,8 @@ GEODE_PARAM(Circular, paletteShift, 0.0f, 0.0f, 1.0f, Fade)
 GEODE_PARAM_META(paletteShift, "Palette position", Universal, kMod, 0, 0)
 GEODE_PARAM_MOD(paletteShift, 0.5f, kModLight)
 
-// The kaleidoscope as one amount: 1 is off, 2..16 the folds. Appended so every wire index
-// survives; it replaces the retired kaleidoscope switch and symmetry count. A float, so a wave and a
-// reaction route can move it (LfoTarget::KaleidoFolds); the shaders fold by its nearest whole
-// count (SceneParams::kaleidoUniforms), so a slow wave steps from one count to the next without a seam. Its roll
-// keeps the old switch's odds and deals a count from kSymmetryFolds (ParamRandomizer), so no roll range here.
+// Retired (SceneParams::retired): Kaleidoscope.
 GEODE_PARAM(Float, kaleidoFolds, 1.0f, 1.0f, 16.0f, Fade)
-GEODE_PARAM_META(kaleidoFolds, "Kaleidoscope", Universal, kMod, 0, 0)
-GEODE_PARAM_MOD(kaleidoFolds, 8.0f, 0)
 
 // Retired (SceneParams::retired): the mix of the old second style layer.
 GEODE_PARAM(Float, layerMix, 0.0f, -1.0f, 1.0f, Fade)

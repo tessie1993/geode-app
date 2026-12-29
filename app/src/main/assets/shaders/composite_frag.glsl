@@ -69,7 +69,7 @@ uniform vec4 uRotAB;   // cos, sin of A's rotation, then B's
 uniform int uFxFrame;  // the lens stages every texture shares
 uniform vec4 uCamTiltCS;  // cos, sin of yaw, then of pitch
 uniform vec4 uCamRoll;    // cos, sin of roll, 1 / max(zoom, 0.05)
-uniform vec4 uPostGeo;    // kaleido segment, twist * 2, warp * 0.5, ripple * 0.15
+uniform vec4 uPostGeo;    // unused, twist * 2, warp * 0.5, ripple * 0.15
 uniform vec4 uPostGeo2;   // drift offset, unused, 1 + twist bend
 uniform vec4 uPostShade;  // posterize levels, 1 / max(gamma, 0.05), temperature * 0.12, 1 / max(zoom, 0.05)
 uniform vec2 uPostHueCS;
@@ -85,7 +85,6 @@ const int kCameraFold = 2;
 const int kRotate = 4;
 const int kZoom = 8;
 const int kMirror = 16;
-const int kKaleido = 32;
 const int kTwist = 64;
 const int kTwistBend = 128;
 const int kWarp = 256;
@@ -103,7 +102,7 @@ const int kSolarize = 2097152;
 const int kBrightness = 4194304;
 const int kInvert = 8388608;
 // Every stage geo() runs but the fold, which alone changes nothing.
-const int kGeometry = kCamera | kRotate | kZoom | kMirror | kKaleido | kTwist | kWarp | kRipple | kBirths | kDrift | kTile;
+const int kGeometry = kCamera | kRotate | kZoom | kMirror | kTwist | kWarp | kRipple | kBirths | kDrift | kTile;
 const int kFlow = 1;
 const int kFisheye = 2;
 const int kChroma = 4;
@@ -260,13 +259,6 @@ vec2 geo(vec2 uv, int fx, vec2 rot) {
     // Zoom about the centre, same form as the shader scenes (uv /= max(z, 0.05)).
     if (on(fx, kZoom)) c *= uPostShade.w;
     if (on(fx, kMirror)) c.x = abs(c.x);
-    if (on(fx, kKaleido)) {
-        float rad = length(c);
-        float ang = rad > 1e-5 ? atan(c.y, c.x) : 0.0; // atan(0, 0) is undefined in GLSL ES
-        float seg = uPostGeo.x;
-        ang = abs(mod(ang, seg) - seg * 0.5);
-        c = vec2(cos(ang), sin(ang)) * rad;
-    }
     if (on(fx, kTwist)) {
         vec2 tc = c - uPostTwistCentre;
         float tl = length(tc);
@@ -374,7 +366,7 @@ vec3 postFx(sampler2D tex, vec2 uv, int fx, vec2 rot) {
 
 // Every sample below goes through postFx, INCLUDING the outgoing texture:
 // sampling uTexB raw made the whole FX chain (vignette, chroma, scanlines,
-// kaleido, bloom...) pop off on the old scene for the entire transition and
+// twist, bloom...) pop off on the old scene for the entire transition and
 // snap back at the end - perceived as a flash on every preset/scene switch.
 // Each texture carries its OWN gate: uTexA is the incoming scene, uTexB the
 // outgoing one, and a cross-family switch (julia -> fluid) must not grade the

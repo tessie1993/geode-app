@@ -390,6 +390,8 @@ private fun AppContent(
                 onOpenFolders = appState::openSettingsFolders,
                 onOpenVisuals = { appState.navigateTo(GeodeDestination.VISUALS) },
                 onOpenSettings = appState::openSettings,
+                homeRequested = appState.libraryHomeRequest,
+                onHomeShown = { appState.libraryHomeRequest = false },
             )
         }
         // Every screen by its name, drawn by Navigation 3 below.
@@ -713,7 +715,7 @@ internal fun AppShell(
                         TabBar(
                             tabs,
                             selected = GeodeTabs.indexOf(appState.dest),
-                            onSelect = { appState.navigateTo(GeodeTabs[it]) },
+                            onSelect = { appState.pickTab(GeodeTabs[it]) },
                             Modifier
                                 .background(ground)
                                 .grain()
@@ -777,7 +779,7 @@ private fun Rail(
                 tab,
                 on,
                 labels.shows(on, roomIsShort = false),
-                { appState.navigateTo(GeodeTabs[i]) },
+                { appState.pickTab(GeodeTabs[i]) },
                 Modifier.fillMaxWidth().padding(vertical = GeodeSpacing.XS),
             )
         }

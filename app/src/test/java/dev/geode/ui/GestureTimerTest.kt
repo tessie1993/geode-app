@@ -4,17 +4,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The hold's timer against a main thread that was held up: touches made meanwhile come before the hold. */
+/** The hold's timer against slow frames: touches made before the time was up come before the hold. */
 class GestureTimerTest {
     private var clock = 0L
     private val waits = mutableListOf<Long>()
 
-    /** Each wait takes as long as [took] says and hands over what [got] says. */
+    /** When the frame asked for has begun; null until one is asked for. */
+    private var frameAt: Long? = null
+
+    /** Each wait takes as long as [took] says and hands over what [got] says; the frame begins [frame] after it is asked for. */
     private fun await(
         vararg answers: Pair<Long, String?>,
         wait: Long = 400L,
+        frame: Long = 0L,
     ): String? =
-        awaitInTime(wait, { clock }) { ms ->
+        awaitInTime(
+            wait,
+            { clock },
+            {
+                val at = clock + frame
+                frameAt = at
+                val begun = { clock >= at }
+                begun
+            },
+        ) { ms ->
             val (took, got) = answers[waits.size]
             waits += ms
             clock += took
@@ -22,37 +35,31 @@ class GestureTimerTest {
         }
 
     @Test
-    fun aTimerOnTimeIsAHold() {
-        assertNull(await(405L to null))
-        assertEquals(listOf(400L), waits)
+    fun aStillFingerIsAHoldOnceAFrameHasBegun() {
+        assertNull(await(400L to null, 8L to null, 8L to null, frame = 16L))
+        assertEquals(listOf(400L, FRAME_POLL_MS, FRAME_POLL_MS), waits)
+    }
+
+    @Test
+    fun aSwipeInTimeAsksForNoFrame() {
+        assertEquals("move", await(20L to "move"))
+        assertNull(frameAt)
+    }
+
+    @Test
+    fun aSwipeThatWaitsForTheNextFrameIsReadHoweverLateTheFrameIs() {
+        assertEquals("move", await(400L to null, 8L to null, 900L to "move", frame = 900L))
     }
 
     @Test
     fun aSwipeQueuedBehindALateTimerIsStillRead() {
-        assertEquals("move", await(5_000L to null, 10L to "move"))
-    }
-
-    @Test
-    fun aLiftQueuedBehindAStallThatEndsJustAfterTheTimerIsStillRead() {
-        assertEquals("up", await(460L to null, 10L to "up"))
-    }
-
-    @Test
-    fun aFingerThatStayedStillIsAHoldAfterAStallToo() {
-        assertNull(await(5_000L to null, 50L to null))
-        assertEquals(2, waits.size)
-    }
-
-    @Test
-    fun aSecondStallWaitsAgain() {
-        assertEquals("move", await(5_000L to null, 2_000L to null, 10L to "move"))
+        assertEquals("move", await(5_000L to null, 8L to "move", frame = 16L))
     }
 
     @Test
     fun aSwipeWhoseLandingWasReadLateIsStillRead() {
         // The reader's answer once the hold's deadline has passed is 1 ms; the moves come with the next frame.
-        assertEquals("move", await(10L to "move", wait = 1L))
-        assertEquals(listOf(CATCH_UP_MS), waits)
+        assertEquals("move", await(1L to null, 8L to "move", wait = 1L, frame = 16L))
     }
 
     @Test

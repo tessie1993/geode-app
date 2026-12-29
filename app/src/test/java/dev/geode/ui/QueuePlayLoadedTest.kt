@@ -30,11 +30,13 @@ class QueuePlayLoadedTest {
     private val fakePlayer =
         Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, _, _ -> null } as Player
 
+    private var onDevice = emptyList<DeviceTrack>()
+
     private val host =
         object : QueueController.Host {
             override val player: Player get() = fakePlayer
             override val libraryTracks: List<LibraryTrack> = emptyList()
-            override val deviceTracks: List<DeviceTrack> = emptyList()
+            override val deviceTracks: List<DeviceTrack> get() = onDevice
 
             override fun onQueueStarted(startUri: Uri) {
                 started += startUri.toString()
@@ -74,4 +76,14 @@ class QueuePlayLoadedTest {
 
             assertEquals(listOf(picked.uri), started)
         }
+
+    /** Play next used to show the last part of the song's address, then its file name. */
+    @Test
+    fun `a song only the phone lists goes in the queue by its own name`() {
+        val uri = "content://media/external/audio/media/21"
+        onDevice = listOf(DeviceTrack(uri, "Night Drive", "Ana", "Roads", "Music", 1_000L, fileName = "03 nd_final.mp3"))
+        val item = queue.mediaItemFor(Uri.parse(uri))
+        assertEquals("Night Drive", item.mediaMetadata.title)
+        assertEquals("Ana", item.mediaMetadata.artist)
+    }
 }

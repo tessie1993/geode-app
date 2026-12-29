@@ -81,6 +81,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +117,6 @@ import dev.geode.data.MusicPlaylist
 import dev.geode.data.PlaylistImportResult
 import dev.geode.model.DeviceTrack
 import dev.geode.model.LibraryStartTab
-import dev.geode.model.LibraryTrack
 import dev.geode.model.QueueTrack
 import dev.geode.playback.PlaybackQueue
 import dev.geode.ui.theme.GeodeSpacing
@@ -167,18 +167,20 @@ internal fun Modifier.libraryListWidth(columns: Int): Modifier =
  *
  * Search is the library's own: the heading's icon turns the heading into the field, and while it is open the page
  * steps aside for one result list (artists, albums, tracks). Back, or the arrow, closes it and returns to the page
- * that was open.
+ * that was open. [homeRequested] asks for the first page from outside (its tab tapped again), answered with [onHomeShown].
  */
 @Composable
 fun LibraryScreen(
     onOpenFolders: () -> Unit = {},
     onOpenVisuals: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    homeRequested: Boolean = false,
+    onHomeShown: () -> Unit = {},
 ) {
     val settings: SettingsViewModel = geodeViewModel()
     val general by settings.general.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalTrackTap provides general.trackTap) {
-        LibraryContent(onOpenFolders, onOpenVisuals, onOpenSettings, general.libraryStartTab)
+        LibraryContent(onOpenFolders, onOpenVisuals, onOpenSettings, general.libraryStartTab, homeRequested, onHomeShown)
     }
 }
 
@@ -192,6 +194,8 @@ private fun LibraryContent(
     onOpenVisuals: () -> Unit,
     onOpenSettings: () -> Unit,
     startTab: LibraryStartTab,
+    homeRequested: Boolean,
+    onHomeShown: () -> Unit,
 ) {
     val libraryViewModel: LibraryViewModel = geodeViewModel()
     val playerViewModel: PlayerViewModel = geodeViewModel()
@@ -229,8 +233,22 @@ private fun LibraryContent(
         libraryViewModel.setQuery("")
         searchOpen = false
     }
+    // Keeps a page's place in its list while an album, the search or another screen is over it.
+    val kept = rememberSaveableStateHolder()
+    // Left for the first page, a page starts at its top the next time.
+    val goHome = {
+        if (page != LibraryPage.HOME) kept.removeState(page.name)
+        picked = LibraryPage.HOME
+    }
+    LaunchedEffect(homeRequested) {
+        if (!homeRequested) return@LaunchedEffect
+        closeSearch()
+        openGroup = null
+        goHome()
+        onHomeShown()
+    }
     // The last one registered answers back first: an open album, then the search, then the page.
-    val leaving = rememberPredictiveDismiss(enabled = page != LibraryPage.HOME) { picked = LibraryPage.HOME }
+    val leaving = rememberPredictiveDismiss(enabled = page != LibraryPage.HOME, onDismiss = goHome)
     rememberPredictiveDismiss(enabled = searching, onDismiss = closeSearch)
     val closing = rememberPredictiveDismiss(enabled = opened != null && !searching) { openGroup = null }
     val rescan: () -> Unit = {
@@ -255,7 +273,7 @@ private fun LibraryContent(
                 onBack =
                     when {
                         opened != null -> ({ openGroup = null })
-                        page != LibraryPage.HOME -> ({ picked = LibraryPage.HOME })
+                        page != LibraryPage.HOME -> goHome
                         else -> null
                     },
             ) {
@@ -309,21 +327,23 @@ private fun LibraryContent(
             val open = { name: String -> openGroup = name }
             // Grouping walks the whole library, so the ViewModel does it off the main thread
             // (LibraryBrowse.browse); the pages only draw the groups.
-            when (page) {
-                LibraryPage.HOME -> {
-                    val home by libraryViewModel.home.collectAsStateWithLifecycle()
-                    LibraryHome(home, playerViewModel, libraryViewModel, columns, onOpen = { picked = it })
-                }
-                LibraryPage.TRACKS ->
-                    TrackList(state, playerViewModel, libraryViewModel, columns) {
-                        HiddenShortTracks(hiddenShort, onOpenFolders)
+            kept.SaveableStateProvider(page.name) {
+                when (page) {
+                    LibraryPage.HOME -> {
+                        val home by libraryViewModel.home.collectAsStateWithLifecycle()
+                        LibraryHome(home, playerViewModel, libraryViewModel, columns, onOpen = { picked = it })
                     }
-                LibraryPage.ALBUMS, LibraryPage.ARTISTS -> GroupList(groups, columns, onOpen = open)
-                LibraryPage.PLAYLISTS -> PlaylistsTab(libraryViewModel, playerViewModel, wide)
-                LibraryPage.FOLDERS -> FoldersTab(folderRows, libraryViewModel, wide, open)
-                LibraryPage.DUPLICATES -> {
-                    val duplicates by libraryViewModel.duplicates.collectAsStateWithLifecycle()
-                    DuplicatesTab(duplicates, playerViewModel, onDeleted = { reloadKey++ })
+                    LibraryPage.TRACKS ->
+                        TrackList(state, playerViewModel, libraryViewModel, columns) {
+                            HiddenShortTracks(hiddenShort, onOpenFolders)
+                        }
+                    LibraryPage.ALBUMS, LibraryPage.ARTISTS -> GroupList(groups, columns, onOpen = open)
+                    LibraryPage.PLAYLISTS -> PlaylistsTab(libraryViewModel, playerViewModel, wide)
+                    LibraryPage.FOLDERS -> FoldersTab(folderRows, libraryViewModel, wide, open)
+                    LibraryPage.DUPLICATES -> {
+                        val duplicates by libraryViewModel.duplicates.collectAsStateWithLifecycle()
+                        DuplicatesTab(duplicates, playerViewModel, onDeleted = { reloadKey++ })
+                    }
                 }
             }
         }
@@ -776,7 +796,7 @@ private fun PlaylistsTab(
     val playing = rememberPlayingUri(playerViewModel)
     var favouritesOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var expanded by remember { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
@@ -784,10 +804,10 @@ private fun PlaylistsTab(
     var importResult by remember { mutableStateOf<PlaylistImportResult?>(null) }
     val openPlaylist = library.playlists.firstOrNull { it.name == expanded }
     val openKeys = remember(openPlaylist) { openPlaylist?.let { playlistRowKeys(it.name, it.trackUris) }.orEmpty() }
-    // One pass over the library instead of a linear search per row, and none while nothing is open.
-    val byUri: Map<String, LibraryTrack> =
-        remember(library.tracks, openPlaylist == null) {
-            if (openPlaylist == null) emptyMap() else library.tracks.associateBy { it.uri }
+    // Named as the queue names them, so a song reads the same here and once it plays. None while nothing is open.
+    val openTracks =
+        remember(openPlaylist?.trackUris, library.tracks, deviceTracks) {
+            openPlaylist?.let { PlaybackQueue.playlistTracks(it.trackUris, library.tracks, deviceTracks) }.orEmpty()
         }
     // Keyed by name, so another playlist never sees this one's drag.
     val drag = remember(openPlaylist?.name) { PlaylistDrag() }
@@ -882,7 +902,7 @@ private fun PlaylistsTab(
                             }
                         }
                     }
-                    if (pl.name == openPlaylist?.name) playlistTracks(pl, openKeys, byUri, drag, dropIndex, viewModel)
+                    if (pl.name == openPlaylist?.name) playlistTracks(pl, openKeys, openTracks, drag, dropIndex, viewModel)
                 }
                 if (library.playlists.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
@@ -1095,7 +1115,7 @@ private fun KeepPlaceOnEdit(
 private fun LazyListScope.playlistTracks(
     playlist: MusicPlaylist,
     keys: List<String>,
-    byUri: Map<String, LibraryTrack>,
+    tracks: List<QueueTrack>,
     drag: PlaylistDrag,
     dropIndex: State<Int>,
     viewModel: LibraryViewModel,
@@ -1110,7 +1130,7 @@ private fun LazyListScope.playlistTracks(
             i = i,
             count = playlist.trackUris.size,
             uri = uri,
-            title = byUri[uri]?.title ?: stringResource(R.string.playlist_untitled_track, i + 1),
+            title = tracks[i].title.ifBlank { stringResource(R.string.playlist_untitled_track, i + 1) },
             drag = drag,
             dropIndex = dropIndex,
             viewModel = viewModel,

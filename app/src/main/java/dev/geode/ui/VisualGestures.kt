@@ -1,6 +1,7 @@
 package dev.geode.ui
 
 import android.os.SystemClock
+import android.view.Choreographer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -294,7 +295,7 @@ private suspend fun AwaitPointerEventScope.follow(
         val wait = TouchNative.gestureWaitMs(reader, SystemClock.uptimeMillis())
         val event =
             if (wait > 0) {
-                awaitInTime(wait, SystemClock::uptimeMillis) { ms -> withTimeoutOrNull(ms) { awaitPointerEvent() } }
+                awaitInTime(wait, SystemClock::uptimeMillis, ::nextFrame) { ms -> withTimeoutOrNull(ms) { awaitPointerEvent() } }
             } else {
                 awaitPointerEvent()
             }
@@ -303,10 +304,11 @@ private suspend fun AwaitPointerEventScope.follow(
             if (event == null) {
                 TouchNative.gestureTick(reader)
             } else {
+                val before = hearHistory(reader, event, downId, points, pinchStep)
                 live = pressedInto(event, points)
                 val primaryDown = event.changes.firstOrNull { it.id == downId }?.pressed == true
                 val at = event.changes.firstOrNull()?.uptimeMillis ?: -1L
-                TouchNative.gestureEvent(reader, at, points, live, primaryDown, pinchStep)
+                before or TouchNative.gestureEvent(reader, at, points, live, primaryDown, pinchStep)
             }
         ring.at = if (answer and TouchNative.GESTURE_RING != 0) start else null
         if (answer and TouchNative.GESTURE_HOLD != 0) onHold()
@@ -323,36 +325,64 @@ private suspend fun AwaitPointerEventScope.follow(
 }
 
 /**
- * What [receive] gets within [waitMs], or null once that time is truly up on [now]'s clock, the touches' own. A main
- * thread held up past the timer runs the timer before the touches that queued behind it, so a swipe made meanwhile
- * would read as a still finger and start a recording. A timer that ran late, or that was already due when it was set
- * (the finger's landing itself was read late), therefore gives those touches [CATCH_UP_MS] to arrive before it counts.
- * Inline, so [receive] may wait in the pointer scope, which lets nothing else suspend.
+ * Gives the reader where the one finger of [event] was between this event and the last, oldest first, and answers the
+ * hold or the swirl it saw there. Android hands over a frame's moves as one event with the last one's time: after a
+ * slow frame that alone is a finger far away and past the hold's time, which would read as a hold that then moved.
+ */
+private fun hearHistory(
+    reader: Long,
+    event: PointerEvent,
+    downId: PointerId,
+    points: FloatArray,
+    pinchStep: FloatArray,
+): Int {
+    val finger = event.changes.singleOrNull()?.takeIf { it.pressed && it.id == downId } ?: return 0
+    var answer = 0
+    for (past in finger.historical) {
+        points[0] = past.position.x
+        points[1] = past.position.y
+        answer = answer or TouchNative.gestureEvent(reader, past.uptimeMillis, points, 1, true, pinchStep)
+    }
+    return answer and (TouchNative.GESTURE_HOLD or TouchNative.GESTURE_SWIRL)
+}
+
+/**
+ * What [receive] gets within [waitMs], or null once that time is up on [now]'s clock, the touches' own, and every touch
+ * made in it has been heard. Android keeps a finger's moves for the next frame, so after a slow one the timer runs before
+ * the moves that came first, and a swipe would read as a still finger and start a recording. A frame hands them over
+ * before it does anything else: once one has begun after the time was up ([nextFrame] asks for it and says when it has),
+ * the finger truly was still. Inline, so [receive] may wait in the pointer scope, which lets nothing else suspend.
  */
 internal inline fun <T : Any> awaitInTime(
     waitMs: Long,
     now: () -> Long,
+    nextFrame: () -> () -> Boolean,
     receive: (Long) -> T?,
 ): T? {
-    var wait = if (waitMs <= OVERDUE_MS) CATCH_UP_MS else waitMs
-    while (true) {
-        val due = now() + wait
-        val got = receive(wait)
+    val due = now() + waitMs
+    var left = waitMs
+    while (left > 0) {
+        val got = receive(left)
         if (got != null) return got
-        val over = now() - due
-        if (over in 0..LATE_MS) return null
-        wait = if (over < 0) -over else CATCH_UP_MS
+        left = due - now()
     }
+    val begun = nextFrame()
+    while (!begun()) {
+        val got = receive(FRAME_POLL_MS)
+        if (got != null) return got
+    }
+    return null
 }
 
-/** What the reader answers for a deadline that has passed: the shortest wait there is. */
-internal const val OVERDUE_MS = 1L
+/** How often the wait for a frame looks whether it has begun. */
+internal const val FRAME_POLL_MS = 8L
 
-/** A timer further behind than two frames means the main thread was held up, and a lift may be waiting behind it. */
-internal const val LATE_MS = 32L
-
-/** Long enough for the moves that Android hands over with the next frame. */
-internal const val CATCH_UP_MS = 50L
+/** Asks for a frame and answers whether it has begun: its touches were handed over just before. */
+private fun nextFrame(): () -> Boolean {
+    var begun = false
+    Choreographer.getInstance().postFrameCallback { begun = true }
+    return { begun }
+}
 
 /** The fingers down in [event] as (x, y) px pairs into [points], in the event's order, as many as fit; how many. */
 private fun pressedInto(

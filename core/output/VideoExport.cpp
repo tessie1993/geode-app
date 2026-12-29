@@ -211,8 +211,8 @@ private:
     std::vector<uint8_t> scratch_;
 };
 
-Job::Job(const Request& request, Host& host)
-    : request_(request), host_(host), durationUs_(audioDurationUs(request.audio, request.audioFormat)) {
+Job::Job(Request request, Host& host)
+    : request_(std::move(request)), host_(host), durationUs_(audioDurationUs(request_.audio, request_.audioFormat)) {
     progress_.store(kLeadInSpan, std::memory_order_relaxed);
 }
 

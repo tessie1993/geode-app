@@ -95,7 +95,7 @@ const char* audioWords(Failure failure) {
 
 }  // namespace
 
-Job::Job(const Request& request, Host& host) : request_(request), host_(host) {
+Job::Job(Request request, Host& host) : request_(std::move(request)), host_(host) {
     progress_.store(loopext::kAudioProgressSpan, std::memory_order_relaxed);
 }
 

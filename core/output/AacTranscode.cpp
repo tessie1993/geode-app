@@ -354,7 +354,7 @@ int Transcode::drainEncoder() {
                 encoder_->releaseOutput(index);
                 return failStep(Failure::Write, "The audio could not be written to the app's cache");
             }
-            samples_.push_back({outBytes_, info.size, info.ptsUs, info.flags});
+            samples_.push_back({.offset = outBytes_, .ptsUs = info.ptsUs, .size = info.size, .flags = info.flags});
             outBytes_ += info.size;
         }
         const bool eos = (info.flags & sink::kFlagEndOfStream) != 0;

@@ -31,7 +31,7 @@ struct geode_video_export {
         if (setup.audioFd >= 0) ::close(setup.audioFd);
     }
 
-    ve::Request request;
+    ve::Request request;  // the job's once run() has made it
     ve::Setup setup;
     std::unique_ptr<ve::Host> host;
     // Guards `job` between the run that makes it and the polls that read it; the job's own state is atomic.
@@ -232,7 +232,7 @@ void geode_video_export_run(geode_video_export* h) {
         std::lock_guard<std::mutex> lock(h->lock);
         if (h->job) return;
         h->host = ve::androidHost(h->setup);
-        h->job = std::make_unique<ve::Job>(h->request, *h->host);
+        h->job = std::make_unique<ve::Job>(std::move(h->request), *h->host);
         if (h->cancelRequested) h->job->cancel();
         job = h->job.get();
     } catch (...) {

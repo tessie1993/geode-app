@@ -27,8 +27,9 @@ struct geode_loop_mux {
         }
     }
 
-    lm::Request request;
+    lm::Request request;  // the job's once run() has made it
     lm::Setup setup;
+    int64_t totalUs = 0;  // the clips back to back
     // The first clip's shape; every later clip must match it.
     int rateHz = 0;
     int channels = 0;
@@ -97,6 +98,7 @@ int geode_loop_mux_add_clip(geode_loop_mux* h, const geode_aac_job* job, const c
         clip.samples = std::move(track.samples);
         clip.durationUs = track.durationUs;
         h->request.clips.push_back(std::move(clip));
+        h->totalUs += track.durationUs;
         if (h->request.clips.size() == 1) {
             h->rateHz = track.rateHz;
             h->channels = track.channels;
@@ -108,12 +110,7 @@ int geode_loop_mux_add_clip(geode_loop_mux* h, const geode_aac_job* job, const c
     }
 }
 
-int64_t geode_loop_mux_total_us(geode_loop_mux* h) {
-    if (!h) return 0;
-    int64_t total = 0;
-    for (const lm::Clip& clip : h->request.clips) total += clip.durationUs;
-    return total;
-}
+int64_t geode_loop_mux_total_us(geode_loop_mux* h) { return h ? h->totalUs : 0; }
 
 void geode_loop_mux_run(geode_loop_mux* h, int output_fd, int64_t loop_duration_us) {
     if (!h) return;
@@ -125,7 +122,7 @@ void geode_loop_mux_run(geode_loop_mux* h, int output_fd, int64_t loop_duration_
         h->request.loops = static_cast<int>(h->setup.loopPaths.size());
         h->request.loopDurationUs = loop_duration_us;
         h->host = lm::androidHost(h->setup);
-        h->job = std::make_unique<lm::Job>(h->request, *h->host);
+        h->job = std::make_unique<lm::Job>(std::move(h->request), *h->host);
         if (h->cancelRequested) h->job->cancel();
         job = h->job.get();
     } catch (...) {

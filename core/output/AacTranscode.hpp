@@ -55,11 +55,12 @@ inline constexpr int kMaxUpsample = 12;
 // runs before its caller can cancel, do not follow the source's rate.
 inline constexpr size_t kMaxStepOutFrames = size_t{1} << 17;
 
-// One encoded access unit in the Host's file.
+// One encoded access unit in the Host's file. The wide fields first: a long track has a table of these, and any other
+// order pads each by a third.
 struct Sample {
     int64_t offset = 0;
-    int32_t size = 0;
     int64_t ptsUs = 0;
+    int32_t size = 0;
     uint32_t flags = 0;
 };
 

@@ -3,7 +3,6 @@ package dev.geode.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -251,7 +250,7 @@ enum class SettingsSectionKey(
 /**
  * Settings: a vertical list of groups (icon, name, one-line
  * summary). A group opens as its own page: ← back to the list, its title, and ‹ › to the group
- * before or after. On the page Basics are always open at the top; the sections below drop open in
+ * before or after. Each has one heading and one way back: a group's page puts its name where "Settings" stood. On the page Basics are always open at the top; the sections below drop open in
  * place, and several can be open at once. Never wider than [SettingsMaxWidth], centred on a tablet.
  *
  * Back leaves a group before it leaves Settings; ‹ › step sideways without a back entry, so back
@@ -264,6 +263,7 @@ enum class SettingsSectionKey(
 @Composable
 internal fun AppSettingsTab(
     viewModel: PlayerViewModel,
+    onBack: () -> Unit,
     onOpenStudioRender: () -> Unit,
     onPlayTutorial: (List<TourChapter>) -> Unit,
     onResetTutorials: () -> Unit,
@@ -292,7 +292,18 @@ internal fun AppSettingsTab(
         }
     }
     CloseOnBack(enabled = group != null || query.isNotEmpty()) { if (group != null) openGroup(null) else query = "" }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (group == null) {
+            ScreenHeading(stringResource(R.string.nav_settings), onBack = onBack)
+        } else {
+            SettingsGroupHeader(
+                title = stringResource(group.titleRes),
+                index = group.ordinal,
+                count = SettingsGroupKey.entries.size,
+                onBack = { openGroup(null) },
+                onStep = { openGroup(SettingsGroupKey.entries[it]) },
+            )
+        }
         Column(Modifier.widthIn(max = SettingsMaxWidth).fillMaxSize()) {
             if (group == null) {
                 val search: (String) -> Unit = {
@@ -306,14 +317,6 @@ internal fun AppSettingsTab(
                 }
             } else {
                 val open = openSections.sectionNames()
-                SettingsGroupHeader(
-                    title = stringResource(group.titleRes),
-                    index = group.ordinal,
-                    count = SettingsGroupKey.entries.size,
-                    onBack = { openGroup(null) },
-                    onStep = { openGroup(SettingsGroupKey.entries[it]) },
-                    modifier = Modifier.padding(horizontal = GeodeSpacing.XS),
-                )
                 // Keyed by group, so a step to the next group starts at its top.
                 key(group) {
                     val pageScroll = rememberScrollState()

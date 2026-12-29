@@ -88,12 +88,13 @@ internal val FootShade =
         1f to OverVisualDark.copy(alpha = 0.86f),
     )
 
-/** Every screen's top: its name, big, and up to three actions. [onBack] is for a page opened from another. */
+/** Every screen's top: its name, big, and up to three actions. [onBack], said as [backLabel], is for a page opened from another. */
 @Composable
 internal fun ScreenHeading(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    backLabel: String = stringResource(R.string.back_to_previous),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -103,7 +104,7 @@ internal fun ScreenHeading(
             .heightIn(min = HEADING_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) LineIconButton(LineIcon.LEFT, stringResource(R.string.back_to_previous), onBack)
+        if (onBack != null) LineIconButton(LineIcon.LEFT, backLabel, onBack)
         Text(
             title,
             Modifier.weight(1f).semantics { heading() },

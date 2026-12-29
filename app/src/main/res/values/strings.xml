@@ -353,6 +353,7 @@
     <string name="playlist_delete_title">Delete playlist</string>
     <string name="playlist_delete_body">\"%1$s\" is removed. Its tracks stay in the library.</string>
     <string name="playlist_rename_title">Rename playlist</string>
+    <string name="playlist_name">Playlist name</string>
     <string name="playlist_name_required">A playlist needs a name.</string>
     <string name="playlist_name_taken">There is already a playlist called \"%1$s\".</string>
     <string name="playlist_none_yet">No playlists yet. Start one with \"New playlist\" above, save the current queue with \"Save as playlist\" in Up next on the Player, or pick \"Add to playlist\" in the ⋮ menu at the end of a song.</string>
@@ -477,13 +478,13 @@
     <string name="audio_input_trim">"Input trim (mic and other apps)  %1$s dB"</string>
     <string name="audio_preset_morph">Blend between presets: %1$.1f s (0 = instant)</string>
     <string name="audio_react_mic">React to the microphone</string>
-    <string name="audio_react_mic_explainer">Drives the visuals from what the phone hears — a room, an instrument, a speaker across the street. Your music keeps playing: the visuals react to the track and the room together, and to the room alone while nothing plays. On the phone\'s own speaker the microphone hears the track too; headphones keep the two apart. Audio is analysed live and never recorded, saved or sent anywhere.</string>
+    <string name="audio_react_mic_explainer">The visuals react to what the phone hears, together with your music. Headphones keep the two apart. Sound is analysed live and never recorded, saved or sent anywhere.</string>
     <string name="audio_mic_denied">Microphone access is off for BeatRealms. Turn it on in Android Settings › Apps › BeatRealms 3D › Permissions to use live input.</string>
     <string name="audio_mic_busy">The microphone could not be opened. Another app may be using it. Close it, then try again.</string>
 
     <!-- Settings › Audio › Other apps (playback capture). -->
     <string name="ext_visualize_other_apps">Visualize other apps</string>
-    <string name="ext_explainer">Drives the visuals from whatever is already playing on this device — a streaming app, a video, a game — instead of from a file in your library. Android asks for microphone access, which covers any audio capture, and then for permission to capture. An app that blocks capture is not heard: Android hands over silence for it. The audio is analysed live on this device and is not stored or sent anywhere, except inside a video you choose to record.</string>
+    <string name="ext_explainer">The visuals follow a streaming app, a video or a game. Android asks for microphone access, which covers any audio capture, and then for permission to capture. An app that blocks capture is not heard. Sound is analysed live and never stored or sent anywhere, except inside a video you record.</string>
     <string name="ext_disclosure_title">Listen to other apps?</string>
     <string name="ext_disclosure_continue">Continue</string>
     <string name="ext_disclosure_mic_denied">Microphone access was refused. Android requires it for audio capture of any kind, so nothing can be heard without it.</string>
@@ -885,12 +886,10 @@
     <string name="visuals_screenshot_failed">Screenshot not saved. Free some space, then try again.</string>
     <!-- Settings (#337, #338, #336): tabs, Basics, sections. The fourteen tabs (2026-11-11). -->
     <string name="settings_back_to_list">Back to Settings</string>
-    <string name="settings_group_position">%1$d of %2$d</string>
     <string name="settings_previous_group">Previous group</string>
     <string name="settings_next_group">Next group</string>
     <!-- The field over Settings' groups; it finds a row by its name or its description. -->
     <string name="settings_search_hint">Search settings</string>
-    <string name="settings_basics">Basics</string>
     <string name="settings_group_playback">Playback</string>
     <string name="settings_group_playback_summary">Crossfade, fades, sleep timer, queue end, speed, ReplayGain</string>
     <string name="settings_group_sound_eq">Sound &amp; equalizer</string>
@@ -958,7 +957,7 @@
     <string name="prefs_show_ab_loop_hint">Under the Player\'s seek bar. While a loop runs it stays, so you can end it.</string>
     <string name="prefs_mini_player_previous">Previous on the mini player</string>
     <string name="prefs_mini_player_previous_hint">Adds a previous button beside play and next.</string>
-    <string name="prefs_stage_arrows">‹ › on the sides</string>
+    <string name="prefs_stage_arrows">‹ › beside the style</string>
     <string name="prefs_stage_arrows_hint">Step styles with a button. The sideways swipe still steps them, as set in Gestures &amp; controls.</string>
     <string name="prefs_stage_record">Record button</string>
     <string name="prefs_stage_record_hint">Start a recording with a button. The hold on the visual still records, as set in Gestures &amp; controls, and a running recording keeps its stop.</string>

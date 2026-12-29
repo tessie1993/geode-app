@@ -338,6 +338,7 @@ private fun LooksFullScreen(
     val position = viewModel.positionMs.collectAsStateWithLifecycle()
     val nudge = LocalTourNudge.current
     val driven = external.driven
+    val controls = driven?.controls
     val outline = rememberSongOutline(player.trackUri.takeUnless { external.active })
     FullScreenControls(
         state =
@@ -345,8 +346,11 @@ private fun LooksFullScreen(
                 styleName = styleName,
                 song = if (external.active) driven?.title?.ifBlank { null } else player.title.takeIf { player.hasMedia },
                 playing = driven?.playing ?: player.isPlaying,
-                canPlayPause = if (external.active) driven?.controls?.playPause == true else player.hasMedia,
-                durationMs = if (external.active) driven?.durationMs ?: 0L else player.durationMs,
+                canPlayPause = if (external.active) controls?.playPause == true else player.hasMedia,
+                canPrevious = if (external.active) controls?.previous == true else player.hasMedia,
+                canNext = if (external.active) controls?.next == true else player.hasMedia,
+                // As on the Player: a track that cannot be sought shows no length, so there is no playhead to drag.
+                durationMs = if (external.active) driven?.durationMs?.takeIf { controls?.seek == true } ?: 0L else player.durationMs,
                 parts = outline?.parts.orEmpty(),
                 recordingSince = record.since,
                 recordLocked = !gate.allows(ProFeature.STUDIO),
@@ -364,6 +368,8 @@ private fun LooksFullScreen(
                     onStep(it)
                 },
                 onPlayPause = viewModel::togglePlayPause,
+                onPrevious = viewModel::previous,
+                onNext = viewModel::next,
                 onRecord = {
                     if (!record.recording) nudge(GestureTip.HOLD_TO_RECORD)
                     onRecord()

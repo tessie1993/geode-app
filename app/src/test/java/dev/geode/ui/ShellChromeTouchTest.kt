@@ -38,6 +38,8 @@ class ShellChromeTouchTest {
             FullScreenActions(
                 onStep = {},
                 onPlayPause = {},
+                onPrevious = {},
+                onNext = {},
                 onRecord = {},
                 onRandomLook = { randomLooks++ },
                 onLeave = {},

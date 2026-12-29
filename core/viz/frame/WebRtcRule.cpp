@@ -208,6 +208,10 @@ Choice choose(std::string_view offer, H264 ours) {
         }
     });
     if (!ufrag || !pwd || !fingerprint) return c;
+    // The stack accepts what choose does not read: a data channel opened on an application section has no reader, so its
+    // receive queue fills and holds a lock the link's close waits for.
+    for (const Section& s : sections)
+        if (s.kind != "video" && s.kind != "audio") return c;
     const auto receives = [](const Section& s) {
         return !s.portZero && !s.mid.empty() && (s.direction == "recvonly" || s.direction == "sendrecv");
     };

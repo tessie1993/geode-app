@@ -561,5 +561,43 @@ window.__stills = async function (job) {
   out.dropped = [...dropped];
   return out;
 };
+// ---- A clip: one style through the golden song, frame by frame (check.mjs --clips) --------------------
+//
+// The program stays between calls and each call hands one frame back, RGBA8 bottom row first as base64, so a long
+// clip never sits in one message. The sound texture is the stills gate's stand-in.
+let clip = null;
+window.__clipOpen = async function (job) {
+  try {
+    if (job.assets) for (const [name, a] of Object.entries(job.assets)) defineAsset(name, a);
+    canvas.width = job.width; canvas.height = job.height;
+    clip = { program: link(job.vert, job.frag), px: new Uint8Array(job.width * job.height * 4) };
+    gl.disableVertexAttribArray(0);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, job.width, job.height);
+    gl.clearColor(0, 0, 0, 1);
+    return {};
+  } catch (e) {
+    return { error: String(e.message || e).replace(/\n/g, ' | ') };
+  }
+};
+window.__clipFrame = async function (f) {
+  gl.useProgram(clip.program);
+  uploadSoundLive(f.soundGain, f.roll);
+  let unit = 0;
+  for (const u of f.uniforms) {
+    if (u.texture) u.unit = unit++;
+    upload(clip.program, u);
+  }
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, clip.px);
+  let bytes = '';
+  for (let i = 0; i < clip.px.length; i += 32768) bytes += String.fromCharCode(...clip.px.subarray(i, i + 32768));
+  return { rgba: btoa(bytes), glError: gl.getError() };
+};
+window.__clipClose = async function () {
+  if (clip) gl.deleteProgram(clip.program);
+  clip = null;
+};
 window.__harnessReady = true;
 </script>

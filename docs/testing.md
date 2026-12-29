@@ -59,6 +59,14 @@ HTML diff reports live in `app/build/reports/tests/testScreenshotTestDefaultDebu
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
+### Flash check (finished pictures, by hand)
+```bash
+python3 tools/flash_check/flash_check.py --styles plasma,kifs
+python3 tools/flash_check/flash_check.py recording.mp4
+```
+Measures videos for strong flashing with EA IRIS; the same runs from Actions › Flash check. IRIS certifies nothing, and a
+pass is not a promise that a visual is safe: `tools/flash_check/README.md` says what it misses.
+
 ### Static analysis, formatting & release checks
 ```bash
 ./gradlew :app:detekt :app:lintDebug ktlintCheck

@@ -43,6 +43,7 @@ add_library(geode_core STATIC
     api/geode_dsp_api.cpp
     api/geode_tags_api.cpp
     api/geode_library_api.cpp
+    api/geode_answer_api.cpp
     api/geode_library_docs_api.cpp
     api/geode_track_library_api.cpp
     api/geode_backup_api.cpp

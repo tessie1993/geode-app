@@ -12,7 +12,13 @@
 namespace {
 
 using geode::jni::Utf8Chars;
-using geode::jni::utf8String;
+
+// Each answer here is copied into Java once, so the thread need not keep a large one until its next call.
+jstring utf8String(JNIEnv* env, const char* text) {
+    jstring out = geode::jni::utf8String(env, text);
+    geode_answer_release();
+    return out;
+}
 
 const char* textOf(const Utf8Chars& chars) { return chars.get() ? chars.get() : ""; }
 

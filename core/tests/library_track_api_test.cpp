@@ -63,6 +63,19 @@ void addAndRead() {
     check(blank.size() == 1 && blank[0][1] == "0", "blank text is an empty library, not corrupt");
 }
 
+void largeAnswer() {
+    // A large answer reads until it is given back; giving back again, or with none out, does nothing.
+    const std::string held = "[{\"uri\":\"u\",\"title\":\"" + std::string(200'000, 'x') + "\"}]";
+    const char* first = geode_track_library_read(held.c_str());
+    const std::string before = first ? first : "";
+    geode_track_library_remove_under_tree("", "t");
+    check(first && before.size() > 200'000 && before == first, "another function's answer leaves it alone");
+    geode_answer_release();
+    geode_answer_release();
+    const char* again = geode_track_library_read(held.c_str());
+    check(again && before == again, "the next call answers the same");
+}
+
 void infoAndFresh() {
     const std::string held = "{\"tracks\":[{\"uri\":\"u1\",\"title\":\"1234\",\"artist\":\"\",\"album\":\"Al\"}]}";
     const auto info = records(geode_track_library_save_info(held.c_str(), "u1", "T", "A", "B", "G", 2020, 5, "c"));
@@ -162,6 +175,7 @@ void removingATree() {
 
 int main() {
     addAndRead();
+    largeAnswer();
     infoAndFresh();
     fallbacks();
     walking();

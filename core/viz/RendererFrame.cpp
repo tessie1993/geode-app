@@ -601,8 +601,8 @@ void Renderer::composite(float progress, GLuint targetFbo, GLuint liquidTex) {
     src.camFlat = cam.flat;
     src.camTilt = cam.tilt;
     src.twistSeed = styleVariantSeed(activeScene_->id());
-    src.gateA = grade::gateFor(activeScene_->family(), activeScene_->drawsCamera());
-    src.gateB = grade::gateFor(other->family(), other->drawsCamera());
+    src.gateA = grade::gateFor(activeScene_->family(), activeScene_->finishesItself());
+    src.gateB = grade::gateFor(other->family(), other->finishesItself());
     src.cameraA = !activeScene_->drawsCamera();
     src.cameraB = !other->drawsCamera();
     src.outputHeight = static_cast<float>(height_);
@@ -720,6 +720,7 @@ void Renderer::renderFrame(double timeSeconds, GLuint targetFbo) {
     std::array<float, SceneParams::kFieldCount> wire;
     p.toWire(wire.data());
     const bool sameLook = wire == heldWire_ && heldWidth_ == renderWidth_ && heldHeight_ == renderHeight_;
+    if (scene->owesPicture()) redrawFrames_ = std::max(redrawFrames_, 2);
     if (redrawFrames_ > 0) redrawFrames_--;
     if (redrawSeconds_ > 0.0f) {
         redrawSeconds_ -= wallDt;

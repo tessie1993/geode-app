@@ -73,7 +73,13 @@ int groupOf(Personality p) {
     return 4;
 }
 
+// The targets that bend the picture itself (StyleTraits::holdsShape).
+bool bendsPicture(LfoTarget target) {
+    return target == LfoTarget::Twist || target == LfoTarget::Warp || target == LfoTarget::Ripple;
+}
+
 bool allowed(Personality p, const StyleTraits& t) {
+    if (t.holdsShape && (p == Personality::Twist || p == Personality::Warp || p == Personality::Ripple)) return false;
     if (p == Personality::Morph) return t.shaderLook;
     return true;
 }
@@ -131,6 +137,7 @@ public:
             if ((target == LfoTarget::Morph || target == LfoTarget::PaletteMix) && !t.shaderLook) continue;
             if ((target == LfoTarget::Rotation || target == LfoTarget::CamRoll) && t.spinRate == 0.0f) continue;
             if (target == LfoTarget::Twist && !twistAllowed()) continue;
+            if (t.holdsShape && bendsPicture(target)) continue;
             if (!uses(target)) return target;
         }
         return LfoTarget::None;
@@ -210,7 +217,11 @@ ReactSource pick(Draw& d, const std::array<ReactSource, N>& pool) {
 template <size_t N>
 LfoTarget landing(Builder& b, Draw& d, const std::array<LfoTarget, N>& options, const StyleTraits& t) {
     const LfoTarget free = b.freeTarget(d, options, t);
-    return free != LfoTarget::None ? free : options[0];
+    if (free != LfoTarget::None) return free;
+    for (const LfoTarget option : options) {
+        if (!t.holdsShape || !bendsPicture(option)) return option;
+    }
+    return options[0];
 }
 
 // The raymarched families whose shaders switch between alternative distance-field formulas on `formula`

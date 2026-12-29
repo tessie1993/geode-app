@@ -67,7 +67,6 @@ void thresholds() {
         {"rotation", composite::kRotate, [](composite::Look& l, bool on) { l.rotation = on ? 0.00011f : 0.0001f; }},
         {"zoom", composite::kZoom, [](composite::Look& l, bool on) { l.zoom = on ? 1.00011f : 1.00005f; }},
         {"mirror", composite::kMirror, [](composite::Look& l, bool on) { l.mirror = on; }},
-        {"kaleido", composite::kKaleido, [](composite::Look& l, bool on) { l.kaleidoOn = 1.0f; l.kaleidoFolds = on ? 2.0f : 1.0f; }},
         {"twist", composite::kTwist, [](composite::Look& l, bool on) { l.twist = on ? 0.0011f : 0.001f; }},
         {"warp", composite::kWarp, [](composite::Look& l, bool on) { l.warp = on ? 0.0011f : 0.001f; }},
         {"ripple", composite::kRipple, [](composite::Look& l, bool on) { l.ripple = on ? 0.0011f : 0.001f; }},
@@ -163,7 +162,6 @@ void frame() {
     check((frameOf([](composite::Look& l) { l.vignette = 0.5f; }) & composite::kVignette) != 0, "vignette");
 
     composite::Look l;
-    l.kaleidoFolds = 6.0f;
     l.twist = 0.5f;
     l.twistBend = 0.5f;
     l.warp = 0.5f;
@@ -183,7 +181,7 @@ void frame() {
     l.camFlat = {0.0f, 0.0f, 0.0f, 0.5f};
     l.camTilt = {0.3f, 0.4f};
     const composite::FrameTerms t = composite::frameTerms(l);
-    check(near(t.geo[0], 6.2831853f / 6.0f) && near(t.geo[1], 1.0f) && near(t.geo[2], 0.25f) && near(t.geo[3], 0.075f), "geometry terms");
+    check(t.geo[0] == 0.0f && near(t.geo[1], 1.0f) && near(t.geo[2], 0.25f) && near(t.geo[3], 0.075f), "geometry terms");
     check(near(t.geo2[0], 1.0f) && near(t.geo2[1], -1.0f) && near(t.geo2[3], 1.5f), "drift and twist exponent");
     check(near(t.shade[0], 3.0f) && near(t.shade[1], 0.5f) && near(t.shade[2], 0.12f) && near(t.shade[3], 0.25f), "shading terms");
     check(near(t.hueCS[0], std::cos(0.25f * 6.2831f)) && near(t.hueCS[1], std::sin(0.25f * 6.2831f)), "hue's cos and sin");
@@ -192,7 +190,8 @@ void frame() {
     check(near(t.camTiltCS[0], std::cos(0.3f)) && near(t.camTiltCS[3], std::sin(0.4f)), "camera tilt's cos and sin");
     check(near(t.camRoll[0], std::cos(0.5f)) && near(t.camRoll[1], std::sin(0.5f)) && near(t.camRoll[2], 20.0f),
           "camera roll's cos and sin, and the dolly's reciprocal floored at 0.05");
-    check(composite::frameTerms(composite::Look{}).geo[0] == 0.0f, "no kaleidoscope: no segment");
+    // composite_frag.glsl mirrors the bits by value: the retired Kaleidoscope's bit 5 stays a gap.
+    check(composite::kMirror == 1 << 4 && composite::kTwist == 1 << 6, "the stages either side of the retired Kaleidoscope keep their bits");
 }
 
 // The screen effects (Edge glow, Halftone): frame stages, each on just past 0.001 and off at it, whatever the gates
@@ -356,7 +355,7 @@ void theShaderAgrees() {
         ++stages;
         check(mask.find(" " + stage + " ") != std::string::npos, "kGeometry names every stage geo() runs");
     }
-    check(stages == 11, "geo()'s eleven stages were read");
+    check(stages == 10, "geo()'s ten stages were read");
     check(has("if (on(uFxFrame, kEdgeGlow))") && has("if (on(uFxFrame, kHalftone))"), "each stage behind its flag");
     // The dot grid is the screen's: built from gl_FragCoord, never from a texture's sample uv (which
     // geo() moves per texture).

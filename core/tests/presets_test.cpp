@@ -1,4 +1,4 @@
-// Host-side checks for the bundled looks (core/viz/styles/catalogue/CataloguePresets, #648): the twelve generic looks
+// Host-side checks for the bundled looks (core/viz/styles/catalogue/CataloguePresets, #648): the eleven generic looks
 // every loose shader style offers and the hand-tuned variants, as the shell reads them through
 // geode_catalogue_presets_text. Built and run by CI (.github/workflows/android.yml, "Catalogue host
 // tests") with the system compiler; no GL.
@@ -68,9 +68,9 @@ void testGenericLookOnEveryLooseShaderStyle() {
         if (catalogue::kindOf(id) == catalogue::Kind::Shader && !familyIds.count(id)) loose.push_back(id);
     }
     const char* looks[] = {"Chill", "Punchy", "Hypno", "Vivid", "Retro", "Glitch",
-                           "Dream", "Warp",   "Prism", "Noir",  "Strobe", "Deep"};
+                           "Dream", "Warp",   "Prism", "Noir",  "Deep"};
     const auto& all = catalogue::presets();
-    check(all.size() == loose.size() * 12 + 31, "12 looks per loose shader style plus 31 variants, got " + std::to_string(all.size()));
+    check(all.size() == loose.size() * 11 + 31, "11 looks per loose shader style plus 31 variants, got " + std::to_string(all.size()));
     // Style-major, looks in their order, then the variants.
     size_t i = 0;
     for (const auto& id : loose) {

@@ -53,7 +53,6 @@ struct Descriptor {
 
 inline Descriptor describe(const Source& s) {
     const SceneParams& fx = s.fx;
-    const SceneParams::KaleidoUniforms kaleido = SceneParams::kaleidoUniforms(fx.kaleidoFolds);
     const TwistShape twist = twistShape(s.twistSeed, s.time);
 
     Look look;
@@ -64,8 +63,6 @@ inline Descriptor describe(const Source& s) {
     look.fisheye = fx.fisheye;
     look.warp = fx.warp;
     look.ripple = fx.ripple;
-    look.kaleidoFolds = kaleido.folds;
-    look.kaleidoOn = kaleido.on;
     look.tile = fx.tile;
     look.twist = fx.twist;
     look.twistBend = twist.bend;

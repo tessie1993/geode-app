@@ -23,7 +23,6 @@
     X("voice_glow") \
     X("loud_colours") \
     X("soft_glow") \
-    X("mirror_folds") \
     X("repeat_grid") \
     X("far_layer") \
     X("shape_morph") \
@@ -50,7 +49,7 @@
     X("mandel", "melody_shapes", "Melody shapes", "High notes bend the wheels into other shapes.", "pale_vivid", "Pale to vivid", "From nearly grey metal to strong colour.") \
     X("kaleido", "snare_fringes", "Snare rainbow", "The snare splits every edge into rainbow colours.", "moving_speed", "Tumble speed", "How fast the glass tumbles in the tube.") \
     X("plasma", "melody_colours", "Melody colours", "The plasma changes hue as the tune goes up and down.", "print_dots", "Print dots", "Turns the plasma into the dots of a printed poster.") \
-    X("bars", "loud_colours", "Loud colours", "Louder music brings more colours into the towers.", "mirror_folds", "Mirror folds", "Folds the skyline into a star of mirrors.") \
+    X("bars", "loud_colours", "Loud colours", "Louder music brings more colours into the towers.", "lens_bulge", "Lens bulge", "From a flat skyline to one bulging in a round lens.") \
     X("ring", "loud_colours", "Loud colours", "Louder music brings more colours into the blades.", "warm_cold", "Cold to warm", "From cold blue air to a warm glow.") \
     X("scope", "snare_fringes", "Snare fringes", "Each snare tears the traces into coloured edges.", "old_film", "Old film look", "Adds scan lines, grain and dark corners like an old tube set.") \
     X("liss", "chord_colours", "Chord colours", "Each new chord gives the line another colour.", "repeat_grid", "Repeats", "From one knot to a wall of knots.") \
@@ -60,14 +59,14 @@
     X("metaballs", "bass_swell", "Bass swell", "Deep bass makes the drops and threads swell.", "repeat_grid", "Repeats", "From one net of drops to a grid of copies.") \
     X("ripples", "melody_colours", "Melody colours", "The water changes hue as the tune goes up and down.", "lens_bulge", "Fish-eye lens", "Bends the sea inward or outward like a round lens.") \
     X("starfield", "snare_sparks", "Snare sparks", "Each snare lights a cloud of drifting sparks.", "view_width", "View width", "From a narrow look into space to a very wide one.") \
-    X("waves", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "mirror_folds", "Mirror folds", "Folds the lanes into a mirrored star.") \
+    X("waves", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "lens_bulge", "Lens bulge", "From flat lanes to lanes that bulge in a round lens.") \
     X("hexgrid", "snare_rings", "Snare rings", "Each snare sends a ring of bent light over the tiles.", "colour_range", "More colours", "From tiles of one colour to the whole palette.") \
-    X("spiral", "bass_wobble", "Bass wobble", "Deep bass makes the cords shiver out of line.", "mirror_folds", "Mirror folds", "Folds the cords into a mirrored star.") \
+    X("spiral", "bass_wobble", "Bass wobble", "Deep bass makes the cords shiver out of line.", "colour_fringes", "Colour fringes", "Splits the edges of the cords into red and blue.") \
     X("aurora", "chord_colours", "Chord colours", "Each new chord gives the sky another colour.", "soft_glow", "Glow", "How far light spills out of the curtains.") \
     X("solar", "voice_glow", "Voice glow", "Voices and lead sounds make the sun shine brighter.", "warm_cold", "Cold to warm", "From a cold blue star to a warm golden one.") \
     X("winter", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the snow and frost glitter.", "warm_cold", "Cold to warm", "From deep winter blue to a warm evening.") \
     X("lava", "bass_smoke", "Bass smoke", "Deep bass sends glowing smoke off the lava.", "soft_glow", "Heat glow", "How far light spills out of the cracks.") \
-    X("vanishing", "kick_push", "Kick rush", "Each kick pushes you towards the far point.", "mirror_folds", "Mirror folds", "Folds the vaults into a mirrored star.") \
+    X("vanishing", "kick_push", "Kick rush", "Each kick pushes you towards the far point.", "warm_cold", "Cold to warm", "From cold blue light to warm golden light.") \
     X("morphogen", "bass_bend", "Bass bend", "Deep bass bends the whole stair out of shape.", "endless_dive", "Endless dive", "From staying put to diving in without end.") \
     X("nebula", "melody_colours", "Melody colours", "The gas changes hue with the tune.", "light_trails", "Light trails", "From sharp gas to long trails of light behind it.") \
     X("noneuclid", "chord_colours", "Chord colours", "Each new chord gives the crystal space another hue.", "colour_fringes", "Colour fringes", "Splits every wire into coloured edges.") \
@@ -81,7 +80,7 @@
     X("merkaba_grid", "bass_bend", "Bass bend", "Deep bass bends the whole grid of stars.", "shape_morph", "Shape change", "Melts the stars into other shapes.") \
     X("spiral_eye", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "lens_bulge", "Lens bulge", "Bulges the eye out at you or sucks it in.") \
     X("blacklight_bloom", "melody_colours", "Melody colours", "The flowers change hue with the tune.", "colour_fringes", "Colour fringes", "Splits the petals into glowing red and blue edges.") \
-    X("fractal_temple", "chord_colours", "Chord colours", "Each new chord lights the temple in another colour.", "mirror_folds", "Mirror folds", "Mirrors the towers into a star.") \
+    X("fractal_temple", "chord_colours", "Chord colours", "Each new chord lights the temple in another colour.", "view_width", "View width", "From a narrow look at one tower to the whole city.") \
     X("curl_bloom", "kick_layer", "Kick front bloom", "Each kick pushes a second flower in front of you.", "endless_dive", "Endless dive", "From resting to diving into the flower without end.") \
     X("nectar_flow", "bass_swell", "Bass swell", "Deep bass makes the flower and thread swell.", "colour_range", "More colours", "From honey of one colour to the whole palette.") \
     X("crystal_canyon", "bass_wide", "Bass wide view", "Deep bass opens your view of the canyon wide.", "flight_speed", "Flight speed", "From hanging still to racing through the canyon.") \
@@ -105,7 +104,7 @@
     X("black_hole", "bass_bend", "Bass space bend", "Deep bass bends the space round the hole.", "view_width", "View width", "From a narrow look at the hole to a very wide sky.") \
     X("hex_hive", "voice_glow", "Voice glow", "Voices and lead sounds make the cells glow.", "colour_range", "More colours", "From a hive of one colour to the whole palette.") \
     X("mandelbox_cathedral", "bass_wide", "Bass wide view", "Deep bass opens your view of the church wide.", "soft_glow", "Window glow", "How far light spills out of the windows.") \
-    X("morph_world", "bass_swell", "Bass swell", "Deep bass makes the shapes swell towards you.", "mirror_folds", "Mirror folds", "Mirrors the shapes into a star.") \
+    X("morph_world", "bass_swell", "Bass swell", "Deep bass makes the shapes swell towards you.", "colour_fringes", "Colour fringes", "Splits the edges of the shapes into red and blue.") \
     X("pool", "chord_colours", "Chord colours", "Each new chord gives the water another colour.", "warm_cold", "Cold to warm", "From a cold blue pool to a warm evening one.") \
     X("arbor_grove", "snare_sparks", "Snare fireflies", "Each snare lights a swarm of fireflies in the air.", "moving_speed", "Growing speed", "How fast the branches grow and roll.") \
     X("arbor_willow", "bass_bend", "Bass wind", "Deep bass blows the whole tree out of line.", "soft_glow", "Glow", "How far light spills out of the threads.") \
@@ -121,7 +120,7 @@
     X("arbor_sakura", "bass_swell", "Bass swell", "Deep bass makes the blossom swell towards you.", "space_bend", "Dream bend", "Bends tree and sky like a dream.") \
     X("bulb_classic", "kick_layer", "Kick front layer", "Each kick pushes a second body in front of you.", "far_layer", "Layer behind", "Hangs a second great body behind the first.") \
     X("bulb_julia", "bass_smoke", "Bass smoke", "Deep bass fills the dark round the flowers with smoke.", "far_layer", "Flowers behind", "Hangs a second ball of flowers behind the first.") \
-    X("bulb_slice", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "mirror_folds", "Mirror folds", "Mirrors the cut stone into a star.") \
+    X("bulb_slice", "snare_dots", "Snare dots", "Each snare breaks the bands into printed dots.", "warm_cold", "Cold to warm", "From cold blue stone to warm golden stone.") \
     X("bulb_lotus", "snare_sparks", "Snare pollen", "Each snare lights a cloud of floating pollen.", "pale_vivid", "Pale to vivid", "From pale petals to blazing ones.") \
     X("bulb_ink", "bass_wobble", "Bass ink wobble", "Deep bass makes the lines shiver like a shaky hand.", "print_dots", "Print dots", "Turns the drawing into printed dots.") \
     X("bulb_glow", "melody_colours", "Melody colours", "The threads change hue with the tune.", "light_trails", "Light trails", "From sharp rings to long trails of light behind them.") \
@@ -145,7 +144,7 @@
     X("chrys_tunnel", "chord_colours", "Chord colours", "Each new chord lights the petals in another colour.", "moving_speed", "Tunnel speed", "From a slow drift to a race down the tunnel.") \
     X("lucid_weave", "snare_fringes", "Snare fringes", "Each snare tears the threads into coloured edges.", "lens_bulge", "Lens bulge", "Bends the cloth inward or outward like a lens.") \
     X("lucid_mandala", "kick_bulge", "Kick bulge", "Each kick makes the mandala bulge out at you.", "pale_vivid", "Pale to vivid", "From pale paper to blazing colour.") \
-    X("lucid_spiral", "voice_glow", "Voice glow", "Voices and lead sounds make the courts glow.", "mirror_folds", "Mirror folds", "Mirrors the hill into a star.") \
+    X("lucid_spiral", "voice_glow", "Voice glow", "Voices and lead sounds make the courts glow.", "colour_fringes", "Colour fringes", "Splits the edges of the hill into red and blue.") \
     X("lucid_tunnel", "melody_colours", "Melody colours", "The walls change hue with the tune.", "lens_bulge", "Lens bulge", "Bends the tunnel inward or outward like a lens.") \
     X("lucid_disc", "snare_dots", "Snare dots", "Each snare breaks the discs into printed dots.", "colour_range", "More colours", "From tiles of one colour to the whole palette.") \
     X("lucid_hive", "kick_copies", "Kick extra walls", "Each kick makes more cells appear round you.", "space_bend", "Melted space", "Bends the walls of the hive like wax.") \
@@ -170,13 +169,13 @@
     X("glass_orb", "snare_fringes", "Snare rainbow", "The snare splits the pearls into rainbow edges.", "space_bend", "Melted glass", "Bends the ball like glass in a fire.") \
     X("glass_pool", "melody_colours", "Melody colours", "The water changes hue with the tune.", "moving_speed", "Wave speed", "How fast the waves run over the mosaic.") \
     X("glass_prism", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the glass glitter.", "repeat_grid", "Repeats", "From one crystal to a grid of them.") \
-    X("glass_lens", "kick_bulge", "Kick bulge", "Each kick makes the lenses bulge out at you.", "mirror_folds", "Mirror folds", "Mirrors the lenses into a star.") \
+    X("glass_lens", "kick_bulge", "Kick bulge", "Each kick makes the lenses bulge out at you.", "repeat_grid", "Repeats", "Shows the lenses once, or many times side by side.") \
     X("glass_drops", "voice_glow", "Voice light", "Voices and lead sounds make the drops light up.", "colour_range", "More colours", "From water of one colour to the whole palette.") \
     X("glass_bubbles", "bass_swell", "Bass swell", "Deep bass makes the bubbles swell towards you.", "moving_speed", "Floating speed", "How fast the bubbles float and turn.") \
     X("glass_marble", "chord_colours", "Chord colours", "Each new chord gives the glass another colour.", "print_dots", "Print dots", "Turns the marble into printed dots.") \
     X("glass_caustic", "bass_smoke", "Bass smoke", "Deep bass sends coloured smoke round the tower.", "soft_glow", "Light glow", "How far the bright light spills out.") \
     X("glass_cubes", "snare_fringes", "Snare fringes", "Each snare tears the edges into red and blue.", "far_layer", "City behind", "Hangs a second glass city behind the first.") \
-    X("glass_gem", "voice_glow", "Voice glow", "Voices and lead sounds make the stone glow.", "mirror_folds", "Mirror folds", "Mirrors the stone and the sky into a star.") \
+    X("glass_gem", "voice_glow", "Voice glow", "Voices and lead sounds make the stone glow.", "colour_fringes", "Colour fringes", "Splits the light at the edges of the stone into red and blue.") \
     X("glass_ice", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the ice glitter.", "warm_cold", "Cold to warm", "From deep blue ice to warm sunrise light.") \
     X("glass_knot", "bass_bend", "Bass bend", "Deep bass bends the whole knot out of shape.", "colour_fringes", "Colour fringes", "Splits the glass into red and blue edges.") \
     X("nebula_dust", "bass_smoke", "Bass dust cloud", "Deep bass raises glowing clouds of dust.", "warm_cold", "Cold to warm", "From cold moonlight to warm desert light.") \
@@ -194,7 +193,7 @@
     X("terra_ridge", "snare_rings", "Snare rings", "Each snare sends a ring of bent light over the land.", "print_dots", "Print dots", "Turns the land into printed dots.") \
     X("terra_dunes", "bass_swell", "Bass swell", "Deep bass makes the dunes swell towards you.", "flight_speed", "Flight speed", "From standing in the sand to racing over it.") \
     X("terra_canyon", "bass_wide", "Bass wide view", "Deep bass opens your view of the city wide.", "far_layer", "Canyon behind", "Hangs a second canyon behind the first.") \
-    X("terra_glacier", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the ice glitter.", "mirror_folds", "Mirror folds", "Mirrors the ice into a star.") \
+    X("terra_glacier", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the ice glitter.", "warm_cold", "Cold to warm", "From deep blue ice to ice in warm evening light.") \
     X("terra_isles", "bass_wide", "Bass wide view", "Deep bass opens your view of the sea wide.", "flight_speed", "Flight speed", "From resting on the sea to racing over it.") \
     X("terra_mesa", "snare_dots", "Snare dots", "Each snare breaks the paper into printed dots.", "colour_range", "More colours", "From paper of one colour to the whole palette.") \
     X("terra_volcano", "bass_smoke", "Bass smoke", "Deep bass sends glowing smoke off the rock.", "soft_glow", "Fire glow", "How far light spills out of the fire.") \
@@ -221,15 +220,15 @@
     X("foam_chrome", "kick_bulge", "Kick bulge", "Each kick makes the metal bulge out at you.", "far_layer", "Metal behind", "Hangs a second metal flower behind the first.") \
     X("foam_ember", "bass_smoke", "Bass smoke", "Deep bass sends glowing smoke off the coals.", "soft_glow", "Heat glow", "How far light spills out of the fire.") \
     X("foam_ice", "snare_fringes", "Snare rainbow", "The snare splits the ice into rainbow edges.", "warm_cold", "Cold to warm", "From deep blue ice to warm light.") \
-    X("foam_orb", "bass_swell", "Bass swell", "Deep bass makes the balls swell towards you.", "mirror_folds", "Mirror folds", "Mirrors the balls into a star.") \
+    X("foam_orb", "bass_swell", "Bass swell", "Deep bass makes the balls swell towards you.", "pale_vivid", "Pale to vivid", "From nearly grey balls to strong colour.") \
     X("foam_kaleido", "bass_bend", "Bass bend", "Deep bass bends the pillars and arches.", "moving_speed", "Turning speed", "How fast the rooms turn and drift.") \
     X("foam_ink", "kick_copies", "Kick extra ink", "Each kick makes more ink flowers appear.", "flat_steps", "Flat colours", "From soft shading to a few flat inks.") \
     X("foam_coral", "snare_sparks", "Snare plankton", "Each snare lights a cloud of drifting plankton.", "pale_vivid", "Pale to vivid", "From bleached coral to strong colour.") \
     X("foam_ghost", "kick_layer", "Kick ghost layer", "Each kick pushes another ghost in front.", "light_trails", "Light trails", "From clear slices to long pale trails behind them.") \
-    X("foam_show", "melody_colours", "Melody colours", "The cells change hue with the tune.", "mirror_folds", "Mirror folds", "Mirrors the cells into a star.") \
+    X("foam_show", "melody_colours", "Melody colours", "The cells change hue with the tune.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
     X("flame_veil", "bass_swell", "Bass swell", "Deep bass makes the cloth swell towards you.", "pale_vivid", "Pale to vivid", "From pale silk to blazing colour.") \
     X("flame_spiral", "voice_glow", "Voice glow", "Voices and lead sounds make the balls glow.", "light_trails", "Light trails", "From clear balls to long trails of light behind them.") \
-    X("flame_orb", "chord_colours", "Chord colours", "Each new chord gives the ball another colour.", "mirror_folds", "Mirror folds", "Mirrors the ball into a star.") \
+    X("flame_orb", "chord_colours", "Chord colours", "Each new chord gives the ball another colour.", "soft_glow", "Glow", "Light spills out of the bright parts of the ball.") \
     X("flame_star", "snare_fringes", "Snare fringes", "Each snare tears the star into red and blue edges.", "light_trails", "Light trails", "From a clear star to long trails of light behind it.") \
     X("flame_lotus", "snare_sparks", "Snare pollen", "Each snare lights a cloud of floating pollen.", "soft_glow", "Glow", "How far light spills out of the petals.") \
     X("flame_helix", "melody_colours", "Melody colours", "The floors change hue with the tune.", "repeat_grid", "Repeats", "From one tower to a grid of them.") \
@@ -242,11 +241,11 @@
     X("opal_melt", "melody_shapes", "Melody melt", "High notes melt the shapes into other ones.", "lens_bulge", "Lens bulge", "Bulges the shapes out at you or sucks them in.") \
     X("opal_domes", "snare_dots", "Snare dots", "Each snare breaks the domes into printed dots.", "space_bend", "Liquid bend", "Bends the domes like a liquid.") \
     X("opal_pearls", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the pearls glitter.", "soft_glow", "Pearl glow", "How far light spills out of the chain.") \
-    X("opal_lava", "bass_smoke", "Bass smoke", "Deep bass sends glowing smoke off the waves.", "mirror_folds", "Mirror folds", "Folds the waves into more and more mirror images.") \
+    X("opal_lava", "bass_smoke", "Bass smoke", "Deep bass sends glowing smoke off the waves.", "flat_steps", "Flat colours", "From smooth shades to a few flat steps of colour.") \
     X("opal_ribbon", "melody_colours", "Melody colours", "The ribbons change hue with the tune.", "light_trails", "Light trails", "From clear ribbons to long trails of light behind them.") \
     X("opal_cells", "kick_bulge", "Kick bulge", "Each kick makes the cells bulge out at you.", "shape_morph", "Shape change", "Melts the cells into other shapes.") \
     X("opal_rings", "snare_rings", "Snare rings", "Each snare sends a ring of bent light over the cages.", "warm_cold", "Cold to warm", "From cold blue rings to warm golden ones.") \
-    X("opal_drop", "voice_glow", "Voice glow", "Voices and lead sounds make the drops glow.", "mirror_folds", "Mirror folds", "Mirrors the splash into a star.") \
+    X("opal_drop", "voice_glow", "Voice glow", "Voices and lead sounds make the drops glow.", "colour_fringes", "Colour fringes", "Splits the edges of the splash into red and blue.") \
     X("hollow_sinew", "bass_bend", "Bass bend", "Deep bass bends the whole knot out of shape.", "old_film", "Old film look", "Adds grain, lines and dark corners like an old film.") \
     X("hollow_cave", "bass_wide", "Bass wide view", "Deep bass opens your view of the palace wide.", "shape_morph", "Shape change", "Melts the halls into other shapes.") \
     X("hollow_ribs", "snare_sparks", "Snare sparks", "Each snare lights a cloud of sparks in the rings.", "flight_speed", "Flight speed", "From hanging still to racing through the rings.") \
@@ -275,7 +274,7 @@
     X("fluor_coil", "bass_smoke", "Bass smoke", "Deep bass fills the dark with glowing smoke.", "pale_vivid", "Pale to vivid", "From pale neon to blazing neon.") \
     X("fluor_weave", "melody_shapes", "Melody shapes", "High notes bend the ropes into other shapes.", "old_film", "Old film look", "Adds scan lines, grain and dark corners like an old screen.") \
     X("fluor_scales", "kick_layer", "Kick scale layer", "Each kick pushes a second skin of scales in front.", "other_shape", "Second pattern", "Melts the scales into the style's other pattern.") \
-    X("fluor_filigree", "melody_colours", "Melody colours", "The lace changes hue with the tune.", "mirror_folds", "Mirror folds", "Mirrors the lace into a star.") \
+    X("fluor_filigree", "melody_colours", "Melody colours", "The lace changes hue with the tune.", "repeat_grid", "Repeats", "Shows the lace once, or many times side by side.") \
     X("fluor_honeycomb", "melody_shapes", "Melody shapes", "High notes bend the rooms into other shapes.", "soft_glow", "Light spill", "How far light spills out of the lamps.") \
     X("loom_braid", "snare_dots", "Snare dots", "Each snare breaks the ribbons into printed dots.", "space_bend", "Cloth bend", "Bends the braid like a loose cloth.") \
     X("loom_net", "melody_colours", "Melody colours", "The yarn changes hue with the tune.", "repeat_grid", "Repeats", "From one net to a wall of them.") \
@@ -284,7 +283,7 @@
     X("loom_spokes", "kick_bulge", "Kick bulge", "Each kick makes the web bulge out at you.", "moving_speed", "Wheel speed", "How fast the wheels turn.") \
     X("loom_rope", "melody_shapes", "Melody shapes", "High notes bend the ropes into other shapes.", "lens_bulge", "Lens bulge", "Bends the ropes inward or outward like a lens.") \
     X("loom_curtain", "bass_swell", "Bass swell", "Deep bass makes the cloth swell towards you.", "shape_morph", "Shape change", "Melts the hexagons into other shapes.") \
-    X("loom_basket", "loud_colours", "Loud colours", "Louder music makes the straps more colourful.", "mirror_folds", "Mirror folds", "Mirrors the weave into a star.") \
+    X("loom_basket", "loud_colours", "Loud colours", "Louder music makes the straps more colourful.", "flat_steps", "Flat colours", "From smooth shades to a few flat steps of colour.") \
     X("loom_sail", "snare_sparks", "Snare spray", "Each snare lights a spray of drops in the air.", "view_width", "View width", "From a narrow look up the mast to a very wide sky.") \
     X("loom_spool", "snare_fringes", "Snare fringes", "Each snare tears the threads into coloured edges.", "flat_steps", "Flat colours", "From soft shading to a few flat colours.") \
     X("shard_splinter", "voice_glow", "Voice glow", "Voices and lead sounds make the pieces glow.", "other_shape", "Second shape", "Melts the block into the style's other form.") \
@@ -317,7 +316,7 @@
     X("fold_scaffold", "bass_swell", "Bass swell", "Deep bass makes the temple swell towards you.", "other_shape", "Second shape", "Melts the blocks into the style's other form.") \
     X("fold_thorn", "melody_colours", "Melody colours", "The thorns change hue with the tune.", "other_shape", "Second shape", "Melts the thorns into the style's other form.") \
     X("fold_quartz", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the crystals glitter.", "space_bend", "Melted glass", "Bends the crystals like glass in a fire.") \
-    X("silk_web", "melody_colours", "Melody colours", "The threads change hue with the tune.", "mirror_folds", "Mirror folds", "Mirrors the web into a star.") \
+    X("silk_web", "melody_colours", "Melody colours", "The threads change hue with the tune.", "repeat_grid", "Repeats", "Shows the web once, or many times side by side.") \
     X("silk_bloom", "chord_colours", "Chord colours", "Each new chord gives the flower another colour.", "soft_glow", "Glow", "How far light spills out of the threads.") \
     X("silk_weave", "snare_fringes", "Snare fringes", "Each snare splits the threads into coloured edges.", "repeat_grid", "Repeats", "From one weave to a wall of them.") \
     X("silk_shell", "voice_glow", "Voice glow", "Voices and lead sounds make the shells glow.", "side_twist", "Twist", "Winds the shells round, one way or the other.") \
@@ -329,7 +328,7 @@
     X("silk_pendulum", "chord_colours", "Chord colours", "Each new chord gives the lines another colour.", "moving_speed", "Swing speed", "How fast the pendulums swing.") \
     X("acid_tv", "snare_fringes", "Snare fringes", "Each snare tears the picture into red and blue.", "old_film", "Old film look", "Adds scan lines, grain and dark corners like an old set.") \
     X("acid_well", "kick_bulge", "Kick bulge", "Each kick makes the well bulge out at you.", "endless_dive", "Endless dive", "From staying put to falling down the well without end.") \
-    X("acid_kaleid", "chord_colours", "Chord colours", "Each new chord gives the pattern another colour.", "mirror_folds", "Mirror folds", "Folds the pattern into more and more mirrors.") \
+    X("acid_kaleid", "chord_colours", "Chord colours", "Each new chord gives the pattern another colour.", "repeat_grid", "Repeats", "Shows the pattern once, or many times side by side.") \
     X("acid_droste", "voice_glow", "Voice glow", "Voices and lead sounds make the picture glow.", "lens_bulge", "Lens bulge", "Bulges the picture out at you or sucks it in.") \
     X("acid_prism", "snare_rings", "Snare ripples", "Each snare sends a ring through the colours.", "colour_fringes", "Colour fringes", "Splits every edge into more colours.") \
     X("acid_mosh", "snare_dots", "Snare dots", "Each snare breaks the picture into printed dots.", "flat_steps", "Flat colours", "From smooth colour to a few hard steps.") \
@@ -338,7 +337,7 @@
     X("acid_mirror", "snare_sparks", "Snare sparks", "Each snare lights a cloud of drifting sparks.", "repeat_grid", "Repeats", "From one picture to a wall of them.") \
     X("acid_smear", "bass_smoke", "Bass smoke", "Deep bass stirs coloured smoke through the paint.", "print_dots", "Print dots", "Turns the paint into printed dots.") \
     X("myco_polycephalum", "snare_rings", "Snare ripples", "Each snare sends a ring through the web.", "moving_speed", "Growing speed", "How fast the web creeps and grows.") \
-    X("myco_rivals", "chord_colours", "Chord colours", "Each new chord gives the colonies another colour.", "mirror_folds", "Mirror folds", "Mirrors the colonies into a star.") \
+    X("myco_rivals", "chord_colours", "Chord colours", "Each new chord gives the colonies another colour.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
     X("myco_symbiosis", "melody_colours", "Melody colours", "The web changes hue with the tune.", "side_twist", "Twist", "Winds the web round, one way or the other.") \
     X("myco_predator", "snare_fringes", "Snare fringes", "Each snare tears the web into red and blue.", "moving_speed", "Hunting speed", "How fast the hunters move.") \
     X("myco_ghosts", "bass_smoke", "Bass mist", "Deep bass stirs pale mist behind the web.", "old_film", "Old film look", "Adds grain, lines and dark corners like an old film.") \
@@ -347,7 +346,7 @@
     X("myco_sporestorm", "snare_sparks", "Snare spores", "Each snare lights a cloud of floating spores.", "lens_bulge", "Lens bulge", "Bulges the storm out at you or sucks it in.") \
     X("myco_capillary", "snare_dots", "Snare dots", "Each snare breaks the veins into printed dots.", "lens_bulge", "Lens bulge", "From a flat view to one that bulges like a round lens.") \
     X("myco_frostvein", "hat_glitter", "Hi-hat sparkle", "Each hi-hat makes the frost glitter.", "warm_cold", "Cold to warm", "From deep blue ice to warm light.") \
-    X("cymatics", "kick_bulge", "Kick bulge", "Each kick makes the plate bulge out at you.", "mirror_folds", "Mirror folds", "Folds the pattern into more mirrors.") \
+    X("cymatics", "kick_bulge", "Kick bulge", "Each kick makes the plate bulge out at you.", "flat_steps", "Flat colours", "From smooth shades to a few flat steps of colour.") \
     X("chladni_sand", "hat_glitter", "Hi-hat sand", "Each hi-hat shakes loose grains over the plate.", "warm_cold", "Cold to warm", "From cold steel to warm sand.") \
     X("bessel_drum", "bass_swell", "Bass swell", "Deep bass makes the drum swell towards you.", "soft_glow", "Glow", "How far light spills out of the lines.") \
     X("harmonograph", "melody_colours", "Melody colours", "The lines change hue with the tune.", "side_twist", "Twist", "Winds the drawing round, one way or the other.") \
@@ -358,7 +357,7 @@
     X("standing_chamber", "snare_fringes", "Snare fringes", "Each snare splits the waves into red and blue.", "endless_dive", "Endless dive", "From staying put to diving in without end.") \
     X("rosensweig", "kick_bulge", "Kick bulge", "Each kick makes the metal bulge out at you.", "colour_fringes", "Colour fringes", "Splits the spikes into red and blue edges.") \
     X("kundt_tube", "snare_dots", "Snare dots", "Each snare breaks the tube into printed dots.", "moving_speed", "Wave speed", "How fast the waves run in the tube.") \
-    X("fluid", "melody_colours", "Melody colours", "The ink changes hue with the tune.", "mirror_folds", "Mirror folds", "Mirrors the ink into a star.") \
+    X("fluid", "melody_colours", "Melody colours", "The ink changes hue with the tune.", "space_bend", "Bend", "How far the ink bends.") \
     X("fluid_ink", "snare_rings", "Snare drops", "Each snare drops a ring into the water.", "flat_steps", "Flat colours", "From soft clouds to flat patches of ink.") \
     X("fluid_oilslick", "chord_colours", "Chord colours", "Each new chord gives the oil another colour.", "side_twist", "Twist", "Winds the oil round, one way or the other.") \
     X("fluid_neon", "snare_fringes", "Snare fringes", "Each snare tears the neon into red and blue.", "old_film", "Old film look", "Adds scan lines, grain and dark corners like an old screen.") \
@@ -367,9 +366,9 @@
     X("fluid_lava", "voice_glow", "Voice heat", "Voices and lead sounds make the lava flare.", "moving_speed", "Lava speed", "How fast the lava runs.") \
     X("fluid_marble", "snare_dots", "Snare dots", "Each snare breaks the marble into printed dots.", "space_bend", "Marble bend", "Bends the marble into waves.") \
     X("fluid_aurora", "bass_swell", "Bass swell", "Deep bass makes the sky swell towards you.", "lens_bulge", "Lens bulge", "Bends the sky inward or outward like a lens.") \
-    X("curlflow", "melody_colours", "Melody colours", "The dots change hue with the tune.", "mirror_folds", "Mirror folds", "Mirrors the swarm into a star.") \
+    X("curlflow", "melody_colours", "Melody colours", "The dots change hue with the tune.", "warm_cold", "Cold to warm", "From cold blue dots to warm golden dots.") \
     X("life_orbium", "kick_bulge", "Kick bulge", "Each kick makes the living shapes bulge out at you.", "moving_speed", "Life speed", "How fast the shapes live and move.") \
-    X("life_gyre", "chord_colours", "Chord colours", "Each new chord gives the garden another colour.", "mirror_folds", "Mirror folds", "Mirrors the garden into a star.") \
+    X("life_gyre", "chord_colours", "Chord colours", "Each new chord gives the garden another colour.", "repeat_grid", "Repeats", "Shows the garden once, or many times side by side.") \
     X("life_helix", "bass_smoke", "Bass clouds", "Deep bass stirs coloured clouds in the dark.", "pale_vivid", "Pale to vivid", "From pale shapes to strong colour.") \
     X("life_pulsar", "snare_sparks", "Snare sparks", "Each snare lights a cloud of drifting sparks.", "moving_speed", "Life speed", "How fast the colony lives and beats.") \
     X("life_hydro", "snare_rings", "Snare ripples", "Each snare sends a ring through the water.", "lens_bulge", "Lens bulge", "Bulges the shapes out at you or sucks them in.") \

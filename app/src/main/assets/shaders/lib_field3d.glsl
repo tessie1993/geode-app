@@ -24,8 +24,8 @@
 //   Turbulence  gFieldChaos   how loud the finer copies are
 //   Detail      uSteps        the step budget, and with it how many copies (one at the lowest budgets)
 //   Intensity   neonGlow()    the emission
-//   Kaleidoscope, Twist, Tile and Ripple bend the SHAPE, not the finished picture: the terrain is
-//   folded into wedges and twisted about the eye's place on the ground, an object about its own axis,
+//   Twist, Tile and Ripple bend the SHAPE, not the finished picture: the terrain is
+//   twisted about the eye's place on the ground, an object about its own axis,
 //   Tile repeats the field over the surface (a whole number of times round an object, so it closes)
 //   and Ripple runs rings through the relief. view() keeps Zoom, Rotation, Drift, Sway and Mirror
 //   (VIEW_BENDS_IN_3D), and the composite applies none of these to a scene that draws the rig
@@ -92,7 +92,6 @@ float gFieldGain;
 float gFieldSwell;
 float gFieldRelief;
 float gFieldRipple;
-float gFieldFolds;
 float gFieldTwist;
 vec2 gFieldRepeat;
 float gFieldFar;
@@ -133,7 +132,6 @@ void fieldSetup() {
     // Up to 1.45 of the relief, and the ripple a quarter more: within the ceiling FieldGeometry keeps the eye above.
     gFieldRelief = uFieldShape.z * (1.0 + 0.3 * gFieldSwell);
     gFieldRipple = 0.25 * uFieldShape.z * clamp(uRipple, 0.0, 1.0);
-    gFieldFolds = (uKaleido > 0.5 && uSymmetry >= 2.0) ? uSymmetry : 0.0;
     gFieldTwist = clamp(uTwist, -1.0, 1.0) * (terrain ? 0.12 : 1.2);
     float tile = clamp(uTile, 1.0, 6.0);
     gFieldRepeat = terrain ? vec2(tile) : vec2(floor(tile + 0.5));
@@ -171,24 +169,14 @@ void fieldEye(vec2 uv, out vec3 ro, out vec3 rd) {
     gFieldEye = ro;
 }
 
-/** Kaleidoscope: a plane folded into n mirrored wedges about its origin. */
-vec2 fieldFold(vec2 c, float n) {
-    float r = length(c);
-    float seg = FIELD_TAU / n;
-    float a = abs(mod(fieldAngle(c), seg) - 0.5 * seg);
-    return vec2(cos(a), sin(a)) * r;
-}
-
-/** Kaleidoscope and Twist on space: the terrain about the eye's place on the ground, an object about its axis. */
+/** Twist on space: the terrain about the eye's place on the ground, an object about its axis. */
 vec3 fieldBend(vec3 p) {
     if (gFieldSurface == FIELD_TERRAIN) {
         vec2 c = p.xz - gFieldEye.xz;
-        if (gFieldFolds >= 2.0) c = fieldFold(c, gFieldFolds);
         if (gFieldTwist != 0.0) c = fieldRot(gFieldTwist * length(c)) * c;
         p.xz = gFieldEye.xz + c;
     } else {
         if (gFieldTwist != 0.0) p.xz = fieldRot(gFieldTwist * p.y) * p.xz;
-        if (gFieldFolds >= 2.0) p.xz = fieldFold(p.xz, gFieldFolds);
     }
     return p;
 }

@@ -447,7 +447,6 @@ void theEndsAreThePlans(const Files& files) {
         {"pool", "depth", "warp", 0.0f, 1.0f},
         {"morph_world", "view", "camFov", 0.7f, 1.6f},
         {"soft_glow", "soft_glow", "bloom", 0.0f, 0.6f},
-        {"mirror_folds", "mirror_folds", "kaleidoFolds", 1.0f, 12.0f},
         {"repeat_grid", "repeat_grid", "tile", 1.0f, 4.0f},
         {"far_layer", "far_layer", "backLayer", 0.0f, 1.0f},
         {"shape_morph", "shape_morph", "morph", 0.0f, 1.0f},

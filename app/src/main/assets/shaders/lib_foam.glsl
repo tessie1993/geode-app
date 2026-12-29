@@ -358,10 +358,8 @@ void foamSetup() {
     float hold = smoothstep(0.0, 1.0, foamSat(SND_HELD_HARD_CUT));
     gFoamSection = sec;
     gFoamWedgeHold = hold;
-    // The look's count rounded: a fractional wedge count tears a seam where atan jumps.
-    float userWedges = floor(uSymmetry + 0.5);
-    gFoamWedgesNew = (uKaleido > 0.5) ? userWedges : foamWedgesFor(sec);
-    gFoamWedgesOld = (uKaleido > 0.5) ? userWedges : foamWedgesFor(sec - 1.0);
+    gFoamWedgesNew = foamWedgesFor(sec);
+    gFoamWedgesOld = foamWedgesFor(sec - 1.0);
     vec2 seat = mix(foamSeatFor(sec), foamSeatFor(sec - 1.0), hold);
 
     gFoamShape = FOAM_BORE;

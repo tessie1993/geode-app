@@ -45,7 +45,6 @@ constexpr CategoryOf kCategories[] = {
     {"Gamma", Category::Look},
     {"Intensity", Category::Look},
     {"Morph", Category::Shape},
-    {"Kaleidoscope", Category::Shape},
     {"Domain warp", Category::Shape},
     {"Twist", Category::Shape},
     {"Ripple", Category::Shape},

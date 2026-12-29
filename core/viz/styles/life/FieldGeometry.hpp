@@ -76,8 +76,8 @@ struct Ray {
 Ray eyeRay(const Geometry& g, const CameraPose& pose, float x, float y);
 
 // Where a ray meets the surface at half its relief, as field coordinates (s, t) in 0..1; nullopt when
-// it misses (the sky, past the far end, beside an object). The shape controls (Kaleidoscope, Twist,
-// Tile, Warp, Ripple) and the relief itself are left out: a finger lands where the field lies at rest.
+// it misses (the sky, past the far end, beside an object). The shape controls (Twist, Tile,
+// Warp, Ripple) and the relief itself are left out: a finger lands where the field lies at rest.
 std::optional<std::array<float, 2>> fieldPoint(const Geometry& g, const Ray& ray);
 
 // The state uv (0..1, x along the state's width) that field coordinates (s, t) read: the long side is

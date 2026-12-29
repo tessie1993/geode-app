@@ -13,7 +13,7 @@ namespace geode::viz::shader {
 // pixel-dependent folds, polar remap, noise fields, twist and ripple; these
 // terms are resolved once per ShaderScene frame and uploaded unchanged.
 struct SceneViewTerms {
-    // aspect, unused, kaleidoscope segment, morph fade
+    // aspect, unused, unused, morph fade
     std::array<float, 4> view{1.0f, 0.0f, 0.0f, 0.0f};
     // Column-major mat2 constructor payload: cos, -sin, sin, cos.
     std::array<float, 4> rotation{1.0f, 0.0f, 0.0f, 1.0f};
@@ -49,8 +49,6 @@ inline SceneViewTerms describeView(const SceneParams& p, int width, int height, 
     SceneViewTerms terms;
     terms.view[0] = static_cast<float>(width) / static_cast<float>(std::max(height, 1));
 
-    const SceneParams::KaleidoUniforms kaleido = SceneParams::kaleidoUniforms(p.kaleidoFolds);
-    if (kaleido.on > 0.5f && kaleido.folds >= 2.0f) terms.view[2] = 6.2831853f / kaleido.folds;
     if (p.morph > 0.001f) terms.view[3] = p.morph * (0.6f + 0.15f * std::sin(time * 0.31f));
 
     const float angle = rotation + p.sway * 0.35f * std::sin(time * 0.7f);

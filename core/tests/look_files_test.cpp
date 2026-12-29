@@ -138,6 +138,9 @@ void presets(const std::string& folder) {
     check(legacy && legacy->sceneId == "tunnel", "and its style");
     check(legacy && legacy->params.pixelate == 0.0f && files::writePreset(*legacy).find("pixelate") == std::string::npos,
           "its retired Pixelate is dropped");
+    check(legacy && !legacy->params.kaleidoscope && legacy->params.kaleidoFolds == 1.0f &&
+              files::writePreset(*legacy).find("kaleido") == std::string::npos,
+          "its retired Kaleidoscope is dropped");
     check(legacy && legacy->params.edgeGlow == 0.0f && legacy->params.halftone == 0.0f && legacy->params.halftoneSize == 0.5f,
           "a preset saved before the screen effects opens with both off");
 

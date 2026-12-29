@@ -9,7 +9,7 @@
 //
 // A target's ordinal (LfoTarget) is frozen: the DNA deals by it. The ordinals 0..82 are
 // the targets as they first shipped, frozen in kLegacy by name: None and the retired ones
-// (5, 13, 16, 25, 37..44, 59..66, 69) write no field. Every other field with a mod row follows them, in slot order.
+// (5, 13, 16, 25, 37..44, 59..66, 68, 69) write no field. Every other field with a mod row follows them, in slot order.
 // Pure data, constexpr, so LfoTarget's last ordinal and the target count are known at compile time.
 namespace geode::viz::modtable {
 
@@ -90,7 +90,7 @@ inline constexpr std::array<Legacy, 83> kLegacy{{
     {"PALETTE_AMOUNT_7", kNoSlot},
     {"PALETTE_AMOUNT_8", kNoSlot},
     {"PALETTE_SHIFT", GEODE_MOD_SLOT(paletteShift)},
-    {"KALEIDO_FOLDS", GEODE_MOD_SLOT(kaleidoFolds)},
+    {"RETIRED_68", kNoSlot},  // was KALEIDO_FOLDS
     {"LAYER_MIX", kNoSlot},
     {"SIM_FLUID", GEODE_MOD_SLOT(simFluid)},
     {"SIM_PARTICLES", GEODE_MOD_SLOT(simParticles)},

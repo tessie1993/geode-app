@@ -17,6 +17,7 @@
   "brightness": 1.125,
   "symmetry": 8,
   "kaleidoscope": true,
+  "kaleidoFolds": 7.5,
   "glitch": 0.75,
   "pulse": 0.6,
   "shake": 0.4,

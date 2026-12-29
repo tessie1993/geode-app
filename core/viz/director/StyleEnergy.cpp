@@ -65,6 +65,7 @@ constexpr ByHand kByHand[] = {
     {"starfield", 0.62f},   // a warp-speed fly through the stars, not a still sky
     {"plasma", 0.55f},      // fast colour cycling, more than a slow flow
     {"nebula_flight", 0.52f},  // a flight through the gas, not a drifting cloud
+    {"crystal_tumble", 0.58f},  // every band throws a handful of crystals
 };
 
 float wordsOf(std::string_view id) {

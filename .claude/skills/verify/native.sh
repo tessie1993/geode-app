@@ -12,7 +12,7 @@ CXX="$(find "${ANDROID_HOME:-/opt/android-sdk}/ndk" -name 'clang++' -path '*/bin
 [ -n "$CXX" ] || { echo "no NDK under ANDROID_HOME" >&2; exit 2; }
 export CXX
 # The libraries that only the real build has: Prefab packages and the submodules.
-export ELSEWHERE="fatal error: '((swappy|oboe|game-activity|encoder|transcoder|rtc)/[^']*|meshoptimizer\.h|cgltf\.h|fileref\.h)' file not found"
+export ELSEWHERE="fatal error: '((swappy|oboe|game-activity|encoder|transcoder|rtc|Jolt)/[^']*|meshoptimizer\.h|cgltf\.h|fileref\.h)' file not found"
 
 sources() { git ls-files -co --exclude-standard 'core/*.cpp' 'app/src/main/cpp/*.cpp' | grep -v '^core/tests/'; }
 base="$(git merge-base origin/main HEAD)"

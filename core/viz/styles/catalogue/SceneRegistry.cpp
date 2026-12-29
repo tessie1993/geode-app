@@ -11,6 +11,7 @@
 #include "viz/styles/shader/ShaderScene.hpp"
 #include "viz/styles/silk/SilkScene.hpp"
 #include "viz/styles/catalogue/StyleCatalog.hpp"
+#include "viz/styles/solids/TumbleScene.hpp"
 
 namespace geode::viz {
 
@@ -61,6 +62,7 @@ std::unique_ptr<Scene> SceneRegistry::create(const std::string& id, const std::s
     switch (catalogue::kindOf(id)) {
         case catalogue::Kind::CurlFlow: return std::make_unique<CurlFlowScene>(loader_, host_);
         case catalogue::Kind::Burst: return std::make_unique<BurstScene>(loader_, host_);
+        case catalogue::Kind::Solids: return std::make_unique<TumbleScene>(loader_, host_);
         default: return nullptr;
     }
 }

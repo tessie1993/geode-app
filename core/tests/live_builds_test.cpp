@@ -30,6 +30,7 @@
 #include "viz/physics/PhysicsLayers.hpp"
 #include "viz/styles/catalogue/Catalogue.hpp"
 #include "viz/styles/burst/BurstScene.hpp"
+#include "viz/styles/solids/TumbleScene.hpp"
 #include "viz/styles/fluid/CurlFlowScene.hpp"
 #include "viz/styles/fluid/FluidQuality.hpp"
 #include "viz/styles/fluid/FluidScene.hpp"
@@ -198,6 +199,7 @@ void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
 void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
 void glDepthFunc(GLenum) {}
+void glReadBuffer(GLenum) {}
 void glClearDepthf(GLfloat) {}
 void glBindFramebuffer(GLenum, GLuint name) { fake::gl.target = name; }
 void glViewport(GLint, GLint, GLsizei, GLsizei) {}
@@ -664,11 +666,13 @@ int main() {
     aFluidStylesQualityLinksNothing("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aFluidStylesQualityLinksNothing("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aFluidStylesQualityLinksNothing("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aFluidStylesQualityLinksNothing("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     curlFlowRunsAtTheMusicsPaceAtAnyFrameRate();
     marbleBurstRunsAtTheMusicsPaceAtAnyFrameRate();
     aRestingFluidKeepsOnlyItsPicture("the fluid", [&] { return std::make_unique<FluidScene>(*styles::fluid("fluid"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Curl Flow", [&] { return std::make_unique<CurlFlowScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Marble Burst", [&] { return std::make_unique<BurstScene>(loader, host); });
+    aRestingFluidKeepsOnlyItsPicture("Crystal Tumble", [&] { return std::make_unique<TumbleScene>(loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Life", [&] { return std::make_unique<LifeScene>(*styles::life("life_orbium"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Acid", [&] { return std::make_unique<AcidScene>(*styles::acid("acid_tv"), loader, host); });
     aRestingFluidKeepsOnlyItsPicture("Mycelium", [&] { return std::make_unique<MycoScene>(*styles::myco("myco_rivals"), loader, host); });
@@ -679,6 +683,10 @@ int main() {
     // One name from each of its programs: the dots' step, the dots, the bust and the bust over its background.
     for (const char* name : {"uBirthTex", "uDepthTerms", "aRegion", "uTexel"}) {
         aStyleTheDriverRefusesSaysSo(std::string("Marble Burst without ") + name, name, [&] { return std::make_unique<BurstScene>(loader, host); });
+    }
+    // The pieces, their shadows and the background.
+    for (const char* name : {"uStone", "gl_Position = vec4(dot(uLight", "uTexel"}) {
+        aStyleTheDriverRefusesSaysSo(std::string("Crystal Tumble without ") + name, name, [&] { return std::make_unique<TumbleScene>(loader, host); });
     }
     if (failures == 0) std::printf("live_builds_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

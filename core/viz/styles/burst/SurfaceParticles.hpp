@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "viz/CameraRig.hpp"
 #include "viz/colour/Colour.hpp"
 #include "viz/gl/FluidBuffers.hpp"
 #include "viz/gl/GlHandle.hpp"
@@ -26,6 +27,9 @@ struct View {
     float focal = 1.6f;
     float aspect = 1.0f;
 
+    // lib_camera's camAround() on the CPU: the rig's pose turned by `yaw` round the upright axis, then tipped down by
+    // `pitch`, `radius` away from `at` and looking at it.
+    static View around(const CameraPose& pose, float yaw, float pitch, float radius, const Vec3& at, float aspect);
     void upload(UniformCache& to) const;
 };
 

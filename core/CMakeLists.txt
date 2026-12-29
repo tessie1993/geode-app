@@ -288,10 +288,13 @@ add_library(geode_core STATIC
     viz/styles/fluid/FluidSceneBase.cpp
     viz/styles/fluid/FluidScene.cpp
     viz/styles/fluid/CurlFlowScene.cpp
+    viz/styles/burst/BodyPicture.cpp
     viz/styles/burst/BurstScene.cpp
     viz/styles/burst/BustModel.cpp
     viz/styles/burst/SurfaceMesh.cpp
     viz/styles/burst/SurfaceParticles.cpp
+    viz/styles/solids/SolidWorld.cpp
+    viz/styles/solids/TumbleScene.cpp
     util/Json.cpp
 )
 target_include_directories(geode_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -342,6 +345,20 @@ target_compile_options(geode_meshopt PRIVATE -fvisibility=hidden $<$<CONFIG:Rele
 target_sources(geode_core PRIVATE scene/object/GltfImport.cpp)
 target_include_directories(geode_core PRIVATE ${CMAKE_SOURCE_DIR}/third_party/cgltf)
 target_link_libraries(geode_core PUBLIC geode_meshopt)
+
+# Jolt Physics (core/viz/styles/solids/SolidWorld): solid pieces that fall, collide and tumble. MIT, an unmodified
+# submodule at v5.7.0. Its own CMake project would bring its tests, samples and shader compilers, so its library's
+# sources are listed here by pattern: all of Jolt/ but the GPU back ends and the debug renderer, which stay undefined.
+# No JPH_ setting is defined, so the headers and the library agree by themselves (SolidWorld checks it at run time).
+# solids/jolt comes first on the include path: it holds the one header of Jolt's that is not used (see there).
+set(GEODE_JOLT_DIR ${CMAKE_SOURCE_DIR}/third_party/JoltPhysics)
+file(GLOB_RECURSE GEODE_JOLT_SOURCES CONFIGURE_DEPENDS ${GEODE_JOLT_DIR}/Jolt/*.cpp)
+list(FILTER GEODE_JOLT_SOURCES EXCLUDE REGEX "/Jolt/(Compute|Shaders|Renderer)/")
+add_library(geode_jolt STATIC ${GEODE_JOLT_SOURCES})
+target_include_directories(geode_jolt BEFORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/viz/styles/solids/jolt)
+target_include_directories(geode_jolt SYSTEM PUBLIC ${GEODE_JOLT_DIR})
+target_compile_options(geode_jolt PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections -w $<$<CONFIG:Release>:-O2>)
+target_link_libraries(geode_core PUBLIC geode_jolt)
 
 # The imported model's textures (core/scene/object/ModelTextures, #474): Basis Universal's encoder
 # library as upstream lists it (ENCODER_LIB_SRC_LIST in its CMakeLists.txt, minus the optional

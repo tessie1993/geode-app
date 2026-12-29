@@ -10,6 +10,7 @@
 #include "sound/Stages.hpp"
 #include "sound/network/Registry.hpp"
 #include "sound/ops/Common.hpp"
+#include "sound/ops/Passage.hpp"
 #include "sound/ops/Ports.hpp"
 #include "sound/ops/Tone.hpp"
 
@@ -24,9 +25,8 @@
 //   eqSum     eq bands           each EQ band's summed magnitude (Levels)
 //   tone      Tone::kWidth       centroid and flatness are read
 //   rms       1                  the window's RMS
-//   onset     1                  this hop's onset (0 none)
-//   hits      drums::kWidth      this hop's snare and hat (0 none)
 //   hitTime   1                  the hit clock, which the phases run on until a beat is found
+//   passage   Passage::kWidth    build, drop and course are read
 //   flow      flow::kWidth       the hop's state (Ports.hpp)
 //
 //   output    width              what, by the frame's own names
@@ -39,7 +39,7 @@ namespace geode::sound::ops {
 
 class Song final : public Operator {
 public:
-    enum Input { kPower, kSlices, kLongMag, kEqSum, kTone, kRms, kOnset, kHits, kHitTime, kFlow, kInputs };
+    enum Input { kPower, kSlices, kLongMag, kEqSum, kTone, kRms, kHitTime, kPassage, kFlow, kInputs };
     enum Output { kBeat, kKey, kChroma, kChromaFast, kChromaSlow, kForm, kBandFlux, kOutputs };
     enum BeatChannel {
         kBpm, kBeatPhase, kBeatConf, kBeatHit, kBeatCount, kDownbeat, kBarPhase, kBarCount, kPhrase, kPhraseIndex,
@@ -55,7 +55,7 @@ public:
     bool configure(const Format& format, std::span<const float>, std::span<const int> in, std::span<int> out) override {
         if (out.size() != kOutputs || in.size() != kInputs || !spectrumFits(format, in[kLongMag])) return false;
         if (!widthsAre(in, {Rhythm::kBands, slice::kWidth, in[kLongMag], GEODE_SOUND_EQ_BANDS, Tone::kWidth, 1, 1,
-                            drums::kWidth, 1, flow::kWidth})) {
+                            Passage::kWidth, flow::kWidth})) {
             return false;
         }
         rhythm_.configure(static_cast<int>(std::lround(format.rate)), format.hop);
@@ -125,8 +125,9 @@ public:
         const float all = in[kSlices][slice::kAll];
         const float low = in[kSlices][slice::kLow];
         now.bassShare = all > 1e-9f ? clamp01(low * low / (all * all)) : 0.0f;
-        now.events = (in[kOnset][0] > 0.0f ? 1.0f : 0.0f) + (in[kHits][drums::kSnare] > 0.0f ? 1.0f : 0.0f) +
-                     (in[kHits][drums::kHat] > 0.0f ? 1.0f : 0.0f);
+        now.build = in[kPassage][Passage::kBuild];
+        now.drop = in[kPassage][Passage::kDrop];
+        now.course = in[kPassage][Passage::kCourse];
         now.silent = silent;
         const Rhythm::Tick* ticks = nullptr;
         const int count = rhythm_.ticks(ticks);
@@ -164,7 +165,7 @@ private:
 
 // In a network file (docs/analysis-network.md).
 inline constexpr net::OperatorType kSongType{
-    "song", Song::kInputs, Song::kInputs, "power|slices|longMag|eqSum|tone|rms|onset|hits|hitTime|flow",
+    "song", Song::kInputs, Song::kInputs, "power|slices|longMag|eqSum|tone|rms|hitTime|passage|flow",
     "beat|key|chroma|chromaFast|chromaSlow|form|bandFlux", {}, net::make<Song>, nullptr, nullptr,
     "bpm|beatPhase|beatConf|beat|beatCount|downbeat|barPhase|barCount|phrase|phraseIndex|phrasePhase;"
     "keyHue|keyRoot|keyMajor|keyClarity|chordHue|tension|harmonicChange|scale|scaleRoot|scaleBrightness|scaleTension|scaleFit;;;;"

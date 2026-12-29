@@ -64,6 +64,7 @@ constexpr const OperatorType* kOperators[] = {
     &ops::kArpType,
     &ops::kRunsType,
     &ops::kDensityType,
+    &ops::kPassageType,
 };
 
 }  // namespace

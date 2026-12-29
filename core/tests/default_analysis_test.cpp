@@ -101,6 +101,7 @@ OPEN(HandWired, attacks_)
 OPEN(HandWired, events_)
 OPEN(HandWired, melody_)
 OPEN(HandWired, clocks_)
+OPEN(HandWired, passage_)
 OPEN(HandWired, song_)
 OPEN(HandWired, drive_)
 #undef OPEN
@@ -157,6 +158,8 @@ struct Pair {
                  {"chromaSlow", song.out(ops::Song::kChromaSlow)},
                  {"form", song.out(ops::Song::kForm)},
                  {"bandFlux", song.out(ops::Song::kBandFlux)},
+                 {"passage", IN(byHand, HandWired, passage_).out(ops::Passage::kPassage)},
+                 {"parts", IN(byHand, HandWired, passage_).out(ops::Passage::kParts)},
                  {"loudness", drive.out(ops::Drive::kLoudness)},
                  {"easedDrive", drive.out(ops::Drive::kEased)}};
         check(network.network().ready(), "the default network runs");

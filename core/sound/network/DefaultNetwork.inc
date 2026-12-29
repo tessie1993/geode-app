@@ -13,7 +13,8 @@
     {"events", "events", {{"levels.rawVol", false}, {"flux.flux", false}, {"engine.rms", false}, {"energy.energy[energyShort..energyLong]", false}, {"engine.flow", false}, {"engine.tuning", false}}, {}},
     {"melody", "melody", {{"engine.longMag", false}, {"engine.rms", false}, {"engine.punch", false}, {"drums.hits", false}, {"engine.flow", false}, {"engine.tuning", false}}, {}},
     {"clocks", "clocks", {{"drums.hits", false}, {"melody.melody[noteChange]", false}, {"engine.tuning", false}}, {}},
-    {"song", "song", {{"engine.power", false}, {"engine.slices", false}, {"engine.longMag", false}, {"levels.eqSum", false}, {"tone.tone", false}, {"engine.rms", false}, {"events.events[onset]", false}, {"drums.hits", false}, {"clocks.clocks[hitTime]", false}, {"engine.flow", false}}, {}},
+    {"passage", "passage", {{"engine.longMag", false}, {"engine.flow", false}}, {}},
+    {"song", "song", {{"engine.power", false}, {"engine.slices", false}, {"engine.longMag", false}, {"levels.eqSum", false}, {"tone.tone", false}, {"engine.rms", false}, {"clocks.clocks[hitTime]", false}, {"passage.passage", false}, {"engine.flow", false}}, {}},
     {"drive", "drive", {{"engine.meter", false}, {"drums.hits", false}, {"events.events[onset]", false}, {"song.beat[beatConf]", false}, {"engine.flow", false}}, {}},
 },
 .publish = {
@@ -44,6 +45,8 @@
     {"chromaSlow", "song.chromaSlow"},
     {"form", "song.form"},
     {"bandFlux", "song.bandFlux"},
+    {"passage", "passage.passage"},
+    {"parts", "passage.parts"},
     {"loudness", "drive.loudness"},
     {"easedDrive", "drive.eased"},
 },

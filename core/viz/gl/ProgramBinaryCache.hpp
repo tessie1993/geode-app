@@ -19,6 +19,12 @@ struct ProgramKey {
     std::string hex;
 };
 
+// A linked program as the driver hands it out (glGetProgramBinary).
+struct ProgramBinary {
+    GLenum format = 0;
+    std::vector<unsigned char> bytes;
+};
+
 // Persistent glGetProgramBinary/glProgramBinary cache; same directory and entry layout as ProgramBinaryCache.kt.
 class ProgramBinaryCache {
 public:
@@ -33,6 +39,15 @@ public:
     void markRetrievable(GLuint program);
     GLuint load(const ProgramKey& key);
     void store(const ProgramKey& key, GLuint program);
+    // Binaries may be loaded and stored on this driver: primed, with a folder, and no earlier crash in glProgramBinary.
+    bool on() const { return state_ == State::On; }
+    // `key` is on disk already.
+    bool has(const ProgramKey& key) const;
+    // A program from a binary another context of this process made (viz/gl/CompileHelper), under the same crash guard
+    // as load(); 0 when the driver refuses it.
+    GLuint adopt(const ProgramBinary& binary);
+    // Writes such a binary to disk, as store() does a program's.
+    void keep(const ProgramKey& key, const ProgramBinary& binary);
 
 private:
     enum class State { Unprimed, Off, On };
@@ -44,7 +59,7 @@ private:
 
     void openStore();
     std::optional<Entry> readEntry(int fd, uintmax_t size) const;
-    void loadGuarded(GLuint program, const Entry& entry);
+    void loadGuarded(GLuint program, GLenum format, const unsigned char* bytes, size_t size);
     void submit(std::function<void()> work);
     void writerLoop();
     void write(const ProgramKey& key, GLenum format, std::vector<unsigned char> payload);

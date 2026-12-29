@@ -8,6 +8,8 @@ namespace geode::util {
 // driver crash on one of these. The stage's thread names itself "GeodeStage" (stage/android/StageThread).
 inline constexpr char kCastThreadName[] = "GeodeCast";
 inline constexpr char kExportThreadName[] = "GeodeExport";
+// Compiles the styles' shaders (viz/gl/CompileHelper): a driver crash there is a style's doing too.
+inline constexpr char kShaderThreadName[] = "GeodeShaders";
 
 // Names the calling thread for this scope (an export runs on a pool thread the app owns) and gives it its name back.
 class ScopedThreadName {

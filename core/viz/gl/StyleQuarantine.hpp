@@ -221,6 +221,13 @@ public:
         return grew;
     }
 
+    // Before frame(): `id`'s shaders are still compiling on the helper thread (viz/gl/CompileHelper), wanted or not, so a
+    // death in the driver may be its doing.
+    void compiling(const std::string& id) {
+        arm(id);
+        if (const auto it = armed_.find(id); it != armed_.end()) it->second.seen = frame_;
+    }
+
     // `id` drew in this frame; a second draw in the same frame does not count.
     void drew(const std::string& id) {
         if (armed_.empty()) return;

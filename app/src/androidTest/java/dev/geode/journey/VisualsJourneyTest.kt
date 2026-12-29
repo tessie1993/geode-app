@@ -44,7 +44,12 @@ class VisualsJourneyTest {
     private val compose = createAndroidComposeRule<GeodeGameActivity>()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(HiltAndroidRule(this)).around(Onboarded()).around(ProSeed()).aroundApp(compose)
+    val rules: RuleChain =
+        RuleChain
+            .outerRule(HiltAndroidRule(this))
+            .around(Onboarded())
+            .around(ProSeed())
+            .aroundApp(compose)
 
     private fun openVisuals() {
         compose.awaitEmptyPlayer()

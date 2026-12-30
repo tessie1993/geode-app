@@ -13,6 +13,7 @@ out vec4 fragColor;
 //#include lib_palette
 //#include lib_scene_grade
 //#include lib_neon
+//#include lib_rig
 
 // Supershape: one jewelled body that is now a star, now a shell, now an urchin, now a cube, with a smaller one on every spine.
 //
@@ -26,6 +27,9 @@ out vec4 fragColor;
 // Music: the bass swells the bodies between their spines; the kick is a ring of light from the heart out to the tips; the snare
 // makes the spines shoot out; the mids turn the small ones on their tips; hats glitter at the points; bodies that bear the
 // sounding note light up; each bar of the build brings the numbers one stage on.
+//
+// Round it stand thin spikes, each as tall as its own band is loud; contour lines climb the shell with the mids; the snare cuts
+// the picture in slabs that slide and come back; hats throw sparks.
 //
 // Morph sharpens the spines, Warp leans space over, Turbulence rocks the spines, Spawn makes the small ones larger, Fractal
 // deepens the ribs, Front layer brings us nearer, Back layer is the light of the hall behind.
@@ -218,8 +222,12 @@ void main() {
     up = cross(side, fw);
     float roll = 0.4 * sin(0.29 * bars);
     vec2 cr = vec2(cos(roll), sin(roll));
+    // Other slabs every bar, and none are out while they are picked anew.
+    float still_ = smoothstep(0.0, 0.05, SND_BAR_PHASE) * smoothstep(1.0, 0.95, SND_BAR_PHASE);
+    uv.x += rigSlab(uv.y, SND_BAR_COUNT, 0.12 * snare * min(pulse, 1.4) * (1.0 - drop) * still_);
     vec3 rd = normalize(mat3(side * cr.x + up * cr.y, up * cr.x - side * cr.y, fw) * (uCamBasis * vec3(uv, focal)));
     gPx = 1.0 / (uResolution.y * focal);
+    vec3 eye = rd;
     // Leaning toward the eye, so that the eye stays in the open while space turns.
     gAxis = normalize(to + 0.45 * vec3(cos(0.23 * bars), sin(0.23 * bars), 0.4));
     float turn = 3.1415927 * drop + 0.35 * neonFlow() * sin(0.6 * bars) + 0.10 * bass * pulse * sin(0.8 * bars);
@@ -301,6 +309,11 @@ void main() {
         // Light within: it shows in the pores, and at the points.
         col += glow * smoothstep(-1.15, -1.75, grain / (0.4 + 0.6 * gPore)) * (0.01 + 0.10 * mids * pulse + 0.9 * ring + 0.5 * note) * (0.4 + 0.6 * low);
         col += glow * tip * tip * (0.25 + 0.75 * dome) * (0.10 + 0.16 * gen + 0.9 * hats * pulse + 0.8 * note + 0.7 * ring);
+        // Slices through the body, climbing.
+        vec3 on_ = from + along * t;
+        float steep = max(sqrt(max(1.0 - n.z * n.z, 0.0)), 0.05);
+        float slice = hall_ ? 0.0 : rigContour(on_.z + 0.05 * uSoundTimeSped.y, 13.0, 0.0045 * steep, 1.4 * gPx * t * steep / max(abs(dot(n, along)), 0.15));
+        col += (sheen + 0.15) * slice * (0.06 + 0.45 * mids * pulse) * (1.0 - drop);
         float fog = 1.0 - exp(-0.10 * max(t - mix(1.2, 0.3, drop), 0.0) * mix(1.0, 1.6, drop));
         col = mix(col, deepc * deepc * 0.12, fog);
     }
@@ -309,6 +322,13 @@ void main() {
         float lum = dot(col, vec3(0.35, 0.45, 0.20));
         col = mix(col, deepc * lum * 1.6, 0.65) * (0.34 + 0.30 * uBackLayer) + deepc * deepc * 0.05;
         col += ink(0.05) * exp(-0.12 * closest) * 0.25 * (1.0 - drop);
+    }
+    if (drop < 0.98) {
+        // On the drop space itself is turned, and what stands in plain space gives way.
+        float clear_ = hall_ ? 1.0e3 : t, open_ = 1.0 - drop;
+        vec3 rig = rigSpikes(ro, eye, clear_, vec3(0.0), 0.95, 1.5 * open_ * awake * (0.5 + 0.5 * pulse), gPx * 1.4, ink(0.62), ink(0.05) + 0.25);
+        rig += rigSparks(ro, eye, clear_, vec3(0.0), 1.15, 1.2, 0.9 * uSoundTimeSped.z, gPx * 1.4, ink(0.05), hats * open_ * (0.5 + 0.5 * pulse));
+        col += rig * 0.9;
     }
     col *= mix(1.0, neonGlow(), 0.7);
     float grey = dot(col, vec3(0.3, 0.5, 0.2));

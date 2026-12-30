@@ -107,3 +107,5 @@
 "lib_shade",
 "lib_fold_shade",
 "lib_bulb_shade",
+// Stage dressing worked out from the ray alone (tubes, cables, sparks, spikes, shafts, contours); after lib_scene_uniforms.
+"lib_rig",

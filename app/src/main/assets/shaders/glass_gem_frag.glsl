@@ -13,6 +13,7 @@ out vec4 fragColor;
 //#include lib_scene_grade
 #define GLASS_ENVS (GLASS_ENV_BIT_FRACTAL)
 //#include lib_glass
+//#include lib_rig
 
 // Glass Gem: a cut stone that will not settle on a cut, and in the drop a hall of mirrors inside it.
 //
@@ -39,6 +40,9 @@ out vec4 fragColor;
 //   build      a cut to a bar: another solid, nearer, with finer steps, and the land rises round it
 //   drop       we go in through a face: mirrors in mirrors, the heart in all of them, a new room every bar
 //   section    another cut, other hues, another way round
+//   bands      three neon tubes stand round the stone, one to the lows, one to the mids, one to the highs, and the stone bends them
+//   hits       a snare brings more loose stones, each as large as its band is loud; hats throw sparks
+//   level      shafts of light come down on the stone, and walk round with the mids
 //
 // ---- controls ---------------------------------------------------------------
 //
@@ -51,7 +55,8 @@ out vec4 fragColor;
 //
 // Speed runs the clocks. Complexity (Morph) goes on through the cuts, Warp and Turbulence stir tide and facets,
 // Intensity the fire. Spawn adds loose stones, Fractal another halving of the steps, Front layer the stones' size,
-// Back layer the size of the vault; Detail (steps) is how many times the light is thrown.
+// Back layer the size of the vault and how bright the tubes and
+// shafts are; Detail (steps) is how many times the light is thrown.
 //
 // Written from scratch from the optics of plane walls; no code was taken from any published shader.
 
@@ -80,6 +85,9 @@ float gShine;
 float gGlint;
 float gMelt;
 vec3 gKey;        // where the light stands
+vec3 gTube;       // how bright the three tubes are
+mat3 gTubeDye;    // and in which colours
+float gRig;       // how far the dressing is there at all
 
 mat2 gmTurn2(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
@@ -217,12 +225,33 @@ vec3 gmSky(vec3 d, float px) {
     return col;
 }
 
+#define GM_TUBE_A vec3(-3.3, GM_LAND, -2.0), vec3(-2.1, 4.6, -2.7)
+#define GM_TUBE_B vec3(3.6, GM_LAND, -1.2), vec3(0.9, 4.6, -3.3)
+#define GM_TUBE_C vec3(0.8, GM_LAND, 3.5), vec3(3.1, 4.4, 2.0)
+
+/** How much of a tube is there for an eye at p: it gives way before the eye runs into it. */
+float gmClear(vec3 p, vec3 a, vec3 b) {
+    vec3 u = b - a, w = p - a;
+    return smoothstep(0.3, 1.0, length(w - u * clamp(dot(w, u) / dot(u, u), 0.0, 1.0)));
+}
+
+/** The three neon tubes, seen from p in direction d as far as `far`. */
+vec3 gmTubes(vec3 p, vec3 d, float far, float px) {
+    float at;
+    vec3 c = rigTube(p, d, far, GM_TUBE_A, 0.10, px, gTubeDye[0], gTube.x, at);
+    c += rigTube(p, d, far, GM_TUBE_B, 0.10, px, gTubeDye[1], gTube.y, at);
+    c += rigTube(p, d, far, GM_TUBE_C, 0.10, px, gTubeDye[2], gTube.z, at);
+    return c * gRig;
+}
+
 /** Everything outside the stone from p in direction d. */
 vec3 gmWorld(vec3 p, vec3 d, float px) {
     vec3 over = vec3(0.0);
     float keep = 1.0;
+    vec3 tubes = vec3(0.0);
     if (d.y < -0.004) {
         float t = (GM_LAND - p.y) / d.y;
+        if (gRig > 0.0) tubes = gmTubes(p, d, t, px);
         vec2 q = p.xz + d.xz * t;
         float r = length(q);
         float far = exp(-0.045 * t);
@@ -262,8 +291,10 @@ vec3 gmWorld(vec3 p, vec3 d, float px) {
         keep = mix(1.0, (0.20 + 0.45 * lamp) * seam, far) * (1.0 - 0.75 * exp(-0.9 * r * r));
         d = normalize(vec3(d.x + g.x * far, -d.y + 0.02, d.z + g.y * far));
         px = 4.0 * px + 0.010;
+        p = vec3(q.x, GM_LAND, q.y);
     }
-    return gmSky(d, px) * keep + over;
+    if (gRig > 0.0) tubes += gmTubes(p, d, 1.0e3, px) * keep;
+    return gmSky(d, px) * keep + over + tubes;
 }
 
 /** A small stone's planes: 0 a cube with its corners off, 1 its dual, an octahedron with its tips off. */
@@ -379,6 +410,13 @@ void main() {
     float focal = uCamFocal * mix(1.0, 0.62, drop);
     vec2 aside = vec2(0.42 * narrow * sin(0.55 * clock.x + 2.6), 0.24 * cos(0.47 * clock.x + 0.6)) * (1.0 - drop) * (1.0 - 0.8 * tight);
     vec3 rd = normalize(mat3(rt, upv, fw) * (uCamBasis * vec3(uv - aside, focal)));
+    gRig = 1.0 - smoothstep(0.0, 0.8, drop);
+    gTube = 0.08 + 0.92 * smoothstep(0.05, 0.75, vec3(sndSpectrum(0.10), sndSpectrum(0.42), sndSpectrum(0.74)));
+    if (gRig > 0.0) {
+        float lamps = 1.0 + clamp(uBackLayer, -1.0, 1.0);
+        gTubeDye = mat3(gmInk(0.36) * gmClear(ro, GM_TUBE_A), gmInk(0.62) * gmClear(ro, GM_TUBE_B), gmInk(0.10) * gmClear(ro, GM_TUBE_C)) * lamps;
+        gTube *= vec3(gmClear(ro, GM_TUBE_A), gmClear(ro, GM_TUBE_B), gmClear(ro, GM_TUBE_C)) * min(lamps, 1.0);
+    }
     float px = 2.0 / (uResolution.y * max(focal, 0.2));
     gKey = normalize(rt * 0.75 + vec3(0.0, 0.25 + 0.9 * high, 0.0) + fw * 0.35);
 
@@ -407,14 +445,14 @@ void main() {
     vec3 faceL = vec3(0.0);
     float some = 5.0 + 4.0 * clamp(uSpawn, 0.0, 1.0);
     if (!within && drop < 0.98) for (int i = 0; i < 9; i++) {
-        float on = clamp(some - float(i), 0.0, 1.0) * (1.0 - drop);
+        float on = clamp(some + 4.0 * k0 * snare - float(i), 0.0, 1.0) * (1.0 - drop);
         if (on <= 0.0) break;
         float fi = float(i);
         float h = fract(0.618 * fi + 0.13);
         float a = 2.4 * fi + (0.10 + 0.08 * h) * clock.x;
         float R = 1.95 + 1.25 * h - 0.35 * tight;
         vec3 c = vec3(R * sin(a), -0.9 + 2.4 * fract(0.382 * fi + 0.4) + 0.15 * sin(clock.y * 0.4 + fi), R * cos(a));
-        float s = (0.17 + 0.20 * fract(h * 7.3)) * on * (1.0 + 0.8 * uFrontLayer + 0.25 * bass);
+        float s = (0.17 + 0.20 * fract(h * 7.3)) * on * max(1.0 + 0.8 * uFrontLayer + 0.9 * k0 * (min(sndSpectrum(0.05 + 0.09 * fi), 1.0) - 0.3), 0.1);
         vec3 v = ro - c;
         float b = dot(v, rd);
         if (b * b - dot(v, v) + 2.1 * s * s < 0.0) continue;
@@ -590,6 +628,14 @@ void main() {
         if (last || max(thr.x, max(thr.y, thr.z)) < 0.04) break;
     }
 
+    if (gRig > 0.0) {
+        // What hangs in the open before the first surface: the world behind it has its own.
+        if (t < 1.0e4) col += gmTubes(ro, rd, t, px);
+        float open_ = rd.y < -0.004 ? min(t, (GM_LAND - ro.y) / rd.y) : t;
+        vec3 rig = rigSparks(ro, rd, open_, vec3(0.0), 0.9 * size, 2.0, 0.8 * clock.z, px, gmInk(0.36), hat * (0.4 + 1.2 * k0));
+        rig += gmInk(0.55) * rigShafts(ro, rd, open_, vec3(0.0, 4.2, 0.0), 6.0, 0.35 * clock.y) * (0.25 + 1.0 * mids) * (1.0 + clamp(uBackLayer, -1.0, 1.0));
+        col += rig * gRig * (0.7 + 0.3 * gShine);
+    }
     col *= 1.0 - 0.18 * smoothstep(0.7, 2.0, length(uv));
     col = max(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.18), 0.0);
     col = 1.0 - exp(-col * (1.35 + 0.15 * col));

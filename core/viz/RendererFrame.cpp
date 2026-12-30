@@ -87,6 +87,23 @@ colour::Rgb rampAt(const std::vector<std::uint8_t>& bytes, float u) {
     return {texel(i0, 0) + (texel(i1, 0) - texel(i0, 0)) * f, texel(i0, 1) + (texel(i1, 1) - texel(i0, 1)) * f,
             texel(i0, 2) + (texel(i1, 2) - texel(i0, 2)) * f};
 }
+
+// Each hop to the ones that may want it, null for one that does not.
+class HopShare final : public sound::interp::HopListener {
+public:
+    explicit HopShare(std::array<sound::interp::HopListener*, 3> to) : to_(to) {}
+    bool any() const {
+        return std::ranges::any_of(to_, [](const auto* one) { return one != nullptr; });
+    }
+    void hop(const sound::AnalysisThread::Heard& heard) override {
+        for (sound::interp::HopListener* one : to_) {
+            if (one != nullptr) one->hop(heard);
+        }
+    }
+
+private:
+    std::array<sound::interp::HopListener*, 3> to_;
+};
 }  // namespace
 
 float Renderer::beginFrame(double timeSeconds) {
@@ -104,15 +121,29 @@ float Renderer::beginFrame(double timeSeconds) {
         }
         if (wanted) loadFlyingGraph();
     }
-    if (soundGraphOn_.load(std::memory_order_acquire) || resolver_.flyingGraph().loaded()) {
-        // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
-        // export's first hops are trimmed like the rest, at any frame rate.
+    {
         std::lock_guard<std::mutex> lock(stateLock_);
-        soundGraphLook_ = requestedParams_;
+        linkedIds_[0] = requestedSceneId_;
+        linkedIds_[4] = layerSceneId_;
+        if (links_.any() || soundGraphOn_.load(std::memory_order_acquire) || resolver_.flyingGraph().loaded()) {
+            // This frame's band trims for a sound graph's hops, which are read before the frame's params are latched: an
+            // export's first hops are trimmed like the rest, at any frame rate.
+            soundGraphLook_ = requestedParams_;
+        }
     }
+    // Outside every lock: a style that comes up has its links read here. The one asked for hears the song while it builds, so
+    // it stands in it when it is shown.
+    linkedIds_[1] = bornSceneId_;
+    linkedIds_[2] = activeScene_ ? activeScene_->id() : kNoScene;
+    linkedIds_[3] = outgoingScene_ ? outgoingScene_->id() : kNoScene;
+    const bool relinked = links_.play(linkedIds_);
     {
         // Before anything reads it this frame. No analysis yet (nothing heard) leaves the frame silent.
         std::lock_guard<std::mutex> lock(soundLock_);
+        if (relinked) {
+            linksNeed_ = links_.needs();
+            askLinksDetail();
+        }
         latchTuning();
         // The engine settings, latched once per frame for the resolver.
         frameSettings_ = latchEngineSettings(timeSeconds);
@@ -154,12 +185,16 @@ float Renderer::beginFrame(double timeSeconds) {
             ownUnpumped_ = 0;
         }
         if (soundGraphDirty_) {
-            resolver_.soundGraph().set(std::move(soundGraphNext_));
+            resolver_.soundGraph().set(soundGraphSet_);
             soundGraphDirty_ = false;
+        } else if (soundKnobsDirty_) {
+            resolver_.soundGraph().setKnobs(soundGraphSet_.knobs);
         }
+        soundKnobsDirty_ = false;
         if (soundGraphRestart_) {
             resolver_.soundGraph().restart();
             resolver_.flyingGraph().restart();
+            links_.restart();
             soundGraphRestart_ = false;
         }
         if (heard) {
@@ -170,6 +205,7 @@ float Renderer::beginFrame(double timeSeconds) {
             soundReader_.forget(soundFrame_, soundEmotion_, soundHits_);
             resolver_.soundGraph().restart();
             resolver_.flyingGraph().restart();
+            links_.restart();
             soundHeard_ = false;
             frameInputGain_ = 1.0f;
             trimmedValid_ = false;
@@ -249,13 +285,18 @@ void Renderer::readSound(const sound::SharedAnalysis& heard, float dt, float fad
     if (sectionChangeOwed_) {
         graph.oweSectionChange();
         flyingGraph.oweSectionChange();
+        links_.oweSectionChange();
     }
-    nodes::HopFeed feed(graph, soundGraphLook_, &flyingGraph);
-    nodes::HopFeed* const hops = graph.loaded() || flyingGraph.loaded() ? &feed : nullptr;
+    nodes::HopFeed feed(graph, soundGraphLook_, graphAsking_.ring());
+    nodes::HopFeed flyingFeed(flyingGraph, soundGraphLook_);
+    links_.listen(soundGraphLook_, linksAsking_.ring(), static_cast<std::uint32_t>(frameSettings_.director.seed));
+    HopShare share({graph.loaded() ? &feed : nullptr, flyingGraph.loaded() ? &flyingFeed : nullptr, links_.any() ? &links_ : nullptr});
+    HopShare* const hops = share.any() ? &share : nullptr;
     const bool heardNow = paused ? soundReader_.readStill(analysis, soundFrame_, soundEmotion_, soundHits_, hops)
                                  : soundReader_.read(analysis, position, soundFrame_, soundEmotion_, soundHits_, hops);
     graph.at(position);
     flyingGraph.at(position);
+    links_.at(position);
     if (heardNow) soundHeard_ = true;
     // The analysis runs ahead of the speaker by the sink's buffer (~0.5-1 s, sound/interp/PlayoutClock). While a build
     // may be under way, its newest hop says whether it already hears the build or the drop, so the drop's style warms
@@ -344,6 +385,8 @@ Scene* Renderer::resolveActiveScene() {
         const int formState = soundHeard_ && frameGrid_.known ? static_cast<int>(std::lround(soundFrame_.sectionState)) : -1;
         const transition_choice::Event event = transition_choice::eventOf(autoSwitch_.cause(), formState);
         if (event == transition_choice::Event::Drop && catalogue::fliesCamera(requested->id())) camera_.cutOnDrop();
+        // One still leaving, or drawn as the layer, never left the picture.
+        if (requested != outgoingScene_ && requested != layerScene_) requested->arrive();
         if (!cuts && activeScene_) {
             outgoingScene_ = activeScene_;
             outgoingParams_ = lastFinalParams_;
@@ -461,6 +504,10 @@ SceneParams Renderer::resolveParams(float dt, float wallDt) {
         emotionSeeded_ = true;
         heard = &soundEmotion_;
     }
+    // Clock control holding the last frame holds what the links move in it too (sceneSound).
+    if (!soundHeld_) links_.frame(requested.reactAmount, dt);
+    const std::shared_ptr<const nodes::StyleLinks> links = activeScene_ ? links_.of(activeScene_->id()) : nullptr;
+    style.links = links.get();
     // The chain itself, param fade to safety clamp (viz/resolver/Resolver).
     // The band trims reach the whole chain, not only the scene's own read of the frame: the reactions
     // and the director hear the bass the user turned up.
@@ -590,6 +637,7 @@ void Renderer::resolveLayerScene() {
         layerAsked_ = layerId;
         layer = readySecondary(layerId, bornAskedBefore_);
     }
+    if (layer != nullptr && layer != layerScene_ && layer != activeScene_ && layer != outgoingScene_) layer->arrive();
     if (layer) layerScene_ = layer;
     // A scene draws once a frame: never the one on screen or the one leaving it.
     if (layerScene_ == activeScene_ || layerScene_ == outgoingScene_) layerScene_ = nullptr;
@@ -660,8 +708,8 @@ void Renderer::stageAhead() {
         const ProgramStager::Attempt attempt(stager_);
         const std::unique_ptr<Scene> scene = buildScene(id);
         if (scene) {
-            scene->prepare();
-            scene->release();
+            scene->build();
+            scene->close();
         }
     }
     holdingErrors_ = false;
@@ -708,18 +756,18 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
     } else if (unseen) {
         layerScene_->setParams(p);
         deliverPcm(*layerScene_);
-        updateScene(*layerScene_, sceneSound(p), dt);
+        updateScene(*layerScene_, p, dt);
     } else if (layerScene_) {
         heldLayer_ = layerScene_;
         layerScene_->setParams(p);
         deliverPcm(*layerScene_);
-        updateScene(*layerScene_, sceneSound(p), dt);
+        updateScene(*layerScene_, p, dt);
         layerScene_->simulate();
         glBindFramebuffer(GL_FRAMEBUFFER, fboL_.fbo());
         glViewport(0, 0, renderWidth_, renderHeight_);
         glClear(GL_COLOR_BUFFER_BIT);
         const SceneTarget target(fboL_.fbo(), renderWidth_, renderHeight_);
-        layerScene_->draw(static_cast<float>(timeSeconds_));
+        layerScene_->paint(static_cast<float>(timeSeconds_));
         quarantine_.drew(layerScene_->id());
     }
     if (outgoingScene_) {
@@ -731,11 +779,11 @@ float Renderer::drawSecondaryTargets(const SceneParams& p, float dt) {
             const SceneParams& op = outgoingParams_ ? *outgoingParams_ : p;
             outgoingScene_->setParams(op);
             deliverPcm(*outgoingScene_);
-            updateScene(*outgoingScene_, sceneSound(op), dt);
+            updateScene(*outgoingScene_, op, dt);
             outgoingScene_->simulate();
             bindSecondaryTarget();
             const SceneTarget target(fboB_.fbo(), renderWidth_, renderHeight_);
-            outgoingScene_->draw(static_cast<float>(timeSeconds_));
+            outgoingScene_->paint(static_cast<float>(timeSeconds_));
             quarantine_.drew(outgoingScene_->id());
         }
     }
@@ -748,9 +796,8 @@ bool Renderer::holds(const Scene& scene, const Scene* held) const {
     return frameStill_ && held == &scene && scene.family() != SceneFamily::Shader;
 }
 
-void Renderer::updateScene(Scene& scene, const GeodeSoundFrame& sound, float dt) {
-    scene.setClockStep(sceneStep_, sceneClock_.rate());
-    scene.update(sound, dt);
+void Renderer::updateScene(Scene& scene, const SceneParams& p, float dt) {
+    scene.step(sceneSound(p), p.speed, sceneStep_, sceneClock_.rate(), dt);
 }
 
 void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
@@ -761,14 +808,15 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
         glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
         glViewport(0, 0, renderWidth_, renderHeight_);
         glClear(GL_COLOR_BUFFER_BIT);
-        scene.redrawHeld();
+        const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
+        scene.repaintHeld();
         return;
     }
     heldScene_ = &scene;
     heldPose_ = camera_.pose();
     scene.setParams(p);
     deliverPcm(scene);
-    updateScene(scene, sceneSound(p), dt);
+    updateScene(scene, p, dt);
     scene.simulate();
     glBindFramebuffer(GL_FRAMEBUFFER, fboA_.fbo());
     glViewport(0, 0, renderWidth_, renderHeight_);
@@ -780,7 +828,7 @@ void Renderer::drawSceneTarget(Scene& scene, const SceneParams& p, float dt) {
     }
     // After the trail pass: its echo trades fboA_'s framebuffer for its own.
     const SceneTarget target(fboA_.fbo(), renderWidth_, renderHeight_);
-    scene.draw(static_cast<float>(timeSeconds_));
+    scene.paint(static_cast<float>(timeSeconds_));
     quarantine_.drew(scene.id());
 }
 
@@ -1243,7 +1291,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
         scene.setParams(bornParams_);
         {
             const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
-            scene.draw(static_cast<float>(timeSeconds_));
+            scene.paint(static_cast<float>(timeSeconds_));
         }
         scene.setParams(p);
         return bornFbo_.tex();
@@ -1262,6 +1310,7 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
         bornSceneId_ = pool[static_cast<size_t>(bornClock_.rollSeed() % pool.size())];
         if (!lastBornSceneId_.empty() && lastBornSceneId_ != bornSceneId_) dropScene(lastBornSceneId_);
         lastBornSceneId_ = bornSceneId_;
+        if (Scene* spare = builtScene(bornSceneId_)) spare->arrive();
     }
     bornAsked_ = bornSceneId_;
     Scene* next = readySecondary(bornSceneId_, layerAsked_);
@@ -1271,9 +1320,9 @@ GLuint Renderer::drawBorn(Scene& scene, const SceneParams& p, float dt) {
     glClear(GL_COLOR_BUFFER_BIT);
     next->setParams(p);
     deliverPcm(*next);
-    updateScene(*next, sceneSound(p), dt);
+    updateScene(*next, p, dt);
     const SceneTarget target(bornFbo_.fbo(), renderWidth_, renderHeight_);
-    next->draw(static_cast<float>(timeSeconds_));
+    next->paint(static_cast<float>(timeSeconds_));
     quarantine_.drew(next->id());
     return bornFbo_.tex();
 }

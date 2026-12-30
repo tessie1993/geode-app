@@ -211,6 +211,7 @@ AnalysisThread::Next AnalysisThread::pass(float dtSeconds) {
     if (engine_ && silenceWhenStarved_ && flowing_ && !heldBack) {
         // starve() is what feeds a starved engine silence (> 0.25 s without audio), step()'s clock without its frame.
         // Only from audio until the engine says silence, so an idle thread woken by a control publishes nothing.
+        aimDetail();
         engine_->starve(dtSeconds);
         publishNew();
     }
@@ -285,6 +286,39 @@ bool AnalysisThread::setListenLimit(ListenLimit limit, void* context) {
     return send(c);
 }
 
+std::shared_ptr<const DetailRing> AnalysisThread::askDetail(uint32_t needs) {
+    std::shared_ptr<Detailer> asked;
+    {
+        std::unique_lock<std::mutex> lock(controlLock_);
+        if (!detailer_) {
+            // Made with the lock open, so the analysis thread's controls never wait for it; another asker may be first.
+            lock.unlock();
+            std::shared_ptr<Detailer> made;
+            try {
+                made = std::make_shared<Detailer>(
+                    settings_, static_cast<int>(std::ceil(kPublishedSeconds * kDetailRate / settings_.hopSamples())));
+            } catch (...) {
+                return nullptr;
+            }
+            lock.lock();
+            if (!detailer_) detailer_ = std::move(made);
+        }
+        for (int bit = 0; bit < kDetailNeeds; ++bit) detailAskers_[static_cast<size_t>(bit)] += (needs >> bit) & 1u ? 1 : 0;
+        asked = detailer_;
+    }
+    notify();
+    const DetailRing* ring = asked->ring();
+    return {std::move(asked), ring};
+}
+
+void AnalysisThread::dropDetail(uint32_t needs) {
+    {
+        std::lock_guard<std::mutex> lock(controlLock_);
+        for (int bit = 0; bit < kDetailNeeds; ++bit) detailAskers_[static_cast<size_t>(bit)] -= (needs >> bit) & 1u ? 1 : 0;
+    }
+    notify();
+}
+
 void AnalysisThread::setFadeGain(float gain) { fade_.store(gain, std::memory_order_relaxed); }
 
 void AnalysisThread::setPlayerSource(bool on) { player_.store(on, std::memory_order_relaxed); }
@@ -300,6 +334,7 @@ void AnalysisThread::applyControls() {
     // an untimed one (pass()), so a control is late by one hop or one tick, never lost. Inline, pump() retries on
     // the caller's next pump.
     int count = 0;
+    std::shared_ptr<Detailer> unasked;  // let go at the end, once the engine has
     {
         std::unique_lock<std::mutex> lock(controlLock_, std::try_to_lock);
         controlsDeferred_ = !lock.owns_lock();
@@ -307,6 +342,12 @@ void AnalysisThread::applyControls() {
             count = controlCount_;
             std::copy_n(controls_.begin(), count, applying_.begin());
             controlCount_ = 0;
+            detailNeeds_ = 0;
+            for (int bit = 0; bit < kDetailNeeds; ++bit) {
+                if (detailAskers_[static_cast<size_t>(bit)] > 0) detailNeeds_ |= 1u << bit;
+            }
+            if (detailNeeds_ == 0) unasked.swap(detailer_);
+            detailLent_ = detailer_.get();
         }
     }
     for (int i = 0; i < count; ++i) {
@@ -339,6 +380,7 @@ void AnalysisThread::applyControls() {
         engine_->setFadeGain(fadeApplied_);
         engine_->setPlayerSource(playerApplied_);
         engine_->setAutoGain(autoGainApplied_);
+        engine_->setDetail(detailLent_, detailNeeds_);
     }
 }
 
@@ -373,6 +415,7 @@ bool AnalysisThread::ensureEngine(int sampleRateHz) {
     engine_->setPlayerSource(playerApplied_);
     engine_->setAutoGain(autoGainApplied_);
     engine_->setFadeGain(fadeApplied_);
+    engine_->setDetail(detailLent_, detailNeeds_);
     engineWritten_ = 0;
     hopsSeen_ = 0;
     return true;
@@ -383,12 +426,17 @@ void AnalysisThread::write(const float* interleaved, int frames, int channels) {
     const int chunk = std::max(1, (engine_->hopSamples() << engine_->halvings()) * chunkHops);
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, chunk);
+        aimDetail();
         engine_->write(interleaved + static_cast<size_t>(done) * static_cast<size_t>(channels), n, channels);
         engineWritten_ += n;
         if (sinceRestart_ >= 0) sinceRestart_ += n;
         done += n;
         publishNew();
     }
+}
+
+void AnalysisThread::aimDetail() {
+    if (detailLent_ != nullptr) detailLent_->nextIndex(published_.load(std::memory_order_relaxed));
 }
 
 void AnalysisThread::publishNew() {

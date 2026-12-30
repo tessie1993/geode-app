@@ -26,10 +26,14 @@ public:
     static bool isShaderStyle(const std::string& id);
     // Every id in picker order (catalogue::allIds).
     std::vector<std::string> availableIds() const;
-    // Builds an uninitialised scene; nullptr for an id native code cannot draw.
-    std::unique_ptr<Scene> create(const std::string& id, const std::string& quadVert) const;
+    // Builds an uninitialised scene; nullptr for an id native code cannot draw. links: what the music moves in it, null for
+    // nothing. A style whose links file names particles gets them (viz/sparks/SparkLayer).
+    std::unique_ptr<Scene> create(const std::string& id, const std::string& quadVert, std::shared_ptr<const nodes::StyleLinks> links) const;
 
 private:
+    std::unique_ptr<Scene> createBare(const std::string& id, const std::string& quadVert) const;
+    std::unique_ptr<SceneLayer> particlesOf(const std::string& id, std::shared_ptr<const nodes::StyleLinks> links) const;
+
     ProgramLoader loader_;
     const GlProfile* profile_;
     SceneHost host_;

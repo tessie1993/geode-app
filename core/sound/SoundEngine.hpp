@@ -6,16 +6,19 @@
 #include "sound/AnalysisSettings.hpp"
 #include "sound/FilterBank.hpp"
 #include "sound/Decimate.hpp"
+#include "sound/Detailer.hpp"
 #include "sound/Emotion.hpp"
 #include "sound/Fft.hpp"
-#include "sound/Form.hpp"
-#include "sound/Harmony.hpp"
 #include "sound/LufsMeter.hpp"
 #include "sound/PlayerSignals.hpp"
 #include "sound/Rhythm.hpp"
 #include "sound/SoundFrame.h"
 #include "sound/Stages.hpp"
 #include "sound/Transient.hpp"
+#include "sound/network/DefaultAnalysis.hpp"
+#include "sound/ops/Attacks.hpp"
+#include "sound/ops/Drive.hpp"
+#include "sound/ops/Ports.hpp"
 
 namespace geode::sound {
 
@@ -29,6 +32,9 @@ namespace geode::sound {
 // The filter bank: every sample also runs through a filter bank as it is written (4-pole bands with a power
 // envelope), and each hop reduces the slice since the last hop to one level per band, which then goes
 // through Lag and Trigger (low, middle, high and the drums).
+//
+// Up to the spectra and the bands the engine is a front end. What they mean is worked out by the operators
+// (core/sound/ops), one small class per question, wired together by network/default-network.json.
 //
 // The clock is the samples, not the frame: one analysis per fixed hop of samples. write() counts
 // samples, and every hop of them (AnalysisSettings: fftSize / overlap, 512 by default at every rate) it runs one
@@ -116,7 +122,7 @@ public:
     // HalfBand stages between write() and the analysis: a position difference >> halvings() is analysis samples.
     int halvings() const { return halvings_; }
     // The silence rule fired and still holds (the frame's `silence` trigger was its start).
-    bool silent() const { return state_.silent; }
+    bool silent() const { return network_.silent(); }
     // The feeling (Emotion) as of the last step(), stepped every hop with the frame; its degree accent held like a trigger.
     const Emotion::State& emotion() const { return emotionOut_; }
     // A new play (the auto-director's seed changed): the feeling starts over, the analysis does not (the epoch stays).
@@ -136,7 +142,7 @@ public:
         emotionOut_.epoch = epoch_;
     }
     // Samples per analysis hop, at the analysis rate: the settings' fftSize / overlap.
-    int hopSamples() const { return rhythm_.hopSamples(); }
+    int hopSamples() const { return settings_.hopSamples(); }
     // The hop's duration, hopSamples() over the analysis rate: what a consumer counts time in hops by.
     float hopSeconds() const { return hopDt_; }
     const AnalysisSettings& settings() const { return settings_; }
@@ -173,95 +179,19 @@ public:
     void setAutoGain(GainSource source);
     // On is the mic on the Unprocessed preset, the source the gain was first tuned for.
     void setAutoGain(bool on) { setAutoGain(on ? GainSource::kMic : GainSource::kNone); }
+    // What a sound graph hears beyond the frame (sound/SoundDetail), worked out after each hop into the `detailer` lent
+    // here for the DetailNeed bits `needs`; null, the default, for none. It reads what the hop computed and changes
+    // nothing, so every frame is the same bit for bit with it or without. The detailer's settings are this engine's.
+    void setDetail(Detailer* detailer, uint32_t needs);
     // The automatic input gain the newest hop ends on, dB; 0 while it is off. The engine's thread only: another
     // thread reads it from a published hop (Hop::autoGainDb).
     float autoGainDb() const { return heardGainDb_; }
 
 private:
-    struct BinRange {
-        int from;
-        int to;  // exclusive
-    };
-    // Bands that run through RelativeLevel, all on the tilted spectrum.
-    enum Band { kBass, kMid, kTreble, kSub, kMidHigh, kBands };
-    // The filter bank's bands. kAll is unfiltered, for a band's share of the whole.
-    enum Slice { kLow, kMiddle, kHigh, kKick, kSnareBody, kSnareNoise, kHat, kAll, kSlices };
+    // The filter bank's bands (ops/Ports.hpp). kAll is unfiltered, for a band's share of the whole.
+    using Slice = ops::slice::Channel;
+    static constexpr int kSlices = ops::slice::kWidth;
 
-    // Everything that changes from hop to hop, so reset() is one assignment and nothing is missed.
-    struct State {
-        std::array<RelativeLevel, kBands> band;
-        std::array<float, 3> shaped{};
-        std::array<float, 3> presence{};
-        std::array<double, 3> bandTime{};  // double: a float clock stalls at a slow rate late in a session
-        double curvedTime = 0.0;
-        float drive = 0.0f;      // the eased magnitude of the music (SoundFrame.h)
-        float rise = 0.0f;       // momentary loudness over the short-term one, eased
-        float onsetRate = 0.0f;  // onsets per second over ~2 s
-        float hitRate = 0.0f;    // kicks and snares per second over ~2 s
-        float warmSeconds = 50.0f / 30.0f;  // 50 warm-up frames at a 30 fps reference
-        float quietSeconds = 0.0f;
-        std::array<RelativeLevel, GEODE_SOUND_EQ_BANDS> eq;
-        float spectrumPeak = 1e-6f;
-        bool waveHasPrev = false;
-        RelativeLevel flux;
-        float centroid = 0.0f;
-        float rolloff = 0.0f;
-        float flatness = 0.0f;
-        float densitySlow = 0.0f;
-        float densityFast = 0.0f;
-        float energyShort = 0.0f;
-        float energyLong = 0.0f;
-        float peakFreq = 0.0f;
-        float peakMagPeak = 1e-6f;
-        float peakMag = 0.0f;
-        float width = 0.0f;
-        float pan = 0.0f;
-        std::array<RelativeLevel, 3> slice;  // low, middle, high
-        std::array<Trigger, 3> drumTrigger;
-        int64_t kickPeakAt = -1;  // the last strong kick-band punch, in samples, and how strong
-        float kickPeakPunch = 0.0f;
-        std::array<Envelope, 4> envelope;  // kick, snare, hat, onset
-        uint32_t kickCount = 0;
-        uint32_t snareCount = 0;
-        std::array<float, 4> easedTarget{};  // kick toggle, snare toggle, kick random, note random
-        std::array<float, 4> eased{};
-        uint32_t random = 0x9E3779B9u;
-        HardCut hardCut;
-        Trigger onset;
-        bool silent = false;
-        float belowSeconds = 0.0f;
-        float silentSeconds = 0.0f;
-        bool surgeArmed = true;
-        float quietMemory = 0.0f;
-        float sinceAttack = 1e9f;
-        float sinceReattack = 1e9f;
-        int candidateNote = -1;
-        float candidateSeconds = 0.0f;
-        int note = -1;
-        float lostSeconds = 0.0f;
-        float octaveSeconds = 0.0f;
-        float lastMidi = 0.0f;
-        float meanMidi = 0.0f;
-        float pitchClass = 0.0f;
-        float pitchHeight = 0.0f;
-        float interval = 0.0f;
-        float glide = 0.0f;
-        float vibrato = 0.0f;
-        float evenness = 0.0f;
-        float runRate = 0.0f;
-        float hitCount = 0.0f;  // whole hits so far; the eased clock chases it
-        float hitTime = 0.0f;
-        float noteCount = 0.0f;
-        float noteTime = 0.0f;
-        float presenceFade = 0.0f;
-        std::array<RelativeLevel, 3> bandFlux;  // low, mid, high
-        RelativeLevel hfc;
-        Envelope transientEnv;
-        float transientSharpness = 0.0f;  // the last heard attack's, held
-    };
-
-    BinRange bins(float loHz, float hiHz) const;
-    static float sum(const std::vector<float>& mag, BinRange r);
     void readWindow(int count, float* mono, float* left, float* right, int oldest = -1) const;
     void feed(float l, float r);
     void stepAutoGain();
@@ -275,23 +205,15 @@ private:
     void measureFlatness();
     void analyse();
     void feedSilence(float dt);
-    float nextRandom();
-    void levels(float dt, bool warm, bool silent, GeodeSoundFrame& out);
-    void spectrumPoints(float dt, bool silent, float* out);
     void waveform(float* out);
-    void descriptors(float dt, bool warm, bool silent, GeodeSoundFrame& out);
-    void drums(float dt, bool silent, GeodeSoundFrame& out);
-    void transients(float dt, bool silent, GeodeSoundFrame& out);
-    void events(float dt, bool warm, GeodeSoundFrame& out);
-    void melody(float dt, GeodeSoundFrame& out);
-    void clocks(float dt, GeodeSoundFrame& out);
-    void musical(float dt, bool warm, bool silent, GeodeSoundFrame& out);
-    void absolute(float dt, GeodeSoundFrame& out);
+    void detail(bool silent);
+    void longSpectrum();
     // A kick, snare, onset, transient or hard cut may fire: the gate is open and the momentary loudness is above the
     // floor a hit needs, so a soft swell in a quiet ambient passage cannot fire a full-strength hit.
     bool hitsAllowed() const { return meter_.open() && meter_.momentaryLufs() >= kHitFloorLufs; }
-    void estimatePitch(float held, float& midi, float& confidence, float& evenness);
-    void rewarm();
+    void freshSong();
+    Rhythm& rhythm() { return network_.song().rhythm(); }
+    const Rhythm& rhythm() const { return network_.song().rhythm(); }
     // The epoch after `e`, skipping 0 (none) when the count wraps.
     static uint32_t nextEpoch(uint32_t e) { return e + 1 != 0 ? e + 1 : 1; }
 
@@ -301,18 +223,11 @@ private:
     int sampleRateHz_;  // the analysis rate
     AnalysisSettings settings_;
     int n_;
-    float binHz_;
     GeodeSoundTuning tuning_;
     std::vector<float> hann_;
     std::vector<float> tilt_;
     std::vector<float> pitchHann_;
-    std::array<BinRange, kBands> bandBins_;
-    std::array<BinRange, GEODE_SOUND_EQ_BANDS> eqBins_;
-    std::array<float, GEODE_SOUND_EQ_BANDS> eqSum_{};  // each EQ band's summed magnitude this hop
-    std::array<BinRange, GEODE_SOUND_SPECTRUM_POINTS> spectrumBins_;
-    BinRange audible_{};    // 20 Hz–20 kHz
-    BinRange musical_{};    // 100 Hz–10 kHz
-    BinRange fluxBins_{};   // 30 Hz–16 kHz
+    ops::BinRange musical_{};  // 100 Hz–10 kHz
     std::vector<float> waveWeight_;
     int waveBlock_ = 4;
     Fft fft_;
@@ -372,9 +287,6 @@ private:
     std::array<float, 2> dcX_{};  // its last input and output, per channel
     std::array<float, 2> dcY_{};
     std::array<SliceBand, kSlices> bank_;
-    std::array<float, kSlices> sliceNow_{};   // this hop's slice levels
-    std::array<float, kSlices> punchNow_{};   // and the highest punch each slice held
-    std::array<int64_t, kSlices> punchAt_{};  // and when, in samples
     Transient transient_;  // per sample on the bank's low, middle and high bands and the whole mix
     double silenceCarry_ = 0.0;  // the fraction of a sample of silence still owed while starved
 
@@ -401,31 +313,34 @@ private:
     std::vector<float> windowed_;
     std::vector<float> mag_;  // |X|·2/Σw: a full-scale sine reads 1
     std::vector<float> tilted_;
-    // The last fluxLag_ hops' log spectra, so flux compares against the one kFluxLag (1/30 s) old.
-    std::vector<float> logMag_;      // this hop's, n/2 + 1
-    std::vector<float> prevLogMag_;  // fluxLag_ × (n/2 + 1), oldest at fluxHead_, each maximum-filtered (sound/OnsetFlux)
-    std::vector<int> fluxReach_;     // per bin, how far that filter reaches either way
-    int fluxLag_ = 1;
-    int fluxHead_ = 0;
-    int fluxCount_ = 0;
     std::vector<float> pitchMono_;
     std::vector<float> pitchMag_;
     std::vector<float> waveSrc_;  // the newest (points + slack) × block samples, read per step
     std::vector<float> waveRaw_;
     std::vector<float> wavePrev_;
 
-    // The musical layer.
-    Rhythm rhythm_;
-    Harmony harmony_;
-    Form form_;
     int hopFill_ = 0;  // samples written since the last hop
     // trackBoundary() since the last step: that step fires sectionChange (the renderer fires its own). reset() (a seek,
     // a new source) keeps it, since the boundary still began a new song.
     bool boundaryPending_ = false;
     float fadeGain_ = 1.0f;
     bool playerSource_ = false;
+    Detailer* detailer_ = nullptr;
+    float warmSeconds_ = 0.0f;   // of the warm-up left
+    float quietSeconds_ = 0.0f;  // of silence so far
+    bool waveHasPrev_ = false;
 
-    State state_;
+    // What the network reads each hop (ops/Ports.hpp), beside the window and the spectra above.
+    std::array<float, ops::flow::kWidth> flow_{};
+    std::array<float, ops::kTuningWidth> tuningWire_{};
+    std::array<float, kSlices> slices_{};  // this hop's slice levels
+    std::array<float, kSlices> punch_{};   // and the highest punch each slice held
+    std::array<float, Rhythm::kBands> power_{};
+    std::array<float, ops::Attacks::kReportWidth> attack_{};
+    std::array<float, ops::Drive::kMeterWidth> meterNow_{};
+    float rms_ = 0.0f;
+    // Everything worked out of them. Last, because it is wired to the buffers above.
+    net::DefaultAnalysis network_;
 };
 
 }  // namespace geode::sound

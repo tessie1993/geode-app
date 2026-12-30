@@ -10,6 +10,7 @@ target_compile_options(geode_pcm PRIVATE ${GEODE_COMPILE_OPTIONS})
 # its published hops (sound/interp). It includes core/sound and the ring only (tools/sound-module-gate.sh), and
 # links nothing but the ring, so it builds and tests with no renderer, no player and no Android.
 add_library(geode_sound STATIC
+    sound/Detailer.cpp
     sound/Fft.cpp
     sound/Pffft.cpp
     sound/Emotion.cpp
@@ -21,6 +22,13 @@ add_library(geode_sound STATIC
     sound/interp/FrameBlend.cpp
     sound/interp/PlayoutClock.cpp
     sound/interp/Waveform.cpp
+    sound/network/Builtins.cpp
+    sound/network/DefaultAnalysis.cpp
+    sound/network/MusicAnalysis.cpp
+    sound/network/Engine.cpp
+    sound/network/Network.cpp
+    sound/network/Plan.cpp
+    sound/network/Registry.cpp
     sound/Tuning.cpp
 )
 target_include_directories(geode_sound PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -157,11 +165,14 @@ add_library(geode_core STATIC
     api/geode_export_dsp_api.cpp
     viz/resolver/EngineSettings.cpp
     viz/resolver/Resolver.cpp
+    soundfile/NetworkFile.cpp
     viz/nodes/GraphPlayer.cpp
     viz/nodes/NodeGraph.cpp
     viz/nodes/NodeRunner.cpp
     viz/nodes/NodeTypes.cpp
     viz/nodes/ParamTargets.cpp
+    viz/nodes/LinkedStyles.cpp
+    viz/nodes/StyleLinks.cpp
     api/geode_export_pass_api.cpp
     api/geode_export_api.cpp
     api/geode_export_run_api.cpp
@@ -217,6 +228,7 @@ add_library(geode_core STATIC
     viz/gl/CompileHelper.cpp
     viz/gl/EglCompileBackend.cpp
     viz/gl/StagedPrograms.cpp
+    viz/styles/catalogue/StyleProperties.cpp
     viz/styles/catalogue/StyleSchedule.cpp
     viz/glsl/ShaderOverrides.cpp
     viz/gl/Texture.cpp
@@ -315,6 +327,7 @@ add_library(geode_core STATIC
     viz/sparks/SparkBursts.cpp
     viz/sparks/SparkLayer.cpp
     viz/sparks/SparkPlaces.cpp
+    viz/sparks/SparkStreams.cpp
     viz/styles/burst/BodyPicture.cpp
     viz/styles/burst/BurstScene.cpp
     viz/styles/burst/BustModel.cpp

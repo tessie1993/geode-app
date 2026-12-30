@@ -22,12 +22,15 @@ Fft::Fft(int size) : n_(size) {
     work_.resize(lanes);
 }
 
-void Fft::magnitudes(const float* real, float* out) {
-    float* bins = reinterpret_cast<float*>(bins_.data());
+const float* Fft::transform(const float* real) {
     std::memcpy(in_.data(), real, static_cast<size_t>(n_) * sizeof(float));
-    pffft_transform_ordered(setup_.get(), reinterpret_cast<const float*>(in_.data()), bins, reinterpret_cast<float*>(work_.data()),
-                            PFFFT_FORWARD);
-    // Ordered: re, im of each bin in turn; bins 0 and size/2 are real and share the first pair.
+    pffft_transform_ordered(setup_.get(), reinterpret_cast<const float*>(in_.data()), reinterpret_cast<float*>(bins_.data()),
+                            reinterpret_cast<float*>(work_.data()), PFFFT_FORWARD);
+    return bins();
+}
+
+void Fft::magnitudes(const float* real, float* out) {
+    const float* bins = transform(real);
     out[0] = std::fabs(bins[0]);
     for (int k = 1; k < n_ / 2; k++) out[k] = std::sqrt(bins[2 * k] * bins[2 * k] + bins[2 * k + 1] * bins[2 * k + 1]);
     out[n_ / 2] = std::fabs(bins[1]);

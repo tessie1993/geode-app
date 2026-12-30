@@ -15,6 +15,7 @@
 #include "viz/modulation/Reactions.hpp"
 #include "viz/modulation/Responder.hpp"
 #include "viz/nodes/GraphPlayer.hpp"
+#include "viz/nodes/StyleLinks.hpp"
 
 namespace geode::signal {
 
@@ -22,13 +23,16 @@ namespace geode::signal {
 // for into the ones a scene is drawn with. One step a frame, in this order, and nowhere else:
 //
 //   param fade (the style's own paramFadeSec, or a preset morph; a new style's knobs never glide)
+//   → the sound graph's steady outs, when it has any: its knobs, set into the look as sliders are, so all that follows,
+//     Reaction strength's readers too, takes them for the look
 //   → the director's shuffle (rolled offsets over the user's params, when its reach asks)
 //   → auto-director (its look lies under everything after it)
 //   → the director's axes (its behaviour offsets; never a colour) → the director's own modulators (its reach)
 //   → the macro bank (the user's knobs, an offset added to whatever the director left)
 //   → the modulation matrix (the user's LFOs and envelopes, viz/modulation/ModMatrix)
-//   → reaction routes (the user's or the style's DNA; the director plays no route)
-//   → the sound graph, when one is loaded (viz/nodes), then the flying particles' (viz/flying)
+//   → reaction routes (the user's, or the style's DNA for a style without links; the director plays no route)
+//   → the style's own links (viz/nodes/StyleLinks)
+//   → the sound graph's other outs, when one is loaded (viz/nodes), then the flying particles' (viz/flying)
 //   → Spin (a steady turn on a style that turns)
 //   → safety::apply, last, so nothing before it can pass the flash and motion limits
 //
@@ -54,6 +58,7 @@ namespace geode::signal {
 struct StyleContext {
     const std::string* id = nullptr;  // null when no style is on screen
     float spin = 0.0f;                // SceneRegistry::spinRate of the style: 0 holds still
+    const viz::nodes::StyleLinks* links = nullptr;  // what the music moves in this style, stepped; null for none
 };
 
 // What a style that turns (spinRate 1, the Spin dial at 1, Speed 1) adds to Rotation, in radians a second: a steady

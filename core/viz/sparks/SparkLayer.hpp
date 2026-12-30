@@ -5,41 +5,46 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
-#include "sound/SoundFrame.h"
 #include "viz/gl/GlHandle.hpp"
 #include "viz/gl/Program.hpp"
 #include "viz/gl/ProgramLoader.hpp"
 #include "viz/sparks/SceneLayer.hpp"
 #include "viz/sparks/SparkBursts.hpp"
-#include "viz/sparks/SparkCues.hpp"
 #include "viz/sparks/SparkPlaces.hpp"
-#include "viz/styles/burst/BandLevels.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 #include "viz/styles/shared/Scene.hpp"
 
 namespace geode::viz {
 
-// Sparks inside a fragment style's own scene. The style hands over how far away its surfaces are (gl_FragDepth, by
-// lib_depth.glsl); the sparks are drawn into the same picture against it, so the style's shapes hide them, and trails, glow and
-// the rest take them along. Where they come off is read back from the picture: a small copy of its colours and
-// distances (spark_probe_frag.glsl) comes to the processor a frame or two later, so no style describes itself twice.
+// The particles of a style, drawn inside its own scene. Which there are, and what the music steers about them, stands in the
+// style's links file (SparkStreams.hpp): how many come, where, how they set out, what carries them, when they end. This reads
+// those jobs anew each frame, so a change in the sound changes the ones in the air too; no beat or note throws anything here.
 //
-// Each third of the spectrum lets a few bursts go when it rises (SparkCues), Effekseer moves them (SparkBursts).
-// GL thread. A target the device refuses only means no sparks; the style draws as it always did.
+// Where they come off is read back from the picture: a small copy of its colours and distances (spark_probe_frag.glsl) comes
+// to the processor a frame or two later, so no style describes itself twice. A style that hands over how far away its surfaces
+// are (gl_FragDepth, by lib_depth.glsl) has them fly behind its shapes too. Any other is taken as a relief whose bright parts
+// stand out: they leave the edges of what is lit, and nothing hides them.
+//
+// Effekseer moves them (SparkBursts), trails, glow and the rest take them along. GL thread. A target the device refuses only
+// means no sparks; the style draws as it always did.
 class SparkLayer final : public SceneLayer {
 public:
-    SparkLayer(const ProgramLoader& loader, SceneHost host, const std::string& effect);
+    // `effects` holds the bytes of each stream's file, `deep` is handsOverDepth() of the style's fragment source.
+    SparkLayer(const ProgramLoader& loader, SceneHost host, std::vector<sparks::Stream> streams, const std::vector<std::string>& effects,
+               std::shared_ptr<const nodes::StyleLinks> links, bool deep);
     ~SparkLayer() override { SparkLayer::release(); }
 
-    // Whether a fragment source hands its distances over.
-    static bool wantedBy(const std::string& fragmentSrc) { return fragmentSrc.find("gl_FragDepth =") != std::string::npos; }
+    static bool handsOverDepth(const std::string& fragmentSrc) { return fragmentSrc.find("gl_FragDepth =") != std::string::npos; }
 
     void init() override;
     void prepare() override;
-    void update(const GeodeSoundFrame& sound, float drive, float dt, float clock) override;
-    bool begin(int width, int height) override;
+    void update(float dt, float clock) override;
+    bool begin() override;
     // The sparks, and now and then the small copy.
     void end() override;
+    void clear() override { restart(); }
     void shed() override;
     void release() override;
 
@@ -54,17 +59,20 @@ private:
     void probe();
     void collect();
     void dropFence();
-    void playCue(const sparks::Cue& cue);
+    void throwPuffs(float clock);
 
     ProgramLoader loader_;
     SceneHost host_;
+    std::shared_ptr<const nodes::StyleLinks> links_;
+    bool deep_;
     sparks::SparkBursts bursts_;
-    sparks::SparkCues cues_;
+    struct Source {
+        sparks::JobReader jobs;
+        sparks::Emitter emitter;
+    };
+    std::vector<Source> sources_;       // by stream, as airs_
+    std::vector<sparks::Air> airs_;
     sparks::Places places_;
-    burst::BandLevels levels_;
-    // The first place of each lane's present opening; the rest of its bursts keep near it.
-    std::array<sparks::Place, sparks::kLanes> openedAt_{};
-    float loud_ = 0.0f;
 
     OwnedProgram sparkProgram_;
     OwnedProgram probeProgram_;
@@ -72,7 +80,6 @@ private:
     // Set by update(), taken by the first draw after it: a second picture of the same frame (Liquid mode's re-roll) is another
     // scene, with other surfaces, and has no sparks.
     bool due_ = false;
-    double lastUpdate_ = 0.0;     // live, on the wall clock
     GlVertexArray vao_;
     GlVertexArray emptyVao_;
     GlBuffer corners_;

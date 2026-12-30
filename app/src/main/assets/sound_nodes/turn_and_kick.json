@@ -1,0 +1,21 @@
+{
+  "format": "geode-sound-nodes",
+  "version": 1,
+  "name": "Turn and kick",
+  "nodes": [
+    {"id": "punch", "type": "knob", "label": "Punch", "default": 0.5, "pos": [0, 0]},
+    {"id": "kick", "type": "source", "source": "kick", "pos": [0, 100]},
+    {"id": "body", "type": "spring", "in": "kick", "frequency": 3, "damping": 0.35, "mode": "push", "pos": [200, 100]},
+    {"id": "hit", "type": "math", "in": ["body", "punch"], "op": "multiply", "pos": [400, 50]},
+    {"id": "zoom", "type": "out", "in": "hit", "target": "zoom", "amount": 0.4, "pos": [600, 50]},
+    {"id": "speed", "type": "knob", "label": "Colour speed", "default": 0.3, "pos": [0, 220]},
+    {"id": "drive", "type": "source", "source": "drive", "pos": [0, 320]},
+    {"id": "pace", "type": "math", "in": ["drive", "speed"], "op": "multiply", "pos": [200, 270]},
+    {"id": "round", "type": "area", "in": "pace", "speed": 0.25, "wrap": 1, "pos": [400, 270]},
+    {"id": "colour", "type": "out", "in": "round", "target": "colorShift", "amount": 2, "pos": [600, 270]},
+    {"id": "sway", "type": "knob", "label": "Sway", "default": 0.4, "pos": [0, 440]},
+    {"id": "bars", "type": "wave", "timing": "beats", "beats": 4, "pos": [0, 540]},
+    {"id": "swing", "type": "math", "in": ["bars", "sway"], "op": "multiply", "pos": [200, 490]},
+    {"id": "roll", "type": "out", "in": "swing", "target": "camRoll", "amount": 0.2, "pos": [600, 490]}
+  ]
+}

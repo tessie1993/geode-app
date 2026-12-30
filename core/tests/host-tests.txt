@@ -128,23 +128,23 @@ shape_graph_test | stub | core/tests/shape_graph_test.cpp core/viz/styles/shared
 feedback_motion_test | stub | core/tests/feedback_motion_test.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/VisualSafety.cpp |
 # The scene params resolver (#344): the chain's order, reduced motion once, pinned settings, an export's pin (#350), determinism, safety last.
-resolver_test | stub | core/tests/resolver_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/GraphPlayer.cpp core/viz/nodes/NodeRunner.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
-    core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
+resolver_test | stub | core/tests/resolver_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/*.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
+    core/sound/*.cpp core/sound/network/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
     core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
     core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
     core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp core/viz/modulation/ModMatrixDocument.cpp core/viz/modulation/ModDocument.cpp core/viz/modulation/ModCatalog.cpp core/viz/panel/CustomizeControls.cpp core/util/Json.cpp core/viz/modulation/ReactionText.cpp |
 # A new play starts the reaction matrix over (Resolver::newPlay): the last song's smoothed routes and followers never reach the next song's first frame.
-new_play_reactions_test | stub | core/tests/new_play_reactions_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/GraphPlayer.cpp core/viz/nodes/NodeRunner.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
-    core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
+new_play_reactions_test | stub | core/tests/new_play_reactions_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/viz/modulation/Responder.cpp core/viz/resolver/EngineSettings.cpp \
+    core/sound/*.cpp core/sound/network/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp core/viz/director/DirectorReach.cpp \
     core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp core/viz/modulation/Lfo.cpp \
     core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp core/viz/modulation/ModTargets.cpp \
     core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp core/viz/params/Params.cpp \
     core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp |
 # The director's reach: the shuffle and its modulators over the user's params (seeded, kept controls, scope,
 # ranges, glides at 30/60/120 fps, offsets over the base, Look bit-identical, the export pin, no tempo).
-director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/GraphPlayer.cpp core/viz/nodes/NodeRunner.cpp core/viz/modulation/Responder.cpp \
-    core/viz/resolver/EngineSettings.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
+director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolver/Resolver.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/viz/modulation/Responder.cpp \
+    core/viz/resolver/EngineSettings.cpp core/sound/*.cpp core/sound/network/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
     core/viz/director/DirectorReach.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp \
     core/viz/modulation/ModTargets.cpp core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp \
@@ -153,11 +153,31 @@ director_reach_test | stub | core/tests/director_reach_test.cpp core/viz/resolve
 # on the real engine 30, 60 and 120 fps equal bit for bit, a reset, no allocation; on the resolver no graph changes nothing and safety holds an out. Prints a step's cost.
 sound_nodes_test | stub-mt | core/tests/sound_nodes_test.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/sound/interp/FrameBlend.cpp \
     core/sound/hop/AnalysisThread.cpp core/audio/ingest/PcmRing.cpp core/viz/resolver/Resolver.cpp core/viz/modulation/Responder.cpp \
-    core/viz/resolver/EngineSettings.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
+    core/viz/resolver/EngineSettings.cpp core/sound/*.cpp core/sound/network/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
     core/viz/director/DirectorReach.cpp core/viz/panel/CustomizeMap.cpp core/viz/panel/ParamRandomizer.cpp \
     core/viz/modulation/Lfo.cpp core/viz/modulation/Adsr.cpp core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/MacroBank.cpp \
     core/viz/modulation/ModTargets.cpp core/viz/CameraRig.cpp core/viz/modulation/VisualSafety.cpp \
     core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp core/viz/modulation/ModMatrix.cpp |
+# The styles' own links (core/viz/nodes/StyleLinks, LinkedStyles, sound_nodes/styles): the properties a shader declares, what moves them and how far, several
+# styles at once, a scale on the real engine heard through the music network, and every shipped file against its style.
+style_links_test | stub-mt | core/tests/style_links_test.cpp core/viz/nodes/*.cpp core/util/Json.cpp core/sound/interp/FrameBlend.cpp \
+    core/sound/hop/AnalysisThread.cpp core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/viz/styles/catalogue/Catalogue.cpp core/viz/styles/catalogue/StyleCatalog.cpp \
+    core/viz/styles/catalogue/StyleProperties.cpp core/viz/sparks/SparkStreams.cpp core/viz/sparks/SparkPlaces.cpp | app/src/main/assets/
+# What a sound graph hears beyond the frame (core/sound/Detailer): 45 Hz apart from 75 Hz, absolute levels, drums and notes, left and right; every frame
+# bit-identical with it and without; asked for mid-song, dropped and asked again, on the analysis's thread. Prints a hop's cost.
+sound_detail_test | stub-mt | core/tests/sound_detail_test.cpp core/viz/nodes/GraphPlayer.cpp core/viz/nodes/NodeGraph.cpp \
+    core/viz/nodes/NodeRunner.cpp core/viz/nodes/NodeTypes.cpp core/util/Json.cpp core/sound/interp/FrameBlend.cpp \
+    core/sound/hop/AnalysisThread.cpp core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp \
+    core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp |
+# The analysis network's runner (core/sound/network, core/soundfile, docs/analysis-network.md): the operator table, every refusal, audio, spectrum, bands
+# and level at 44.1 and 48 kHz, starts over bit for bit, no allocation, the frame filler beside the engine, hostile text. Prints a hop's cost.
+analysis_network_test | core | core/tests/analysis_network_test.cpp core/sound/network/*.cpp core/soundfile/NetworkFile.cpp core/util/Json.cpp core/sound/*.cpp | docs/analysis-network.md
+# The default network's file (core/sound/network/DefaultAnalysis) beside the wiring by hand it stands for, on a real engine's buffers at 44.1, 48 and
+# 96 kHz and on random ones: every field and published value the same bits, no allocation; its C++ is what the .json says. Prints a hop's cost.
+default_analysis_test | core | core/tests/default_analysis_test.cpp core/sound/network/*.cpp core/soundfile/NetworkFile.cpp core/util/Json.cpp core/sound/*.cpp | \
+    core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc \
+    core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc
 # Which built scenes stay on the GPU (#378): a bounded LRU with pins, a spare budget, lazy resize.
 scene_residency_test | core | core/tests/scene_residency_test.cpp |
 # The program-binary cache's crash sentinel, shared by every renderer in the process (#381).
@@ -165,28 +185,43 @@ cache_sentinels_test | mt | core/tests/cache_sentinels_test.cpp |
 # A style armed alone when its process died in the GPU driver (or in an ANR on the stage), twice, is off for that driver.
 style_quarantine_test | mt | core/tests/style_quarantine_test.cpp core/util/Sha256.cpp |
 # The FFT (core/sound/Fft on PFFFT) at every size the engine can build, 256 to 32768: known signals, a plain DFT, there and back.
-fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp |
-sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp |
+fft_test | core | core/tests/fft_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
+sound_test | core | core/tests/sound_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
+bass_chord_test | core | core/tests/bass_chord_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+contrast_test | core | core/tests/contrast_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+drum_hits_test | core | core/tests/drum_hits_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
+drum_onsets_test | core | core/tests/drum_onsets_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+partials_test | core | core/tests/partials_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+ops_spectrum_test | core | core/tests/ops_spectrum_test.cpp core/sound/Tuning.cpp |
+ops_events_test | core | core/tests/ops_events_test.cpp |
+ops_new_test | core | core/tests/ops_new_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+ops_detail_test | core | core/tests/ops_detail_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+# The notes heard in the spectrum, and the arps, slides and runs among them, from sound through the real transforms.
+notes_test | core | core/tests/notes_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+arp_glide_test | core | core/tests/arp_glide_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+# How full the frequency range is: thin tones, chords, noise; not how loud.
+density_test | core | core/tests/density_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
+passage_test | core | core/tests/passage_test.cpp core/sound/Fft.cpp core/sound/Pffft.cpp |
 # Absolute loudness and the drive: a quiet sparse pad is low, a loud dense loop high, no normalising.
-absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp |
+absolute_level_test | core | core/tests/absolute_level_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # Transients (core/sound/Transient): every click and pluck fires within a few frames; swells, crescendos, held tones, silence and near-silent clicks never; same at every rate.
-transient_test | core | core/tests/transient_test.cpp core/sound/*.cpp |
-musical_test | core | core/tests/musical_test.cpp core/sound/*.cpp |
+transient_test | core | core/tests/transient_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
+musical_test | core | core/tests/musical_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # The automatic input gain (SoundEngine::setAutoGain): room noise never lifted to the gate, a song gap still shuts it for 2 s,
 # quiet music found within 6 s and a loud onset not over-read, the user's trim kept, a gain flipped every frame never reset;
 # a song the mic starts in the middle of (held bass, pad, reverb, a dense mix, a pad intro) lifted toward the target, on
 # each source's prior; a fan or a hum the song played over not lifted once it stops; talk, a TV, claps, knocks and an
 # air conditioner never lifted as music (only a sure beat earns the gain); a voice between two songs still re-warms.
-auto_gain_test | core | core/tests/auto_gain_test.cpp core/sound/*.cpp |
+auto_gain_test | core | core/tests/auto_gain_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # The meter: 3/4 and 4/4 accents at 93 and 141 BPM each read as themselves; a backbeat and an even pulse never become 3.
-meter_test | core | core/tests/meter_test.cpp core/sound/*.cpp |
+meter_test | core | core/tests/meter_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 # The auto-director: the emotion table, the live feeling and the director's decisions.
-director_test | stub | core/tests/director_test.cpp core/sound/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
+director_test | stub | core/tests/director_test.cpp core/sound/*.cpp core/sound/network/*.cpp core/viz/director/Director.cpp core/viz/director/DirectorTuning.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/Lfo.cpp core/viz/CameraRig.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp \
     core/viz/modulation/VisualSafety.cpp |
 # The song map the director plans from: a whole made-up song through the real engine (sections, ids, energies), the
 # .bin file's round trip and refusals, the store's key, and a renderer's place in the song.
-song_map_test | o2 | core/tests/song_map_test.cpp core/viz/director/SongMap.cpp core/output/SongScan.cpp core/sound/*.cpp \
+song_map_test | o2 | core/tests/song_map_test.cpp core/viz/director/SongMap.cpp core/output/SongScan.cpp core/sound/*.cpp core/sound/network/*.cpp \
     core/audio/ingest/TrackPump.cpp core/audio/ingest/TrackFeed.cpp core/audio/ingest/AiffReader.cpp core/output/FrameClock.cpp |
 # A recording's take: what is logged beside it, when it cannot be rendered again, and the same changes at the same places
 # from its .bin file, found by the video's own bytes.
@@ -280,10 +315,10 @@ layer_mix_test | stub-mt | core/tests/layer_mix_test.cpp core/audio/ingest/Layer
 # its own mix; toggled while they hold the ring; a seek fires no hit the shared analysis heard and nobody played.
 mic_layer_switch_test | stub-mt | core/tests/mic_layer_switch_test.cpp core/audio/ingest/LayerMix.cpp \
     core/audio/ingest/MicInput.cpp core/audio/ingest/CapturePlan.cpp core/sound/interp/FrameBlend.cpp \
-    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp $INGEST_SRCS |
+    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/sound/network/*.cpp $INGEST_SRCS |
 # The output mix's snapshots (#999 F10): the ring gains the capture clock's time with no seam, the level holds, and
 # click tracks heard through 20 snapshots a second read their own tempo (butted together they read 2.3x fast).
-snapshot_stitch_test | stub | core/tests/snapshot_stitch_test.cpp $INGEST_SRCS core/sound/*.cpp |
+snapshot_stitch_test | stub | core/tests/snapshot_stitch_test.cpp $INGEST_SRCS core/sound/*.cpp core/sound/network/*.cpp |
 # The playback output's FIFO (Oboe's feed): odd chunk sizes lose and repeat nothing, an underrun is silence and
 # counted once, the position is monotonic, frozen in pause, reset by a flush and exact at 44.1/48/96 kHz, the
 # volume ramps without a step, a flush under a running consumer plays no torn frame, two threads keep a pattern.
@@ -377,7 +412,8 @@ live_builds_test | fakegl-jolt | core/tests/live_builds_test.cpp core/viz/sparks
     core/viz/styles/shader/MorphDriver.cpp core/viz/styles/shader/WorldGenome.cpp core/viz/styles/shader/WorldAssets.cpp \
     core/viz/styles/shader/PoolMath.cpp core/viz/glsl/SoundUniforms.cpp core/viz/gl/Texture.cpp core/viz/passes/Births.cpp \
     core/viz/modulation/Reactions.cpp core/viz/modulation/ReactionDna.cpp core/viz/modulation/VisualSafety.cpp \
-    core/viz/modulation/Lfo.cpp jolt_obj/*.o effekseer_obj/*.o |
+    core/viz/modulation/Lfo.cpp core/util/Json.cpp core/viz/nodes/*.cpp core/sound/interp/FrameBlend.cpp core/sound/hop/AnalysisThread.cpp \
+    core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp jolt_obj/*.o effekseer_obj/*.o |
 # ProgramStager's step over a faked GL: finished programs are collected inside the frame's slice, a binary is stored
 # on a later step with nothing else to do, and a program taken or cleared first is never stored dead.
 program_stager_test | fakegl | core/tests/program_stager_test.cpp core/viz/gl/ProgramStager.cpp |
@@ -507,14 +543,16 @@ world_genome_test | stub | core/tests/world_genome_test.cpp core/viz/styles/shad
 # and the bust's one build in the process, on its own thread, shared by every scene.
 surface_mesh_test | stub-mt | core/tests/surface_mesh_test.cpp core/viz/styles/burst/SurfaceMesh.cpp core/viz/styles/burst/BustModel.cpp \
     core/viz/styles/shader/WorldAssets.cpp | app/src/main/assets/shaders/world_shapes.bin
-# Crystal Tumble's solid pieces on the real Jolt Physics: sound throws them and silence puts all to sleep, one band its own columns, the
+# Crystal Tumble's solid pieces on the real Jolt Physics: sound throws them and silence puts all to sleep, each column stands as told, light ones rise, the
 # same steps the same pieces, the controls, nonsense in, the drawn hulls closed; and the app's own eigenvalue header.
 @pre jolt
 solid_world_test | jolt | core/tests/solid_world_test.cpp core/viz/styles/solids/SolidWorld.cpp jolt_obj/*.o |
-# The sparks inside a style's scene on the real Effekseer and the effect the app ships: when the sound throws them, where they
-# come off, the same seed the same burst, all burnt out in the end, and a file that is no effect.
+# The particles inside a style's scene on the real Effekseer and the effects the app ships: what a links file may say, how many
+# come, where they come off, what each job does, the same seed the same puff, all burnt out in the end, and a file that is no effect.
 @pre effekseer
-sparks_test | effekseer | core/tests/sparks_test.cpp core/viz/sparks/SparkBursts.cpp core/viz/sparks/SparkPlaces.cpp effekseer_obj/*.o |
+sparks_test | effekseer | core/tests/sparks_test.cpp core/viz/sparks/SparkBursts.cpp core/viz/sparks/SparkPlaces.cpp core/viz/sparks/SparkStreams.cpp \
+    core/viz/nodes/*.cpp core/util/Json.cpp core/viz/params/Params.cpp core/viz/params/ParamsFields.cpp core/sound/interp/FrameBlend.cpp core/sound/hop/AnalysisThread.cpp \
+    core/audio/ingest/PcmRing.cpp core/sound/*.cpp core/sound/network/*.cpp effekseer_obj/*.o |
 # Cast's HLS timing (#656): segment durations from the fragment's media time, TARGETDURATION, the playlist text.
 hls_segments_test | stub | core/tests/hls_segments_test.cpp core/api/geode_frame_api.cpp |
 # Cast's tee: the stage's own picture to the stream (no second render): the triple-buffer hand-off, the fallback after a stale copy, one copy per cast frame from any stage rate, the placement (a portrait stage turned, every stage centre-cropped).
@@ -821,29 +859,29 @@ widget_glow_test | stub | core/tests/widget_glow_test.cpp core/viz/WidgetGlow.cp
 
 # --- Sound across frame rates
 # The sound engine at 30 and 120 fps must equal 60 at every shared sample, and an export's cut equal live's.
-sound_rate_test | core | core/tests/sound_rate_test.cpp core/sound/*.cpp core/output/FrameClock.cpp |
+sound_rate_test | core | core/tests/sound_rate_test.cpp core/sound/*.cpp core/sound/network/*.cpp core/output/FrameClock.cpp |
 
 # --- Sound hops by position
 # Every analysis hop kept by its sample position: the same frame at a position whatever the block sizes, the clamps,
 # the phases moved on between hops as step() moves them.
-sound_history_test | core | core/tests/sound_history_test.cpp core/sound/*.cpp |
+sound_history_test | core | core/tests/sound_history_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 
 # --- Sound hop from the FFT settings
 # The analysis hop is a sample count from the FFT settings: the same at 44.1, 48 and 96 kHz, and two settings
 # (2048/4, 2048/8) hear the same tempo, transients and silence in time.
-sound_hop_test | core | core/tests/sound_hop_test.cpp core/sound/*.cpp |
+sound_hop_test | core | core/tests/sound_hop_test.cpp core/sound/*.cpp core/sound/network/*.cpp |
 
 # --- Analysis thread
 # One engine on its own thread (core/sound/hop/AnalysisThread, #1215): inline equals a bare engine at every position,
 # across irregular blocks, a new epoch and controls mid-stream; the thread equals inline, readers never see a torn
 # hop, it wakes per write and not on a clock, it stops cleanly, and a writer that stops lets the levels fall.
-analysis_thread_test | mt | core/tests/analysis_thread_test.cpp core/sound/hop/AnalysisThread.cpp core/sound/*.cpp \
+analysis_thread_test | mt | core/tests/analysis_thread_test.cpp core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/sound/network/*.cpp \
     core/audio/ingest/PcmRing.cpp |
 
 @group tsan
 
 # --- Analysis thread (ThreadSanitizer)
-analysis_thread_tsan | tsan | core/tests/analysis_thread_test.cpp core/sound/hop/AnalysisThread.cpp core/sound/*.cpp \
+analysis_thread_tsan | tsan | core/tests/analysis_thread_test.cpp core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/sound/network/*.cpp \
     core/audio/ingest/PcmRing.cpp |  | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 
 # --- The other threaded tests that build with the plain include path
@@ -852,6 +890,7 @@ command_queue_tsan | tsan | @command_queue_test | | TSAN_OPTIONS="halt_on_error=
 output_fifo_tsan | tsan | @output_fifo_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 lyrics_feed_tsan | tsan | @lyrics_feed_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 frame_blend_tsan | tsan | @frame_blend_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
+sound_detail_tsan | tsan-stub | @sound_detail_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 mic_layer_switch_tsan | tsan-stub | @mic_layer_switch_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 compile_helper_tsan | tsan-fakegl | @compile_helper_test | | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
 surface_mesh_tsan | tsan-stub | @surface_mesh_test | app/src/main/assets/shaders/world_shapes.bin | TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
@@ -867,6 +906,10 @@ command_queue_asan | asan | @command_queue_test | | ASAN_OPTIONS=$ASAN_OPTS UBSA
 live_frame_asan | asan-stub | @live_frame_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 fft_asan | asan | @fft_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 analysis_thread_asan | asan | @analysis_thread_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+sound_detail_asan | asan-stub | @sound_detail_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+analysis_network_asan | asan | @analysis_network_test | docs/analysis-network.md | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
+default_analysis_asan | asan | @default_analysis_test | core/sound/network/default-network.json core/sound/network/DefaultNetwork.inc \
+    core/sound/network/music-network.json core/sound/network/MusicNetwork.inc core/sound/network/MusicChannels.inc | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 sound_nodes_asan | asan-stub | @sound_nodes_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 frame_blend_asan | asan | @frame_blend_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
 heard_forget_asan | asan | @heard_forget_test | | ASAN_OPTIONS=$ASAN_OPTS UBSAN_OPTIONS=$UBSAN_OPTS
@@ -900,22 +943,22 @@ gltf_import_asan | asan-gltf | @gltf_import_test | | ASAN_OPTIONS=$ASAN_OPTS UBS
 # between two, every hit once at any frame rate with its sample, two surfaces on one shared analysis alike, hops on
 # both sides of a speaker behind the writer, and an export equal at 30, 60 and 120 fps.
 frame_blend_test | mt | core/tests/frame_blend_test.cpp core/sound/interp/FrameBlend.cpp \
-    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/audio/ingest/PcmRing.cpp |
+    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/sound/network/*.cpp core/audio/ingest/PcmRing.cpp |
 # A reader that loses its source forgets what it heard (FrameReader::forget): no frame, feeling or owed hit outlives the source.
 heard_forget_test | mt | core/tests/heard_forget_test.cpp core/sound/interp/FrameBlend.cpp \
-    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/audio/ingest/PcmRing.cpp |
+    core/sound/hop/AnalysisThread.cpp core/sound/*.cpp core/sound/network/*.cpp core/audio/ingest/PcmRing.cpp |
 # The sound output policy (core/sound/OutputPolicy): every frame output has one row, names are unique, and the rows carry
 # the constants the stages read.
 sound_output_policy_test | core | core/tests/sound_output_policy_test.cpp |
 # The drawn waveform (core/sound/interp/Waveform): its block is the engine's configured FFT size / 512 at every rate.
-waveform_test | mt | core/tests/waveform_test.cpp core/sound/interp/Waveform.cpp core/sound/*.cpp |
+waveform_test | mt | core/tests/waveform_test.cpp core/sound/interp/Waveform.cpp core/sound/*.cpp core/sound/network/*.cpp |
 
 # --- Export pre-roll
 # An export's start (core/output/PreRoll, #999 F1 F2 F4): the engine hears the track before frame 0, so the first
 # half second and a loop's head run the clock whole, mid-song frame 0 hears live's tempo, a track with no audio fails.
 # And F3: a silent stretch holds the export's frames and its beat cut, like the live visual. Read the renderer's way
 # (inline analysis, FrameReader); a whole-track export's feeling starts with the range, as live's.
-export_preroll_test | mt | core/tests/export_preroll_test.cpp core/sound/*.cpp core/sound/hop/AnalysisThread.cpp \
+export_preroll_test | mt | core/tests/export_preroll_test.cpp core/sound/*.cpp core/sound/network/*.cpp core/sound/hop/AnalysisThread.cpp \
     core/sound/interp/FrameBlend.cpp core/audio/ingest/PcmRing.cpp core/output/FrameClock.cpp \
     core/audio/ingest/TrackFeed.cpp core/audio/ingest/AiffReader.cpp core/viz/styles/catalogue/StyleSchedule.cpp |
 # The render order (core/output/ExportFrame): prepare up to the look, the pre-roll's plan, each frame's audio to
@@ -927,14 +970,14 @@ export_frame_test | stub | core/tests/export_frame_test.cpp core/output/ExportFr
 
 # --- Sound golden vector
 # A small golden vector: the whole sound frame of a fixed synthetic song at six instants, within 1e-4.
-sound_golden_test | core | core/tests/sound_golden_test.cpp core/sound/*.cpp | core/tests/sound_golden.txt
+sound_golden_test | core | core/tests/sound_golden_test.cpp core/sound/*.cpp core/sound/network/*.cpp | core/tests/sound_golden.txt
 
 @group bench
 
 # --- Sound accuracy bench (smoke)
 # The accuracy bench's smoke run (tools/sound_bench): a few synthetic pieces scored for tempo, beat, meter
 # and key. It measures and exits 0; this only keeps it building and running.
-sound_bench | o2 | tools/sound_bench/sound_bench.cpp core/sound/*.cpp | --quick
+sound_bench | o2 | tools/sound_bench/sound_bench.cpp core/sound/*.cpp core/sound/network/*.cpp | --quick
 
 @group main
 

@@ -1,19 +1,21 @@
-// Host checks for the sparks inside a style's scene (core/viz/sparks), on the real Effekseer and the effect the app
-// ships: silence throws none and a held tone throws once, a beat throws as often at every frame rate, the places come
-// off the surfaces the picture shows and are the same however large a style's world is, the same seed throws the same
-// burst, all of it burns out, and a file that is not an effect only means no sparks.
+// Host checks for the particles inside a style's scene (core/viz/sparks), on the real Effekseer and the effects the app
+// ships: what a links file may say about them, how many come at every frame rate, the places come off the surfaces the
+// picture shows and around the spot asked for, speed, life and size each do their own part, the air carries, slows and ends
+// those that fly, the same seed throws the same puff, all burns out, and a file that is not an effect only means none.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
 
 #include "viz/sparks/SparkBursts.hpp"
-#include "viz/sparks/SparkCues.hpp"
 #include "viz/sparks/SparkPlaces.hpp"
+#include "viz/sparks/SparkStreams.hpp"
 
 using namespace geode::viz;
 using namespace geode::viz::sparks;
@@ -29,44 +31,61 @@ void check(bool ok, const std::string& what) {
     }
 }
 
-std::string shipped() {
-    std::ifstream file("app/src/main/assets/effects/glass_sparks.efk", std::ios::binary);
+constexpr const char* kEffects = "app/src/main/assets/effects/";
+
+std::string shipped(const std::string& name) {
+    std::ifstream file(kEffects + name + ".efk", std::ios::binary);
     return {std::istreambuf_iterator<char>(file), {}};
 }
 
-// How often each lane opened and how many bursts there were in `seconds` of `level(t)` on every band.
-template <typename Level>
-std::pair<uint32_t, int> cuesOf(Level&& level, int fps, float seconds) {
-    SparkCues cues;
-    uint32_t opened = 0;
-    int bursts = 0;
-    for (int i = 0; i < static_cast<int>(seconds * static_cast<float>(fps)); ++i) {
-        burst::Levels l{};
-        l.fill(level(static_cast<float>(i) / static_cast<float>(fps)));
-        cues.step(l, 1.0f / static_cast<float>(fps), [&](const Cue& c) {
-            opened = std::max(opened, c.count);
-            ++bursts;
-            check(c.strength >= 0.0f && c.strength <= 1.0f, "a cue's strength is 0 to 1");
-        });
+const std::vector<std::string> kNames = {"streaks", "splinters", "motes", "bubbles", "grains"};
+
+std::string listed(const std::string& streams) { return "{\"particles\": [" + streams + "]}"; }
+
+void aFileSaysWhatThereIs() {
+    std::string why;
+    check(streamsIn("{\"nodes\": []}", &why).empty() && why.empty(), "a file without particles has none and is not wrong");
+    const std::vector<Stream> two = streamsIn(listed(R"({"name":"low","effect":"grains","rate":[0,40],"life":[2,0.5],"lean":[-1,1,0],"size":1.5},{"name":"high","effect":"motes","rate":3})"), &why);
+    check(two.size() == 2 && why.empty(), "two streams are read: " + why);
+    if (two.size() != 2) return;
+    const std::vector<nodes::Property> all = propertiesOf(two);
+    check(all.size() == 3 && all[0].name == "low.rate" && all[1].name == "low.lean" && all[2].name == "low.life", "its ranges are properties, its numbers are not");
+    check(std::fabs(all[1].rest - 0.5f) < 1e-6f && all[0].rest == 0.0f, "a range rests where it says, or at its beginning");
+    const auto links = nodes::StyleLinks::resting(all);
+    const Jobs low = JobReader(two[0], *links).read(*links), high = JobReader(two[1], *links).read(*links);
+    check(at(low, Job::Life) == 2.0f && std::fabs(at(low, Job::Lean)) < 1e-6f && at(low, Job::Size) == 1.5f && at(low, Job::Rate) == 0.0f, "at rest each job is where the file puts it");
+    check(at(high, Job::Rate) == 3.0f && at(high, Job::Spread) == 4.0f && at(high, Job::Flow) == 1.0f, "one that is not named is the engine's own");
+    for (const char* bad : {R"({"name":"Low","effect":"motes","rate":1})", R"({"name":"a","rate":1})", R"({"name":"a","effect":"../x","rate":1})", R"({"name":"a","effect":"motes"})",
+                            R"({"name":"a","effect":"motes","rate":0})", R"({"name":"a","effect":"motes","rate":[0,9000]})", R"({"name":"a","effect":"motes","rate":[5,5]})",
+                            R"({"name":"a","effect":"motes","rate":[0,5,9]})", R"({"name":"a","effect":"motes","rate":[1]})", R"({"name":"a","effect":"motes","rate":"many"})",
+                            R"({"name":"a","effect":"motes","rate":1,"colour":2})", R"({"name":"a","effect":"motes","rate":1},{"name":"a","effect":"motes","rate":1})", "7"}) {
+        why.clear();
+        check(streamsIn(listed(bad), &why).empty() && !why.empty(), std::string("refused with a reason: ") + bad);
     }
-    return {opened, bursts};
+    std::string many;
+    for (size_t i = 0; i <= kMostStreams; ++i) many += (i ? "," : "") + std::string("{\"name\":\"a") + std::to_string(i) + "\",\"effect\":\"motes\",\"rate\":1}";
+    why.clear();
+    check(streamsIn(listed(many), &why).empty() && !why.empty(), "no more streams than there is room for");
 }
 
-void cuesFollowWhatRises() {
-    check(cuesOf([](float) { return 0.0f; }, 60, 4.0f).second == 0, "silence throws nothing");
-    const auto held = cuesOf([](float) { return 0.9f; }, 60, 6.0f);
-    check(held.first == 1 && held.second == kLanes * SparkCues::kBursts, "a held tone opens each lane once");
-    const auto beat = [](float t) { return std::exp(-6.0f * std::fmod(t, 0.5f)); };
-    for (const int fps : {24, 30, 60, 120}) {
-        const auto c = cuesOf(beat, fps, 8.0f);
-        check(c.first == 16, std::to_string(fps) + " fps: sixteen beats open a lane sixteen times, not " + std::to_string(c.first));
+void asManyComeAsAreAskedFor() {
+    for (const int fps : {15, 30, 60, 120}) {
+        Emitter e;
+        int count = 0;
+        const float dt = 1.0f / static_cast<float>(fps);
+        for (int i = 0; i < 10 * fps; ++i) {
+            e.step(30.0f, dt, [&](uint32_t number, float ago) {
+                check(number == static_cast<uint32_t>(count), "they are numbered in turn");
+                check(ago >= 0.0f && ago <= dt, "each is born within its frame");
+                ++count;
+            });
+        }
+        check(std::abs(count - 300) <= 6, std::to_string(fps) + " fps: thirty a second for ten seconds are 300, not " + std::to_string(count));
+        const int before = count;
+        for (int i = 0; i < fps; ++i) e.step(0.0f, dt, [&](uint32_t, float) { ++count; });
+        e.step(100.0f, 0.0f, [&](uint32_t, float) { ++count; });
+        check(count == before, "none at no rate, and none while the clock stands");
     }
-    SparkCues still;
-    burst::Levels loud{};
-    loud.fill(1.0f);
-    int thrown = 0;
-    for (int i = 0; i < 100; ++i) still.step(loud, 0.0f, [&](const Cue&) { ++thrown; });
-    check(thrown == 0, "a stopped clock throws nothing");
 }
 
 // A probe of a wall that stands straight before the eye at `z` in the middle half of the picture, nothing round it.
@@ -114,8 +133,10 @@ void placesLieOnWhatIsSeen() {
         for (size_t i = 0; i < 3; ++i) same = same && std::fabs(a->pos[i] - b->pos[i]) < 0.01f;
         check(same, "a style's world may be any size, the places are the same");
         check(std::fabs(a->pos[2] + 1.0f) < 0.01f && a->normal[2] > 0.99f && std::fabs(a->pos[0]) < 0.36f, "on the wall, facing the eye");
-        const Place* c = near.pick(seed + 1000, a);
-        check(c && std::hypot(c->pos[0] - a->pos[0], c->pos[1] - a->pos[1]) < 0.8f, "the next burst keeps near the first");
+        const Place* c = near.pick(seed, {0.3f, -0.2f, 0.0f, 0.05f});
+        check(c && std::hypot(c->across - 0.3f, c->up + 0.2f) < 0.25f, "a narrow spot is kept to");
+        const Place* d = near.pick(seed, {1.0f, 1.0f, 0.0f, 0.05f});
+        check(d && d->across > 0.3f && d->up > 0.3f, "a spot with nothing on it gives the surface closest to it");
         check(near.pick(seed) == a, "the same seed, the same place");
     }
     // A cut to another distance is followed, not jumped to.
@@ -137,42 +158,79 @@ bool same(const std::vector<Corner>& a, const std::vector<Corner>& b) {
     return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(Corner)) == 0);
 }
 
-void burstsFlyAndBurnOut() {
-    const std::string effect = shipped();
-    check(!effect.empty(), "the app's effect is there");
-    SparkBursts one(effect), again(effect), other(effect);
-    check(one.ready(), "Effekseer reads it");
-    one.play(front(), 1.0f, 7);
-    again.play(front(), 1.0f, 7);
-    other.play(front(), 1.0f, 8);
-    size_t most = 0;
-    int streaks = 0, splinters = 0;
-    bool differs = false;
-    for (int i = 0; i < 240; ++i) {
-        for (SparkBursts* b : {&one, &again, &other}) b->step(1.0f / 60.0f);
-        check(same(one.corners(), again.corners()), "the same seed throws the same burst");
-        differs = differs || !same(one.corners(), other.corners());
-        most = std::max(most, one.corners().size() / 6);
-        for (const Corner& c : one.corners()) {
-            (c.splinter > 0.5f ? splinters : streaks)++;
-            for (const float v : c.pos) check(std::isfinite(v) && std::fabs(v) < 5.0f, "no spark leaves the scene");
-        }
-        if (i == 10) {
-            float ahead = 0.0f;
-            for (const Corner& c : one.corners()) ahead += c.pos[2] + 1.0f;
-            check(ahead > 0.0f, "they fly off the surface, not into it");
-        }
-    }
-    check(differs, "another seed throws another burst");
-    check(most > 20 && streaks > 0 && splinters > 0, "a burst is streaks and splinters, " + std::to_string(most) + " at most");
-    check(one.corners().empty(), "in four seconds all is burnt out");
+Puff puffOf(uint32_t seed) {
+    Puff p;
+    p.place = front();
+    p.way = p.place.normal;
+    p.seed = seed;
+    return p;
+}
 
-    // As large as SparkLayer ever throws them, straight at the eye: none may fill the picture on its way.
-    for (uint32_t seed = 0; seed < 60; ++seed) {
-        SparkBursts big(effect);
-        big.play(front(), 3.2f, seed);
+// The middle of all sparks, and how large they are drawn on average.
+struct Seen {
+    Vec3 middle{};
+    float width = 0.0f;
+    int alpha = 0;
+    size_t count = 0;
+};
+Seen look(const SparkBursts& b) {
+    Seen s;
+    const std::vector<Corner>& all = b.corners();
+    s.count = all.size() / 6;
+    for (size_t c = 0; c + 5 < all.size(); c += 6) {
+        s.width += std::hypot(all[c].pos[0] - all[c + 1].pos[0], all[c].pos[1] - all[c + 1].pos[1], all[c].pos[2] - all[c + 1].pos[2]) / static_cast<float>(s.count);
+        s.alpha = std::max<int>(s.alpha, all[c].colour[3]);
+    }
+    for (const Corner& c : all) {
+        for (size_t i = 0; i < 3; ++i) s.middle[i] += c.pos[i] / static_cast<float>(all.size());
+    }
+    return s;
+}
+
+void puffsFlyAndBurnOut(const std::string& name) {
+    const std::string effect = shipped(name);
+    check(!effect.empty(), name + " is there");
+    SparkBursts one({effect}), again({effect}), other({effect});
+    check(one.ready(), "Effekseer reads " + name);
+    one.play(puffOf(7));
+    again.play(puffOf(7));
+    other.play(puffOf(8));
+    const Air still;
+    bool differs = false;
+    float ahead = 0.0f;
+    for (int i = 0; i < 480; ++i) {
+        for (SparkBursts* b : {&one, &again, &other}) b->step(1.0f / 60.0f, {&still, 1});
+        check(same(one.corners(), again.corners()), name + ": the same seed throws the same puff");
+        differs = differs || !same(one.corners(), other.corners());
+        for (const Corner& c : one.corners()) {
+            for (const float v : c.pos) check(std::isfinite(v) && std::fabs(v) < 5.0f, name + ": none leaves the scene");
+        }
+        if (i == 12) ahead = look(one).middle[2] + 1.0f;
+    }
+    check(differs, name + ": another seed throws another puff");
+    check(ahead > 0.0f, name + ": they fly off the surface, not into it");
+    check(one.corners().empty(), name + ": in eight seconds all is burnt out");
+    one.play(puffOf(9));
+    one.step(0.1f, {&still, 1});
+    const std::vector<Corner> held = one.corners();
+    one.step(0.0f, {&still, 1});
+    check(!held.empty() && same(held, one.corners()), name + ": a stopped clock holds them where they are");
+    one.clear();
+    check(one.corners().empty(), name + ": clear() takes them away");
+}
+
+// At the engine's limits, straight at the eye: none may fill the picture on its way.
+void noneFillsThePicture(const std::string& name) {
+    const std::string effect = shipped(name);
+    const Air still;
+    for (uint32_t seed = 0; seed < 40; ++seed) {
+        SparkBursts big({effect});
+        Puff p = puffOf(seed);
+        p.size = kJobInfo[static_cast<size_t>(Job::Size)].most;
+        p.speed = 2.0f;
+        big.play(p);
         for (int i = 0; i < 100; ++i) {
-            big.step(1.0f / 60.0f);
+            big.step(1.0f / 60.0f, {&still, 1});
             const std::vector<Corner>& all = big.corners();
             for (size_t c = 0; c + 5 < all.size(); c += 6) {
                 float left = 1e9f, right = -1e9f, down = 1e9f, up = -1e9f;
@@ -186,42 +244,99 @@ void burstsFlyAndBurnOut() {
                     down = std::min(down, y), up = std::max(up, y);
                 }
                 if (!before || right - left > 0.8f || up - down > 0.8f) {
-                    check(false, "a spark fills the picture on its way past the eye: " + std::to_string(right - left) + " by " + std::to_string(up - down) + " at " + std::to_string(-all[c].pos[2]));
-                    seed = 1000, i = 1000;
-                    break;
+                    check(false, name + " fills the picture on its way past the eye: " + std::to_string(right - left) + " by " + std::to_string(up - down));
+                    return;
                 }
             }
         }
     }
+}
 
-    one.play(front(), 1.0f, 9);
-    one.step(0.1f);
-    const std::vector<Corner> held = one.corners();
-    one.step(0.0f);
-    check(!held.empty() && same(held, one.corners()), "a stopped clock holds them where they are");
-    one.clear();
-    check(one.corners().empty(), "clear() takes them away");
-    for (uint32_t i = 0; i < 400; ++i) one.play(front(), 1.0f, i);
-    for (int i = 0; i < 20; ++i) one.step(1.0f / 60.0f);
-    check(one.corners().size() <= 1200 * 6, "however many bursts, never more than twelve hundred sparks");
+// Many puffs, so chance evens out; after `seconds`, in one kind of air.
+Seen after(float seconds, const Air& air, const std::function<void(Puff&)>& how, int fps = 60) {
+    static const std::string effect = shipped("motes");
+    SparkBursts b({effect});
+    for (uint32_t i = 0; i < 300; ++i) {
+        Puff p = puffOf(i * 2654435761u);
+        p.way = {1.0f, 0.0f, 0.0f};
+        how(p);
+        b.play(p);
+    }
+    for (int i = 0; i < static_cast<int>(std::lround(seconds * static_cast<float>(fps))); ++i) b.step(1.0f / static_cast<float>(fps), {&air, 1});
+    return look(b);
+}
+
+void eachJobDoesItsOwn() {
+    const auto plain = [](Puff&) {};
+    const float from = front().pos[0];
+    const Seen usual = after(0.5f, {}, plain);
+    const Seen fast = after(0.5f, {}, [](Puff& p) { p.speed = 2.0f; });
+    const Seen lasting = after(0.5f, {}, [](Puff& p) { p.life = 2.0f; });
+    const Seen large = after(0.5f, {}, [](Puff& p) { p.size = 2.0f; });
+    const float way = usual.middle[0] - from;
+    check(way > 0.02f && fast.middle[0] - from > 1.6f * way && fast.middle[0] - from < 2.4f * way, "twice the speed goes twice as far");
+    check(std::fabs(fast.width / usual.width - 1.0f) < 0.1f, "and leaves the size alone");
+    check(std::fabs((lasting.middle[0] - from) / way - 1.0f) < 0.25f && std::fabs(lasting.width / usual.width - 1.0f) < 0.1f, "a longer life changes neither its way nor its size");
+    check(after(3.0f, {}, [](Puff& p) { p.life = 2.0f; }).count > 2 * std::max<size_t>(after(3.0f, {}, plain).count, 10), "it lasts longer");
+    check(std::fabs(large.width / usual.width - 2.0f) < 0.1f && std::fabs(large.middle[0] - usual.middle[0]) < 0.01f, "twice the size is twice as wide and nothing else");
+
+    const Seen lifted = after(1.0f, {.lift = 0.5f}, plain), blown = after(1.0f, {.wind = -0.5f}, plain), level = after(1.0f, {}, plain);
+    check(std::fabs(lifted.middle[1] - level.middle[1] - 0.375f) < 0.03f, "the lift carries those in the air up, softly at first");
+    check(std::fabs(blown.middle[0] - level.middle[0] + 0.375f) < 0.03f, "and the wind to the left");
+    const Seen slow = after(0.5f, {.flow = 0.0f}, plain);
+    check(slow.count == 0 || std::fabs(slow.middle[0] - from) < 0.02f, "without flow they stand");
+    check(after(0.5f, {.light = 0.0f}, plain).alpha == 0 && after(0.5f, {.light = 2.0f}, plain).alpha > 200 && usual.alpha <= 128, "their light goes from none to twice");
+
+    const size_t all = after(1.0f, {}, plain).count;
+    size_t left[2] = {};
+    for (int i = 0; i < 2; ++i) left[i] = after(1.0f, {.end = 1.0f}, plain, i ? 120 : 30).count;
+    // e^-1 have not ended; those that end take 0.3 s to fade.
+    check(left[0] > all / 4 && left[0] < 2 * all / 3, "an end of one a second leaves about half after a second: " + std::to_string(left[0]) + " of " + std::to_string(all));
+    check(std::abs(static_cast<int>(left[0]) - static_cast<int>(left[1])) < 12, "at any frame rate");
+}
+
+void neverTooMany() {
+    SparkBursts b({shipped("grains")});
+    const Air still;
+    for (uint32_t i = 0; i < 2000; ++i) b.play(puffOf(i));
+    for (int i = 0; i < 20; ++i) b.step(1.0f / 60.0f, {&still, 1});
+    check(b.corners().size() <= static_cast<size_t>(SparkBursts::kMostSparks) * 6, "however many puffs, never more sparks than the most");
 }
 
 void whatIsNoEffectThrowsNothing() {
-    for (const std::string& bytes : {std::string(), std::string("not an effect"), std::string(5000, '\0'), shipped().substr(0, 40)}) {
-        SparkBursts b(bytes);
-        b.play(front(), 1.0f, 1);
-        b.step(0.1f);
+    for (const std::string& bytes : {std::string(), std::string("not an effect"), std::string(5000, '\0'), shipped("motes").substr(0, 40)}) {
+        SparkBursts b({bytes});
+        b.play(puffOf(1));
+        b.step(0.1f, {});
         b.clear();
         check(b.corners().empty(), "bytes that are no effect throw nothing");
+        SparkBursts mixed({bytes, shipped("motes")});
+        Puff p = puffOf(1);
+        mixed.play(p);
+        p.stream = 1;
+        mixed.play(p);
+        p.stream = 2;
+        mixed.play(p);
+        mixed.step(0.2f, {});
+        check(look(mixed).count == 1, "and leave the other streams alone");
     }
 }
 
 }  // namespace
 
 int main() {
-    cuesFollowWhatRises();
+    aFileSaysWhatThereIs();
+    asManyComeAsAreAskedFor();
     placesLieOnWhatIsSeen();
-    burstsFlyAndBurnOut();
+    size_t files = 0;
+    for (const auto& file : std::filesystem::directory_iterator(kEffects)) files += file.path().extension() == ".efk" ? 1 : 0;
+    check(files == kNames.size(), "every effect the app ships is looked at here");
+    for (const std::string& name : kNames) {
+        puffsFlyAndBurnOut(name);
+        noneFillsThePicture(name);
+    }
+    eachJobDoesItsOwn();
+    neverTooMany();
     whatIsNoEffectThrowsNothing();
     if (failures == 0) std::printf("sparks_test: all checks passed\n");
     return failures == 0 ? 0 : 1;

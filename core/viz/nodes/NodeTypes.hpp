@@ -11,7 +11,8 @@ namespace geode::viz::nodes {
 
 // The order of kNodeTypes. The file names a kind by its word, never by this number.
 enum class NodeType : uint8_t {
-    Source, Band, Constant, Math, Remap, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise, Out,
+    Source, Band, Bands, Channel, Constant, Math, Remap, Range, Function, Curve, Lag, Envelope, Trigger, Slope, Filter, Limit, Hold, Spring, Noise,
+    Area, Count, Delay, Echo, Wave, Switch, Blend, Logic, Spread, Merge, Select, Combine, Knob, Out,
 };
 inline constexpr int kNodeTypeCount = static_cast<int>(NodeType::Out) + 1;
 
@@ -20,8 +21,9 @@ enum class SettingKind : uint8_t {
     Whole,   // a whole number
     Flag,    // true or false
     Choice,  // one of `choices`, kept as its place in the list
-    Sound,   // the name of a GeodeSoundFrame field
+    Sound,   // the name of a GeodeSoundFrame field, or of a music channel (sound/MusicChannels.hpp)
     Target,  // the name of what an Out moves
+    Text,    // words for a person; left out, the page says what stands in
     Points,  // a curve's [x, y] pairs
 };
 
@@ -29,7 +31,7 @@ struct SettingInfo {
     const char* key;
     SettingKind kind;
     // A NaN fallback marks a setting with no number of its own to fall back on: a name or the points must be given, and
-    // Trigger's releaseThreshold takes threshold's value.
+    // a releaseThreshold takes threshold's value and a Knob's default its min.
     float fallback;
     float lo;
     float hi;
@@ -49,15 +51,19 @@ struct NodeInfo {
 };
 
 inline constexpr int kMaxInputs = 8;
+inline constexpr int kMaxChannels = 64;  // on one wire
 inline constexpr int kMaxSettings = 13;
 
 // Each kind's settings by place, the order of its rows in NodeTypes.cpp.
 namespace set {
-enum Source { kSourceName, kSourceIndex };
-enum Band { kBandLow, kBandHigh, kBandDetect };
+enum Source { kSourceName, kSourceIndex, kSourceAll };
+// Bands has Band's own in the same places, then its count.
+enum Band { kBandLow, kBandHigh, kBandDetect, kBandLevel, kBandPart, kBandsCount };
+enum Channel { kChannelName };
 enum Constant { kConstantValue };
 enum Math { kMathOp, kMathPreAdd, kMathMultiply, kMathPostAdd };
 enum Remap { kRemapFromLow, kRemapFromHigh, kRemapToLow, kRemapToHigh, kRemapClamp };
+enum Range { kRangeMemory, kRangeLeast, kRangeFrom };
 enum Function { kFunctionName, kFunctionExponent, kFunctionBase };
 enum Curve { kCurvePoints, kCurveShape };
 enum Lag { kLagRise, kLagFall, kLagOvershootRise, kLagOvershootFall, kLagMaxRise, kLagMaxFall };
@@ -69,17 +75,36 @@ enum Trigger {
 enum Filter { kFilterShape, kFilterWidth, kFilterEffect };
 enum Limit { kLimitMode, kLimitMin, kLimitMax, kLimitStep, kLimitOffset, kLimitRounding };
 enum Hold { kHoldThreshold, kHoldReleaseThreshold };
-enum Spring { kSpringFrequency, kSpringDamping };
-enum Noise { kNoiseShape, kNoisePeriod, kNoiseSeed, kNoiseAmplitude };
-enum Out { kOutTarget, kOutAmount, kOutMode };
+enum Spring { kSpringFrequency, kSpringDamping, kSpringMode };
+enum Noise { kNoiseShape, kNoisePeriod, kNoiseSeed, kNoiseAmplitude, kNoiseCount };
+enum Area { kAreaSpeed, kAreaWrap };
+enum Count { kCountThreshold, kCountReleaseThreshold, kCountStep, kCountWrap };
+enum Delay { kDelayTime };
+enum Echo { kEchoTime, kEchoFeedback };
+enum Wave { kWaveShape, kWaveTiming, kWaveFrequency, kWaveBeats, kWavePhase, kWaveWidth };
+enum Logic { kLogicOp, kLogicThreshold, kLogicReleaseThreshold };
+enum Spread { kSpreadCount, kSpreadDelay };
+enum Select { kSelectFirst, kSelectCount };
+enum Combine { kCombineOp };
+enum Knob { kKnobLabel, kKnobMin, kKnobMax, kKnobDefault };
+enum Out { kOutTarget, kOutAmount, kOutMode, kOutLevel };
 }  // namespace set
 
 // The choices, by place in their "a|b|c".
+enum class BandDetect { Peak, Rms, Pan };
+enum class BandLevel { Relative, Absolute };
+enum class BandPart { All, Drums, Notes };
 enum class MathOp { Add, Subtract, Multiply, Divide, Min, Max, Average };
+enum class RangeFrom { Lowest, Zero };
 enum class FunctionName { Abs, Pow, Sqrt, Log, Sin };
 enum class CurveShape { Linear, Smooth, Hold };
 enum class LimitMode { Off, Clamp, Loop, Zigzag };
 enum class Rounding { Floor, Round, Ceil };
+enum class SpringMode { Follow, Push };
+enum class WaveShape { Sine, Triangle, Ramp, Square, Pulse };
+enum class LogicOp { And, Or, Xor, Not, Greater, Less };
+enum class CombineOp { Max, Min, Average, Sum, Length };
+enum class OutLevel { Sound, Steady };
 
 std::span<const NodeInfo> nodeTypes();
 const NodeInfo& nodeInfo(NodeType type);

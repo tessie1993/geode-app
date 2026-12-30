@@ -27,7 +27,17 @@ struct Place {
     Vec3 pos{};      // in units
     Vec3 normal{};   // off the surface, toward the eye
     Vec3 colour{};   // the picture's colour there, 0..1
+    float across = 0.0f;   // where in the picture, -1..1 each way
+    float up = 0.0f;
     float weight = 0.0f;
+};
+
+// Which places are wanted: around one spot of the picture, and the far ones (-1) or the near ones (1).
+struct Around {
+    float across = 0.0f;
+    float up = 0.0f;
+    float near = 0.0f;
+    float spread = 4.0f;   // how far around, in the same measure; 4 is everywhere
 };
 
 // The small copy of the picture the probe reads back (spark_probe_frag.glsl): `columns` x `rows` cells of colour, then
@@ -49,9 +59,9 @@ public:
     // The scene's usual distance, eased, so a cut or a dive does not make the sparks in the air jump.
     float distance() const { return distance_; }
     bool any() const { return total_ > 0.0f; }
-    // A place for `seed`, the same for the same probe: bright faces toward the eye come first. With `near`, one close
-    // to it, so the bursts of one opening run along the surface together. Null when nothing is there.
-    const Place* pick(uint32_t seed, const Place* near = nullptr) const;
+    // A place for `seed`, the same for the same probe: bright faces toward the eye come first, and those around the spot.
+    // With no surface there it is the one closest to it. Null when there is none at all.
+    const Place* pick(uint32_t seed, const Around& around = {}) const;
     const std::vector<Place>& all() const { return places_; }
 
 private:

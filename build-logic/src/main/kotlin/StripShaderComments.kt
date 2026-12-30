@@ -63,7 +63,7 @@ abstract class StripShaderComments : DefaultTask() {
         // GLSL has no strings, so neither mark can stand inside one.
         val COMMENT = Regex("""//[^\n]*|/\*[\s\S]*?\*/""")
 
-        // core/viz/glsl/ShaderSource and core/viz/passes/Transition look for these.
-        val READ_BY_NATIVE = listOf("//#include", "// __GL_TRANSITION_SOURCE__")
+        // core/viz/glsl/ShaderSource, core/viz/nodes/StyleLinks and core/viz/passes/Transition look for these.
+        val READ_BY_NATIVE = listOf("//#include", "//#property", "// __GL_TRANSITION_SOURCE__")
     }
 }

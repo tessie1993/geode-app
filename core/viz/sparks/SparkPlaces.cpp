@@ -9,14 +9,8 @@ namespace {
 
 constexpr int kShortCells = 24;
 constexpr int kLongCells = 48;
-constexpr float kNearby = 0.22f;      // how far apart the bursts of one opening are, in units
 constexpr float kEase = 0.6f;         // seconds the usual distance takes to follow
 constexpr float kGone = 0.985f;       // of the coded distance: from here on there is no surface
-
-float square(const Vec3& a, const Vec3& b) {
-    const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
-    return x * x + y * y + z * z;
-}
 
 }  // namespace
 
@@ -59,6 +53,8 @@ void Places::read(const uint8_t* rgba, ProbeSize size, const Frame& frame, float
         const float nx = static_cast<float>(s[2]) / 127.5f - 1.0f, ny = static_cast<float>(s[3]) / 127.5f - 1.0f;
         const float nz = std::sqrt(std::max(1.0f - nx * nx - ny * ny, 0.0f));
         const float length = std::max(std::sqrt(nx * nx + ny * ny + nz * nz), 1e-3f);
+        p.across = x;
+        p.up = y;
         p.normal = {nx / length, ny / length, nz / length};
         p.colour = {static_cast<float>(c[0]) / 255.0f, static_cast<float>(c[1]) / 255.0f, static_cast<float>(c[2]) / 255.0f};
         const float light = std::max({p.colour[0], p.colour[1], p.colour[2]});
@@ -80,22 +76,32 @@ void Places::read(const uint8_t* rgba, ProbeSize size, const Frame& frame, float
     }
 }
 
-const Place* Places::pick(uint32_t seed, const Place* near) const {
+const Place* Places::pick(uint32_t seed, const Around& around) const {
     if (!(total_ > 0.0f)) return nullptr;
-    const auto weigh = [&](const Place& p) {
-        return near ? p.weight * std::exp(-square(p.pos, near->pos) / (kNearby * kNearby)) : p.weight;
+    const auto farOff = [&](const Place& p) {
+        const float x = p.across - around.across, y = p.up - around.up;
+        return x * x + y * y;
     };
-    float total = total_;
-    if (near) {
-        total = 0.0f;
-        for (const Place& p : places_) total += weigh(p);
-        if (!(total > 1e-6f)) return pick(seed);
+    // Counted from the closest one, so a spot with nothing on it still has a neighbour.
+    float closest = 1e9f;
+    for (const Place& p : places_) {
+        if (p.weight > 0.0f) closest = std::min(closest, farOff(p));
     }
+    const float narrow = 0.5f / std::max(around.spread * around.spread, 1e-4f);
+    const auto weigh = [&](const Place& p) {
+        if (!(p.weight > 0.0f)) return 0.0f;
+        // One unit away is the middle of the scene; half as far or twice as far is all the way near or far.
+        const float depth = std::clamp(-std::log2(std::max(-p.pos[2], 1e-3f)), -1.0f, 1.0f);
+        return p.weight * std::exp(-(farOff(p) - closest) * narrow + 2.5f * around.near * depth);
+    };
+    float total = 0.0f;
+    for (const Place& p : places_) total += weigh(p);
     float left = chance(seed) * total;
     const Place* last = nullptr;
     for (const Place& p : places_) {
         const float w = weigh(p);
-        if (w <= 0.0f) continue;
+        // Rounding may leave a crumb of `left` at the end: that is no reason to go to the far corner.
+        if (w <= total * 1e-6f) continue;
         last = &p;
         left -= w;
         if (left <= 0.0f) break;

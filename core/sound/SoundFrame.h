@@ -171,16 +171,16 @@ typedef struct GeodeSoundFrame {
     float scaleBrightness; /* the scale's mood: 0 darkest (Locrian, super Locrian) … 1 brightest (Lydian), 0.5 neutral */
     float scaleTension; /* how unstable the scale sounds (tritones, minor seconds, augmented steps), 0..1 */
     float scaleFit;     /* how clearly the music sits in that scale, 0 (atonal, noise) … 1 */
-    /* Form, from core/sound/Form: per-beat features in a 32-beat ring, Foote's checkerboard novelty, and
-     * the energy arc. */
+    /* Form, from core/sound/Form: per-beat features in a 32-beat ring and Foote's checkerboard novelty. The build
+     * and the drop are ops::Passage's. */
     float novelty;      /* how unlike the bar just played is to the 16 beats before it, 0..1 */
     float sectionChange; /* trigger on a downbeat, at least 8 bars after the last: a new section began a bar ago.
                           * 0, or its strength at 0.4..1 (Form::kEventFloor): act on > 0 */
     float sectionId;    /* which section this is, 0..7; a returning chorus gets its old number back */
     float sectionState; /* GEODE_SECTION_*: intro, verse, build, drop, breakdown, outro */
     float sectionBars;  /* bars since the section (state) began, wrapping at 4096 */
-    float buildUp;      /* 0..1: a build is under way (louder, brighter, busier, bass pulled out) */
-    float drop;         /* trigger: the bass came back after a build. 0, or the build's peak at 0.4..1
+    float buildUp;      /* 0..1: a build is under way: the highs climb and go on climbing */
+    float drop;         /* trigger: what was missing is back at once after a build or a breakdown. 0, or how tense that was, 0.4..1
                          * (Form::kEventFloor): act on > 0 */
     /* The player (core/sound/PlayerSignals), told rather than heard. A track boundary the player names (a
      * gapless or crossfaded next track, which the tap cannot hear) also fires sectionChange at full strength
@@ -229,7 +229,7 @@ typedef struct GeodeSoundTuning {
     float offset[3];        /* -1..1, default 0: added last */
     float attack[3];        /* seconds to rise, 0..1, default 0.03 */
     float release[3];       /* seconds to fall, 0..2, default 0.15 */
-    float drum[3];          /* punch a hit must reach, 0.1..3; defaults 0.6, 0.5, 0.5 */
+    float drum[3];          /* how hard a hit must be, 0.1..3, lower hears softer ones; defaults 0.6, 0.5, 0.5 */
     float drumDecay[3];     /* envelope decay in seconds; defaults 0.18, 0.15, 0.08 */
     float reactivity;       /* one multiplier on every shaped band, 0..3, default 1 */
     float speed;            /* one multiplier on every clock, 0..4, default 1 */

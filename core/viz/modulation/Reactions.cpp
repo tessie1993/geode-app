@@ -918,12 +918,12 @@ void ReactionEngine::tickRoutes() {
     }
 }
 
-void ReactionEngine::apply(SceneParams& p) const {
+void ReactionEngine::apply(SceneParams& p, bool dealt) const {
     const float scale = std::clamp(p.reactAmount, 0.0f, 2.0f) * gain_;
     if (scale <= 0.0f) return;
     for (int i = 0; i < kRoutes; ++i) {
         const ReactRoute& r = routes[static_cast<size_t>(i)];
-        if (!r.enabled || r.target == LfoTarget::None) continue;
+        if (!r.enabled || r.target == LfoTarget::None || (r.styleDefault && !dealt)) continue;
         ModChain chain{};
         if (chainOf(r.target, chain)) continue;
         applyLfoTargetInPlace(p, r.target, out_[static_cast<size_t>(i)] * scale);

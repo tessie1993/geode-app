@@ -28,7 +28,7 @@ play() { # <checkout> <name> <style>...
     local root="$1" name="$2"
     shift 2
     (cd "$root" && g++ -std=c++20 -O1 -Icore core/tests/sound_rate_test.cpp core/sound/*.cpp \
-        core/output/FrameClock.cpp -o "$OUT/$name.song" && "$OUT/$name.song" --write "$OUT/$name.frames.tsv" >/dev/null)
+        $(ls core/sound/network/*.cpp 2>/dev/null) core/output/FrameClock.cpp -o "$OUT/$name.song" && "$OUT/$name.song" --write "$OUT/$name.frames.tsv" >/dev/null)
     local args=() style
     for style in "$@"; do args+=(--shader "$style"); done
     GEODE_SOUND_FRAMES="$OUT/$name.frames.tsv" node "$root/tools/glslcheck/check.mjs" "${args[@]}" \
